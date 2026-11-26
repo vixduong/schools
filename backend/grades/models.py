@@ -105,6 +105,14 @@ class GradebookColumn(TenantModel):
         return f"{self.kind} {self.index}"
 
 
+# Columns in sheet order: the enum's order (regular, mid-term, end-term), then the index. The one
+# source for every DB ordering; `average_data.required` sorts by the same enum.
+COLUMN_ORDER = (
+    models.Case(*[models.When(kind=kind, then=i) for i, kind in enumerate(GradebookColumn.Kind)]),
+    "index",
+)
+
+
 class ScoreEntry(TenantModel):
     """One entry in a cell's history (a student in a column). Append-only: the app role has INSERT
     and SELECT only. The cell's current score is its latest entry (by `entered_at`, then id); an

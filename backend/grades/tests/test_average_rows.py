@@ -10,7 +10,8 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from grades.models import CarriedResult, GradebookStep
+from grades.average_data import KINDS
+from grades.models import COLUMN_ORDER, CarriedResult, GradebookColumn, GradebookStep
 from grades.tests.conftest import TODAY, staff
 from schools.models import Enrollment, SchoolYear, Student, Term
 from schools.tests.factories import make_student
@@ -178,6 +179,16 @@ def test_a_student_or_a_guardian_reaches_no_gradebook(
         Student.objects.filter(pk=w["an"].pk).update(membership=s_an)
     for who in ("s_an@example.com", guardian_of_an):
         assert call(client_of(who), "get", f"gradebooks/{book['id']}/").status_code == 403, who
+
+
+def test_the_database_orders_columns_as_the_enum_does(schools, book):
+    """One source of sheet order: `COLUMN_ORDER` (SQL) and `average_data.KINDS` (Python) agree."""
+    with school_scope(schools[0].pk):
+        columns = GradebookColumn.objects.filter(gradebook_id=book["id"]).order_by(*COLUMN_ORDER)
+        assert [(c.kind, c.index) for c in columns] == sorted(
+            ((c.kind, c.index) for c in columns), key=lambda c: (KINDS.index(c[0]), c[1])
+        )
+        assert {c.kind for c in columns} == set(GradebookColumn.Kind)
 
 
 # --- the year average ----------------------------------------------------------------------------

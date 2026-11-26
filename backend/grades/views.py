@@ -35,6 +35,7 @@ from schools.views import database_rules
 from . import serializers
 from .average_data import roster_averages, term_position
 from .models import (
+    COLUMN_ORDER,
     CarriedResult,
     Gradebook,
     GradebookColumn,
@@ -47,17 +48,6 @@ from .serializers import MAX_DOCUMENT_BYTES
 SECONDARY = (Level.Kind.LOWER_SECONDARY, Level.Kind.UPPER_SECONDARY)
 SCALE_MAX = Decimal(10)
 ONE_DECIMAL = Decimal("0.1")
-
-# Regular columns first, then the mid-term and end-term tests.
-COLUMN_ORDER = (
-    models.Case(
-        models.When(kind=GradebookColumn.Kind.REGULAR, then=0),
-        models.When(kind=GradebookColumn.Kind.MID_TERM, then=1),
-        default=2,
-    ),
-    "index",
-)
-
 
 # The five steps: (matrix action on the gradebook's subject x class, the status it starts from).
 STEPS = {

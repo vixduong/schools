@@ -21,15 +21,22 @@ backend-migrate: .env
 backend-dev: backend-migrate
 	cd backend && uv run python manage.py runserver
 
+# Both pytest targets hold a lock: two runs share one test database per xdist worker and deadlock.
+LOCK = sh ../scripts/with-lock.sh pytest
+
 backend-check: db-up
-	cd backend && uv run ruff check . && uv run ruff format --check . && uv run pytest -n auto
+	cd backend && uv run ruff check . && uv run ruff format --check . && $(LOCK) uv run pytest -n auto
 
 # Fast loop: every worker keeps its test database between runs. After a new migration, or when
 # the schema looks stale: make backend-test ARGS=--create-db
 backend-test: db-up
-	cd backend && uv run pytest -n auto --reuse-db $(ARGS)
+	cd backend && $(LOCK) uv run pytest -n auto --reuse-db $(ARGS)
 
-.PHONY: frontend-dev frontend-check api-client
+.PHONY: lock-test frontend-dev frontend-check api-client
+
+lock-test:
+	sh scripts/with-lock-test.sh
+
 
 # The SPA's API contract: the schema and its TypeScript types, both committed (review the diff).
 # openapi-typescript drives the TypeScript 5 compiler API (TypeScript 7 ships none), so it runs
@@ -54,7 +61,7 @@ frontend-check:
 	pnpm --dir frontend test
 
 .PHONY: check smoke
-check: backend-check frontend-check smoke
+check: lock-test backend-check frontend-check smoke
 
 # The running app on a fresh database (scripts/smoke.sh): what stubbed tests cannot see.
 smoke: .env

@@ -12,8 +12,8 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
-from grades.models import Gradebook, GradebookColumn, ScoreEntry
-from grades.views import COLUMN_ORDER, latest_per_cell
+from grades.models import COLUMN_ORDER, Gradebook, GradebookColumn, ScoreEntry
+from grades.views import latest_per_cell
 from permissions.actor import Actor
 from permissions.engine import can
 from permissions.matrix import Scope

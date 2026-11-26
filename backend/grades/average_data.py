@@ -13,7 +13,7 @@ from . import averages
 from .models import CarriedResult, Gradebook, GradebookColumn, ScoreEntry
 
 PREVIOUS = CarriedResult.Kind.PREVIOUS_SEMESTER_AVERAGE
-KINDS = list(GradebookColumn.Kind)  # regular, mid-term, end-term: `views.COLUMN_ORDER`
+KINDS = list(GradebookColumn.Kind)  # sheet order, as `models.COLUMN_ORDER`
 
 
 def term_position(term):
