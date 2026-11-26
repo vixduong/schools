@@ -188,7 +188,8 @@ def test_the_database_orders_columns_as_the_enum_does(schools, book):
         assert [(c.kind, c.index) for c in columns] == sorted(
             ((c.kind, c.index) for c in columns), key=lambda c: (KINDS.index(c[0]), c[1])
         )
-        assert {c.kind for c in columns} == set(GradebookColumn.Kind)
+        # the sheet's order: regular, mid-term, end-term
+        assert list(dict.fromkeys(c.kind for c in columns)) == ["regular", "mid_term", "end_term"]
 
 
 # --- the year average ----------------------------------------------------------------------------

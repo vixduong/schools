@@ -1,20 +1,24 @@
 #!/bin/sh
 # usage: with-lock.sh <name> <command...>
-# Runs the command while holding a machine-wide lock, so a second caller waits instead of
-# sharing a resource with the first (two pytest runs on one test database deadlock).
-# A lock whose owner died is taken over. mkdir is the atomic step (macOS has no flock).
-lock="${TMPDIR:-/tmp}/schools-$1.lock"
+# Runs the command while holding a machine-wide lock (a symlink in /tmp whose target is the
+# owner's pid), so a second caller waits instead of sharing a resource with the first: two pytest
+# runs on one test database deadlock. `ln -s` is atomic and has no empty-owner state; a lock whose
+# owner died is taken over. macOS has no flock.
+# shortcut: two waiters taking over the same dead lock can both win, and a bare `kill -TERM` of
+# this wrapper waits for the command; fine for one developer's machine, move to flock on CI hosts.
+lock="/tmp/schools-$1.lock"
 shift
-while ! mkdir "$lock" 2>/dev/null; do
-	pid=$(cat "$lock/pid" 2>/dev/null)
-	if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-		rm -rf "$lock"
+while ! ln -s "$$" "$lock" 2>/dev/null; do
+	pid=$(readlink "$lock" 2>/dev/null)
+	[ -n "$pid" ] || { echo "cannot take $lock" >&2; exit 1; }
+	if ! kill -0 "$pid" 2>/dev/null; then
+		rm -f "$lock"
 		continue
 	fi
-	echo "waiting for another run to finish (pid ${pid:-unknown})..." >&2
+	echo "waiting for another run to finish (pid $pid)..." >&2
 	sleep "${LOCK_POLL:-3}"
 done
-echo $$ >"$lock/pid"
-trap 'rm -rf "$lock"' EXIT
-trap 'exit 143' INT TERM
+trap 'rm -f "$lock"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 "$@"

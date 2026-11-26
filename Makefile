@@ -37,7 +37,6 @@ backend-test: db-up
 lock-test:
 	sh scripts/with-lock-test.sh
 
-
 # The SPA's API contract: the schema and its TypeScript types, both committed (review the diff).
 # openapi-typescript drives the TypeScript 5 compiler API (TypeScript 7 ships none), so it runs
 # with its own pinned TypeScript, apart from the app's.
@@ -84,7 +83,7 @@ review-diff:
 # stage FILE first).
 # make red FILE=backend/audit/views.py OLD='if grant is None:' NEW='if False:' K=needs_a_grant
 # make red FILE=frontend/src/api/client.ts OLD='api.use(csrf);' NEW='' RUN="pnpm --dir frontend exec vitest run -t 'CSRF'"
-RUN ?= cd backend && uv run pytest -q -k "$$K"
+RUN ?= cd backend && $(LOCK) uv run pytest -q -k "$$K"
 red:
 	@git diff --quiet -- "$$FILE" || { echo "$$FILE has unstaged changes: stage them first"; exit 1; }
 	@# FILE, OLD and NEW come from the environment (the top-level export), so quotes in them are safe.

@@ -4,22 +4,28 @@
 set -u
 dir=$(cd "$(dirname "$0")" && pwd)
 name="selftest-$$"
-export TMPDIR=${TMPDIR:-/tmp} LOCK_POLL=0.2
+lock="/tmp/schools-$name.lock"
+export LOCK_POLL=0.2
 log=$(mktemp)
+trap 'rm -f "$log" "$lock"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
 sh "$dir/with-lock.sh" "$name" sh -c 'echo a-start >>"$0"; sleep 1; echo a-end >>"$0"' "$log" &
-sleep 0.3
+i=0 # A holds the lock before B starts; bounded, so a broken lock fails instead of hanging
+while [ ! -L "$lock" ]; do
+	sleep 0.05
+	i=$((i + 1))
+	[ "$i" -lt 100 ] || fail "the first caller never took the lock"
+done
 sh "$dir/with-lock.sh" "$name" sh -c 'echo b-start >>"$0"; echo b-end >>"$0"' "$log" 2>/dev/null
 wait
 [ "$(tr '\n' ' ' <"$log")" = "a-start a-end b-start b-end " ] || fail "runs overlapped: $(tr '\n' ' ' <"$log")"
+[ ! -L "$lock" ] || fail "lock left behind"
 
-mkdir "$TMPDIR/schools-$name.lock"
-echo 999999 >"$TMPDIR/schools-$name.lock/pid"
+ln -s 999999 "$lock"
 sh "$dir/with-lock.sh" "$name" true || fail "a dead owner's lock was not taken over"
 
 sh "$dir/with-lock.sh" "$name" sh -c 'exit 7'
 [ $? -eq 7 ] || fail "exit status lost"
-[ ! -d "$TMPDIR/schools-$name.lock" ] || fail "lock left behind"
-rm -f "$log"
+[ ! -L "$lock" ] || fail "lock left behind"
 echo "with-lock: ok"
