@@ -2,7 +2,7 @@
 write as the app role."""
 
 import pytest
-from django.db import DatabaseError, ProgrammingError, connection, transaction
+from django.db import DatabaseError, IntegrityError, ProgrammingError, connection, transaction
 
 from grades.tests.conftest import DAY, TODAY, behind
 from report_cards.models import CardEvent, ReportCard
@@ -234,6 +234,18 @@ def test_an_unlock_that_waited_behind_a_card_is_refused(
     unlock = lambda: call(client, "post", "semester-locks/unlock/", body)  # noqa: E731
     response = behind(app_conn, lock_wait, schools[0], INSERT_CARD, card_ids, unlock)
     assert (response.status_code, response.json()) == (400, {"status": ["report_cards_live"]})
+
+
+def test_an_unlock_step_waits_for_a_card_in_progress(
+    schools, ready, lock, card_ids, app_conn, lock_wait
+):
+    def unlock():
+        with pytest.raises(IntegrityError) as raised:
+            lock("hk2", action="unlock")
+        return raised.value.__cause__.diag.constraint_name
+
+    found = behind(app_conn, lock_wait, schools[0], INSERT_CARD, card_ids, unlock)
+    assert found == "semesterlockstep_report_cards_open"
 
 
 def test_an_exception_that_waited_behind_a_card_is_refused(
