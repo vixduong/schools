@@ -157,7 +157,11 @@ function Row({
             <Value term="Học tập">
               <Learning rating={semester.learning} />
             </Value>
-            <Value term="Rèn luyện">{conductLabel(semester.conduct)}</Value>
+            <Value term="Rèn luyện">
+              <span className={cn(semester.conduct && "font-semibold")}>
+                {conductLabel(semester.conduct)}
+              </span>
+            </Value>
           </Group>
           {year && (
             <Group id={`year-${student.id}`} title="Cả năm">
@@ -252,7 +256,9 @@ function Year({ year, arrived }: { year: YearResult; arrived: boolean }) {
         {promotion.result === null ? (
           "Chưa xét được"
         ) : (
-          <span className="font-semibold">{PROMOTION[promotion.result]}</span>
+          <span className={cn(promotion.result !== "unavailable" && "font-semibold")}>
+            {PROMOTION[promotion.result]}
+          </span>
         )}
         {promotion.reasons.length > 0 && (
           <ul className="list-disc pl-5">
@@ -265,7 +271,11 @@ function Year({ year, arrived }: { year: YearResult; arrived: boolean }) {
       {/* Without a result yet, no award is not "none". */}
       {promotion.result !== null && (
         <Value term="Danh hiệu">
-          {award ? <span className="font-semibold">{AWARD[award]}</span> : "Không có"}
+          {award ? (
+            <span className={cn(award !== "unavailable" && "font-semibold")}>{AWARD[award]}</span>
+          ) : (
+            "Không có"
+          )}
         </Value>
       )}
     </>
