@@ -418,7 +418,7 @@ function AverageValue({ average }: { average: Average }) {
   const shown = describeAverage(average, average.result !== null);
   return (
     <>
-      <span className="whitespace-nowrap">
+      <span className={cn(shown.provisional && "whitespace-nowrap")}>
         <span className="tabular-nums">{shown.text}</span>
         {shown.provisional && <span className="text-ink-3 italic"> tạm</span>}
       </span>
