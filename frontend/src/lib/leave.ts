@@ -18,8 +18,6 @@ export function leaveActionFailure(status: number, body: unknown, generic: strin
   return refusal(status, body, generic);
 }
 
-/** The state word of a request and the pin beside it (DESIGN.md: gold waits, ink is decided,
- * red needs a person or was refused). */
 export const LEAVE_STATES: Record<LeaveRequest["status"], { label: string; pin: Pin }> = {
   waiting: { label: "Đang chờ", pin: "waiting" },
   approved: { label: "Đã duyệt", pin: "open" },

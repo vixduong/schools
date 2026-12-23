@@ -25,7 +25,6 @@ import { cn } from "@/lib/utils";
 
 const GENERIC = "Không thực hiện được bước này. Sổ điểm có thể đã đổi: tải lại trang để xem.";
 
-/** The mini lifecycle beside the title: the current state is inked. */
 export function LifecycleChips({ status }: { status: GradebookDetail["status"] }) {
   return (
     <ol aria-label="Trạng thái sổ điểm" className="flex gap-2 text-sm">
@@ -45,7 +44,6 @@ export function LifecycleChips({ status }: { status: GradebookDetail["status"] }
   );
 }
 
-/** The latest return comment in red ink, with who and when, until the next submit. */
 export function ReturnNote({ book }: { book: GradebookDetail }) {
   const step = book.steps.at(-1);
   if (book.return_comment === null || step?.action !== "return") return null;

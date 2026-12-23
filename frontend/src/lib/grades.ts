@@ -43,15 +43,12 @@ type Average = GradebookRow["averages"]["semester"];
 
 export const NO_PREVIOUS_AVERAGE = "Chưa có TB học kỳ trước";
 
-/** Why an average has no value, by its reason or else its state (DESIGN.md, Gradebook grid). */
 const AVERAGE_WHY = {
   left: "Học sinh đã rời lớp",
   split: "Học sinh đổi lớp trong học kỳ, điểm nằm ở hai sổ",
   rules: "Quy định đánh giá thiếu cách tính điểm trung bình",
 } as const;
 
-/** An average cell: the figure or "—", `provisional` for the italic "tạm", `why` for the title,
- * `alert` for red ink, and `spoken` for the screen-reader label. */
 export function describeAverage(average: Average, commentOnly: boolean) {
   const { state, reason, missing } = average;
   if (state === "final" || state === "provisional") {
@@ -104,7 +101,6 @@ export function stamp(iso: string): string {
   return `${time} ${at.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" })}`;
 }
 
-/** The three states of a gradebook, in lifecycle order (DESIGN.md, Gradebook grid). */
 export const LIFECYCLE: { status: GradebookDetail["status"]; label: string }[] = [
   { status: "draft", label: "Đang nhập" },
   { status: "submitted", label: "Chờ duyệt" },

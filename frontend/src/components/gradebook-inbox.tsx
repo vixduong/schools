@@ -15,7 +15,6 @@ function OpenBook({ id }: { id: number }) {
   );
 }
 
-/** Cần cô xử lý, the teacher's part: a pinned ticket per gradebook sent back to them. */
 export function ReturnedTickets() {
   const mine = useQuery(myGradebooksQuery);
   const returned = (mine.data ?? []).flatMap((pair) =>
@@ -56,7 +55,6 @@ function ReturnedTicket({ id, reference }: { id: number; reference: string }) {
   );
 }
 
-/** Cần cô xử lý, the reviewer's part: a pinned ticket per submitted gradebook waiting for them. */
 export function ReviewTickets() {
   const waiting = useQuery(gradebooksToReviewQuery);
   return (

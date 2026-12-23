@@ -1,7 +1,6 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** A native `<select>`: DESIGN.md, Dense components (up to about seven options). Same box as Input. */
 function NativeSelect({ className, ...props }: React.ComponentProps<"select">) {
   return (
     <select

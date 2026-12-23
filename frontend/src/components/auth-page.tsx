@@ -3,7 +3,6 @@ import { type ReactNode, type RefObject, useEffect } from "react";
 import { schoolQuery } from "@/api/queries";
 import { FormFailure, NETWORK } from "@/lib/messages";
 
-/** Login and activation: the host and the School's name lead, then one form (DESIGN.md, Login). */
 export function AuthPage({ lead, children }: { lead: string; children: ReactNode }) {
   const school = useQuery(schoolQuery);
   return (
@@ -23,7 +22,6 @@ export function AuthPage({ lead, children }: { lead: string; children: ReactNode
   );
 }
 
-/** A labelled field with its error under it (DESIGN.md, Controls). */
 export function Field({
   id,
   label,

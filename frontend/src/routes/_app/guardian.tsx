@@ -23,7 +23,6 @@ function Failed({ what }: { what: string }) {
   );
 }
 
-/** One block of the page: a section head in the display face over its content. */
 function Block({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="mt-8 grid gap-3">
@@ -35,8 +34,6 @@ function Block({ id, title, children }: { id: string; title: string; children: R
   );
 }
 
-/** The Guardian view (DESIGN.md, Screens): one column, a child at a time. A student sees the same
- * page for their own record, without Đơn xin nghỉ. */
 function Screen() {
   const children = useQuery(childrenQuery);
   const [chosen, setChosen] = useState<number>();

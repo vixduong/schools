@@ -209,7 +209,7 @@ test("a conflict shows the server's value on its cell, keeps what was typed, and
   fireEvent.change(an, { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
 
-  // The cell keeps the typed 8 and shows the other value beside it, in red ink.
+  // The cell keeps the typed 8 and shows the other value beside it.
   const td = (await screen.findByText("Hiện có: 9")).closest("td") as HTMLElement;
   expect(within(td).getByRole("textbox")).toHaveValue("8");
   expect(within(td).getByText("Người khác vừa lưu ô này.")).toHaveClass("text-destructive");

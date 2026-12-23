@@ -1,14 +1,9 @@
-/* Hallmark · built: 2026-11-02 · genre: editorial · theme: custom (DESIGN.md, locked) · shape: app screen
- * critique: sign-in leads with the School's own name, one form each, plain working surface, no brand ornament on auth screens
- * waive 65: cream paper and slab display come from the reference the owner chose (DESIGN.md)
- */
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./base.css" layer(base);
 
 @custom-variant dark (&:is([data-mode="dark"] *));
 
-/* shadcn reads its own names; point them at ours (DESIGN.md, Exports) */
 :root {
   --background: var(--color-paper); --foreground: var(--color-ink);
   --card: var(--color-paper-2); --card-foreground: var(--color-ink);
@@ -21,7 +16,6 @@
   --radius: var(--radius-control);
 }
 
-/* Our accent and muted are exposed as pen and ink-3 so they do not collide with shadcn's */
 @theme inline {
   --color-pen: var(--color-accent);
   --color-ink-3: var(--color-muted);
@@ -50,8 +44,7 @@
   --font-serif: var(--font-display);
 }
 
-/* Button press and disabled states (DESIGN.md, Motion: colour and a 1px press only). Unlayered
- * on purpose: it must beat the variants' layered utilities (bg-primary, hover:bg-primary/90). */
+/* Unlayered on purpose: it must beat the variants' layered utilities (bg-primary, hover:bg-primary/90). */
 [data-slot="button"]:active:not(:disabled) { transform: translateY(1px); }
 [data-slot="button"]:disabled {
   background: var(--color-paper-3); color: var(--color-muted); border-color: var(--color-rule); cursor: not-allowed;

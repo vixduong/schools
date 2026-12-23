@@ -106,8 +106,7 @@ function cellInput(key: string, edit: Edit, parsed: Parsed, commentOnly: boolean
   };
 }
 
-/** The dense grid: students as rows, one column per assessment. Typed cells are kept in `edits`
- * until the server confirms them; a failed save never clears them. */
+/** Typed cells are kept in `edits` until the server confirms them; a failed save never clears them. */
 export function GradebookGrid({ book }: { book: GradebookDetail }) {
   const queryClient = useQueryClient();
   const { data: me } = useSuspenseQuery(meQuery);
@@ -749,7 +748,6 @@ function CellField({
   );
 }
 
-/** A quiet button beside a cell that has an entry: its history in a popover. */
 function HistoryButton({
   book,
   column,
@@ -963,8 +961,6 @@ function carriedText(student: GradebookRow, commentOnly: boolean) {
   );
 }
 
-/** A read-only average (DESIGN.md, Gradebook grid): a final one in plain ink, a provisional one
- * italic with "tạm", none as "—" with the reason in the title and the screen-reader text. */
 function AverageCell({
   label,
   average,

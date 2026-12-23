@@ -10,8 +10,6 @@ import { leaveActionFailure, leaveDays } from "@/lib/leave";
 
 const GENERIC = "Không xử lý được đơn. Đơn có thể đã được xử lý: tải lại trang để xem.";
 
-/** The leave part of "Cần cô xử lý" on the teacher home: one pinned ticket per waiting leave
- * request, with Duyệt and Từ chối; Từ chối asks for the reason first. */
 export function LeaveTickets() {
   const waiting = useQuery(leaveRequestsQuery({ status: "waiting", to_decide: 1 }));
   return (

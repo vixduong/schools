@@ -1,6 +1,6 @@
 # Phase 0: build plan
 
-Phase 0 of `docs/roadmap.md`, cut into slices that each end green (tests pass, `make check` clean) and committed. Order follows dependencies. Stack per `docs/tech-stack.md`; terms per `GLOSSARY.md`; permissions per `docs/roles.md`; UI per `DESIGN.md`.
+Phase 0 of `docs/roadmap.md`, cut into slices that each end green (tests pass, `make check` clean) and committed. Order follows dependencies. Stack per `docs/tech-stack.md`; terms per `GLOSSARY.md`; permissions per `docs/roles.md`.
 
 | # | Slice | Done when |
 |---|---|---|
@@ -11,7 +11,7 @@ Phase 0 of `docs/roadmap.md`, cut into slices that each end green (tests pass, `
 | 5 | **Permissions**: one permission check fed by Role Assignments in force; `docs/roles.md` encoded as a table-driven test, one case per cell | every matrix cell has a passing test |
 | 6 | **Import**: Excel import of staff, students and Guardians with a row-error preview and one-transaction commit; Guardian invite codes | a sample roster imports; a bad row is reported, nothing half-written |
 | 7 | **Audit and support access**: append-only audit log; time-limited operator support grants, logged | score-like edits and grants appear in the School's log |
-| 8 | **Frontend shell**: tokens and components from `DESIGN.md` (both modes), login per School, top bar, routes for later screens, generated OpenAPI client | the login screen of the prototype works against the API |
+| 8 | **Frontend shell**: tokens and components (both modes), login per School, top bar, routes for later screens, generated OpenAPI client | the login screen of the prototype works against the API |
 | 9 | **Operations**: OpenTelemetry + Alloy config, backups and restore drill script, operator command to create a School, its subdomain and first admin; login rate limiting and `SECURE_PROXY_SSL_HEADER` for the Cloudflare topology (both required before production) | a new School can be created end to end on a fresh environment |
 
 Slices 1 and 2 carry the most risk (tenancy is ADR 0001's promise), so they go first and get an independent review before slice 3.

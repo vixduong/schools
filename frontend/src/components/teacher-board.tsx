@@ -34,8 +34,6 @@ const COLUMNS: {
   },
 ];
 
-/** "Hồ sơ khác của cô" on the teacher home: the teacher's gradebooks as tickets in three columns
- * by state (DESIGN.md, Screens). A returned gradebook is in Cần cô xử lý, not here. */
 export function TeacherBoard() {
   const mine = useQuery(myGradebooksQuery);
   const tickets = (mine.data ?? []).flatMap((pair) =>

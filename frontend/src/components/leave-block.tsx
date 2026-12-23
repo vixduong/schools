@@ -50,8 +50,6 @@ function sendFailure(status: number, body: unknown) {
 
 type Student = { id: number; name: string };
 
-/** "Đơn xin nghỉ" on the Guardian view for the chosen child: the form, then the requests the
- * member sent for that child as tickets. */
 export function LeaveBlock({ student }: { student: Student }) {
   const requests = useQuery(leaveRequestsQuery({ sent: 1 }));
   const sent = requests.data?.filter((leave) => leave.student === student.id);

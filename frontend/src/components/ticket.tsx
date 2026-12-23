@@ -10,9 +10,6 @@ const PIN_COLOUR: Record<Pin, string> = {
   alert: "var(--color-pin-alert)",
 };
 
-/** A record with a lifecycle as a pinned ticket (DESIGN.md, brand layer): ticket stock with a
- * 1.5px ink edge, a hatched offset, a pin on the top edge, and the state word in the display
- * face. Not for rows of a table. */
 export function Ticket({
   pin,
   state,

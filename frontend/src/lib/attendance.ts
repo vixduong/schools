@@ -30,7 +30,6 @@ export function shiftDay(day: string, days: number): string {
   return format(addDays(new Date(`${day}T00:00:00`), days), DAY_FORMAT);
 }
 
-/** "2026-11-04" to "04/11/2026" (dd/mm/yyyy, DESIGN.md). */
 export function viDate(day: string, withYear = true): string {
   const [year, month, date] = day.split("-");
   return withYear ? `${date}/${month}/${year}` : `${date}/${month}`;

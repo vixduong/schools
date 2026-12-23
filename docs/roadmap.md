@@ -1,6 +1,6 @@
 # Roadmap
 
-Decided in the ticket *Which features belong to each phase of the roadmap?* (`.scratch/school-platform/issues/05-phased-roadmap.md`). Phases are ordered by dependency, without time estimates; the team is 1–2 developers. Terms follow `GLOSSARY.md`; roles and permissions follow `docs/roles.md`; the stack follows `docs/tech-stack.md`; the UI follows `DESIGN.md`.
+Decided in the ticket *Which features belong to each phase of the roadmap?* (`.scratch/school-platform/issues/05-phased-roadmap.md`). Phases are ordered by dependency, without time estimates; the team is 1–2 developers. Terms follow `GLOSSARY.md`; roles and permissions follow `docs/roles.md`; the stack follows `docs/tech-stack.md`.
 
 **Done means**: at least one pilot School runs the phase's features for a full term with no paper or Excel kept in parallel, and no lost or wrong scores. Phase 0 has no pilot; it is done when phase 1a can be built on it without changing its model.
 
@@ -28,7 +28,7 @@ What every later phase stands on.
 - Excel import of staff, students and Guardians with a row-error preview and one-transaction commit.
 - Audit log; operator support access granted by the School, time-limited and logged.
 - Observability (OpenTelemetry → Grafana Cloud Singapore, alerts), backups with a restore drill.
-- Frontend shell and component set from `DESIGN.md` (both modes); permission matrix as tests.
+- Frontend shell and component set (both modes); permission matrix as tests.
 - Operator tools: create a School, its subdomain and its first School admin.
 
 ## Phase 1: MVP for Lower and Upper Secondary

@@ -37,7 +37,7 @@ One repository, two apps: `backend/` (Django) and `frontend/` (React). The contr
 |---|---|
 | App | React SPA, Vite, TypeScript |
 | Routing, data | TanStack Router (state in the URL), TanStack Query, TanStack Table |
-| UI | Tailwind v4 + shadcn/ui, tokens and rules from `DESIGN.md` |
+| UI | Tailwind v4 + shadcn/ui |
 | Forms | TanStack Form + Zod (Standard Schema validators; Zod 3.24 or later) |
 | API client | types generated with `openapi-typescript` from the backend schema |
 | Dates | shadcn `Calendar` (react-day-picker), `vi` locale, weeks from Monday, `dd/MM/yyyy` |
