@@ -7,8 +7,9 @@ FAILED = "fail"
 
 def year(rules, terms_in_year, first, second, exception):
     """(level, state, reason, excepted). `first` and `second`: the semesters' levels (None when
-    not rated). `exception`: the level of the current conduct exception, or None; it applies only
-    when the table gives `fail` (Art. 13), and `excepted` says it did."""
+    not rated). `exception`: the level of the current conduct exception, or None; the caller passes
+    only one entered after the current rating of `second`. It applies only when the table gives
+    `fail` (Art. 13), and `excepted` says it did."""
     if terms_in_year != 2:
         return None, "unavailable", "terms", False
     try:

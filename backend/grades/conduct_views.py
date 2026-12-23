@@ -1,6 +1,8 @@
 """Conduct rating (docs/slices/1b-slice-3.md): the homeroom teacher rates the class's students for a
-term, the principal board enters the exception after summer training. The database holds every
-rule (grades migration 0009); the year's rating is calculated (`conduct.py`)."""
+term, the principal board enters the exception after summer training. The database holds the write
+rules (grades migrations 0009 and 0010); the year's rating is calculated (`conduct.py`), and with
+it two rules live here: an exception needs a year the table fails, and one older than the current
+rating no longer applies."""
 
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
