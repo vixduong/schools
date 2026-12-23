@@ -31,6 +31,10 @@ Order follows dependencies. Slice 1 changes phase 1's core table rules and slice
 - **P8**: all fifteen qualities and competencies are asked in every Grade, technology and informatics too.
 - **P9**: a class with no tested subject counted gets no annual rating: the setup is incomplete, since every class has Tiếng Việt and Toán.
 - **P7**: which Grade has a test in which subject follows the curriculum: a foreign language and Tin học và Công nghệ from Grade 3, Khoa học and Lịch sử và Địa lí in Grades 4 and 5.
+- **P10**: the Primary report card holds the end of the year only (level, test score, comment, qualities, competencies, rating, award). Assumed from the paper card; the Ministry's Primary appendix was not read.
+- **P11**: a teacher signs each subject in its own request, also the homeroom teacher who teaches most of them.
+- **P12**: a Guardian sees comments, qualities and competencies once the semester is locked, those of mid-term too: they have no release step of their own, as levels and scores do.
+- **P13**: a subject taught in semester 1 only does not hold a Primary year open; it is listed.
 - **P6**: a disability plan's waived subject ("Miễn") is not modelled; such a student shows "chưa đủ dữ liệu" until it is.
 
 ## Not in phase 2

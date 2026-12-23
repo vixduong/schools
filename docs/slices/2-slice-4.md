@@ -1,0 +1,50 @@
+# Phase 2, slice 4: Primary report card
+
+Slice 4 of `docs/phase-2.md`. Standing rules as slice 1; Circular 70/2026 as `docs/slices/1b-slice-6.md` and `1b-slice-7.md`, which this slice extends and does not repeat; Circular 27/2020 as amended by 89/2026 Art. 9 (subject teachers sign their own subject, then the homeroom teacher signs the class record).
+
+Two parts, each committed on its own: **Part A, backend**, then **Part B, frontend**.
+
+Done when a Primary class's cards run through the chain against the fake provider and their PDF and XML are built, and no secondary card, hash or file changes.
+
+## What the card says (P10, P11 in `docs/phase-2.md`)
+
+`ReportCard.snapshot` of a Primary class has `"form": "primary"` (`PrimarySnapshotSerializer`); a secondary one keeps its shape, without `form`, byte for byte. Everything is of the **end of the year**, the last term's end checkpoint:
+
+- School, school year, class, homeroom teachers, the student (the same fields as today), absent sessions, the profile version's id and source.
+- Per counted subject: name, teachers, level, end-of-year test score (null for a subject without a test), the gradebook comment of the last term, `carried` when the level or the score is the previous School's.
+- `traits`: per group the code, **name and level** of each of the fifteen, and the two comments (qualities, competencies). Names are copied: a later profile version must not reword an old card.
+- The annual rating, completion (`promoted`, `completed`, `pending`: "chờ xét lại") and the award, with "Học sinh Tiêu biểu" only when it is given.
+
+Not on the card: mid-term values, semester 1, who entered what.
+
+## Making (`snapshot.py`)
+
+- `make` takes a Primary class. The values come from `primary_results` for the class and year; no second calculation. A student whose year is not `final` is returned with `rating` or `rules` as the reason; `first_semester_open` and `card_in_other_class` as today.
+- Trigger `reportcard_class_is_secondary` (the name stays) becomes: a Preschool class is refused, and `snapshot->>'form'` is `primary` exactly for a Primary class.
+- Locks, semesters, one live card, revoke and re-issue, attendance and term-date holds: the same triggers; a test proves each on a Primary class.
+- **New hold:** no `PrimaryAward` row for a student with a live card of that year (trigger `primaryaward_report_card_open`, on the pattern of `conductexception_report_card_open`, the same lock order; the award view answers with the constraint). The way out is the same: revoke, correct, make again.
+
+## Signing
+
+Unchanged: `signed_payload` reads the subject's part or the whole snapshot. A homeroom teacher who teaches eight subjects signs eight times and once for the class: one request is one subject (P11). `to-sign` shows level, score and comment for a Primary subject.
+
+## Files
+
+- PDF: one template per form with a shared base (head, signatures, foot). Subjects: Môn học, Mức đạt được, Điểm kiểm tra, Nhận xét; then Phẩm chất, Năng lực, Kết quả.
+- XML: the same frame with the Primary content; the schema in the repo gains the Primary part. **Unverified**, as slice 7 says: Decision 3016 has a separate appendix for Primary that we do not have.
+- The code words come from the snapshot's names or from `wording.py`; an unknown code raises.
+
+## Screen (Part B)
+
+- `/classes/$classId/report-cards`, opened card and `/sign`: the Primary content by `form`; the lists, chain, revoke, build and download do not change. The link **Học bạ** is offered for a Primary class too.
+- The award switch on the results page has words for a live card.
+
+## Checks
+
+1. `make check` green; new tests seen failing first; a frozen secondary snapshot in the tests keeps its hash.
+2. Backend: every fixture case A to P of slice 3 that is final makes a card saying so; not final is refused with its reason; Grade 5; carried cells; a subject without a test; comments with markup; the form trigger by direct INSERT both ways; each hold; the chain end to end; PDF and XML built, viewed, re-run builds nothing; roles; RLS; query counts.
+3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed.
+
+## Not in this slice
+
+Mid-term slips for Guardians; the Ministry's Primary display template; hand-over of Grade 5; signing many subjects in one confirmation; Guardian access (slice 5).
