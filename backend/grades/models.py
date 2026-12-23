@@ -276,6 +276,106 @@ def semester_hold(school_id, class_id, term_id) -> bool:
         return cursor.fetchone()[0]
 
 
+class ConductLevel(models.TextChoices):
+    """A conduct rating's level (Circular 22/2021 Art. 8), best first."""
+
+    GOOD = "good"  # Tốt
+    FAIR = "fair"  # Khá
+    PASS = "pass"  # Đạt
+    FAIL = "fail"  # Chưa đạt
+
+
+class ConductRating(TenantModel):
+    """A student's conduct rating for a term, set by the homeroom teacher (GLOSSARY "Conduct
+    rating"). Append-only: INSERT and SELECT only; the latest row by id per student x term is
+    current, whatever its class. The class is Lower or Upper Secondary
+    (`conductrating_secondary_level`). A row is either of a student in the class on the term's last
+    day, or today while it runs (`conductrating_student_in_class`), or `carried`: the previous
+    School's rating of a term before the student arrived in the class
+    (`conductrating_student_in_class`). Neither is written under the semester lock
+    (`conductrating_semester_open`; for a carried row, the lock of the term of arrival). The term
+    and the class belong to `school_year`. The level and the comment are hidden from the audit log:
+    the School admin reads it and sees no student results."""
+
+    school_year = models.ForeignKey(
+        "schools.SchoolYear", on_delete=models.PROTECT, db_constraint=False
+    )
+    term = models.ForeignKey("schools.Term", on_delete=models.PROTECT, db_constraint=False)
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False
+    )
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    level = models.CharField(max_length=10, choices=ConductLevel)
+    comment = models.CharField(max_length=500, blank=True, default="")
+    carried = models.BooleanField(default=False)
+    rated_by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    rated_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="conductrating_school_id_key"),
+            models.CheckConstraint(
+                condition=Q(level__in=["good", "fair", "pass", "fail"]),
+                name="conductrating_level_is_known",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["school", "student", "term", "id"], name="conductrating_current")
+        ]
+
+    def __str__(self):
+        return f"{self.student_id}/{self.term_id}: {self.level}"
+
+
+class ConductException(TenantModel):
+    """The principal board's re-rating of a student's year after summer training (Art. 13), with a
+    reason. Append-only: INSERT and SELECT only; the latest row by id per student x year is
+    current, and `fail` undoes a wrong one. Entered once the year's last term is locked for the
+    class and the student's current rating of it there is `fail`
+    (`conductexception_after_failed_year`). The level and the reason are hidden from the audit
+    log."""
+
+    school_year = models.ForeignKey(
+        "schools.SchoolYear", on_delete=models.PROTECT, db_constraint=False
+    )
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False
+    )
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    level = models.CharField(max_length=10, choices=ConductLevel)
+    reason = models.CharField(max_length=500)
+    entered_by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    entered_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="conductexception_school_id_key"),
+            models.CheckConstraint(
+                condition=Q(level__in=["good", "fair", "pass", "fail"]),
+                name="conductexception_level_is_known",
+            ),
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="conductexception_reason_not_blank"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["school", "student", "school_year", "id"], name="conductexception_current"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.student_id}/{self.school_year_id}: {self.level}"
+
+
 def transfer_path(instance, filename):
     """The view names the file (`<school_id>/transfers/<uuid>.<ext>`); the client's name is never
     a storage key."""

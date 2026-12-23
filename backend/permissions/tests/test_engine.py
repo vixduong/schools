@@ -536,6 +536,12 @@ def test_teachers_read_every_class_but_write_only_in_their_own_scope(world):
     assert can(hr, "conduct.rate", world.targets["class_7a"])
 
 
+def test_only_the_principal_board_enters_a_conduct_exception(world):
+    klass = world.targets["class_7a"]
+    allowed = {role for role, a in world.actors.items() if can(a, "conduct.exception", klass)}
+    assert allowed == {"principal_board"}
+
+
 def test_sensitive_details_are_for_the_homeroom_teacher_of_the_class_the_board_and_the_admin(world):
     s1, s2, s3 = (world.targets[f"student_s{n}"] for n in (1, 2, 3))
     view = "student_profile.view_sensitive"

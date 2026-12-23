@@ -2,6 +2,8 @@
 and takes the lock off again. The database holds every rule (grades migrations 0007 and 0008)."""
 
 from django.db import connection
+from django.db.models import Count
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
@@ -16,7 +18,8 @@ from schools.models import SchoolClass
 from schools.views import database_rules
 
 from . import serializers
-from .models import SemesterLockStep, SemesterSubjectState
+from .conduct_views import rateable_enrollments
+from .models import ConductRating, SemesterLockStep, SemesterSubjectState
 from .views import SECONDARY
 
 LOCK, UNLOCK = SemesterLockStep.Action.LOCK, SemesterLockStep.Action.UNLOCK
@@ -53,6 +56,30 @@ def subjects_of(term, classes):
     return found
 
 
+def closed_of(term, classes):
+    """The classes the term is closed for (SQL `semester_is_locked`: its own lock or a later
+    term's), in one query."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT k.id FROM unnest(%s::bigint[]) AS k(id) WHERE semester_is_locked(%s, k.id, %s)",
+            [[klass.pk for klass in classes], term.school_id, term.pk],
+        )
+        return {klass for (klass,) in cursor.fetchall()}
+
+
+def unrated_of(term, classes):
+    """{class id: its students who can be rated for the term and are not}, in one query."""
+    rated = ConductRating.objects.filter(term=term).values("student_id")
+    return dict(
+        rateable_enrollments(term, timezone.localdate())
+        .filter(school_class__in=classes)
+        .exclude(student_id__in=rated)
+        .values_list("school_class_id")
+        .annotate(count=Count("id"))
+        .order_by()
+    )
+
+
 def entries(request, term, classes):
     """The list's entry of every class, in a fixed number of queries."""
     steps = {klass.pk: [] for klass in classes}
@@ -63,17 +90,21 @@ def entries(request, term, classes):
     ):
         steps[step.school_class_id].append(step)
     subjects = subjects_of(term, classes)
+    unrated = unrated_of(term, classes)
+    closed = closed_of(term, classes)
     actor = Actor.of(request)
     data = []
     for klass in classes:
         own = steps[klass.pk]
         locked = bool(own) and own[-1].action == LOCK
         next_step = UNLOCK if locked else LOCK
+        offered = locked or klass.pk not in closed  # no lock of a term a later lock closed
         data.append(
             {
                 "school_class": klass.pk,
                 "class_name": klass.name,
                 "locked": locked,
+                "closed": klass.pk in closed,
                 "steps": [
                     {
                         "action": step.action,
@@ -84,7 +115,10 @@ def entries(request, term, classes):
                     for step in own
                 ],
                 "subjects": subjects[klass.pk],
-                "can": [next_step] if can(actor, f"semester.{next_step}", klass) else [],
+                "can": [next_step]
+                if offered and can(actor, f"semester.{next_step}", klass)
+                else [],
+                "unrated": unrated.get(klass.pk, 0),
             }
         )
     return serializers.SemesterLockSerializer(data, many=True).data

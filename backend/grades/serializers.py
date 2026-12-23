@@ -5,6 +5,7 @@ from schools.models import SchoolClass, Subject, Term
 
 from .models import (
     CarriedResult,
+    ConductLevel,
     Gradebook,
     GradebookColumn,
     GradebookStep,
@@ -459,17 +460,21 @@ class SemesterSubjectSerializer(serializers.Serializer):
 
 
 class SemesterLockSerializer(serializers.Serializer):
-    """A class in a term: `locked` by its own latest step, and `can`, the step this member may
-    take from there (not whether the gradebooks are ready)."""
+    """A class in a term: `locked` by its own latest step, `closed` by that or a later term's,
+    and `can`, the step this member may take from there (no lock of a closed term; not whether
+    the gradebooks are ready). `unrated`: how many students of the
+    class who can be rated have no conduct rating in the term (it does not block a lock)."""
 
     school_class = serializers.IntegerField()
     class_name = serializers.CharField()
     locked = serializers.BooleanField()
+    closed = serializers.BooleanField()
     steps = SemesterLockStepSerializer(many=True)
     subjects = SemesterSubjectSerializer(many=True)
     can = serializers.ListField(
         child=serializers.ChoiceField(choices=SemesterLockStep.Action.choices)
     )
+    unrated = serializers.IntegerField()
 
 
 class SemesterRefusedSerializer(serializers.Serializer):
@@ -482,5 +487,146 @@ class SemesterRefusedSerializer(serializers.Serializer):
     status = serializers.ListField(child=serializers.CharField(), required=False)
     reason = serializers.ListField(child=serializers.CharField(), required=False)
     term = serializers.ListField(child=serializers.CharField(), required=False)
+    school_class = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+MAX_RATINGS_PER_SAVE = 200
+CONDUCT_STATES = ["final", "missing", "unavailable"]
+
+
+class ConductRatingInputSerializer(serializers.Serializer):
+    """One rating to save. `expected` is the id of the student's current rating of the term as the
+    client last saw it (null without one). With `carried_term` the rating is the previous School's
+    for that earlier term, of a student who arrived after it."""
+
+    student = serializers.IntegerField()
+    level = serializers.ChoiceField(choices=ConductLevel.choices)
+    comment = serializers.CharField(max_length=500, allow_blank=True, default="")
+    expected = serializers.IntegerField(allow_null=True)
+    carried_term = serializers.IntegerField(required=False)
+
+
+class SaveConductSerializer(LockSemesterSerializer):
+    """`PUT conduct/`."""
+
+    ratings = ConductRatingInputSerializer(
+        many=True, allow_empty=False, max_length=MAX_RATINGS_PER_SAVE
+    )
+
+    def validate(self, attrs):
+        keys = [(r["student"], r.get("carried_term")) for r in attrs["ratings"]]
+        if len(set(keys)) != len(keys):
+            raise serializers.ValidationError({"ratings": ["duplicate"]})
+        return attrs
+
+
+class ConductHistoryQuerySerializer(LockSemesterSerializer):
+    """`GET conduct/history/?term=&school_class=&student=`."""
+
+    student = serializers.IntegerField()
+
+
+class CurrentRatingSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    level = serializers.ChoiceField(choices=ConductLevel.choices)
+    comment = serializers.CharField(allow_blank=True)
+    rated_by_name = serializers.CharField()
+    rated_at = serializers.DateTimeField()
+
+
+class ConductHistorySerializer(CurrentRatingSerializer):
+    carried = serializers.BooleanField()
+
+
+class FirstSemesterSerializer(serializers.Serializer):
+    """The semester 1 rating (`id` and `level` null without one). `can_carry`: this member may
+    enter the previous School's, the student having arrived after that term."""
+
+    id = serializers.IntegerField(allow_null=True)
+    level = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+    carried = serializers.BooleanField()
+    can_carry = serializers.BooleanField()
+
+
+class ConductExceptionSerializer(serializers.Serializer):
+    level = serializers.ChoiceField(choices=ConductLevel.choices)
+    reason = serializers.CharField()
+    by_name = serializers.CharField()
+    at = serializers.DateTimeField()
+
+
+class ConductYearSerializer(serializers.Serializer):
+    """The year's rating (`grades/conduct.py`, never stored). `reason` explains `missing`
+    (`no_first`, `no_second`) and `unavailable` (`terms`, `rules`); `exception` is the one
+    that replaced a Chưa đạt year."""
+
+    level = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+    state = serializers.ChoiceField(choices=CONDUCT_STATES)
+    reason = serializers.ChoiceField(
+        choices=["no_first", "no_second", "terms", "rules"], allow_null=True
+    )
+    exception = ConductExceptionSerializer(allow_null=True)
+
+
+class ConductStudentSerializer(serializers.Serializer):
+    """`first_semester` and `year` are null outside the year's last term."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    left_on = serializers.DateField(allow_null=True)
+    rateable = serializers.BooleanField()
+    rating = CurrentRatingSerializer(allow_null=True)
+    first_semester = FirstSemesterSerializer(allow_null=True)
+    year = ConductYearSerializer(allow_null=True)
+
+
+class ConductSheetSerializer(serializers.Serializer):
+    """A class's conduct in a term: the students enrolled in it during the term, by name.
+    `can_rate` and `can_except` are the member's matrix actions, whatever the lock."""
+
+    locked = serializers.BooleanField()
+    can_rate = serializers.BooleanField()
+    can_except = serializers.BooleanField()
+    last_term = serializers.BooleanField()
+    students = ConductStudentSerializer(many=True)
+
+
+class ConductErrorSerializer(serializers.Serializer):
+    student = serializers.IntegerField()
+    code = serializers.ChoiceField(choices=["conflict", "not_in_class", "not_arrived"])
+
+
+class ConductRefusedSerializer(serializers.Serializer):
+    """The 400 of a save: `ratings` (each failing row, nothing saved; or `duplicate`), `status`
+    (`semester_locked`), `term` (`not_in_class_year`), `school_class` (`not_secondary`), a
+    field error of the body, or `constraint`."""
+
+    ratings = ConductErrorSerializer(many=True, required=False)
+    status = serializers.ListField(child=serializers.CharField(), required=False)
+    term = serializers.ListField(child=serializers.CharField(), required=False)
+    school_class = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class ConductExceptionInputSerializer(serializers.Serializer):
+    """`POST conduct/exceptions/`: `fail` undoes a wrong one."""
+
+    school_class = serializers.PrimaryKeyRelatedField(
+        queryset=SchoolClass.objects.select_related("grade__level")
+    )
+    student = serializers.IntegerField()
+    level = serializers.ChoiceField(choices=ConductLevel.choices)
+    reason = required_text()
+
+
+class ConductExceptionRefusedSerializer(serializers.Serializer):
+    """`student` (`year_not_failed`), `status` (`semester_open`), `reason` (`required`,
+    `too_long`), `school_class` (`not_secondary`), a field error of the body, or
+    `constraint`."""
+
+    student = serializers.ListField(child=serializers.CharField(), required=False)
+    status = serializers.ListField(child=serializers.CharField(), required=False)
+    reason = serializers.ListField(child=serializers.CharField(), required=False)
     school_class = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)

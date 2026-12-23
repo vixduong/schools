@@ -3,6 +3,7 @@ students, and helpers (as fixtures, so no test file imports another). Everything
 role (`as_app_role`), like production requests."""
 
 import importlib
+import threading
 import time
 from datetime import timedelta
 
@@ -10,7 +11,7 @@ import psycopg
 import pytest
 from django.apps import apps
 from django.conf import settings
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, connections
 from django.utils import timezone
 
 from accounts.models import RoleAssignment
@@ -56,10 +57,12 @@ def profile_versions(transactional_db):
     table, so they are rebuilt by running the migrations' own data steps (as the owner)."""
     seed = importlib.import_module("schools.migrations.0004_seed_secondary_assessment_profile")
     start = importlib.import_module("schools.migrations.0007_secondary_profile_from_2024")
+    conduct = importlib.import_module("schools.migrations.0012_secondary_profile_conduct")
     with owner_role():
         AssessmentProfileVersion.objects.all().delete()
         seed.seed(apps, None)
         start.apply(apps, None)
+        conduct.apply(apps, None)
 
 
 def teach(school, membership, subject, klass):
@@ -382,3 +385,26 @@ def lock_wait(second_conn):
         raise AssertionError("no session is waiting for a lock")
 
     return wait
+
+
+def behind(app_conn, lock_wait, school, sql, params, request):
+    """Runs `sql` in an open transaction, then `request()` which must wait for it; commits and
+    returns the response."""
+    app_conn.execute("BEGIN")
+    app_conn.execute("SELECT set_config('app.school_id', %s, true)", [str(school.pk)])
+    app_conn.execute(sql, params)
+    results = {}
+
+    def run():
+        try:
+            results["response"] = request()
+        finally:
+            connections.close_all()
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    lock_wait()
+    assert thread.is_alive()
+    app_conn.execute("COMMIT")
+    thread.join(10)
+    return results["response"]

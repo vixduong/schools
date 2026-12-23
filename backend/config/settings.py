@@ -151,6 +151,7 @@ SPECTACULAR_SETTINGS = {
         "GradebookStatusEnum": "grades.models.Gradebook.Status",
         "GradebookStepActionEnum": "grades.models.GradebookStep.Action",
         "SemesterLockActionEnum": "grades.models.SemesterLockStep.Action",
+        "ConductLevelEnum": "grades.models.ConductLevel",
         # An average's `state` keeps its name beside the semester lock's.
         "StateEnum": "grades.serializers.AVERAGE_STATES",
         "SemesterSubjectStateEnum": "grades.models.SemesterSubjectState",

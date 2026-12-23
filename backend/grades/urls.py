@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import lock_views, views
+from . import conduct_views, lock_views, views
 
 urlpatterns = [
     path("gradebooks/", views.GradebooksView.as_view(), name="gradebooks"),
@@ -45,4 +45,11 @@ urlpatterns = [
     path("semester-locks/", lock_views.SemesterLocksView.as_view(), name="semester-locks"),
     path("semester-locks/lock/", lock_views.LockSemesterView.as_view(), name="semester-lock"),
     path("semester-locks/unlock/", lock_views.UnlockSemesterView.as_view(), name="semester-unlock"),
+    path("conduct/", conduct_views.ConductView.as_view(), name="conduct"),
+    path("conduct/history/", conduct_views.ConductHistoryView.as_view(), name="conduct-history"),
+    path(
+        "conduct/exceptions/",
+        conduct_views.ConductExceptionView.as_view(),
+        name="conduct-exceptions",
+    ),
 ]

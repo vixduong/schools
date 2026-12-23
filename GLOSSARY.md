@@ -82,6 +82,14 @@ _Avoid_: Imported average, transferred average
 The principal board's closing of one term for one class. While it holds, no gradebook of that class and term is opened or changed and no conduct rating changes. It also closes the earlier terms of the same year for that class. Unlocking needs the duty that reopens gradebooks, and a reason.
 _Avoid_: Freeze, closing the term (a term itself is not closed), khóa sổ (in English text)
 
+**Conduct rating** (kết quả rèn luyện):
+One of four levels per student per term, set by the homeroom teacher; not a score. Codes and labels: `good` Tốt, `fair` Khá, `pass` Đạt, `fail` Chưa đạt. The year's rating (year conduct) is derived from the two semesters by the table in the Assessment Profile Version, never stored.
+_Avoid_: Behaviour score, hạnh kiểm (in English text), discipline mark
+
+**Conduct exception**:
+The principal board's re-rating of a student after summer training (Circular 22/2021 Art. 13), with a reason. It replaces the year conduct only while that is Chưa đạt.
+_Avoid_: Override, appeal
+
 **Assessment Profile**:
 The rules for how students in one Level are assessed: numeric scores with weights, achievement levels with comments, or developmental observation. Attached to a Level, never to a School as a whole.
 _Avoid_: Grading scheme, grading config

@@ -1113,6 +1113,215 @@
                 }
             }
         },
+        "/api/setup/conduct/": {
+            "get": {
+                "operationId": "setup_conduct_retrieve",
+                "description": "GET: a class's sheet for a term (`conduct.rate`, the principal board reads). PUT: save\nratings, all or nothing (the class's homeroom teacher).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "term",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConductSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "setup_conduct_update",
+                "description": "GET: a class's sheet for a term (`conduct.rate`, the principal board reads). PUT: save\nratings, all or nothing (the class's homeroom teacher).",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveConduct"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveConduct"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveConduct"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConductSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConductRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/conduct/exceptions/": {
+            "post": {
+                "operationId": "setup_conduct_exceptions_create",
+                "description": "The principal board's re-rating of a Chưa đạt year after summer training.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConductExceptionInput"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConductExceptionInput"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConductExceptionInput"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConductException"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConductExceptionRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/conduct/history/": {
+            "get": {
+                "operationId": "setup_conduct_history_list",
+                "description": "A student's ratings of a term, oldest first: all of them for a student rateable in the\nclass, otherwise only this class's own.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "student",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "term",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ConductHistory"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/enrollments/": {
             "get": {
                 "operationId": "setup_enrollments_list",
@@ -7048,6 +7257,370 @@
                 "type": "string",
                 "description": "* `regular` - Regular\n* `mid_term` - Mid Term\n* `end_term` - End Term"
             },
+            "ConductError": {
+                "type": "object",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/ConductErrorCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "student"
+                ]
+            },
+            "ConductErrorCodeEnum": {
+                "enum": [
+                    "conflict",
+                    "not_in_class",
+                    "not_arrived"
+                ],
+                "type": "string",
+                "description": "* `conflict` - conflict\n* `not_in_class` - not_in_class\n* `not_arrived` - not_arrived"
+            },
+            "ConductException": {
+                "type": "object",
+                "properties": {
+                    "level": {
+                        "$ref": "#/components/schemas/ConductLevelEnum"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "at",
+                    "by_name",
+                    "level",
+                    "reason"
+                ]
+            },
+            "ConductExceptionInput": {
+                "type": "object",
+                "description": "`POST conduct/exceptions/`: `fail` undoes a wrong one.",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "student": {
+                        "type": "integer"
+                    },
+                    "level": {
+                        "$ref": "#/components/schemas/ConductLevelEnum"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "level",
+                    "reason",
+                    "school_class",
+                    "student"
+                ]
+            },
+            "ConductExceptionRefused": {
+                "type": "object",
+                "description": "`student` (`year_not_failed`), `status` (`semester_open`), `reason` (`required`,\n`too_long`), `school_class` (`not_secondary`), a field error of the body, or\n`constraint`.",
+                "properties": {
+                    "student": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "reason": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ConductHistory": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "level": {
+                        "$ref": "#/components/schemas/ConductLevelEnum"
+                    },
+                    "comment": {
+                        "type": "string"
+                    },
+                    "rated_by_name": {
+                        "type": "string"
+                    },
+                    "rated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "carried": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "carried",
+                    "comment",
+                    "id",
+                    "level",
+                    "rated_at",
+                    "rated_by_name"
+                ]
+            },
+            "ConductLevelEnum": {
+                "enum": [
+                    "good",
+                    "fair",
+                    "pass",
+                    "fail"
+                ],
+                "type": "string",
+                "description": "* `good` - Good\n* `fair` - Fair\n* `pass` - Pass\n* `fail` - Fail"
+            },
+            "ConductRatingInput": {
+                "type": "object",
+                "description": "One rating to save. `expected` is the id of the student's current rating of the term as the\nclient last saw it (null without one). With `carried_term` the rating is the previous School's\nfor that earlier term, of a student who arrived after it.",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "level": {
+                        "$ref": "#/components/schemas/ConductLevelEnum"
+                    },
+                    "comment": {
+                        "type": "string",
+                        "default": "",
+                        "maxLength": 500
+                    },
+                    "expected": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "carried_term": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "expected",
+                    "level",
+                    "student"
+                ]
+            },
+            "ConductRefused": {
+                "type": "object",
+                "description": "The 400 of a save: `ratings` (each failing row, nothing saved; or `duplicate`), `status`\n(`semester_locked`), `term` (`not_in_class_year`), `school_class` (`not_secondary`), a\nfield error of the body, or `constraint`.",
+                "properties": {
+                    "ratings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ConductError"
+                        }
+                    },
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "term": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ConductSheet": {
+                "type": "object",
+                "description": "A class's conduct in a term: the students enrolled in it during the term, by name.\n`can_rate` and `can_except` are the member's matrix actions, whatever the lock.",
+                "properties": {
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "can_rate": {
+                        "type": "boolean"
+                    },
+                    "can_except": {
+                        "type": "boolean"
+                    },
+                    "last_term": {
+                        "type": "boolean"
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ConductStudent"
+                        }
+                    }
+                },
+                "required": [
+                    "can_except",
+                    "can_rate",
+                    "last_term",
+                    "locked",
+                    "students"
+                ]
+            },
+            "ConductStudent": {
+                "type": "object",
+                "description": "`first_semester` and `year` are null outside the year's last term.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "left_on": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "rateable": {
+                        "type": "boolean"
+                    },
+                    "rating": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CurrentRating"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "first_semester": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FirstSemester"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "year": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductYear"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "first_semester",
+                    "id",
+                    "left_on",
+                    "name",
+                    "rateable",
+                    "rating",
+                    "year"
+                ]
+            },
+            "ConductYear": {
+                "type": "object",
+                "description": "The year's rating (`grades/conduct.py`, never stored). `reason` explains `missing`\n(`no_first`, `no_second`) and `unavailable` (`terms`, `rules`); `exception` is the one\nthat replaced a Chưa đạt year.",
+                "properties": {
+                    "level": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/ConductYearStateEnum"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductYearReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "exception": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductException"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "exception",
+                    "level",
+                    "reason",
+                    "state"
+                ]
+            },
+            "ConductYearReasonEnum": {
+                "enum": [
+                    "no_first",
+                    "no_second",
+                    "terms",
+                    "rules"
+                ],
+                "type": "string",
+                "description": "* `no_first` - no_first\n* `no_second` - no_second\n* `terms` - terms\n* `rules` - rules"
+            },
+            "ConductYearStateEnum": {
+                "enum": [
+                    "final",
+                    "missing",
+                    "unavailable"
+                ],
+                "type": "string",
+                "description": "* `final` - final\n* `missing` - missing\n* `unavailable` - unavailable"
+            },
             "CurrentEntry": {
                 "type": "object",
                 "description": "A cell's current entry, shown beside a conflicting save.",
@@ -7089,6 +7662,34 @@
                     "entry",
                     "result",
                     "value"
+                ]
+            },
+            "CurrentRating": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "level": {
+                        "$ref": "#/components/schemas/ConductLevelEnum"
+                    },
+                    "comment": {
+                        "type": "string"
+                    },
+                    "rated_by_name": {
+                        "type": "string"
+                    },
+                    "rated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "comment",
+                    "id",
+                    "level",
+                    "rated_at",
+                    "rated_by_name"
                 ]
             },
             "DecideLeaveRequest": {
@@ -7209,6 +7810,39 @@
                 "required": [
                     "on",
                     "school_class"
+                ]
+            },
+            "FirstSemester": {
+                "type": "object",
+                "description": "The semester 1 rating (`id` and `level` null without one). `can_carry`: this member may\nenter the previous School's, the student having arrived after that term.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "level": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "carried": {
+                        "type": "boolean"
+                    },
+                    "can_carry": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "can_carry",
+                    "carried",
+                    "id",
+                    "level"
                 ]
             },
             "GenderEnum": {
@@ -9341,6 +9975,29 @@
                     "cells"
                 ]
             },
+            "SaveConduct": {
+                "type": "object",
+                "description": "`PUT conduct/`.",
+                "properties": {
+                    "term": {
+                        "type": "integer"
+                    },
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "ratings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ConductRatingInput"
+                        }
+                    }
+                },
+                "required": [
+                    "ratings",
+                    "school_class",
+                    "term"
+                ]
+            },
             "SaveRefused": {
                 "type": "object",
                 "description": "The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`\n(`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`, `semester_locked`) or\n`constraint` (a rule only the database holds). A malformed body is DRF's own field errors under\n`cells`.",
@@ -9514,7 +10171,7 @@
             },
             "SemesterLock": {
                 "type": "object",
-                "description": "A class in a term: `locked` by its own latest step, and `can`, the step this member may\ntake from there (not whether the gradebooks are ready).",
+                "description": "A class in a term: `locked` by its own latest step, `closed` by that or a later term's,\nand `can`, the step this member may take from there (no lock of a closed term; not whether\nthe gradebooks are ready). `unrated`: how many students of the\nclass who can be rated have no conduct rating in the term (it does not block a lock).",
                 "properties": {
                     "school_class": {
                         "type": "integer"
@@ -9523,6 +10180,9 @@
                         "type": "string"
                     },
                     "locked": {
+                        "type": "boolean"
+                    },
+                    "closed": {
                         "type": "boolean"
                     },
                     "steps": {
@@ -9542,15 +10202,20 @@
                         "items": {
                             "$ref": "#/components/schemas/SemesterLockActionEnum"
                         }
+                    },
+                    "unrated": {
+                        "type": "integer"
                     }
                 },
                 "required": [
                     "can",
                     "class_name",
+                    "closed",
                     "locked",
                     "school_class",
                     "steps",
-                    "subjects"
+                    "subjects",
+                    "unrated"
                 ]
             },
             "SemesterLockActionEnum": {

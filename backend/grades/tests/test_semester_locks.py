@@ -32,7 +32,7 @@ from schools.tests.factories import (
 from tenancy.rls import school_scope
 from testing import B, make_account, member, owner_role, sign_in
 
-from .conftest import DAY, TODAY, teach
+from .conftest import DAY, TODAY, behind, teach
 
 BOARD, BOSS, TEACHER = "board@example.com", "boss@example.com", "t2@example.com"
 ADMIN = "admin-a@example.com"
@@ -732,29 +732,6 @@ def test_a_locked_semester_refuses_carried_results(
 # --- two at once ------------------------------------------------------------------------------
 
 
-def behind(app_conn, lock_wait, school, sql, params, request):
-    """Runs `sql` in an open transaction, then `request()` which must wait for it; commits and
-    returns the response."""
-    app_conn.execute("BEGIN")
-    app_conn.execute("SELECT set_config('app.school_id', %s, true)", [str(school.pk)])
-    app_conn.execute(sql, params)
-    results = {}
-
-    def run():
-        try:
-            results["response"] = request()
-        finally:
-            connections.close_all()
-
-    thread = threading.Thread(target=run)
-    thread.start()
-    lock_wait()
-    assert thread.is_alive()
-    app_conn.execute("COMMIT")
-    thread.join(10)
-    return results["response"]
-
-
 def test_a_reopen_that_waited_behind_a_lock_is_refused(
     schools, w, approved, step, app_conn, lock_wait
 ):
@@ -929,6 +906,7 @@ def test_the_list_names_the_steps_and_what_this_member_may_do(w, approved, lock,
         "school_class": w["7B"].pk,
         "class_name": "7B",
         "locked": False,
+        "closed": False,
         "steps": [],
         "subjects": [
             {
@@ -940,6 +918,7 @@ def test_the_list_names_the_steps_and_what_this_member_may_do(w, approved, lock,
         ]
         + [s for s in before["subjects"] if s["subject_name"] == "PE"],
         "can": ["lock"],
+        "unrated": 1,
     }
     locked = lock().json()
     assert (locked["locked"], locked["can"]) == (True, [])  # the board has no duty
@@ -950,6 +929,14 @@ def test_the_list_names_the_steps_and_what_this_member_may_do(w, approved, lock,
         ("unlock", "boss@example.com", "A mark was mistyped"),
     ]
     assert unlocked["locked"] is False
+
+
+def test_a_term_closed_by_a_later_lock_says_so_and_offers_no_lock(w, approved, lock, entry_of):
+    approved(term=w["hk2"])  # HK I has no score: HK II locks without it
+    assert lock(w["hk2"]).status_code == 200
+    first, second = entry_of(), entry_of(w["hk2"])
+    assert (first["locked"], first["closed"], first["can"]) == (False, True, [])
+    assert (second["locked"], second["closed"]) == (True, True)
 
 
 def test_the_list_takes_a_fixed_number_of_queries(

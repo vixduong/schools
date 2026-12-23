@@ -498,7 +498,10 @@ class AssessmentProfileVersion(models.Model):
               "scored_at_least": {"subjects": 6, "score": 8.0},
               "no_scored_below": null},
              ...],
-         "rating_adjustment": "<text>"}
+         "rating_adjustment": "<text>",
+         "conduct": {                        # kết quả rèn luyện (schools.0012)
+             "levels": ["good", "fair", "pass", "fail"],
+             "year": {"<semester 2>": {"<semester 1>": "<year>"}}}}   # all 16 pairs
 
     Other Level kinds define their own shape under their own `schema` number."""
 
@@ -526,6 +529,21 @@ class AssessmentProfileVersion(models.Model):
 
     def __str__(self):
         return f"{self.level_kind} from {self.effective_from}"
+
+    @classmethod
+    def in_force_for(cls, school_class):
+        """The version of the class's Level kind in force on its school year's first day, or
+        None."""
+        starts_on = school_class.school_year.starts_on
+        return (
+            cls.objects.filter(
+                Q(effective_to__isnull=True) | Q(effective_to__gte=starts_on),
+                level_kind=school_class.grade.level.kind,
+                effective_from__lte=starts_on,
+            )
+            .order_by("-effective_from")
+            .first()
+        )
 
 
 class ImportBatch(TenantModel):

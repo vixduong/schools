@@ -1,0 +1,368 @@
+"""Conduct rating (docs/slices/1b-slice-3.md): the homeroom teacher rates the class's students for a
+term, the principal board enters the exception after summer training. The database holds every
+rule (grades migration 0009); the year's rating is calculated (`conduct.py`)."""
+
+from django.utils import timezone
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
+from rest_framework.generics import GenericAPIView
+from rest_framework.permissions import SAFE_METHODS
+from rest_framework.response import Response
+
+from accounts.permissions import HasMembership
+from permissions.actor import Actor
+from permissions.drf import Can
+from permissions.engine import can
+from schools.models import AssessmentProfileVersion, Enrollment, SchoolClass, Student, Term
+from schools.views import database_rules
+
+from . import conduct, serializers
+from .average_data import during
+from .models import ConductException, ConductRating, semester_is_locked
+from .views import SECONDARY
+
+
+def check_class(klass, term=None):
+    if klass.grade.level.kind not in SECONDARY:
+        raise ValidationError({"school_class": ["not_secondary"]})
+    if term is not None and term.school_year_id != klass.school_year_id:
+        raise ValidationError({"term": ["not_in_class_year"]})
+
+
+def year_terms(school_year_id):
+    return list(Term.objects.filter(school_year_id=school_year_id).order_by("starts_on", "id"))
+
+
+def rateable_enrollments(term, today):
+    """The enrollments that make a student rateable for the term: in force on its last day, or
+    today while it runs; none before it starts (trigger `conductrating_rules`)."""
+    if today < term.starts_on:
+        return Enrollment.objects.none()
+    return Enrollment.objects.in_force(min(today, term.ends_on))
+
+
+def arrivals(klass, first, terms):
+    """The students of the class whose rating of `first` is the previous School's: they arrived by
+    transfer after it ended and had no class here during it (trigger `conductrating_rules`)."""
+    later = [t.ends_on for t in terms if t.starts_on > first.ends_on]
+    if not later:
+        return set()
+    found = set(
+        Enrollment.objects.filter(
+            school_class=klass,
+            reason_started=Enrollment.ReasonStarted.TRANSFER_IN,
+            valid_from__gt=first.ends_on,
+            valid_from__lte=max(later),
+        ).values_list("student_id", flat=True)
+    )
+    had = during(first).filter(student_id__in=found).values_list("student_id", flat=True)
+    return found - set(had)
+
+
+def current_ratings(terms, student_ids):
+    """{(student id, term id): the latest rating}, whatever class gave it."""
+    rows = (
+        ConductRating.objects.filter(term__in=terms, student_id__in=student_ids)
+        .select_related("rated_by__account")
+        .order_by("student_id", "term_id", "-id")
+        .distinct("student_id", "term_id")
+    )
+    return {(row.student_id, row.term_id): row for row in rows}
+
+
+def rating_data(rating):
+    return {
+        "id": rating.pk,
+        "level": rating.level,
+        "comment": rating.comment,
+        "carried": rating.carried,
+        "rated_by_name": rating.rated_by.account.display_name,
+        "rated_at": rating.rated_at,
+    }
+
+
+def exception_data(exception):
+    return {
+        "level": exception.level,
+        "reason": exception.reason,
+        "by_name": exception.entered_by.account.display_name,
+        "at": exception.entered_at,
+    }
+
+
+def sheet(request, term, klass):
+    """The class's students of the term with their ratings, in a fixed number of queries. A
+    student not rateable here shows only what this class itself wrote."""
+    today = timezone.localdate()
+    terms = year_terms(klass.school_year_id)
+    last = terms[-1].pk == term.pk
+    first = terms[0] if last and len(terms) == 2 else None
+    periods = {}
+    for student, left_on in (
+        during(term).filter(school_class=klass).values_list("student_id", "valid_to")
+    ):
+        periods.setdefault(student, []).append(left_on)
+    rateable = set(
+        rateable_enrollments(term, today)
+        .filter(school_class=klass)
+        .values_list("student_id", flat=True)
+    )
+    students = (
+        Student.objects.filter(pk__in=periods)
+        .order_by("full_name", "id")
+        .values_list("id", "full_name")
+    )
+    ratings = current_ratings(terms, periods)
+    actor = Actor.of(request)
+    can_rate = can(actor, "conduct.rate", klass)
+    exceptions, arrived, rules = {}, set(), None
+    if last:
+        rows = (
+            ConductException.objects.filter(
+                school_year=klass.school_year_id, student_id__in=periods
+            )
+            .select_related("entered_by__account")
+            .order_by("student_id", "-id")
+            .distinct("student_id")
+        )
+        exceptions = {row.student_id: row for row in rows}
+        version = AssessmentProfileVersion.in_force_for(klass)
+        rules = version.rules if version else None
+    if first:
+        arrived = arrivals(klass, first, terms)
+    data = []
+    for pk, name in students:
+
+        def shown(row, pk=pk):
+            return row if row and (pk in rateable or row.school_class_id == klass.pk) else None
+
+        rating = shown(ratings.get((pk, term.pk)))
+        ends = periods[pk]
+        left = None
+        if pk not in rateable and None not in ends and max(ends) < min(today, term.ends_on):
+            left = max(ends)
+        entry = {
+            "id": pk,
+            "name": name,
+            "left_on": left,
+            "rateable": pk in rateable,
+            "rating": rating_data(rating) if rating else None,
+            "first_semester": None,
+            "year": None,
+        }
+        before = shown(ratings.get((pk, first.pk))) if first else None
+        if first:
+            entry["first_semester"] = {
+                "id": before.pk if before else None,
+                "level": before.level if before else None,
+                "carried": bool(before and before.carried),
+                "can_carry": can_rate and pk in arrived,
+            }
+        if last:
+            exception = shown(exceptions.get(pk))
+            level, state, reason, excepted = conduct.year(
+                rules,
+                len(terms),
+                before.level if before else None,
+                rating.level if rating else None,
+                exception.level if exception else None,
+            )
+            entry["year"] = {
+                "level": level,
+                "state": state,
+                "reason": reason,
+                "exception": exception_data(exception) if excepted else None,
+            }
+        data.append(entry)
+    return serializers.ConductSheetSerializer(
+        {
+            "locked": semester_is_locked(klass.school_id, klass.pk, term.pk),
+            "can_rate": can_rate,
+            "can_except": can(actor, "conduct.exception", klass),
+            "last_term": last,
+            "students": data,
+        }
+    ).data
+
+
+def asked_class(request, view):
+    return view.asked(request)["school_class"]
+
+
+class AskedMixin:
+    """The validated query or body, read once: the permission needs its class."""
+
+    query = body = None  # the serializers of the methods a view has
+
+    def asked(self, request):
+        if not hasattr(self, "given"):
+            if request.method in SAFE_METHODS:
+                data = self.query(data=request.query_params)
+            else:
+                data = self.body(data=request.data)
+            data.is_valid(raise_exception=True)
+            self.given = data.validated_data
+        return self.given
+
+
+TERM_AND_CLASS = [OpenApiParameter(name, int, required=True) for name in ("term", "school_class")]
+
+
+class ConductView(AskedMixin, GenericAPIView):
+    """GET: a class's sheet for a term (`conduct.rate`, the principal board reads). PUT: save
+    ratings, all or nothing (the class's homeroom teacher)."""
+
+    permission_classes = [HasMembership, Can("conduct.rate", asked_class, read=True)]
+    serializer_class = serializers.ConductSheetSerializer
+    query = serializers.LockSemesterSerializer
+    body = serializers.SaveConductSerializer
+
+    @extend_schema(parameters=TERM_AND_CLASS, responses=serializers.ConductSheetSerializer)
+    def get(self, request):
+        term, klass = self.asked(request)["term"], self.asked(request)["school_class"]
+        check_class(klass, term)
+        return Response(sheet(request, term, klass))
+
+    @extend_schema(
+        request=serializers.SaveConductSerializer,
+        responses={
+            200: serializers.ConductSheetSerializer,
+            400: serializers.ConductRefusedSerializer,
+        },
+    )
+    def put(self, request):
+        given = self.asked(request)
+        term, klass = given["term"], given["school_class"]
+        check_class(klass, term)
+        with database_rules():
+            # Saves of a class take turns with each other and with a lock step: what is read
+            # next is what the other committed.
+            SchoolClass.objects.select_for_update(no_key=True).get(pk=klass.pk)
+            if semester_is_locked(klass.school_id, klass.pk, term.pk):
+                raise ValidationError({"status": ["semester_locked"]})
+            errors, rows = self.check(request, term, klass, given["ratings"])
+            if errors:
+                return Response({"ratings": errors}, status=status.HTTP_400_BAD_REQUEST)
+            ConductRating.objects.bulk_create(rows)
+        return Response(sheet(request, term, klass))
+
+    @staticmethod
+    def check(request, term, klass, ratings):
+        """(errors, rows to write): a row is written when it differs from the current one, or
+        another class wrote that one."""
+        today = timezone.localdate()
+        terms = year_terms(klass.school_year_id)
+        rateable = set(
+            rateable_enrollments(term, today)
+            .filter(school_class=klass)
+            .values_list("student_id", flat=True)
+        )
+        earlier = {t.pk: t for t in terms if t.ends_on < term.starts_on}
+        carried_terms = {r["carried_term"] for r in ratings if "carried_term" in r}
+        arrived = {pk: arrivals(klass, earlier[pk], terms) for pk in carried_terms if pk in earlier}
+        current = current_ratings(terms, [r["student"] for r in ratings])
+        errors, rows = [], []
+        for given in ratings:
+            student, carried = given["student"], "carried_term" in given
+            term_id = given.get("carried_term", term.pk)
+            now = current.get((student, term_id))
+            code = None
+            if carried and student not in arrived.get(term_id, ()):
+                code = "not_arrived"
+            elif not carried and student not in rateable:
+                code = "not_in_class"
+            elif (now.pk if now else None) != given["expected"]:
+                code = "conflict"
+            if code:
+                errors.append({"student": student, "code": code})
+            elif now is None or (now.level, now.comment, now.school_class_id) != (
+                given["level"],
+                given["comment"],
+                klass.pk,
+            ):
+                rows.append(
+                    ConductRating(
+                        school=request.school,
+                        school_year_id=klass.school_year_id,
+                        term_id=term_id,
+                        school_class=klass,
+                        student_id=student,
+                        level=given["level"],
+                        comment=given["comment"],
+                        carried=carried,
+                        rated_by=request.membership,
+                    )
+                )
+        return errors, rows
+
+
+class ConductHistoryView(AskedMixin, GenericAPIView):
+    """A student's ratings of a term, oldest first: all of them for a student rateable in the
+    class, otherwise only this class's own."""
+
+    permission_classes = [HasMembership, Can("conduct.rate", asked_class, read=True)]
+    serializer_class = serializers.ConductHistorySerializer
+    query = serializers.ConductHistoryQuerySerializer
+
+    @extend_schema(
+        parameters=[*TERM_AND_CLASS, OpenApiParameter("student", int, required=True)],
+        responses=serializers.ConductHistorySerializer(many=True),
+    )
+    def get(self, request):
+        given = self.asked(request)
+        term, klass, student = given["term"], given["school_class"], given["student"]
+        check_class(klass, term)
+        rows = (
+            ConductRating.objects.filter(term=term, student_id=student)
+            .select_related("rated_by__account")
+            .order_by("id")
+        )
+        rateable = rateable_enrollments(term, timezone.localdate())
+        if not rateable.filter(school_class=klass, student_id=student).exists():
+            rows = rows.filter(school_class=klass)
+        data = [rating_data(row) for row in rows]
+        return Response(serializers.ConductHistorySerializer(data, many=True).data)
+
+
+class ConductExceptionView(AskedMixin, GenericAPIView):
+    """The principal board's re-rating of a Chưa đạt year after summer training."""
+
+    permission_classes = [HasMembership, Can("conduct.exception", asked_class)]
+    serializer_class = serializers.ConductExceptionSerializer
+    body = serializers.ConductExceptionInputSerializer
+
+    @extend_schema(
+        request=serializers.ConductExceptionInputSerializer,
+        responses={
+            201: serializers.ConductExceptionSerializer,
+            400: serializers.ConductExceptionRefusedSerializer,
+        },
+    )
+    def post(self, request):
+        given = self.asked(request)
+        klass, student = given["school_class"], given["student"]
+        check_class(klass)
+        with database_rules():
+            SchoolClass.objects.select_for_update(no_key=True).get(pk=klass.pk)
+            terms = year_terms(klass.school_year_id)
+            if not terms or not semester_is_locked(klass.school_id, klass.pk, terms[-1].pk):
+                raise ValidationError({"status": ["semester_open"]})
+            rating = current_ratings(terms[-1:], [student]).get((student, terms[-1].pk))
+            if (
+                rating is None
+                or rating.school_class_id != klass.pk
+                or rating.level != conduct.FAILED
+            ):
+                raise ValidationError({"student": ["year_not_failed"]})
+            exception = ConductException.objects.create(
+                school=request.school,
+                school_year_id=klass.school_year_id,
+                school_class=klass,
+                student_id=student,
+                level=given["level"],
+                reason=given["reason"],
+                entered_by=request.membership,
+            )
+        data = serializers.ConductExceptionSerializer(exception_data(exception)).data
+        return Response(data, status=status.HTTP_201_CREATED)

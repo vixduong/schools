@@ -15,6 +15,7 @@ seed_migration = importlib.import_module(
     "schools.migrations.0004_seed_secondary_assessment_profile"
 )
 start_migration = importlib.import_module("schools.migrations.0007_secondary_profile_from_2024")
+conduct_migration = importlib.import_module("schools.migrations.0012_secondary_profile_conduct")
 KINDS = ("lower_secondary", "upper_secondary")
 
 
@@ -35,6 +36,7 @@ def seeded(db):
     AssessmentProfileVersion.objects.all().delete()
     seed_migration.seed(apps, None)
     start_migration.apply(apps, None)
+    conduct_migration.apply(apps, None)
 
 
 def test_lower_and_upper_secondary_are_seeded_from_circular_22_2021(seeded):
@@ -65,6 +67,23 @@ def test_lower_and_upper_secondary_are_seeded_from_circular_22_2021(seeded):
         assert rules["year_average_uses_rounded_semester_averages"] is True
         assert getattr(decimal, rules["rounding"]) == decimal.ROUND_HALF_UP
         assert len(rules["not_modelled"]) == 2
+        assert rules["conduct"]["levels"] == ["good", "fair", "pass", "fail"]
+        assert set(rules["conduct"]["year"]) == set(rules["conduct"]["levels"])
+
+
+def test_the_conduct_table_is_added_once_and_can_be_reverted(seeded):
+    def rows():
+        return list(
+            AssessmentProfileVersion.objects.order_by("level_kind").values_list("rules", flat=True)
+        )
+
+    applied = rows()
+    conduct_migration.apply(apps, None)  # nothing left to update
+    assert rows() == applied
+    conduct_migration.revert(apps, None)
+    assert all("conduct" not in rules and "rounding" in rules for rules in rows())
+    conduct_migration.apply(apps, None)
+    assert rows() == applied
 
 
 def test_a_school_year_before_the_first_version_finds_none(seeded):

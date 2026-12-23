@@ -56,6 +56,14 @@ The version is the one in force on the school year's first day for the class's L
 - `GET conduct/history/?term=&school_class=&student=`: every row, oldest first.
 - `POST conduct/exceptions/` `{school_class, student, level, reason}` (`conduct.exception` on the class). 400 `{"student": ["year_not_failed"]}`, `{"status": ["semester_open"]}`, `{"reason": ["required"]}`.
 - `GET semester-locks/` entries gain `unrated`: how many rateable students of the class have no rating in the term. It does not block a lock (the phase plan locks on gradebooks); the lock dialog warns.
+- `GET semester-locks/` entries also gain `closed`: `semester_is_locked` holds for the class and term (its own lock or a later term's). `can` offers no `lock` of a term a later lock closed.
+
+As built (where the text above was silent or could not be followed):
+
+- `PUT` answers with the sheet; `POST conduct/exceptions/` answers 201 with `{level, reason, by_name, at}`. Per-row errors come under `ratings`; two rows for one student and term answer `{"ratings": ["duplicate"]}`. `first_semester` also carries the rating's `id`, which a carried row sends as `expected`.
+- A row is unchanged when level, comment **and class** are the current ones: after a class change the new class's save writes its own row, which an exception needs.
+- A student not rateable in the class shows only what that class wrote (sheet and history): a rating given by their next class stays there.
+- A carried rating's "no Enrollment here" means any class of the School, and an arrival between the two terms counts as an arrival in the later one.
 
 ## Screen (Part B)
 

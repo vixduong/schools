@@ -424,6 +424,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/conduct/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET: a class's sheet for a term (`conduct.rate`, the principal board reads). PUT: save
+         *     ratings, all or nothing (the class's homeroom teacher).
+         */
+        get: operations["setup_conduct_retrieve"];
+        /**
+         * @description GET: a class's sheet for a term (`conduct.rate`, the principal board reads). PUT: save
+         *     ratings, all or nothing (the class's homeroom teacher).
+         */
+        put: operations["setup_conduct_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/conduct/exceptions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The principal board's re-rating of a Chưa đạt year after summer training. */
+        post: operations["setup_conduct_exceptions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/conduct/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A student's ratings of a term, oldest first: all of them for a student rateable in the
+         *     class, otherwise only this class's own.
+         */
+        get: operations["setup_conduct_history_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/enrollments/": {
         parameters: {
             query?: never;
@@ -2495,6 +2556,133 @@ export interface components {
          * @enum {string}
          */
         ColumnKindEnum: "regular" | "mid_term" | "end_term";
+        ConductError: {
+            student: number;
+            code: components["schemas"]["ConductErrorCodeEnum"];
+        };
+        /**
+         * @description * `conflict` - conflict
+         *     * `not_in_class` - not_in_class
+         *     * `not_arrived` - not_arrived
+         * @enum {string}
+         */
+        ConductErrorCodeEnum: "conflict" | "not_in_class" | "not_arrived";
+        ConductException: {
+            level: components["schemas"]["ConductLevelEnum"];
+            reason: string;
+            by_name: string;
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description `POST conduct/exceptions/`: `fail` undoes a wrong one. */
+        ConductExceptionInput: {
+            school_class: number;
+            student: number;
+            level: components["schemas"]["ConductLevelEnum"];
+            reason: string;
+        };
+        /**
+         * @description `student` (`year_not_failed`), `status` (`semester_open`), `reason` (`required`,
+         *     `too_long`), `school_class` (`not_secondary`), a field error of the body, or
+         *     `constraint`.
+         */
+        ConductExceptionRefused: {
+            student?: string[];
+            status?: string[];
+            reason?: string[];
+            school_class?: string[];
+            constraint?: string[];
+        };
+        ConductHistory: {
+            id: number;
+            level: components["schemas"]["ConductLevelEnum"];
+            comment: string;
+            rated_by_name: string;
+            /** Format: date-time */
+            rated_at: string;
+            carried: boolean;
+        };
+        /**
+         * @description * `good` - Good
+         *     * `fair` - Fair
+         *     * `pass` - Pass
+         *     * `fail` - Fail
+         * @enum {string}
+         */
+        ConductLevelEnum: "good" | "fair" | "pass" | "fail";
+        /**
+         * @description One rating to save. `expected` is the id of the student's current rating of the term as the
+         *     client last saw it (null without one). With `carried_term` the rating is the previous School's
+         *     for that earlier term, of a student who arrived after it.
+         */
+        ConductRatingInput: {
+            student: number;
+            level: components["schemas"]["ConductLevelEnum"];
+            /** @default  */
+            comment: string;
+            expected: number | null;
+            carried_term?: number;
+        };
+        /**
+         * @description The 400 of a save: `ratings` (each failing row, nothing saved; or `duplicate`), `status`
+         *     (`semester_locked`), `term` (`not_in_class_year`), `school_class` (`not_secondary`), a
+         *     field error of the body, or `constraint`.
+         */
+        ConductRefused: {
+            ratings?: components["schemas"]["ConductError"][];
+            status?: string[];
+            term?: string[];
+            school_class?: string[];
+            constraint?: string[];
+        };
+        /**
+         * @description A class's conduct in a term: the students enrolled in it during the term, by name.
+         *     `can_rate` and `can_except` are the member's matrix actions, whatever the lock.
+         */
+        ConductSheet: {
+            locked: boolean;
+            can_rate: boolean;
+            can_except: boolean;
+            last_term: boolean;
+            students: components["schemas"]["ConductStudent"][];
+        };
+        /** @description `first_semester` and `year` are null outside the year's last term. */
+        ConductStudent: {
+            id: number;
+            name: string;
+            /** Format: date */
+            left_on: string | null;
+            rateable: boolean;
+            rating: components["schemas"]["CurrentRating"] | null;
+            first_semester: components["schemas"]["FirstSemester"] | null;
+            year: components["schemas"]["ConductYear"] | null;
+        };
+        /**
+         * @description The year's rating (`grades/conduct.py`, never stored). `reason` explains `missing`
+         *     (`no_first`, `no_second`) and `unavailable` (`terms`, `rules`); `exception` is the one
+         *     that replaced a Chưa đạt year.
+         */
+        ConductYear: {
+            level: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            state: components["schemas"]["ConductYearStateEnum"];
+            reason: (components["schemas"]["ConductYearReasonEnum"] | components["schemas"]["NullEnum"]) | null;
+            exception: components["schemas"]["ConductException"] | null;
+        };
+        /**
+         * @description * `no_first` - no_first
+         *     * `no_second` - no_second
+         *     * `terms` - terms
+         *     * `rules` - rules
+         * @enum {string}
+         */
+        ConductYearReasonEnum: "no_first" | "no_second" | "terms" | "rules";
+        /**
+         * @description * `final` - final
+         *     * `missing` - missing
+         *     * `unavailable` - unavailable
+         * @enum {string}
+         */
+        ConductYearStateEnum: "final" | "missing" | "unavailable";
         /** @description A cell's current entry, shown beside a conflicting save. */
         CurrentEntry: {
             entry: number;
@@ -2504,6 +2692,14 @@ export interface components {
             entered_by_name: string;
             /** Format: date-time */
             entered_at: string;
+        };
+        CurrentRating: {
+            id: number;
+            level: components["schemas"]["ConductLevelEnum"];
+            comment: string;
+            rated_by_name: string;
+            /** Format: date-time */
+            rated_at: string;
         };
         /** @description `.../approve/`: the comment is optional. */
         DecideLeaveRequest: {
@@ -2551,6 +2747,16 @@ export interface components {
             school_class: number;
             /** Format: date */
             on: string;
+        };
+        /**
+         * @description The semester 1 rating (`id` and `level` null without one). `can_carry`: this member may
+         *     enter the previous School's, the student having arrived after that term.
+         */
+        FirstSemester: {
+            id: number | null;
+            level: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            carried: boolean;
+            can_carry: boolean;
         };
         /**
          * @description * `male` - Male
@@ -3345,6 +3551,12 @@ export interface components {
         SaveCells: {
             cells: components["schemas"]["CellInput"][];
         };
+        /** @description `PUT conduct/`. */
+        SaveConduct: {
+            term: number;
+            school_class: number;
+            ratings: components["schemas"]["ConductRatingInput"][];
+        };
         /**
          * @description The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`
          *     (`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`, `semester_locked`) or
@@ -3404,16 +3616,20 @@ export interface components {
             ends_on: string;
         };
         /**
-         * @description A class in a term: `locked` by its own latest step, and `can`, the step this member may
-         *     take from there (not whether the gradebooks are ready).
+         * @description A class in a term: `locked` by its own latest step, `closed` by that or a later term's,
+         *     and `can`, the step this member may take from there (no lock of a closed term; not whether
+         *     the gradebooks are ready). `unrated`: how many students of the
+         *     class who can be rated have no conduct rating in the term (it does not block a lock).
          */
         SemesterLock: {
             school_class: number;
             class_name: string;
             locked: boolean;
+            closed: boolean;
             steps: components["schemas"]["SemesterLockStep"][];
             subjects: components["schemas"]["SemesterSubject"][];
             can: components["schemas"]["SemesterLockActionEnum"][];
+            unrated: number;
         };
         /**
          * @description * `lock` - Lock
@@ -4417,6 +4633,117 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimetableEntry"][];
+                };
+            };
+        };
+    };
+    setup_conduct_retrieve: {
+        parameters: {
+            query: {
+                school_class: number;
+                term: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductSheet"];
+                };
+            };
+        };
+    };
+    setup_conduct_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveConduct"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaveConduct"];
+                "multipart/form-data": components["schemas"]["SaveConduct"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductRefused"];
+                };
+            };
+        };
+    };
+    setup_conduct_exceptions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConductExceptionInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["ConductExceptionInput"];
+                "multipart/form-data": components["schemas"]["ConductExceptionInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductException"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductExceptionRefused"];
+                };
+            };
+        };
+    };
+    setup_conduct_history_list: {
+        parameters: {
+            query: {
+                school_class: number;
+                student: number;
+                term: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductHistory"][];
                 };
             };
         };

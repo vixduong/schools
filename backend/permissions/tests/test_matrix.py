@@ -17,8 +17,8 @@ PLANNED_ACTIONS = """school.configure accounts.manage guardian_invite.issue stud
 student_profile.view_sensitive attendance.take attendance.view leave_request.send
 leave_request.approve scores.enter carried_results.enter
 gradebook.review gradebook.reopen semester.lock semester.unlock scores.view conduct.rate
-lessons.author lessons.view tests.author tests.publish_regular tests.approve_periodic tests.take
-tests.grade notices.send
+conduct.exception lessons.author lessons.view tests.author tests.publish_regular
+tests.approve_periodic tests.take tests.grade notices.send
 report_card.sign_subject report_card.sign_class report_card.sign_principal
 ministry_reports.export support_access.grant audit.read""".split()
 

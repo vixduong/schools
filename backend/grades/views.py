@@ -304,16 +304,7 @@ class GradebooksView(GradebookMixin, GenericAPIView):
             if load is None:
                 raise ValidationError({"gradebook": ["no_subject_load"]})
             subject = Subject.objects.select_for_update(no_key=True).get(pk=subject.pk)
-            version = (
-                AssessmentProfileVersion.objects.filter(
-                    models.Q(effective_to__isnull=True)
-                    | models.Q(effective_to__gte=year.starts_on),
-                    level_kind=klass.grade.level.kind,
-                    effective_from__lte=year.starts_on,
-                )
-                .order_by("-effective_from")
-                .first()
-            )
+            version = AssessmentProfileVersion.in_force_for(klass)
             if version is None:
                 raise ValidationError({"gradebook": ["no_profile_version"]})
             if Gradebook.objects.filter(term=term, subject=subject, school_class=klass).exists():
