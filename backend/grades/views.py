@@ -42,6 +42,7 @@ from .models import (
     GradebookStep,
     ScoreEntry,
     TransferIn,
+    semester_hold,
     semester_is_locked,
 )
 from .serializers import MAX_DOCUMENT_BYTES
@@ -161,15 +162,19 @@ class GradebookMixin:
     def lock(gradebook, states=(Gradebook.Status.DRAFT,), refusal=None):
         """Saves, releases and the workflow's steps of one gradebook take turns; a score entry in
         flight holds it FOR SHARE (a trigger) and so conflicts with a lock taken this way.
-        Refuses (`refusal`, by default 400 `not_draft`) unless its status, read under the lock, is
-        one of `states`. Returns (today, clock) read once, after the lock: the School's day, the
+        Refuses `semester_locked` under a semester lock, then (`refusal`, by default 400
+        `not_draft`; its key names both) unless its status, read under the lock, is one of
+        `states`. Returns (today, clock) read once, after the lock: the School's day, the
         value `scoreentry_student_in_class` uses (the transaction's `now()`), and the database
         clock, the one source of every entry and release time, so those follow the order of the
         locks."""
         Gradebook.objects.select_for_update(no_key=True).get(pk=gradebook.pk)
+        refusal = refusal or {"gradebook": ["not_draft"]}
+        if semester_hold(gradebook.school_id, gradebook.school_class_id, gradebook.term_id):
+            raise ValidationError({field: ["semester_locked"] for field in refusal})
         gradebook.refresh_from_db(fields=["status"])
         if gradebook.status not in states:
-            raise ValidationError(refusal or {"gradebook": ["not_draft"]})
+            raise ValidationError(refusal)
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, clock_timestamp()"
@@ -342,7 +347,7 @@ class GradebooksView(GradebookMixin, GenericAPIView):
 
 def can_take(request, gradebook, steps):
     """The steps this member may take now: the checks of the endpoints (matrix action, status, no
-    review of one's own submission, no reopen under a semester lock), not the completeness
+    review of one's own submission, none under a semester lock), not the completeness
     `submit` meets when taken. `gradebook.semester_locked` is set."""
     submitter = next(
         (s.by_id for s in reversed(steps) if s.action == GradebookStep.Action.SUBMIT), None
@@ -351,10 +356,10 @@ def can_take(request, gradebook, steps):
     return [
         action
         for action, (matrix, status_) in STEPS.items()
-        if gradebook.status == status_
+        if not gradebook.semester_locked
+        and gradebook.status == status_
         and can(actor, matrix, pair_of(gradebook))
         and not (action in REVIEWS and submitter == request.membership.pk)
-        and not (action == GradebookStep.Action.REOPEN and gradebook.semester_locked)
     ]
 
 
@@ -543,9 +548,9 @@ STEP_RESPONSES = {
 
 class GradebookStepView(GradebookMixin, GenericAPIView):
     """One step of the workflow (the five subclasses below): the member's matrix action first
-    (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-    starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
-    one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+    (403), the comment or reason (400 `required`), then, with the gradebook locked, no semester
+    lock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own
+    submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
     never writes `status`. Returns the detail."""
 
@@ -568,10 +573,6 @@ class GradebookStepView(GradebookMixin, GenericAPIView):
                 states=(STEPS[self.step][1],),
                 refusal={"status": ["wrong_state"]},
             )
-            if self.step == GradebookStep.Action.REOPEN and semester_is_locked(
-                gradebook.school_id, gradebook.school_class_id, gradebook.term_id
-            ):
-                raise ValidationError({"status": ["semester_locked"]})
             steps = gradebook.gradebookstep_set.order_by("id")
             if self.step in REVIEWS:
                 submit = steps.filter(action=GradebookStep.Action.SUBMIT).last()
@@ -1062,6 +1063,8 @@ class CarriedView(TransferMixin, GenericAPIView):
                 .filter(term=term, subject=gradebook.subject, school_class_id__in=classes)
                 .order_by("id")
             )
+            if any(semester_hold(b.school_id, b.school_class_id, b.term_id) for b in books):
+                raise ValidationError({"gradebook": ["semester_locked"]})
             if any(book.status != Gradebook.Status.DRAFT for book in books):
                 raise ValidationError({"gradebook": ["not_draft"]})
             now = {

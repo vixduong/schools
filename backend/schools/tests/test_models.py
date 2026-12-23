@@ -61,6 +61,16 @@ def test_school_years_of_a_school_cannot_overlap(schools):
         year(a, "other", D(2026, 8, 31), D(2026, 12, 31))  # shares the last day
 
 
+def test_terms_of_a_school_year_cannot_overlap(schools):
+    a, _ = schools
+    with school_scope(a.pk):
+        y = year(a)
+        term(a, y, D(2025, 9, 1), D(2026, 1, 15))
+        term(a, y, D(2026, 1, 16), D(2026, 5, 31), "HK II")  # adjacent is fine
+    with pytest.raises(IntegrityError, match="term_no_overlap"), school_scope(a.pk):
+        term(a, y, D(2026, 5, 31), D(2026, 7, 1), "Hè")  # shares the last day
+
+
 def test_school_year_name_is_unique_per_school(schools):
     a, b = schools
     with school_scope(b.pk):

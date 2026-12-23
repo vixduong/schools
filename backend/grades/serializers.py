@@ -88,8 +88,9 @@ class CellErrorSerializer(serializers.Serializer):
 
 class SaveRefusedSerializer(serializers.Serializer):
     """The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`
-    (`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`) or `constraint` (a rule only
-    the database holds). A malformed body is DRF's own field errors under `cells`."""
+    (`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`, `semester_locked`) or
+    `constraint` (a rule only the database holds). A malformed body is DRF's own field errors under
+    `cells`."""
 
     cells = CellErrorSerializer(many=True, required=False)
     request = serializers.ListField(child=serializers.CharField(), required=False)
@@ -270,7 +271,8 @@ class StudentNameSerializer(serializers.Serializer):
 
 class ReleaseRefusedSerializer(serializers.Serializer):
     """The 400 of a release: `column` (`incomplete`, with the enrolled `students` the column still
-    lacks a score for, or `already_released`), `gradebook` (`not_draft`) or `constraint`."""
+    lacks a score for, or `already_released`), `gradebook` (`not_draft`, `semester_locked`) or
+    `constraint`."""
 
     column = serializers.ListField(child=serializers.CharField(), required=False)
     students = StudentNameSerializer(many=True, required=False)
@@ -409,7 +411,8 @@ class CarriedErrorSerializer(serializers.Serializer):
 class TransferRefusedSerializer(serializers.Serializer):
     """The 400 of `transfer/` and `carried/`: `student` (`not_arrived`), `source_school`,
     `document` (`required`, `too_long`, `too_large`, `unsupported_type`), `results` (each failing
-    result, nothing saved; or `duplicate`), `gradebook` (`not_draft`) or `constraint`."""
+    result, nothing saved; or `duplicate`), `gradebook` (`not_draft`, `semester_locked`) or
+    `constraint`."""
 
     student = serializers.ListField(child=serializers.CharField(), required=False)
     source_school = serializers.ListField(child=serializers.CharField(), required=False)

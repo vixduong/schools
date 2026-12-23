@@ -1,5 +1,5 @@
 """The semester lock (docs/slices/1b-slice-2.md): the principal board closes a term for a class
-and takes the lock off again. The database holds every rule (grades migration 0007)."""
+and takes the lock off again. The database holds every rule (grades migrations 0007 and 0008)."""
 
 from django.db import connection
 from drf_spectacular.utils import OpenApiParameter, extend_schema

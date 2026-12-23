@@ -7,21 +7,30 @@ from functools import partial
 
 import pytest
 from django.core.management import call_command
-from django.db import IntegrityError, ProgrammingError, connection, connections
+from django.db import IntegrityError, OperationalError, ProgrammingError, connection, connections
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from accounts.models import Membership, RoleAssignment
 from audit.models import AuditEvent
-from grades.models import Gradebook, GradebookStep, SemesterLockStep
+from grades.models import (
+    CarriedResult,
+    Gradebook,
+    GradebookColumn,
+    GradebookStep,
+    ScoreEntry,
+    SemesterLockStep,
+)
 from schools.models import Enrollment, SchoolClass, SchoolYear, Student, SubjectLoad, Term
 from schools.tests.factories import (
     make_class,
     make_membership,
+    make_student,
     make_subject,
     make_year,
 )
 from tenancy.rls import school_scope
-from testing import B, make_account, owner_role, sign_in
+from testing import B, make_account, member, owner_role, sign_in
 
 from .conftest import DAY, TODAY, teach
 
@@ -139,14 +148,14 @@ def insert(schools, w):
     """`insert("lock", term=HK I, reason="")`: a step written straight into the database (call
     inside a `school_scope`, as `refused` does)."""
 
-    def make(action, term=None, reason="", klass=None):
+    def make(action, term=None, reason="", klass=None, by="t1"):
         SemesterLockStep.objects.create(
             school=schools[0],
             school_year=w["year"],
             term=term or w["hk1"],
             school_class=klass or w["7B"],
             action=action,
-            by=w["t1"],
+            by=w[by],
             reason=reason,
         )
 
@@ -266,6 +275,81 @@ def test_the_teacher_of_an_inactive_membership_does_not_make_a_subject_expected(
     with school_scope(a.pk):
         Membership.objects.filter(pk=w["t3"].pk).update(status=Membership.Status.INACTIVE)
     assert states(entry_of())["PE"] == "not_taught"
+
+
+def test_a_teacher_who_left_after_the_term_still_makes_the_subject_expected(
+    schools, w, approved, entry_of, lock, insert, refused
+):
+    a = schools[0]
+    approved()
+    with school_scope(a.pk):
+        teach(a, w["t3"], w["pe"], w["7B"])
+        Term.objects.filter(pk=w["hk1"].pk).update(ends_on=TODAY - 10 * DAY)
+        Membership.objects.filter(pk=w["t3"].pk).update(status=Membership.Status.INACTIVE)
+    entry = entry_of()
+    assert states(entry)["PE"] == "not_opened"
+    response = lock()
+    assert response.status_code == 400, response.content
+    assert [s["subject_name"] for s in response.json()["subjects"]] == ["PE"]
+    refused("semesterlockstep_gradebooks_approved", a, lambda: insert("lock"))
+
+
+# --- a cleared cell is no score --------------------------------------------------------------
+
+
+@pytest.fixture
+def clear(w, call, client_of):
+    """`clear(book, count=None)`: t2 clears Binh's scored cells of the book (the first `count`)."""
+
+    def put(book, count=None):
+        detail = call(client_of(TEACHER), "get", f"gradebooks/{book['id']}/").json()
+        binh = next(s for s in detail["students"] if s["id"] == w["binh"].pk)
+        cells = [
+            {
+                "column": cell["column"],
+                "student": w["binh"].pk,
+                "expected": cell["entry"],
+                "value": None,
+                "result": None,
+            }
+            for cell in binh["cells"]
+        ][:count]
+        response = call(
+            client_of(TEACHER), "put", f"gradebooks/{book['id']}/cells/", {"cells": cells}
+        )
+        assert response.status_code == 200, response.content
+
+    return put
+
+
+@pytest.mark.parametrize("cleared, state", [(None, "unused"), (1, "draft")])
+def test_an_unexpected_draft_with_only_cleared_cells_is_unused(
+    schools, w, approved, open_in, fill, clear, entry_of, lock, cleared, state
+):
+    a = schools[0]
+    approved()
+    with school_scope(a.pk):
+        teach(a, w["t2"], w["pe"], w["7B"])
+    book = open_in("pe").json()
+    fill(book)
+    clear(book, cleared)
+    end_teaching(a, w["pe"], w["7B"], TODAY - DAY)
+    assert states(entry_of())["PE"] == state
+    assert lock().status_code == (200 if state == "unused" else 400)
+
+
+@pytest.mark.parametrize("cleared, status_code", [(None, 200), (1, 400)])
+def test_an_earlier_term_with_only_cleared_cells_is_not_waited_for(
+    approved, open_in, fill, clear, lock, w, cleared, status_code
+):
+    first = open_in().json()
+    fill(first)
+    clear(first, cleared)
+    approved(term=w["hk2"])
+    response = lock(w["hk2"])
+    assert response.status_code == status_code, response.content
+    if status_code == 400:
+        assert response.json() == {"status": ["earlier_term_open"]}
 
 
 def test_a_step_is_never_rewritten_and_is_of_its_terms_and_classs_year(schools, w, approved, lock):
@@ -450,6 +534,201 @@ def test_a_locked_semester_refuses_opening_also_in_the_semesters_before_it(
     assert open_in("new", w["hk1"]).status_code == 201
 
 
+# --- a book of a closed term takes no change -------------------------------------------------
+
+
+@pytest.fixture
+def empty_first(w, approved, open_in):
+    """7B's MATH: an empty HK I draft, HK II approved and not yet locked. Returns the draft."""
+    book = open_in().json()
+    approved(term=w["hk2"])
+    return book
+
+
+@pytest.fixture
+def closed(w, empty_first, lock):
+    """The empty HK I draft, closed by the lock of HK II."""
+    assert lock(w["hk2"]).status_code == 200
+    return empty_first
+
+
+def refused_as(response, field):
+    assert (response.status_code, response.json()) == (400, {field: ["semester_locked"]})
+
+
+STEPS = {"submit": TEACHER, "withdraw": TEACHER, "return": BOARD, "approve": BOARD, "reopen": BOSS}
+
+
+@pytest.mark.parametrize("action", STEPS)
+def test_a_locked_semester_refuses_every_step(schools, w, closed, step, refused, action):
+    a = schools[0]
+    body = {"return": {"comment": "x"}, "reopen": {"reason": "x"}}.get(action)
+    refused_as(step(closed, action, STEPS[action], body), "status")
+    refused(
+        "gradebookstep_semester_open",
+        a,
+        lambda: GradebookStep.objects.create(
+            school=a,
+            gradebook_id=closed["id"],
+            action=action,
+            by=w["t1"],
+            comment="x" if body else "",
+        ),
+    )
+
+
+def test_an_unused_draft_of_the_locked_term_takes_no_change(
+    schools, w, situation, lock, entry_of, step, refused
+):
+    a = schools[0]
+    situation("unused")
+    assert lock().status_code == 200
+    book = next(s for s in entry_of()["subjects"] if s["subject_name"] == "PE")["gradebook"]
+    with school_scope(a.pk):
+        column = GradebookColumn.objects.filter(gradebook_id=book).first().pk
+    refused_as(step({"id": book}, "approve", BOARD), "status")
+    refused(
+        "gradebookstep_semester_open",
+        a,
+        lambda: GradebookStep.objects.create(
+            school=a, gradebook_id=book, action="submit", by=w["t2"]
+        ),
+    )
+    refused(
+        "scoreentry_semester_open",
+        a,
+        lambda: ScoreEntry.objects.create(
+            school=a,
+            column_id=column,
+            student=w["binh"],
+            result="pass",
+            entered_by=w["t2"],
+            entered_at=timezone.now(),
+        ),
+    )
+
+
+def cells_of(w, book):
+    return [
+        {
+            "column": book["columns"][0]["id"],
+            "student": w["binh"].pk,
+            "expected": None,
+            "value": 7,
+        }
+    ]
+
+
+def test_a_locked_semester_refuses_saves_and_releases(
+    schools, w, closed, unlock, call, client_of, refused
+):
+    a = schools[0]
+    url = f"gradebooks/{closed['id']}"
+    column = closed["columns"][0]["id"]
+
+    def save():
+        return call(client_of(TEACHER), "put", f"{url}/cells/", {"cells": cells_of(w, closed)})
+
+    detail = call(client_of(TEACHER), "get", f"{url}/").json()
+    assert (detail["semester_locked"], detail["can"]) == (True, [])
+    refused_as(save(), "gradebook")
+    refused_as(call(client_of(TEACHER), "post", f"{url}/columns/{column}/release/"), "gradebook")
+    refused(
+        "scoreentry_semester_open",
+        a,
+        lambda: ScoreEntry.objects.create(
+            school=a,
+            column_id=column,
+            student=w["binh"],
+            value=7,
+            entered_by=w["t2"],
+            entered_at=timezone.now(),
+        ),
+    )
+    refused(
+        "gradebookcolumn_semester_open",
+        a,
+        lambda: GradebookColumn.objects.filter(pk=column).update(
+            released_at=timezone.now(), released_by=w["t2"]
+        ),
+    )
+    assert unlock(w["hk2"]).status_code == 200
+    assert save().status_code == 200
+
+
+def test_a_save_on_the_approved_book_of_a_locked_semester_says_it_is_locked(
+    w, approved, lock, call, client_of
+):
+    book = approved()
+    assert lock().status_code == 200
+    body = {"cells": cells_of(w, book)}
+    refused_as(
+        call(client_of(TEACHER), "put", f"gradebooks/{book['id']}/cells/", body), "gradebook"
+    )
+
+
+@pytest.fixture
+def arrival(schools, w):
+    """`arrival()`: Gia arrives in 7B during HK I; t3 is made 7B's homeroom teacher."""
+
+    def make():
+        a = schools[0]
+        with school_scope(a.pk):
+            gia = make_student(a, "Gia")
+            Enrollment.objects.create(
+                school=a,
+                student=gia,
+                school_year=w["year"],
+                school_class=w["7B"],
+                valid_from=TODAY - 3 * DAY,
+                reason_started=Enrollment.ReasonStarted.TRANSFER_IN,
+            )
+            RoleAssignment.objects.create(
+                school=a,
+                membership=w["t3"],
+                role=RoleAssignment.Role.HOMEROOM_TEACHER,
+                school_year=w["year"],
+                school_class=w["7B"],
+                valid_from=TODAY - 30 * DAY,
+            )
+        return gia
+
+    return make
+
+
+def carried_row(school, w, student):
+    return CarriedResult.objects.create(
+        school=school,
+        student=student,
+        term=w["hk1"],
+        subject=w["math"],
+        kind="regular",
+        index=1,
+        value=8,
+        entered_by=w["t3"],
+    )
+
+
+def test_a_locked_semester_refuses_carried_results(
+    schools, w, closed, arrival, unlock, call, client_of, refused
+):
+    a = schools[0]
+    gia = arrival()  # after the lock: HK II was approved without Gia
+
+    def carry():
+        return call(
+            client_of("t3@example.com"),
+            "put",
+            f"gradebooks/{closed['id']}/students/{gia.pk}/carried/",
+            {"results": [{"kind": "regular", "index": 1, "value": 8}]},
+        )
+
+    refused_as(carry(), "gradebook")
+    refused("carriedresult_gradebook_open", a, lambda: carried_row(a, w, gia))
+    assert unlock(w["hk2"]).status_code == 200
+    assert carry().status_code == 200
+
+
 # --- two at once ------------------------------------------------------------------------------
 
 
@@ -491,13 +770,135 @@ def test_a_reopen_that_waited_behind_a_lock_is_refused(
         [a.pk, w["year"].pk, w["hk1"].pk, w["7B"].pk, w["t1"].pk],
         lambda: step(book, "reopen", BOSS, {"reason": "x"}),
     )
-    assert response.status_code == 400
-    assert response.json() in (
-        {"status": ["semester_locked"]},
-        {"constraint": ["gradebookstep_semester_open"]},
-    )
+    refused_as(response, "status")
     with school_scope(a.pk):
         assert Gradebook.objects.get(pk=book["id"]).status == "approved"
+
+
+LOCK_SQL = (
+    "INSERT INTO grades_semesterlockstep"
+    " (school_id, school_year_id, term_id, school_class_id, action, by_id, reason)"
+    " VALUES (%s, %s, %s, %s, 'lock', %s, '')"
+)
+
+
+@pytest.mark.parametrize("change", ["save", "submit", "release", "carried"])
+def test_a_change_that_waited_behind_a_lock_is_refused(
+    schools, w, empty_first, arrival, step, call, client_of, app_conn, lock_wait, change
+):
+    a = schools[0]
+    gia = arrival() if change == "carried" else None
+    url = f"gradebooks/{empty_first['id']}"
+    column = empty_first["columns"][0]["id"]
+    requests = {
+        "save": lambda: call(
+            client_of(TEACHER), "put", f"{url}/cells/", {"cells": cells_of(w, empty_first)}
+        ),
+        "submit": lambda: step(empty_first, "submit", TEACHER),
+        "release": lambda: call(client_of(TEACHER), "post", f"{url}/columns/{column}/release/"),
+        "carried": lambda: call(
+            client_of("t3@example.com"),
+            "put",
+            f"{url}/students/{gia.pk}/carried/",
+            {"results": [{"kind": "regular", "index": 1, "value": 8}]},
+        ),
+    }
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        LOCK_SQL,
+        [a.pk, w["year"].pk, w["hk2"].pk, w["7B"].pk, w["t1"].pk],
+        requests[change],
+    )
+    refused_as(response, "status" if change == "submit" else "gradebook")
+
+
+def test_a_lock_that_waited_behind_a_save_reads_its_score(
+    schools, w, empty_first, lock, app_conn, lock_wait
+):
+    a = schools[0]
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        "INSERT INTO grades_scoreentry"
+        " (school_id, column_id, student_id, value, entered_by_id, entered_at)"
+        " VALUES (%s, %s, %s, 7, %s, now())",
+        [a.pk, empty_first["columns"][0]["id"], w["binh"].pk, w["t2"].pk],
+        lambda: lock(w["hk2"]),
+    )
+    assert (response.status_code, response.json()) == (400, {"status": ["earlier_term_open"]})
+
+
+@pytest.mark.parametrize("change", ["carried", "release"])
+def test_a_lock_waits_for_a_change_that_it_does_not_count(
+    schools, w, empty_first, arrival, lock, app_conn, lock_wait, change
+):
+    a = schools[0]
+    column = empty_first["columns"][0]["id"]
+    if change == "release":
+        sql = (
+            "UPDATE grades_gradebookcolumn SET released_at = now(), released_by_id = %s"
+            " WHERE id = %s"
+        )
+        params, request = [w["t2"].pk, column], lambda: lock(w["hk2"])
+    else:
+        gia = arrival()
+        sql = (
+            "INSERT INTO grades_carriedresult"
+            " (school_id, student_id, term_id, subject_id, kind, index, value, entered_by_id)"
+            " VALUES (%s, %s, %s, %s, 'regular', 1, 8, %s)"
+        )
+        params = [a.pk, gia.pk, w["hk1"].pk, w["math"].pk, w["t3"].pk]
+        request = lambda: lock(w["hk2"])  # noqa: E731
+    response = behind(app_conn, lock_wait, a, sql, params, request)
+    assert response.status_code == 200, response.content
+
+
+def test_a_score_waits_for_the_class_before_it_holds_the_enrollment(
+    schools, w, empty_first, app_conn, lock_wait
+):
+    """Closing a school year updates enrollments while a lock waits for the year: a score entry
+    that held the enrollment while waiting for the class would close that circle."""
+    a = schools[0]
+
+    def insert_score():
+        with school_scope(a.pk):
+            ScoreEntry.objects.create(
+                school=a,
+                column_id=empty_first["columns"][0]["id"],
+                student=w["binh"],
+                value=7,
+                entered_by=w["t2"],
+                entered_at=timezone.now(),
+            )
+
+    app_conn.execute("BEGIN")
+    app_conn.execute("SELECT set_config('app.school_id', %s, true)", [str(a.pk)])
+    app_conn.execute(
+        "SELECT 1 FROM schools_schoolclass WHERE id = %s FOR NO KEY UPDATE", [w["7B"].pk]
+    )
+
+    def run():
+        try:
+            insert_score()
+        except (IntegrityError, OperationalError) as error:
+            failed.append(error)
+        finally:
+            connections.close_all()
+
+    failed = []
+    thread = threading.Thread(target=run)
+    thread.start()
+    lock_wait()
+    app_conn.execute(
+        "SELECT 1 FROM schools_enrollment WHERE student_id = %s FOR UPDATE NOWAIT",
+        [w["binh"].pk],
+    )
+    app_conn.execute("COMMIT")
+    thread.join(10)
+    assert not failed
 
 
 def test_a_lock_that_waited_behind_a_reopen_is_refused(
@@ -551,11 +952,31 @@ def test_the_list_names_the_steps_and_what_this_member_may_do(w, approved, lock,
     assert unlocked["locked"] is False
 
 
-def test_the_list_takes_a_fixed_number_of_queries(schools, w, approved, lock, call, client_of):
+def test_the_list_takes_a_fixed_number_of_queries(
+    schools, w, approved, lock, insert, call, client_of
+):
     a = schools[0]
-    approved()
+    book = approved()
     assert lock().status_code == 200
-    client = client_of(BOARD)
+    client = client_of(BOSS)  # may unlock: both steps are asked about
+
+    def locked_class(name, unlocked):
+        """A class with an approved (column-less) MATH book, locked and perhaps unlocked."""
+        klass = make_class(a, w["year"], name)
+        approved_book = Gradebook.objects.create(
+            school=a,
+            school_year=w["year"],
+            term=w["hk1"],
+            subject=w["math"],
+            school_class=klass,
+            profile_version=Gradebook.objects.get(pk=book["id"]).profile_version,
+            opened_by=w["t1"],
+        )
+        for action, by in (("submit", w["t1"]), ("approve", w["t2"])):
+            GradebookStep.objects.create(school=a, gradebook=approved_book, action=action, by=by)
+        insert("lock", klass=klass)
+        if unlocked:
+            insert("unlock", reason="x", klass=klass, by="t2")
 
     def count():
         with CaptureQueriesContext(connection) as queries:
@@ -565,7 +986,9 @@ def test_the_list_takes_a_fixed_number_of_queries(schools, w, approved, lock, ca
 
     few, two = count()
     with school_scope(a.pk):
-        for n in range(28):
+        for n in range(6):
+            locked_class(f"7C{n:02}", unlocked=n % 2 == 0)
+        for n in range(6, 28):
             make_class(a, w["year"], f"7C{n:02}")
     many, thirty = count()
     assert (two, thirty) == (2, 30)
@@ -613,7 +1036,7 @@ def test_only_the_principal_board_locks_and_only_the_named_member_unlocks(
 
 
 def test_a_lock_is_for_a_secondary_class_of_the_terms_year_in_this_school(
-    schools, w, members, lock, call, client_of, admin_b
+    schools, w, members, lock, call, client_of
 ):
     a, b = schools
     with school_scope(a.pk):
@@ -631,8 +1054,17 @@ def test_a_lock_is_for_a_secondary_class_of_the_terms_year_in_this_school(
             starts_on=later.starts_on,
             ends_on=later.ends_on,
         )
+    member(b, make_account("board-b@example.com"), "principal_board")
     with school_scope(b.pk):
-        theirs = make_class(b, make_year(b), "7B")
+        their_year = make_year(b)
+        theirs = make_class(b, their_year, "7B")
+        their_term = Term.objects.create(
+            school=b,
+            school_year=their_year,
+            name="HK I",
+            starts_on=their_year.starts_on,
+            ends_on=their_year.ends_on,
+        )
     response = lock(klass=primary)
     assert (response.status_code, response.json()) == (400, {"school_class": ["not_secondary"]})
     response = lock(term=other_term)
@@ -640,10 +1072,12 @@ def test_a_lock_is_for_a_secondary_class_of_the_terms_year_in_this_school(
     response = lock(klass=theirs)
     assert response.status_code == 400 and list(response.json()) == ["school_class"]
     # and School B's board never sees School A's term
-    member_b = sign_in(B, "admin-b@example.com")
-    assert member_b.get(
-        f"/api/setup/semester-locks/?term={w['hk1'].pk}", HTTP_HOST=B
-    ).status_code in (400, 403)
+    board_b = sign_in(B, "board-b@example.com")
+    own = board_b.get(f"/api/setup/semester-locks/?term={their_term.pk}", HTTP_HOST=B)
+    assert own.status_code == 200, own.content
+    other = board_b.get(f"/api/setup/semester-locks/?term={w['hk1'].pk}", HTTP_HOST=B)
+    assert other.status_code == 400
+    assert list(other.json()) == ["term"]
 
 
 def test_the_migration_reverses(schools):
@@ -652,10 +1086,29 @@ def test_the_migration_reverses(schools):
             cursor.execute("SELECT to_regclass('grades_semesterlockstep') IS NOT NULL")
             return cursor.fetchone()[0]
 
+    def objects():
+        """Every function and trigger of the gradebook, as the database holds it."""
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_get_functiondef(oid) FROM pg_proc"
+                " WHERE proname ~ '^(semester|gradebook|carriedresult|scoreentry|transferin)'"
+                " UNION ALL SELECT pg_get_triggerdef(oid) FROM pg_trigger"
+                " WHERE NOT tgisinternal AND tgrelid::regclass::text LIKE 'grades%'"
+                " ORDER BY 1"
+            )
+            return [row[0] for row in cursor.fetchall()]
+
     with owner_role():
         try:
-            call_command("migrate", "grades", "0006", verbosity=0)
-            assert not table()
-        finally:
+            latest = objects()
             call_command("migrate", "grades", "0007", verbosity=0)
-        assert table()
+            reversed_to = objects()
+            assert reversed_to != latest
+            # 0007 as it builds from below the migrations whose functions were replaced.
+            call_command("migrate", "grades", "0004", verbosity=0)
+            assert not table()
+            call_command("migrate", "grades", "0007", verbosity=0)
+            assert objects() == reversed_to
+        finally:
+            call_command("migrate", verbosity=0)
+        assert table() and objects() == latest

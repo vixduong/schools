@@ -212,6 +212,15 @@ def test_a_rule_only_the_database_checks_answers_400_with_the_constraint(admin):
         {"school_year": pk, "name": "HK I", "starts_on": "2040-08-01", "ends_on": "2041-01-01"},
     )
     assert outside.json() == {"constraint": ["term_inside_school_year"]}
+    first = {"school_year": pk, "name": "HK I", "starts_on": "2040-09-01", "ends_on": "2041-01-15"}
+    assert post(admin, A, "terms", first).status_code == 201
+    shared = post(
+        admin,
+        A,
+        "terms",
+        {**first, "name": "HK II", "starts_on": "2041-01-15", "ends_on": "2041-05-31"},
+    )
+    assert (shared.status_code, shared.json()) == (400, {"constraint": ["term_no_overlap"]})
     # The failed insert did not poison the request transaction.
     assert len(admin.get(url("school-years"), HTTP_HOST=A).json()) == 1
 

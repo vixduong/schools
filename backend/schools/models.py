@@ -69,6 +69,24 @@ class Term(TenantModel):
                 condition=Q(ends_on__gt=models.F("starts_on")), name="term_ends_after_start"
             ),
             # "Inside its year" is a trigger (term_inside_school_year), in the migration.
+            # "Earlier" and "later" term (averages, the semester lock) need terms apart.
+            ExclusionConstraint(
+                name="term_no_overlap",
+                expressions=[
+                    ("school", RangeOperators.EQUAL),
+                    ("school_year", RangeOperators.EQUAL),
+                    (
+                        Func(
+                            "starts_on",
+                            "ends_on",
+                            Value("[]"),
+                            function="daterange",
+                            output_field=DateRangeField(),
+                        ),
+                        RangeOperators.OVERLAPS,
+                    ),
+                ],
+            ),
         ]
 
     def __str__(self):

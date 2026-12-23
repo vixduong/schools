@@ -268,6 +268,14 @@ def semester_is_locked(school_id, class_id, term_id) -> bool:
         return cursor.fetchone()[0]
 
 
+def semester_hold(school_id, class_id, term_id) -> bool:
+    """`semester_is_locked` for a write to a book: holds the class FOR SHARE to the end of the
+    transaction first, so the write and a lock take turns (SQL, migration 0008)."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT semester_hold(%s, %s, %s)", [school_id, class_id, term_id])
+        return cursor.fetchone()[0]
+
+
 def transfer_path(instance, filename):
     """The view names the file (`<school_id>/transfers/<uuid>.<ext>`); the client's name is never
     a storage key."""

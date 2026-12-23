@@ -563,9 +563,9 @@ export interface paths {
         put?: never;
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
-         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
-         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, no semester
+         *     lock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own
+         *     submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
          *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
          *     never writes `status`. Returns the detail.
          */
@@ -646,9 +646,9 @@ export interface paths {
         put?: never;
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
-         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
-         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, no semester
+         *     lock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own
+         *     submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
          *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
          *     never writes `status`. Returns the detail.
          */
@@ -670,9 +670,9 @@ export interface paths {
         put?: never;
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
-         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
-         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, no semester
+         *     lock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own
+         *     submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
          *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
          *     never writes `status`. Returns the detail.
          */
@@ -751,9 +751,9 @@ export interface paths {
         put?: never;
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
-         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
-         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, no semester
+         *     lock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own
+         *     submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
          *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
          *     never writes `status`. Returns the detail.
          */
@@ -775,9 +775,9 @@ export interface paths {
         put?: never;
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
-         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
-         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     (403), the comment or reason (400 `required`), then, with the gradebook locked, no semester
+         *     lock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own
+         *     submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
          *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
          *     never writes `status`. Returns the detail.
          */
@@ -3185,7 +3185,8 @@ export interface components {
         RelationEnum: "mother" | "father" | "grandparent" | "other";
         /**
          * @description The 400 of a release: `column` (`incomplete`, with the enrolled `students` the column still
-         *     lacks a score for, or `already_released`), `gradebook` (`not_draft`) or `constraint`.
+         *     lacks a score for, or `already_released`), `gradebook` (`not_draft`, `semester_locked`) or
+         *     `constraint`.
          */
         ReleaseRefused: {
             column?: string[];
@@ -3346,8 +3347,9 @@ export interface components {
         };
         /**
          * @description The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`
-         *     (`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`) or `constraint` (a rule only
-         *     the database holds). A malformed body is DRF's own field errors under `cells`.
+         *     (`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`, `semester_locked`) or
+         *     `constraint` (a rule only the database holds). A malformed body is DRF's own field errors under
+         *     `cells`.
          */
         SaveRefused: {
             cells?: components["schemas"]["CellError"][];
@@ -3759,7 +3761,8 @@ export interface components {
         /**
          * @description The 400 of `transfer/` and `carried/`: `student` (`not_arrived`), `source_school`,
          *     `document` (`required`, `too_long`, `too_large`, `unsupported_type`), `results` (each failing
-         *     result, nothing saved; or `duplicate`), `gradebook` (`not_draft`) or `constraint`.
+         *     result, nothing saved; or `duplicate`), `gradebook` (`not_draft`, `semester_locked`) or
+         *     `constraint`.
          */
         TransferRefused: {
             student?: string[];

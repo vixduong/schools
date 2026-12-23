@@ -1581,7 +1581,7 @@
         "/api/setup/gradebooks/{id}/approve/": {
             "post": {
                 "operationId": "setup_gradebooks_approve_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, no semester\nlock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own\nsubmission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1802,7 +1802,7 @@
         "/api/setup/gradebooks/{id}/reopen/": {
             "post": {
                 "operationId": "setup_gradebooks_reopen_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, no semester\nlock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own\nsubmission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1868,7 +1868,7 @@
         "/api/setup/gradebooks/{id}/return/": {
             "post": {
                 "operationId": "setup_gradebooks_return_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, no semester\nlock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own\nsubmission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -2117,7 +2117,7 @@
         "/api/setup/gradebooks/{id}/submit/": {
             "post": {
                 "operationId": "setup_gradebooks_submit_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, no semester\nlock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own\nsubmission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -2163,7 +2163,7 @@
         "/api/setup/gradebooks/{id}/withdraw/": {
             "post": {
                 "operationId": "setup_gradebooks_withdraw_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, no semester\nlock (`semester_locked`), the status it starts from (`wrong_state`), no review of one's own\nsubmission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -8859,7 +8859,7 @@
             },
             "ReleaseRefused": {
                 "type": "object",
-                "description": "The 400 of a release: `column` (`incomplete`, with the enrolled `students` the column still\nlacks a score for, or `already_released`), `gradebook` (`not_draft`) or `constraint`.",
+                "description": "The 400 of a release: `column` (`incomplete`, with the enrolled `students` the column still\nlacks a score for, or `already_released`), `gradebook` (`not_draft`, `semester_locked`) or\n`constraint`.",
                 "properties": {
                     "column": {
                         "type": "array",
@@ -9343,7 +9343,7 @@
             },
             "SaveRefused": {
                 "type": "object",
-                "description": "The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`\n(`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`) or `constraint` (a rule only\nthe database holds). A malformed body is DRF's own field errors under `cells`.",
+                "description": "The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`\n(`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`, `semester_locked`) or\n`constraint` (a rule only the database holds). A malformed body is DRF's own field errors under\n`cells`.",
                 "properties": {
                     "cells": {
                         "type": "array",
@@ -10532,7 +10532,7 @@
             },
             "TransferRefused": {
                 "type": "object",
-                "description": "The 400 of `transfer/` and `carried/`: `student` (`not_arrived`), `source_school`,\n`document` (`required`, `too_long`, `too_large`, `unsupported_type`), `results` (each failing\nresult, nothing saved; or `duplicate`), `gradebook` (`not_draft`) or `constraint`.",
+                "description": "The 400 of `transfer/` and `carried/`: `student` (`not_arrived`), `source_school`,\n`document` (`required`, `too_long`, `too_large`, `unsupported_type`), `results` (each failing\nresult, nothing saved; or `duplicate`), `gradebook` (`not_draft`, `semester_locked`) or\n`constraint`.",
                 "properties": {
                     "student": {
                         "type": "array",
