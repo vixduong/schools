@@ -198,6 +198,20 @@ def test_only_is_active_of_a_scheme_can_change(w, scheme, call, client_of):
     assert (response.json()["is_active"], response.json()["levels"]) == (False, LEVELS)
 
 
+def test_a_scheme_sent_back_whole_is_accepted(w, define, call, client_of):
+    """As other setup rows: an immutable field with its stored value is no change."""
+    made = define(levels=[level("A", every=7.1, at_least=(6, 8.0))]).json()
+    admin, path = client_of(ADMIN), f"rating-schemes/{made['id']}/"
+    # as a browser writes it: 8.0 is `8`, and keys come in any order
+    retyped = {**made["levels"][0], "scored_at_least": {"score": 8, "subjects": 6}}
+    for levels in (made["levels"], [dict(reversed(retyped.items()))]):
+        response = call(admin, "patch", path, {**made, "levels": levels, "is_active": False})
+        assert response.status_code == 200, response.content
+    changed = [{**made["levels"][0], "every_scored_at_least": 7.2}]
+    response = call(admin, "patch", path, {"levels": changed})
+    assert (response.status_code, response.json()) == (400, {"levels": ["immutable"]})
+
+
 def test_a_scheme_name_has_one_active_scheme(w, scheme, define, call, client_of):
     old = scheme()
     refused = {"constraint": ["ratingscheme_active_name_key"]}

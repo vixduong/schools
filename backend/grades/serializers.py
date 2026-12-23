@@ -794,6 +794,10 @@ class ThresholdField(serializers.DecimalField):
     def to_internal_value(self, data):
         return float(super().to_internal_value(data))
 
+    def to_representation(self, value):
+        """A number, as sent: an unchanged `levels` then compares equal (`SetupSerializer`)."""
+        return float(super().to_representation(value))
+
 
 class ScoredAtLeastSerializer(serializers.Serializer):
     subjects = serializers.IntegerField(min_value=1, max_value=30)

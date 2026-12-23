@@ -62,7 +62,10 @@ class SetupSerializer(serializers.ModelSerializer):
             changed = {
                 name: ["immutable"]
                 for name in self.IMMUTABLE
-                if name in data and _text(data[name]) != _text(stored[name])
+                if name in data
+                # equal as JSON (nested values, in any key order), else as form text
+                and data[name] != stored[name]
+                and _text(data[name]) != _text(stored[name])
             }
             if changed:
                 raise serializers.ValidationError(changed)
