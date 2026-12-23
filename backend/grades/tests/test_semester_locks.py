@@ -7,10 +7,10 @@ from functools import partial
 
 import pytest
 from django.core.management import call_command
-from django.db import connection, connections
+from django.db import IntegrityError, ProgrammingError, connection, connections
 from django.test.utils import CaptureQueriesContext
 
-from accounts.models import RoleAssignment
+from accounts.models import Membership, RoleAssignment
 from audit.models import AuditEvent
 from grades.models import Gradebook, GradebookStep, SemesterLockStep
 from schools.models import Enrollment, SchoolClass, SchoolYear, Student, SubjectLoad, Term
@@ -253,6 +253,56 @@ def test_a_subject_is_expected_by_the_assignment_in_force_on_the_terms_last_day(
         Term.objects.filter(pk=w["hk1"].pk).update(ends_on=TODAY - 10 * DAY)
     end_teaching(a, w["pe"], w["7B"], TODAY - ended * DAY)
     assert states(entry_of())["PE"] == state
+
+
+def test_the_teacher_of_an_inactive_membership_does_not_make_a_subject_expected(
+    schools, w, approved, entry_of
+):
+    a = schools[0]
+    approved()
+    with school_scope(a.pk):
+        teach(a, w["t3"], w["pe"], w["7B"])
+    assert states(entry_of())["PE"] == "not_opened"
+    with school_scope(a.pk):
+        Membership.objects.filter(pk=w["t3"].pk).update(status=Membership.Status.INACTIVE)
+    assert states(entry_of())["PE"] == "not_taught"
+
+
+def test_a_step_is_never_rewritten_and_is_of_its_terms_and_classs_year(schools, w, approved, lock):
+    a = schools[0]
+    approved()
+    with school_scope(a.pk):
+        other = SchoolYear.objects.create(
+            school=a,
+            name="next",
+            starts_on=w["year"].ends_on + DAY,
+            ends_on=w["year"].ends_on + 300 * DAY,
+        )
+    # Everything else is lockable, so only the foreign keys on the year are left to refuse it.
+    with pytest.raises(IntegrityError) as raised, school_scope(a.pk):
+        SemesterLockStep.objects.create(
+            school=a,
+            school_year=other,
+            term=w["hk1"],
+            school_class=w["7B"],
+            action="lock",
+            by=w["t1"],
+        )
+    assert raised.value.__cause__.diag.constraint_name in (
+        "semesterlockstep_term_in_school_year",
+        "semesterlockstep_class_in_school_year",
+    )
+    assert lock().status_code == 200
+    for sql in (
+        "UPDATE grades_semesterlockstep SET at = now()",
+        "DELETE FROM grades_semesterlockstep",
+    ):
+        with (
+            pytest.raises(ProgrammingError, match="permission denied"),
+            school_scope(a.pk),
+            connection.cursor() as cursor,
+        ):
+            cursor.execute(sql)
 
 
 def test_a_lock_needs_an_approved_gradebook(schools, w, members, lock, insert, refused):
