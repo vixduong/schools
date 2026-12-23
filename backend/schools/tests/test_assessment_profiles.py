@@ -21,6 +21,9 @@ primary_migration = importlib.import_module(
     "schools.migrations.0014_primary_profile_and_subject_codes"
 )
 traits_migration = importlib.import_module("schools.migrations.0016_primary_profile_traits")
+primary_ratings_migration = importlib.import_module(
+    "schools.migrations.0017_primary_profile_ratings"
+)
 KINDS = ("lower_secondary", "upper_secondary")
 
 
@@ -173,6 +176,46 @@ def test_the_traits_are_added_to_primary_once_and_can_be_reverted(seeded):
     assert all("traits" not in applied[kind] for kind in KINDS)
     traits_migration.revert(apps, None)
     traits_migration.revert(apps, None)
+    assert rows() == before
+
+
+def test_the_annual_ratings_are_added_to_primary_once_and_can_be_reverted(seeded):
+    def rows():
+        return dict(AssessmentProfileVersion.objects.values_list("level_kind", "rules"))
+
+    primary_migration.seed(apps, None)
+    traits_migration.apply(apps, None)
+    before = rows()
+    primary_ratings_migration.apply(apps, None)
+    applied = rows()
+    primary_ratings_migration.apply(apps, None)  # nothing left to update
+    assert rows() == applied
+    rules = applied["primary"]
+    assert [
+        (r["code"], r["name"], r.get("subjects"), r.get("traits"), r.get("tests_at_least"))
+        for r in rules["annual_ratings"]
+    ] == [
+        ("excellent", "Hoàn thành xuất sắc", ["well_done"], ["good"], 9),
+        ("well_done", "Hoàn thành tốt", ["well_done"], ["good"], 7),
+        ("done", "Hoàn thành", ["well_done", "done"], ["good", "met"], 5),
+        ("not_done", "Chưa hoàn thành", None, None, None),
+    ]
+    assert [r.get("otherwise", False) for r in rules["annual_ratings"]] == [False] * 3 + [True]
+    assert rules["completion_min"] == "done"
+    assert [
+        (a["code"], a["name"], a["rating"], a.get("entered", False)) for a in rules["awards"]
+    ] == [
+        ("excellent", "Học sinh Xuất sắc", "excellent", False),
+        (
+            "outstanding",
+            "Học sinh Tiêu biểu hoàn thành tốt trong học tập và rèn luyện",
+            "well_done",
+            True,
+        ),
+    ]
+    assert all(applied[kind] == before[kind] for kind in KINDS)
+    primary_ratings_migration.revert(apps, None)
+    primary_ratings_migration.revert(apps, None)
     assert rows() == before
 
 

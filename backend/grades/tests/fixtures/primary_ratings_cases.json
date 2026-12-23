@@ -1,0 +1,21 @@
+{
+  "_about": "docs/slices/2-slice-3.md § Fixture: Circular 27/2020 Art. 9.2.a, 11, 13. T, H, C are the Achievement Levels and null is a missing one; the last level is of a subject without a test. `traits` are all `good` but for `all` (every one) or `one` (a single one, null when it is missing). `tests` are the end-of-year scores. The Grade is 4 unless given. A field the plan does not state is left out. Values are the plan's; do not edit them here.",
+  "cases": [
+    {"id": "A", "levels": ["T", "T", "T", "T"], "tests": [9, 9, 10], "expected": {"rating": "excellent", "award": "excellent"}},
+    {"id": "B", "levels": ["T", "T", "T", "T"], "tests": [9, 8, 10], "expected": {"rating": "well_done"}},
+    {"id": "C", "levels": ["T", "T", "T", "T"], "tests": [7, 7, 7], "expected": {"rating": "well_done"}},
+    {"id": "D", "levels": ["T", "T", "T", "T"], "tests": [6, 9, 9], "expected": {"rating": "done"}},
+    {"id": "E", "levels": ["H", "T", "T", "T"], "tests": [10, 10, 10], "expected": {"rating": "done"}},
+    {"id": "F", "levels": ["T", "T", "T", "T"], "traits": {"one": "met"}, "tests": [10, 10, 10], "expected": {"rating": "done"}},
+    {"id": "G", "levels": ["H", "H", "H", "H"], "traits": {"all": "met"}, "tests": [5, 5, 5], "expected": {"rating": "done"}},
+    {"id": "H", "levels": ["H", "H", "H", "H"], "traits": {"all": "met"}, "tests": [4, 5, 5], "expected": {"rating": "not_done", "completion": "pending"}},
+    {"id": "I", "levels": ["C", "T", "T", "T"], "tests": [10, 10, 10], "expected": {"rating": "not_done", "completion": "pending"}},
+    {"id": "J", "levels": ["T", "T", "T", "T"], "traits": {"one": "needs_effort"}, "tests": [10, 10, 10], "expected": {"rating": "not_done", "completion": "pending"}},
+    {"id": "K", "levels": ["T", "T", "T", "H"], "tests": [9, 9, 9], "expected": {"rating": "done"}},
+    {"id": "L", "levels": ["T", "T", "T", "T"], "tests": [], "expected": {"rating": "insufficient"}},
+    {"id": "M", "levels": [null, "T", "T", "T"], "tests": [9, 9, 9], "expected": {"rating": "insufficient"}},
+    {"id": "N", "levels": ["T", "T", "T", "T"], "traits": {"one": null}, "tests": [9, 9, 9], "expected": {"rating": "insufficient"}},
+    {"id": "O", "levels": ["T", "T", "T", "T"], "tests": [9, 9, null], "expected": {"rating": "insufficient"}},
+    {"id": "P", "grade": 5, "levels": ["H", "H", "H", "H"], "traits": {"all": "met"}, "tests": [5, 5, 5], "expected": {"rating": "done", "completion": "completed"}}
+  ]
+}

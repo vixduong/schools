@@ -61,6 +61,11 @@ urlpatterns = [
     path("traits/history/", trait_views.TraitHistoryView.as_view(), name="traits-history"),
     path("class-results/", results_views.ClassResultsView.as_view(), name="class-results"),
     path(
+        "class-results/award/",
+        results_views.PrimaryAwardView.as_view(),
+        name="class-results-award",
+    ),
+    path(
         "rating-schemes/",
         scheme_views.RatingSchemeViewSet.as_view({"get": "list", "post": "create"}),
         name="rating-schemes",

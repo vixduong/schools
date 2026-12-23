@@ -313,9 +313,32 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Read as the conduct sheet is (`conduct.rate`), because it shows conduct. */
+        /**
+         * @description Read as the conduct sheet is (`conduct.rate`), because it shows conduct; the qualities and
+         *     competencies of a Primary class are read by the same members (`traits.rate`).
+         */
         get: operations["setup_class_results_retrieve"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/class-results/award/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description The award that needs the class's recognition (Circular 27/2020 Art. 13), given or taken back
+         *     by the class's homeroom teacher. Returns the student's year.
+         */
+        put: operations["setup_class_results_award_update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2624,6 +2647,13 @@ export interface components {
             display_name: string;
         };
         /**
+         * @description * `well_done` - well_done
+         *     * `done` - done
+         *     * `not_done` - not_done
+         * @enum {string}
+         */
+        AchievementLevelEnum: "well_done" | "done" | "not_done";
+        /**
          * @description Accept an invitation on its School's host. With an existing Account for `identifier` the
          *     password must be that Account's (linking, never resetting); otherwise a new Account is made
          *     from `identifier`, `password` and `display_name` (default: the name on the invitation).
@@ -2636,6 +2666,7 @@ export interface components {
             password: string;
             display_name?: string;
         };
+        AnyClassResults: components["schemas"]["ClassResults"] | components["schemas"]["PrimaryClassResults"];
         /**
          * @description A student who arrived during the term: the day, and, once recorded, the source School and
          *     the transfer document's name (null before).
@@ -4078,6 +4109,68 @@ export interface components {
          */
         PeriodEnum: "semester" | "year";
         /**
+         * @description `PUT class-results/award/`: give the award that is entered, or take it back. `expected` is
+         *     the student's `award_id` as the client last saw it (null without one).
+         */
+        PrimaryAwardInput: {
+            school_class: number;
+            student: number;
+            given: boolean;
+            expected: number | null;
+        };
+        /**
+         * @description The 400 of `PUT class-results/award/`: `student` (`not_in_class`, `not_well_done`: the
+         *     annual rating does not earn it now; `changed_meanwhile`), `status` (`semester_open`: the last
+         *     term is not locked), `school_class` (`not_primary`), a field error of the body, or
+         *     `constraint`.
+         */
+        PrimaryAwardRefused: {
+            student?: string[];
+            status?: string[];
+            school_class?: string[];
+            constraint?: string[];
+        };
+        /**
+         * @description A subject that keeps a Primary student's annual rating open: its gradebook is not approved
+         *     or not opened, it has a teacher but no subject load (`no_load`), the student has no
+         *     end-of-year level or test score in it, or it was taught in semester 1 only.
+         */
+        PrimaryCause: {
+            subject: number;
+            subject_name: string;
+            cause: components["schemas"]["PrimaryCauseCauseEnum"];
+        };
+        /**
+         * @description * `not_approved` - not_approved
+         *     * `not_opened` - not_opened
+         *     * `no_load` - no_load
+         *     * `no_level` - no_level
+         *     * `no_test` - no_test
+         *     * `one_semester` - one_semester
+         * @enum {string}
+         */
+        PrimaryCauseCauseEnum: "not_approved" | "not_opened" | "no_load" | "no_level" | "no_test" | "one_semester";
+        /**
+         * @description A Primary class's results in a term, told from a secondary class's by `form`: the subjects a
+         *     rating waits for, those left out as `not_taught`, the qualities and competencies asked, and the
+         *     students enrolled in it during the term, by name. Calculated on read
+         *     (`grades/primary_results.py`), never stored.
+         */
+        PrimaryClassResults: {
+            form: components["schemas"]["PrimaryClassResultsFormEnum"];
+            locked: boolean;
+            is_last_term: boolean;
+            subjects: components["schemas"]["SemesterSubject"][];
+            not_taught: components["schemas"]["SemesterSubject"][];
+            traits: components["schemas"]["Trait"][];
+            students: components["schemas"]["PrimaryStudentResults"][];
+        };
+        /**
+         * @description * `primary` - primary
+         * @enum {string}
+         */
+        PrimaryClassResultsFormEnum: "primary";
+        /**
          * @description * `vietnamese` - Vietnamese
          *     * `maths` - Maths
          *     * `foreign_language_1` - Foreign Language 1
@@ -4095,6 +4188,69 @@ export interface components {
          * @enum {string}
          */
         PrimaryCodeEnum: "vietnamese" | "maths" | "foreign_language_1" | "history_geography" | "science" | "informatics_technology" | "ethics" | "nature_society" | "physical_education" | "music" | "fine_arts" | "experiential" | "ethnic_language" | "other";
+        /** @description `year` is null outside the year's last term and for a student not in the class then. */
+        PrimaryStudentResults: {
+            id: number;
+            name: string;
+            /** Format: date */
+            left_on: string | null;
+            subjects: components["schemas"]["PrimarySubject"][];
+            traits: components["schemas"]["TraitLevels"];
+            year: components["schemas"]["PrimaryYear"] | null;
+        };
+        /**
+         * @description A student's Achievement Levels and test scores in a subject at the term's two Checkpoints:
+         *     null for an empty one, and for a test the subject does not have.
+         */
+        PrimarySubject: {
+            subject: number;
+            mid_level: (components["schemas"]["AchievementLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            mid_test: number | null;
+            end_level: (components["schemas"]["AchievementLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            end_test: number | null;
+        };
+        /**
+         * @description The annual rating (Circular 27/2020 Art. 9.2.a), only when `state` is `final`.
+         *     `insufficient` has the subjects at fault in `missing` and the codes of the traits not rated in
+         *     `missing_traits`, or `reason`: no subject counts, or none that does has a test. `reason` also
+         *     says why `unavailable`. `completion` and `award` are null until the rating is final. `award_id`
+         *     is the current entry of the award that is entered, whether it is shown or not; `can_award`: this
+         *     member may enter it now. `absent_sessions` counts this School's marks and decides nothing.
+         */
+        PrimaryYear: {
+            rating: (components["schemas"]["RatingEnum"] | components["schemas"]["NullEnum"]) | null;
+            state: components["schemas"]["PrimaryYearStateEnum"];
+            reason: (components["schemas"]["PrimaryYearReasonEnum"] | components["schemas"]["NullEnum"]) | null;
+            missing: components["schemas"]["PrimaryCause"][];
+            missing_traits: string[];
+            completion: (components["schemas"]["PromotionResultEnum"] | components["schemas"]["NullEnum"]) | null;
+            award: (components["schemas"]["PrimaryYearAwardEnum"] | components["schemas"]["NullEnum"]) | null;
+            award_id: number | null;
+            can_award: boolean;
+            absent_sessions: number;
+        };
+        /**
+         * @description * `excellent` - excellent
+         *     * `outstanding` - outstanding
+         *     * `unavailable` - unavailable
+         * @enum {string}
+         */
+        PrimaryYearAwardEnum: "excellent" | "outstanding" | "unavailable";
+        /**
+         * @description * `rules` - rules
+         *     * `terms` - terms
+         *     * `no_subject` - no_subject
+         *     * `no_tested_subject` - no_tested_subject
+         * @enum {string}
+         */
+        PrimaryYearReasonEnum: "rules" | "terms" | "no_subject" | "no_tested_subject";
+        /**
+         * @description * `final` - final
+         *     * `insufficient` - insufficient
+         *     * `unavailable` - unavailable
+         * @enum {string}
+         */
+        PrimaryYearStateEnum: "final" | "insufficient" | "unavailable";
         /**
          * @description `result` is null until the year's learning and conduct are both final. `pending` ("chờ xét
          *     lại", never "held back") has every failing reason.
@@ -4111,6 +4267,14 @@ export interface components {
          * @enum {string}
          */
         PromotionResultEnum: "promoted" | "completed" | "pending" | "unavailable";
+        /**
+         * @description * `excellent` - excellent
+         *     * `well_done` - well_done
+         *     * `done` - done
+         *     * `not_done` - not_done
+         * @enum {string}
+         */
+        RatingEnum: "excellent" | "well_done" | "done" | "not_done";
         /**
          * @description One level of a scheme; every condition is sent, null for none (the database holds the
          *     same shape: trigger `ratingscheme_levels_valid`).
@@ -4965,6 +5129,15 @@ export interface components {
             code: string;
             name: string;
         };
+        /** @description {trait code: level} at each Checkpoint of the term, null when nothing was rated. */
+        TraitLevels: {
+            mid_term: {
+                [key: string]: string;
+            } | null;
+            end_term: {
+                [key: string]: string;
+            } | null;
+        };
         TraitRating: {
             id: number;
             levels: {
@@ -5542,7 +5715,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClassResults"];
+                    "application/json": components["schemas"]["AnyClassResults"];
+                };
+            };
+        };
+    };
+    setup_class_results_award_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrimaryAwardInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["PrimaryAwardInput"];
+                "multipart/form-data": components["schemas"]["PrimaryAwardInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrimaryYear"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrimaryAwardRefused"];
                 };
             };
         };

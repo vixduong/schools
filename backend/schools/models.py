@@ -566,8 +566,8 @@ class AssessmentProfileVersion(models.Model):
              "levels": ["good", "fair", "pass", "fail"],
              "year": {"<semester 2>": {"<semester 1>": "<year>"}}}}   # all 16 pairs
 
-    `rules` shape for Primary (Circular 27/2020), whose values are in schools.0014 and, for
-    `traits` and `trait_levels`, schools.0016:
+    `rules` shape for Primary (Circular 27/2020), whose values are in schools.0014, for `traits`
+    and `trait_levels` schools.0016, and from `annual_ratings` on schools.0017:
 
         {"schema": 1,
          "form": "primary",                  # a version without a `form` is secondary
@@ -582,7 +582,17 @@ class AssessmentProfileVersion(models.Model):
              {"code": "patriotism", "name": "<text>",
               "group": "quality"},           # or general_competency, specific_competency
              ...],
-         "trait_levels": [{"code": "good", "name": "<text>"}, ...]}  # best first
+         "trait_levels": [{"code": "good", "name": "<text>"}, ...],  # best first
+         "annual_ratings": [                 # best first; the last one has "otherwise": true
+             {"code": "excellent", "name": "<text>",
+              "subjects": ["well_done"],     # the Achievement Levels every subject may have
+              "traits": ["good"],            # and the levels every trait may have
+              "tests_at_least": 9},          # every end-of-year test
+             ...],
+         "completion_min": "done",           # an annual rating
+         "awards": [                         # one per annual rating at most
+             {"code": "excellent", "name": "<text>", "rating": "excellent"},
+             {..., "entered": true}]}        # needs the homeroom teacher's entry
 
     Other Level kinds define their own shape under their own `schema` number."""
 

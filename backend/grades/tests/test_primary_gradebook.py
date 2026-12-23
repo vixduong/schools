@@ -981,7 +981,6 @@ def test_the_secondary_endpoints_refuse_a_primary_class(p, call, client_of):
         (HEAD, "put", "conduct/", {"term": term, "school_class": klass, "ratings": [rating]}),
         (HEAD, "get", f"conduct/history/?{where}&student={p['hoa'].pk}", None),
         (BOARD, "post", "conduct/exceptions/", exception),
-        (HEAD, "get", f"class-results/?{where}", None),  # the internal schemes are read here
         (BOARD, "get", f"report-cards/?school_class={klass}", None),
         (BOARD, "post", "report-cards/make/", {"school_class": klass}),
     ):

@@ -739,7 +739,7 @@
         "/api/setup/class-results/": {
             "get": {
                 "operationId": "setup_class_results_retrieve",
-                "description": "Read as the conduct sheet is (`conduct.rate`), because it shows conduct.",
+                "description": "Read as the conduct sheet is (`conduct.rate`), because it shows conduct; the qualities and\ncompetencies of a Primary class are read by the same members (`traits.rate`).",
                 "parameters": [
                     {
                         "in": "query",
@@ -771,7 +771,63 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ClassResults"
+                                    "$ref": "#/components/schemas/AnyClassResults"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/class-results/award/": {
+            "put": {
+                "operationId": "setup_class_results_award_update",
+                "description": "The award that needs the class's recognition (Circular 27/2020 Art. 13), given or taken back\nby the class's homeroom teacher. Returns the student's year.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PrimaryAwardInput"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PrimaryAwardInput"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PrimaryAwardInput"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrimaryYear"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrimaryAwardRefused"
                                 }
                             }
                         },
@@ -7600,6 +7656,15 @@
                     "id"
                 ]
             },
+            "AchievementLevelEnum": {
+                "enum": [
+                    "well_done",
+                    "done",
+                    "not_done"
+                ],
+                "type": "string",
+                "description": "* `well_done` - well_done\n* `done` - done\n* `not_done` - not_done"
+            },
             "Activate": {
                 "type": "object",
                 "description": "Accept an invitation on its School's host. With an existing Account for `identifier` the\npassword must be that Account's (linking, never resetting); otherwise a new Account is made\nfrom `identifier`, `password` and `display_name` (default: the name on the invitation).\nUnknown, expired, revoked or used code, an identifier other than the invited one, a wrong\npassword and an inactive Account all give the same error.",
@@ -7626,6 +7691,16 @@
                     "code",
                     "identifier",
                     "password"
+                ]
+            },
+            "AnyClassResults": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/ClassResults"
+                    },
+                    {
+                        "$ref": "#/components/schemas/PrimaryClassResults"
+                    }
                 ]
             },
             "Arrival": {
@@ -11684,6 +11759,148 @@
                 "type": "string",
                 "description": "* `semester` - Semester\n* `year` - Year"
             },
+            "PrimaryAwardInput": {
+                "type": "object",
+                "description": "`PUT class-results/award/`: give the award that is entered, or take it back. `expected` is\nthe student's `award_id` as the client last saw it (null without one).",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "student": {
+                        "type": "integer"
+                    },
+                    "given": {
+                        "type": "boolean"
+                    },
+                    "expected": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "expected",
+                    "given",
+                    "school_class",
+                    "student"
+                ]
+            },
+            "PrimaryAwardRefused": {
+                "type": "object",
+                "description": "The 400 of `PUT class-results/award/`: `student` (`not_in_class`, `not_well_done`: the\nannual rating does not earn it now; `changed_meanwhile`), `status` (`semester_open`: the last\nterm is not locked), `school_class` (`not_primary`), a field error of the body, or\n`constraint`.",
+                "properties": {
+                    "student": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "PrimaryCause": {
+                "type": "object",
+                "description": "A subject that keeps a Primary student's annual rating open: its gradebook is not approved\nor not opened, it has a teacher but no subject load (`no_load`), the student has no\nend-of-year level or test score in it, or it was taught in semester 1 only.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "cause": {
+                        "$ref": "#/components/schemas/PrimaryCauseCauseEnum"
+                    }
+                },
+                "required": [
+                    "cause",
+                    "subject",
+                    "subject_name"
+                ]
+            },
+            "PrimaryCauseCauseEnum": {
+                "enum": [
+                    "not_approved",
+                    "not_opened",
+                    "no_load",
+                    "no_level",
+                    "no_test",
+                    "one_semester"
+                ],
+                "type": "string",
+                "description": "* `not_approved` - not_approved\n* `not_opened` - not_opened\n* `no_load` - no_load\n* `no_level` - no_level\n* `no_test` - no_test\n* `one_semester` - one_semester"
+            },
+            "PrimaryClassResults": {
+                "type": "object",
+                "description": "A Primary class's results in a term, told from a secondary class's by `form`: the subjects a\nrating waits for, those left out as `not_taught`, the qualities and competencies asked, and the\nstudents enrolled in it during the term, by name. Calculated on read\n(`grades/primary_results.py`), never stored.",
+                "properties": {
+                    "form": {
+                        "$ref": "#/components/schemas/PrimaryClassResultsFormEnum"
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "is_last_term": {
+                        "type": "boolean"
+                    },
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SemesterSubject"
+                        }
+                    },
+                    "not_taught": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SemesterSubject"
+                        }
+                    },
+                    "traits": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Trait"
+                        }
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PrimaryStudentResults"
+                        }
+                    }
+                },
+                "required": [
+                    "form",
+                    "is_last_term",
+                    "locked",
+                    "not_taught",
+                    "students",
+                    "subjects",
+                    "traits"
+                ]
+            },
+            "PrimaryClassResultsFormEnum": {
+                "enum": [
+                    "primary"
+                ],
+                "type": "string",
+                "description": "* `primary` - primary"
+            },
             "PrimaryCodeEnum": {
                 "enum": [
                     "vietnamese",
@@ -11703,6 +11920,209 @@
                 ],
                 "type": "string",
                 "description": "* `vietnamese` - Vietnamese\n* `maths` - Maths\n* `foreign_language_1` - Foreign Language 1\n* `history_geography` - History Geography\n* `science` - Science\n* `informatics_technology` - Informatics Technology\n* `ethics` - Ethics\n* `nature_society` - Nature Society\n* `physical_education` - Physical Education\n* `music` - Music\n* `fine_arts` - Fine Arts\n* `experiential` - Experiential\n* `ethnic_language` - Ethnic Language\n* `other` - Other"
+            },
+            "PrimaryStudentResults": {
+                "type": "object",
+                "description": "`year` is null outside the year's last term and for a student not in the class then.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "left_on": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PrimarySubject"
+                        }
+                    },
+                    "traits": {
+                        "$ref": "#/components/schemas/TraitLevels"
+                    },
+                    "year": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PrimaryYear"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "left_on",
+                    "name",
+                    "subjects",
+                    "traits",
+                    "year"
+                ]
+            },
+            "PrimarySubject": {
+                "type": "object",
+                "description": "A student's Achievement Levels and test scores in a subject at the term's two Checkpoints:\nnull for an empty one, and for a test the subject does not have.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "mid_level": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AchievementLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "mid_test": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "end_level": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AchievementLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "end_test": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "end_level",
+                    "end_test",
+                    "mid_level",
+                    "mid_test",
+                    "subject"
+                ]
+            },
+            "PrimaryYear": {
+                "type": "object",
+                "description": "The annual rating (Circular 27/2020 Art. 9.2.a), only when `state` is `final`.\n`insufficient` has the subjects at fault in `missing` and the codes of the traits not rated in\n`missing_traits`, or `reason`: no subject counts, or none that does has a test. `reason` also\nsays why `unavailable`. `completion` and `award` are null until the rating is final. `award_id`\nis the current entry of the award that is entered, whether it is shown or not; `can_award`: this\nmember may enter it now. `absent_sessions` counts this School's marks and decides nothing.",
+                "properties": {
+                    "rating": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RatingEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/PrimaryYearStateEnum"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PrimaryYearReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PrimaryCause"
+                        }
+                    },
+                    "missing_traits": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "completion": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PromotionResultEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "award": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PrimaryYearAwardEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "award_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "can_award": {
+                        "type": "boolean"
+                    },
+                    "absent_sessions": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "absent_sessions",
+                    "award",
+                    "award_id",
+                    "can_award",
+                    "completion",
+                    "missing",
+                    "missing_traits",
+                    "rating",
+                    "reason",
+                    "state"
+                ]
+            },
+            "PrimaryYearAwardEnum": {
+                "enum": [
+                    "excellent",
+                    "outstanding",
+                    "unavailable"
+                ],
+                "type": "string",
+                "description": "* `excellent` - excellent\n* `outstanding` - outstanding\n* `unavailable` - unavailable"
+            },
+            "PrimaryYearReasonEnum": {
+                "enum": [
+                    "rules",
+                    "terms",
+                    "no_subject",
+                    "no_tested_subject"
+                ],
+                "type": "string",
+                "description": "* `rules` - rules\n* `terms` - terms\n* `no_subject` - no_subject\n* `no_tested_subject` - no_tested_subject"
+            },
+            "PrimaryYearStateEnum": {
+                "enum": [
+                    "final",
+                    "insufficient",
+                    "unavailable"
+                ],
+                "type": "string",
+                "description": "* `final` - final\n* `insufficient` - insufficient\n* `unavailable` - unavailable"
             },
             "Promotion": {
                 "type": "object",
@@ -11740,6 +12160,16 @@
                 ],
                 "type": "string",
                 "description": "* `promoted` - promoted\n* `completed` - completed\n* `pending` - pending\n* `unavailable` - unavailable"
+            },
+            "RatingEnum": {
+                "enum": [
+                    "excellent",
+                    "well_done",
+                    "done",
+                    "not_done"
+                ],
+                "type": "string",
+                "description": "* `excellent` - excellent\n* `well_done` - well_done\n* `done` - done\n* `not_done` - not_done"
             },
             "RatingLevel": {
                 "type": "object",
@@ -14207,6 +14637,30 @@
                 "required": [
                     "code",
                     "name"
+                ]
+            },
+            "TraitLevels": {
+                "type": "object",
+                "description": "{trait code: level} at each Checkpoint of the term, null when nothing was rated.",
+                "properties": {
+                    "mid_term": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "nullable": true
+                    },
+                    "end_term": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "end_term",
+                    "mid_term"
                 ]
             },
             "TraitRating": {

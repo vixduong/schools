@@ -8,7 +8,7 @@ from dataclasses import asdict
 from django.db import models
 from django.utils import timezone
 
-from schools.models import Enrollment, Subject, Term
+from schools.models import Enrollment, Level, Subject, Term
 
 from . import averages
 from .models import CarriedResult, Gradebook, GradebookColumn, ScoreEntry
@@ -80,15 +80,16 @@ def carried_cells(term, subject, student_ids):
 
 
 def first_semesters(gradebook, earlier_term, student_ids):
-    """{student id: Average of their own semester 1 gradebook of the subject}; a student with none
-    is left out. Of two gradebooks (a class change in that term) it is that of the class they ended
-    the term in; `split` when they ended it in neither. `left` is not applied: a class change
-    between the terms is no leaving."""
+    """{student id: Average of their own semester 1 gradebook of the subject, a secondary one}; a
+    student with none is left out. Of two gradebooks (a class change in that term) it is that of
+    the class they ended the term in; `split` when they ended it in neither. `left` is not
+    applied: a class change between the terms is no leaving."""
     books = {
         book.school_class_id: book
-        for book in Gradebook.objects.filter(
-            term=earlier_term, subject=gradebook.subject
-        ).select_related("profile_version")
+        # a Primary book has no average (a student who changed Level between the terms)
+        for book in Gradebook.objects.filter(term=earlier_term, subject=gradebook.subject)
+        .exclude(profile_version__level_kind=Level.Kind.PRIMARY)
+        .select_related("profile_version")
     }
     if not books:
         return {}

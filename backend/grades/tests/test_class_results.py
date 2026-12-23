@@ -13,6 +13,8 @@ from accounts.models import RoleAssignment
 from grades.models import (
     CarriedResult,
     ConductException,
+    Gradebook,
+    GradebookColumn,
     SemesterLockStep,
 )
 from grades.results_data import absent_sessions
@@ -21,6 +23,7 @@ from schools.models import (
     Enrollment,
     SchoolClass,
     Student,
+    Subject,
     Term,
 )
 from schools.tests.factories import make_membership, make_student, make_subject
@@ -533,6 +536,45 @@ def test_a_first_semester_ended_in_neither_class_with_a_book_is_split(
     bao = rows()["Bao"]
     assert bao["semester"]["learning"] == final("good")
     assert causes(bao["year"]["learning"]) == {"MATH": "split"}
+
+
+def test_a_first_semester_in_a_primary_class_gives_no_year_average(
+    schools, r, primary_profile, make_books, rows
+):
+    """The Primary book of the same subject has no average: it is not read for one."""
+    a = schools[0]
+    with school_scope(a.pk):
+        Subject.objects.filter(pk=r["math"].pk).update(primary_code="maths")
+        primary = SchoolClass.objects.get(name="3A")
+        cuc = make_student(a, "Cuc")
+        for klass, start, end in (
+            (primary, r["year"].starts_on, r["hk1"].ends_on),
+            (r["7A"], r["hk2"].starts_on, None),
+        ):
+            Enrollment.objects.create(
+                school=a,
+                student=cuc,
+                school_year=r["year"],
+                school_class=klass,
+                valid_from=start,
+                valid_to=end,
+                reason_started=Enrollment.ReasonStarted.CLASS_CHANGE,
+                reason_ended=end and Enrollment.ReasonEnded.CLASS_CHANGE,
+            )
+        book = Gradebook.objects.create(
+            school=a,
+            school_year=r["year"],
+            term=r["hk1"],
+            subject=r["math"],
+            school_class=primary,
+            profile_version=AssessmentProfileVersion.objects.get(level_kind="primary"),
+            opened_by=r["t1"],
+        )
+        GradebookColumn.objects.create(school=a, gradebook=book, kind="end_level", index=1)
+    make_books("hk1", "hk2")
+    found = {a["subject"]: a["year"] for a in rows()["Cuc"]["averages"]}
+    math = found[r["math"].pk]
+    assert (math["state"], math["reason"]) == ("missing", "no_previous_average")
 
 
 # --- absences ---------------------------------------------------------------------------------

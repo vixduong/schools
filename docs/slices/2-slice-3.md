@@ -76,3 +76,15 @@ Written before the code; T, H, C are levels; traits all good unless said; tests 
 ## Not in this slice
 
 The supplementary assessment and the principal's decision (P4); "Miễn" (P6); ad hoc awards; the report card (slice 4); Guardians (slice 5).
+
+## Deviations (Part A)
+
+- `insufficient` has one more cause, `one_semester`: a subject taught in semester 1 only leaves the year open, as on the secondary results. The plan does not list it; without it a subject whose teacher ended would silently leave the rating.
+- A book that is not approved is named once (`not_approved`), and its cells do not enter; its missing levels and tests are not listed besides. A subject has a test when its gradebook has the `end_test` column. No counted subject gives `reason` `no_subject`, none with a test `no_tested_subject` (case L).
+- `completion` and `award` are null until the rating is `final`. `year` is null outside the last term and for a student who is not in the class at its end; `missing_traits` holds the codes of the traits not rated.
+- Absences are counted in half days, as in the Secondary profile: the Primary rules do not say what a session is, and the count decides nothing.
+- `GET class-results/` keeps its permission, `conduct.rate` (read by the same members as `traits.rate`). A Primary class without a Primary profile version still answers `not_secondary`, as before. The secondary answer has no `form`, so that it does not change.
+- `PUT class-results/award/` also takes `school_class` (the permission is on the class) and returns the student's `year`. Refusals: `{"school_class": ["not_primary"]}`, `{"status": ["semester_open"]}`, `{"student": ["not_in_class" | "not_well_done" | "changed_meanwhile"]}`. `award_id` is the current entry, for `expected`; `can_award` says whether this member may enter it now.
+- An unlock leaves the award shown while the rating is still `well_done`; it can be entered again only after the next lock.
+- A student whose semester 1 was in a Primary class has no semester 1 average in a secondary class: `missing`, `no_previous_average` (it was `unavailable`, `rules`).
+- Until Part B the results page of a Primary class shows its load error: `classResultsQuery` refuses the `primary` form.

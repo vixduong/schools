@@ -99,7 +99,7 @@ The year's outcome under Circular 22/2021 Art. 12, from the year's learning rati
 _Avoid_: Passing, held back, ở lại lớp
 
 **Official award** (danh hiệu):
-The title a year's results earn under Circular 22/2021 Art. 15, by the Assessment Profile Version: Học sinh Xuất sắc or Học sinh Giỏi. A School's own scheme gives an internal rating, never an Official award.
+The title a year's results earn under Circular 22/2021 Art. 15, by the Assessment Profile Version: Học sinh Xuất sắc or Học sinh Giỏi; at Primary (Circular 27/2020 Art. 13) Học sinh Xuất sắc, or Học sinh Tiêu biểu hoàn thành tốt trong học tập và rèn luyện, which the homeroom teacher enters. A School's own scheme gives an internal rating, never an Official award.
 _Avoid_: Prize, honour, internal rating
 
 **Internal rating scheme**:
@@ -153,6 +153,14 @@ _Avoid_: Exam, period (a lesson slot), milestone
 **Quality** (phẩm chất), **Competency** (năng lực):
 What a Primary student is rated on beside the subjects: five qualities, three general and seven specific competencies, each Tốt, Đạt or Cần cố gắng at a Checkpoint, with one comment for the qualities and one for the competencies. Codes of the levels: `good`, `met`, `needs_effort`. The list is in the Assessment Profile Version. Set by the homeroom teacher.
 _Avoid_: Trait (in UI and prose; `trait` is the code's one word for either), skill, conduct (that is Secondary)
+
+**Annual rating** (Primary):
+One of four levels for the school year, worked out from the Achievement Levels, qualities, competencies and test scores of the year's last Checkpoint by the Assessment Profile Version (Circular 27/2020 Art. 9.2.a). Codes and labels: `excellent` Hoàn thành xuất sắc, `well_done` Hoàn thành tốt, `done` Hoàn thành, `not_done` Chưa hoàn thành. Calculated on read; none while a gradebook is not approved or a rating is missing.
+_Avoid_: Learning rating (that is Secondary), year average, final grade
+
+**Completion** (Primary):
+A student whose Annual rating is at least Hoàn thành has completed the class programme, and in Grade 5 Primary; any other is pending ("chờ xét lại"). Never "held back". Absences do not enter.
+_Avoid_: Promotion (that is Secondary), passing
 
 **Assessment Profile Version**:
 One dated edition of an Assessment Profile, tied to the regulation in force from its effective date; a school year is assessed under the version in force for it.

@@ -159,6 +159,12 @@ SPECTACULAR_SETTINGS = {
         "ConductYearReasonEnum": "grades.serializers.CONDUCT_REASONS",
         "LearningRatingStateEnum": "grades.serializers.LEARNING_STATES",
         "LearningRatingReasonEnum": "grades.serializers.LEARNING_REASONS",
+        # A secondary class's results keep their names beside a Primary class's.
+        "FormEnum": "grades.serializers.FORMS",
+        "CauseEnum": "grades.serializers.RESULT_CAUSES",
+        "PromotionResultEnum": "grades.serializers.PROMOTION_RESULTS",
+        "AwardEnum": "grades.serializers.AWARDS",
+        "AchievementLevelEnum": "grades.serializers.ACHIEVEMENT_LEVELS",
         # A score's result keeps its name beside a promotion's.
         "ResultEnum": "grades.models.ScoreEntry.Result",
         # An average's `state` keeps its name beside the semester lock's.

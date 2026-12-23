@@ -19,14 +19,18 @@ export const ratingSchemesQuery = queryOptions({
   queryFn: () => ok(api.GET("/api/setup/rating-schemes/"), "rating schemes"),
 });
 
+/** Of a secondary class: a Primary one, which answers with its own `form`, has no screen yet. */
 export const classResultsQuery = (schoolClass: number, term: number) =>
   queryOptions({
     queryKey: [...GRADEBOOK_KEY, "class-results", schoolClass, term],
-    queryFn: () =>
-      ok(
+    queryFn: async () => {
+      const results = await ok(
         api.GET("/api/setup/class-results/", {
           params: { query: { term, school_class: schoolClass } },
         }),
         "class results",
-      ),
+      );
+      if ("form" in results) throw new Error("class results of a Primary class");
+      return results;
+    },
   });

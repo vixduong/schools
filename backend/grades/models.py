@@ -533,6 +533,45 @@ class TraitRating(TenantModel):
         return f"{self.student_id}/{self.term_id}/{self.checkpoint}"
 
 
+class PrimaryAward(TenantModel):
+    """One entry of the award "Học sinh Tiêu biểu" (Circular 27/2020 Art. 13), which needs the
+    class's recognition: the homeroom teacher gives it or takes it back (`given`). Append-only: the
+    app role has INSERT and SELECT only; the latest row by id per student x year is current,
+    whatever class wrote it. Written in a Primary class (`primaryaward_primary_level`) once the
+    year's last term is locked for it (`primaryaward_after_lock`), for a student in it on that
+    term's last day, or today while it runs (`primaryaward_student_in_class`). That the annual
+    rating earns it is the view's rule: the rating is never stored. The class belongs to
+    `school_year`. `student_id` is hidden from the audit log: it says how the student was rated."""
+
+    school_year = models.ForeignKey(
+        "schools.SchoolYear", on_delete=models.PROTECT, db_constraint=False
+    )
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False
+    )
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    given = models.BooleanField()
+    entered_by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    entered_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="primaryaward_school_id_key"),
+        ]
+        indexes = [
+            models.Index(
+                fields=["school", "student", "school_year", "id"], name="primaryaward_current"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.student_id}/{self.school_year_id}: {self.given}"
+
+
 class TransferIn(TenantModel):
     """A student's arrival from another School, as recorded by the homeroom teacher: the source
     School and the transfer document (a file in the storage backend, never served by URL).

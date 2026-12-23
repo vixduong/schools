@@ -20,6 +20,20 @@ from .models import (
 
 MAX_CELLS_PER_SAVE = 2000
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+# Choice sets with a name of their own in the API's schema (`ENUM_NAME_OVERRIDES`).
+FORMS = ["primary", "secondary"]
+ACHIEVEMENT_LEVELS = ["well_done", "done", "not_done"]
+RESULT_CAUSES = [
+    "not_approved",
+    "not_opened",
+    "no_load",
+    "missing",
+    "split",
+    "unavailable",
+    "one_semester",
+]
+PROMOTION_RESULTS = ["promoted", "completed", "pending", "unavailable"]
+AWARDS = ["excellent", "good", "unavailable"]
 
 
 class OpenGradebookSerializer(serializers.Serializer):
@@ -263,9 +277,7 @@ class GradebookDetailSerializer(GradebookSerializer):
     step is a return, `can`, the steps this member may take now, and `semester_locked`, whether a
     semester lock closes this term for the class (no reopen)."""
 
-    form = serializers.ChoiceField(
-        choices=["primary", "secondary"], source="profile_version.form", read_only=True
-    )
+    form = serializers.ChoiceField(choices=FORMS, source="profile_version.form", read_only=True)
     profile_source = serializers.CharField()
     can_enter = serializers.BooleanField()
     steps = StepSerializer(many=True)
@@ -743,17 +755,7 @@ class ResultCauseSerializer(serializers.Serializer):
 
     subject = serializers.IntegerField()
     subject_name = serializers.CharField()
-    cause = serializers.ChoiceField(
-        choices=[
-            "not_approved",
-            "not_opened",
-            "no_load",
-            "missing",
-            "split",
-            "unavailable",
-            "one_semester",
-        ]
-    )
+    cause = serializers.ChoiceField(choices=RESULT_CAUSES)
 
 
 # A learning rating's states, which a School's own scheme takes over.
@@ -793,9 +795,7 @@ class PromotionSerializer(serializers.Serializer):
     """`result` is null until the year's learning and conduct are both final. `pending` ("chờ xét
     lại", never "held back") has every failing reason."""
 
-    result = serializers.ChoiceField(
-        choices=["promoted", "completed", "pending", "unavailable"], allow_null=True
-    )
+    result = serializers.ChoiceField(choices=PROMOTION_RESULTS, allow_null=True)
     reasons = serializers.ListField(
         child=serializers.ChoiceField(choices=["learning", "conduct", "absence"])
     )
@@ -810,7 +810,7 @@ class YearResultSerializer(serializers.Serializer):
     conduct = YearConductSerializer()
     absent_sessions = serializers.IntegerField(allow_null=True)
     promotion = PromotionSerializer()
-    award = serializers.ChoiceField(choices=["excellent", "good", "unavailable"], allow_null=True)
+    award = serializers.ChoiceField(choices=AWARDS, allow_null=True)
 
 
 class SubjectAveragesSerializer(serializers.Serializer):
@@ -1045,3 +1045,109 @@ class TraitsRefusedSerializer(serializers.Serializer):
     school_class = serializers.ListField(child=serializers.CharField(), required=False)
     term = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class PrimaryCauseSerializer(serializers.Serializer):
+    """A subject that keeps a Primary student's annual rating open: its gradebook is not approved
+    or not opened, it has a teacher but no subject load (`no_load`), the student has no
+    end-of-year level or test score in it, or it was taught in semester 1 only."""
+
+    subject = serializers.IntegerField()
+    subject_name = serializers.CharField()
+    cause = serializers.ChoiceField(
+        choices=["not_approved", "not_opened", "no_load", "no_level", "no_test", "one_semester"]
+    )
+
+
+class PrimaryYearSerializer(serializers.Serializer):
+    """The annual rating (Circular 27/2020 Art. 9.2.a), only when `state` is `final`.
+    `insufficient` has the subjects at fault in `missing` and the codes of the traits not rated in
+    `missing_traits`, or `reason`: no subject counts, or none that does has a test. `reason` also
+    says why `unavailable`. `completion` and `award` are null until the rating is final. `award_id`
+    is the current entry of the award that is entered, whether it is shown or not; `can_award`: this
+    member may enter it now. `absent_sessions` counts this School's marks and decides nothing."""
+
+    rating = serializers.ChoiceField(
+        choices=["excellent", "well_done", "done", "not_done"], allow_null=True
+    )
+    state = serializers.ChoiceField(choices=["final", "insufficient", "unavailable"])
+    reason = serializers.ChoiceField(
+        choices=["rules", "terms", "no_subject", "no_tested_subject"], allow_null=True
+    )
+    missing = PrimaryCauseSerializer(many=True)
+    missing_traits = serializers.ListField(child=serializers.CharField())
+    completion = serializers.ChoiceField(choices=PROMOTION_RESULTS, allow_null=True)
+    award = serializers.ChoiceField(
+        choices=["excellent", "outstanding", "unavailable"], allow_null=True
+    )
+    award_id = serializers.IntegerField(allow_null=True)
+    can_award = serializers.BooleanField()
+    absent_sessions = serializers.IntegerField()
+
+
+class PrimarySubjectSerializer(serializers.Serializer):
+    """A student's Achievement Levels and test scores in a subject at the term's two Checkpoints:
+    null for an empty one, and for a test the subject does not have."""
+
+    subject = serializers.IntegerField()
+    mid_level = serializers.ChoiceField(choices=ACHIEVEMENT_LEVELS, allow_null=True)
+    mid_test = serializers.IntegerField(allow_null=True)
+    end_level = serializers.ChoiceField(choices=ACHIEVEMENT_LEVELS, allow_null=True)
+    end_test = serializers.IntegerField(allow_null=True)
+
+
+class TraitLevelsSerializer(serializers.Serializer):
+    """{trait code: level} at each Checkpoint of the term, null when nothing was rated."""
+
+    mid_term = serializers.DictField(child=serializers.CharField(), allow_null=True)
+    end_term = serializers.DictField(child=serializers.CharField(), allow_null=True)
+
+
+class PrimaryStudentResultsSerializer(serializers.Serializer):
+    """`year` is null outside the year's last term and for a student not in the class then."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    left_on = serializers.DateField(allow_null=True)
+    subjects = PrimarySubjectSerializer(many=True)
+    traits = TraitLevelsSerializer()
+    year = PrimaryYearSerializer(allow_null=True)
+
+
+class PrimaryAwardInputSerializer(serializers.Serializer):
+    """`PUT class-results/award/`: give the award that is entered, or take it back. `expected` is
+    the student's `award_id` as the client last saw it (null without one)."""
+
+    school_class = serializers.PrimaryKeyRelatedField(
+        queryset=SchoolClass.objects.select_related("grade__level")
+    )
+    student = serializers.IntegerField()
+    given = serializers.BooleanField()
+    expected = serializers.IntegerField(allow_null=True)
+
+
+class PrimaryAwardRefusedSerializer(serializers.Serializer):
+    """The 400 of `PUT class-results/award/`: `student` (`not_in_class`, `not_well_done`: the
+    annual rating does not earn it now; `changed_meanwhile`), `status` (`semester_open`: the last
+    term is not locked), `school_class` (`not_primary`), a field error of the body, or
+    `constraint`."""
+
+    student = serializers.ListField(child=serializers.CharField(), required=False)
+    status = serializers.ListField(child=serializers.CharField(), required=False)
+    school_class = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class PrimaryClassResultsSerializer(serializers.Serializer):
+    """A Primary class's results in a term, told from a secondary class's by `form`: the subjects a
+    rating waits for, those left out as `not_taught`, the qualities and competencies asked, and the
+    students enrolled in it during the term, by name. Calculated on read
+    (`grades/primary_results.py`), never stored."""
+
+    form = serializers.ChoiceField(choices=["primary"])
+    locked = serializers.BooleanField()
+    is_last_term = serializers.BooleanField()
+    subjects = SemesterSubjectSerializer(many=True)
+    not_taught = SemesterSubjectSerializer(many=True)
+    traits = TraitSerializer(many=True)
+    students = PrimaryStudentResultsSerializer(many=True)
