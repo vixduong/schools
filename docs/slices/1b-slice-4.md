@@ -110,3 +110,10 @@ Re-assessment and held-back students (O3); a rating per subject group or a rank 
 - `subjects` holds the `no_load` ones too, with that state. One taught without a load in semester 1 only holds the year as `one_semester`. `not_taught` is of the asked term only.
 - Rules with no `scored_at_least` on any level need no number of scored subjects; a class with no subject is still `few_scored`.
 - A `not_taught` subject can still make a rating too high: it is listed, not waited for. `unused` drafts are left out and not listed.
+
+## Deviations (Part B)
+
+- The results endpoint names no class or terms, so the screen reads them from `GET /api/setup/conduct/` without a term (the conduct screen's query), which the same members may read.
+- The students are a list with labelled values, not a table, so that every state reads on a phone; the averages per subject are a table under the row opened by the name. A student who left shows the date and has nothing to open.
+- "Chưa đủ dữ liệu" groups the subjects under each cause.
+- Danh hiệu shows only once there is a promotion result ("Không có" for none). The absence reason names no number of sessions, which is in the rules.

@@ -24,6 +24,7 @@ import { Route as AppStudentsStudentIdRouteImport } from './routes/_app/students
 import { Route as AppAttendanceEntryIdOnRouteImport } from './routes/_app/attendance.$entryId.$on'
 import { Route as AppClassesClassIdAttendanceRouteImport } from './routes/_app/classes.$classId.attendance'
 import { Route as AppClassesClassIdConductRouteImport } from './routes/_app/classes.$classId.conduct'
+import { Route as AppClassesClassIdResultsRouteImport } from './routes/_app/classes.$classId.results'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -101,6 +102,12 @@ const AppClassesClassIdConductRoute =
     path: '/classes/$classId/conduct',
     getParentRoute: () => AppRoute,
   } as any)
+const AppClassesClassIdResultsRoute =
+  AppClassesClassIdResultsRouteImport.update({
+    id: '/classes/$classId/results',
+    path: '/classes/$classId/results',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -117,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
   '/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
+  '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
 }
 export interface FileRoutesByTo {
   '/activate': typeof ActivateRoute
@@ -133,6 +141,7 @@ export interface FileRoutesByTo {
   '/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
   '/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
+  '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -151,6 +160,7 @@ export interface FileRoutesById {
   '/_app/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/_app/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
   '/_app/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
+  '/_app/classes/$classId/results': typeof AppClassesClassIdResultsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
     | '/attendance/$entryId/$on'
     | '/classes/$classId/attendance'
     | '/classes/$classId/conduct'
+    | '/classes/$classId/results'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/activate'
@@ -185,6 +196,7 @@ export interface FileRouteTypes {
     | '/attendance/$entryId/$on'
     | '/classes/$classId/attendance'
     | '/classes/$classId/conduct'
+    | '/classes/$classId/results'
   id:
     | '__root__'
     | '/_app'
@@ -202,6 +214,7 @@ export interface FileRouteTypes {
     | '/_app/attendance/$entryId/$on'
     | '/_app/classes/$classId/attendance'
     | '/_app/classes/$classId/conduct'
+    | '/_app/classes/$classId/results'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -317,6 +330,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppClassesClassIdConductRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/classes/$classId/results': {
+      id: '/_app/classes/$classId/results'
+      path: '/classes/$classId/results'
+      fullPath: '/classes/$classId/results'
+      preLoaderRoute: typeof AppClassesClassIdResultsRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -333,6 +353,7 @@ interface AppRouteChildren {
   AppAttendanceEntryIdOnRoute: typeof AppAttendanceEntryIdOnRoute
   AppClassesClassIdAttendanceRoute: typeof AppClassesClassIdAttendanceRoute
   AppClassesClassIdConductRoute: typeof AppClassesClassIdConductRoute
+  AppClassesClassIdResultsRoute: typeof AppClassesClassIdResultsRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -348,6 +369,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAttendanceEntryIdOnRoute: AppAttendanceEntryIdOnRoute,
   AppClassesClassIdAttendanceRoute: AppClassesClassIdAttendanceRoute,
   AppClassesClassIdConductRoute: AppClassesClassIdConductRoute,
+  AppClassesClassIdResultsRoute: AppClassesClassIdResultsRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

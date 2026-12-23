@@ -5,7 +5,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { createFileRoute, useBlocker } from "@tanstack/react-router";
+import { createFileRoute, Link, useBlocker } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import {
@@ -107,6 +107,16 @@ function Screen() {
             </NativeSelect>
           </Field>
         </div>
+      )}
+      {term && (
+        <Link
+          to="/classes/$classId/results"
+          params={{ classId: String(classId) }}
+          search={{ term: term.id }}
+          className="w-fit underline underline-offset-4"
+        >
+          Kết quả lớp
+        </Link>
       )}
       {term && data && (
         <Sheet

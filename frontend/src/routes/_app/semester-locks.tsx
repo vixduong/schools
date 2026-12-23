@@ -164,7 +164,7 @@ function ClassRows({
 }: {
   term: Term;
   entry: SemesterLock;
-  conduct: boolean; // the member may read the class's conduct sheet
+  conduct: boolean; // the member may read the class's conduct sheet and results
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -265,15 +265,26 @@ function ClassRows({
             Lớp {entry.class_name}
           </Button>
           {conduct && (
-            <Link
-              to="/classes/$classId/conduct"
-              params={{ classId: String(entry.school_class) }}
-              search={{ term: term.id }}
-              aria-label={`Rèn luyện lớp ${entry.class_name}`}
-              className="block w-fit pl-6 underline underline-offset-4"
-            >
-              Rèn luyện
-            </Link>
+            <div className="flex flex-wrap gap-x-4 pl-6">
+              <Link
+                to="/classes/$classId/conduct"
+                params={{ classId: String(entry.school_class) }}
+                search={{ term: term.id }}
+                aria-label={`Rèn luyện lớp ${entry.class_name}`}
+                className="underline underline-offset-4"
+              >
+                Rèn luyện
+              </Link>
+              <Link
+                to="/classes/$classId/results"
+                params={{ classId: String(entry.school_class) }}
+                search={{ term: term.id }}
+                aria-label={`Kết quả lớp ${entry.class_name}`}
+                className="underline underline-offset-4"
+              >
+                Kết quả
+              </Link>
+            </div>
           )}
           {/* On a phone the two middle columns sit under the name, so the table reads as a list. */}
           <div className="grid gap-0.5 pl-6 sm:hidden">

@@ -38,18 +38,28 @@ function useNow() {
   return now;
 }
 
-/** Only Lower and Upper Secondary classes rate conduct, and the sheet refuses the others. */
+/** Only Lower and Upper Secondary classes rate conduct, and have results; the sheet refuses the
+ * others. */
 function ConductLink({ classId }: { classId: number }) {
   const sheet = useQuery({ ...conductQuery(classId), retry: false });
   if (!sheet.data) return null;
   return (
-    <Link
-      to="/classes/$classId/conduct"
-      params={{ classId: String(classId) }}
-      className="underline underline-offset-4"
-    >
-      Rèn luyện lớp chủ nhiệm
-    </Link>
+    <>
+      <Link
+        to="/classes/$classId/conduct"
+        params={{ classId: String(classId) }}
+        className="underline underline-offset-4"
+      >
+        Rèn luyện lớp chủ nhiệm
+      </Link>
+      <Link
+        to="/classes/$classId/results"
+        params={{ classId: String(classId) }}
+        className="underline underline-offset-4"
+      >
+        Kết quả lớp chủ nhiệm
+      </Link>
+    </>
   );
 }
 
