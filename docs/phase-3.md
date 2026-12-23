@@ -24,7 +24,7 @@ Order follows dependencies. Slice 1 changes the threat model (rich content writt
 ## Decisions (defaults, for the owner to review)
 
 - **Q1**: question kinds are those of the graduation exam since 2025 (Decision 764/QĐ-BGDĐT 2024: four options with one right; true or false with four statements; short answer) and written answers. Read from secondary sources, not the decision's annex.
-- **Q2**: a true-or-false question gives 10, 25, 50 or 100 percent of its points for one to four right statements. This scale is from general knowledge and the sources found did not confirm it: it is checked against the decision's annex before slice 3, which grades by it.
+- **Q2**: a true-or-false question gives 10, 25, 50 or 100 percent of its points for one to four right statements: the text of Decision 764/QĐ-BGDĐT as a legal site reproduces it (https://la-lawandlife.com/thong-tin-van-ban/quyet-dinh-764-qd-bgddt-ban-hanh-cau-truc-dinh-dang-de-thi-ky-thi-tot-nghiep-thpt-tu-nam-2025/, read 2026-12-24); the signed PDF was not reached.
 - **Q3**: difficulty is Biết, Hiểu, Vận dụng (Official Letter 7991/BGDĐT-GDTrH, by secondary sources). The app does not enforce a test's matrix or shares.
 - **Q4**: a question is seen by the teachers of its subject group (the subject's teachers when it has no group), edited by its author; others copy it. The principal board reads.
 - **Q5**: chapter is free text with suggestions from the group's own questions; no curriculum catalogue.
