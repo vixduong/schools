@@ -77,7 +77,7 @@
   75% { transform: translate(9cqh, 70cqh) rotate(430deg); } 94% { opacity: 0.95; } 100% { transform: translate(5cqh, 92cqh) rotate(520deg); opacity: 0; }
 }
 @keyframes scene-glide {
-  0% { opacity: 0; transform: none; animation-timing-function: ease-out; } 2% { opacity: 1; }
+  0% { opacity: 0; transform: rotate(204deg) scaleY(-1); animation-timing-function: ease-out; } 2% { opacity: 1; }
   14% { transform: translate(-260%, -420%) rotate(188deg) scaleY(-1); animation-timing-function: ease-in-out; }
   26% { transform: translate(-620%, -300%) rotate(172deg) scaleY(-1); animation-timing-function: ease-in-out; }
   36% { opacity: 1; } 40%, 100% { opacity: 0; transform: translate(-1150%, -560%) rotate(190deg) scaleY(-1); }
