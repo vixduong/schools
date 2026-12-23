@@ -33,4 +33,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: make db-up # backend-check needs the compose database; `make` creates .env from .env.example
+      # For the report card PDFs and their tests (backend/README.md).
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 poppler-utils
       - run: make check
+        env:
+          REPORT_CARD_PDF_REQUIRED: "1" # a skipped PDF test fails

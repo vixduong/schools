@@ -40,3 +40,15 @@ On `/classes/$classId/report-cards`: **Tạo tệp** with progress ("12/38 học
 ## Not in this slice
 
 XML signatures (slice 6's `payload_format`); PDF/A; the Ministry's display template; submission; copies for a named recipient and transfer (slice 8); Guardians and students (slice 10); deleting files after a retention period (the period is not known).
+
+## Deviations (Part A)
+
+- **No names of signers.** A signature row holds no name, and files are never built from live tables, so the XML names no signer and the PDF gives the subject and homeroom teachers the snapshot has (those in force when the card was made, not necessarily who signed). **The principal's name is on neither file.** Freezing the signer's name with the signature would fix it (a later slice, or a decision here).
+- **Signatures in the XML** carry the provider's value and certificate with `DINH_DANG_DU_LIEU_KY` and the hash: they sign the snapshot, not the XML.
+- **`failed`** is kept nowhere in the model: it is the return value of the class's latest build task, 0 while one is queued or running. `built` counts issued cards that have both files. `POST build-files/` answers 202 with the counts.
+- **One School scope per card and kind**, not per card, so a PDF that fails leaves the XML. The card is locked meanwhile.
+- **The class ZIP** holds only issued cards; a revoked card's files are downloaded one by one. A file or a ZIP with nothing in it is 404. Names are the card numbers, the ZIP `report-cards-<class>-<kind>.zip`.
+- **`CardEvent.file_kind`** says which file a `downloaded` event is of. The audit log hides `CardFile.sha256` as well as `file`.
+- **Fonts.** The bundled @fontsource subsets (Latin and Vietnamese, 400 and 700) are merged into one font per weight in memory: as two, the PDF's text could not be searched or copied.
+- **PDF tests need poppler** beside Pango (`pdftotext`, `pdffonts`), in place of a PDF library.
+- **Logging.** `weasyprint` and `fontTools` log from WARNING up: their progress lines say which glyphs a card has.

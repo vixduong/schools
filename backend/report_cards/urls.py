@@ -1,11 +1,22 @@
 from django.urls import path
 
-from . import signing_views, views
+from . import file_views, signing_views, views
 
 urlpatterns = [
     path("report-cards/", views.ReportCardsView.as_view(), name="report-cards"),
     path("report-cards/make/", views.MakeReportCardsView.as_view(), name="report-cards-make"),
     path("report-cards/to-sign/", signing_views.ToSignView.as_view(), name="report-cards-to-sign"),
+    path(
+        "report-cards/build-files/",
+        file_views.BuildFilesView.as_view(),
+        name="report-cards-build-files",
+    ),
+    path("report-cards/files/", file_views.ClassFilesView.as_view(), name="report-cards-files"),
+    path(
+        "report-cards/<int:pk>/files/<str:kind>/",
+        file_views.CardFileView.as_view(),
+        name="report-card-file",
+    ),
     path("report-cards/<int:pk>/", views.ReportCardView.as_view(), name="report-card"),
     path(
         "report-cards/<int:pk>/revoke/",

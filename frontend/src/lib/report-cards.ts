@@ -48,6 +48,7 @@ export const CARD_EVENT: Record<CardEventKind, string> = {
   revoked: "Thu hồi",
   viewed: "Xem",
   copy_issued: "Cấp bản sao",
+  downloaded: "Tải tệp",
 };
 
 /** Why a student has no card yet. */

@@ -13,6 +13,7 @@ from schools.models import SchoolClass, Student, Subject
 from .models import (
     CardEvent,
     CardSignature,
+    FileKind,
     ReportCard,
     SignatureStep,
     SignerCredential,
@@ -171,7 +172,7 @@ class CardEventSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CardEvent
-        fields = ["id", "kind", "by_name", "at", "reason", "purpose", "recipient"]
+        fields = ["id", "kind", "by_name", "at", "reason", "purpose", "recipient", "file_kind"]
         read_only_fields = fields
 
 
@@ -216,6 +217,19 @@ class NotMadeSerializer(serializers.Serializer):
 
 class MadeCardsSerializer(ClassCardsSerializer):
     not_made = NotMadeSerializer(many=True)
+
+
+class AskedFilesSerializer(AskedClassSerializer):
+    kind = serializers.ChoiceField(choices=FileKind.choices)
+
+
+class BuildCountsSerializer(serializers.Serializer):
+    """The class's issued cards, `built`: those with both files, `failed`: those the last build
+    could not give both, 0 while one is queued or running."""
+
+    issued = serializers.IntegerField()
+    built = serializers.IntegerField()
+    failed = serializers.IntegerField()
 
 
 class CardRefusedSerializer(serializers.Serializer):

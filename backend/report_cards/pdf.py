@@ -1,0 +1,176 @@
+"""The PDF of a report card (docs/slices/1b-slice-7.md): a printable view of the digital record,
+from the snapshot and its signatures alone, never the signed record itself. Names and comments are
+untrusted text: the template escapes them, and the renderer reaches the bundled fonts and nothing
+else.
+
+WeasyPrint needs Pango (README.md) and is imported only here, when a PDF is made, so the app runs
+without it."""
+
+import contextlib
+import functools
+import io
+from pathlib import Path
+
+from django.template import Context, Engine
+from django.utils import timezone
+
+from .models import SignatureStep
+from .wording import AWARD, GENDER, LEVEL, PENDING_REASON, PROMOTION, RESULT, day
+
+HERE = Path(__file__).parent
+# The only addresses the renderer may read, by the names the template uses: Be Vietnam Pro (OFL,
+# fonts/OFL.txt) by weight.
+FONTS = {f"font:{weight}": weight for weight in (400, 700)}
+STEPS = {
+    SignatureStep.SUBJECT: "Giáo viên bộ môn",
+    SignatureStep.HOMEROOM: "Giáo viên chủ nhiệm",
+    SignatureStep.PRINCIPAL: "Hiệu trưởng hoặc người được ủy quyền",
+    SignatureStep.SCHOOL: "Chữ ký số của trường",
+}
+
+
+class Unavailable(Exception):
+    """WeasyPrint or the system libraries it loads are missing."""
+
+
+class Refused(Exception):
+    """The template asked for an address that is not a bundled font."""
+
+
+def weasyprint():
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):  # its own banner about the libraries
+            import weasyprint
+    except (ImportError, OSError):
+        raise Unavailable from None
+    return weasyprint
+
+
+def available() -> bool:
+    try:
+        weasyprint()
+    except Unavailable:
+        return False
+    return True
+
+
+@functools.cache
+def font(weight) -> bytes:
+    """The bundled Latin and Vietnamese subsets of a weight as one font. As two, the PDF shows the
+    text right but its characters can be neither searched nor copied."""
+    from fontTools.merge import Merger  # weasyprint's own dependency
+
+    parts = [
+        str(HERE / "fonts" / f"be-vietnam-pro-{subset}-{weight}-normal.woff")
+        for subset in ("latin", "vietnamese")
+    ]
+    merged = Merger().merge(parts)
+    merged.flavor = None
+    out = io.BytesIO()
+    merged.save(out)
+    return out.getvalue()
+
+
+def fetcher():
+    urls = weasyprint().urls
+
+    class Fonts(urls.URLFetcher):
+        def fetch(self, url, headers=None):
+            # Never `super().fetch`: that reads files and the network.
+            if url not in FONTS:
+                raise urls.FatalURLFetchingError("not a bundled font")
+            return urls.URLFetcherResponse(url, font(FONTS[url]), {"Content-Type": "font/ttf"})
+
+    return Fonts()
+
+
+def average(result):
+    """A subject's result as the screen writes it."""
+    if result is None:
+        return {"text": "—", "carried": False}
+    value = result["value"]
+    text = value.replace(".", ",") if value is not None else RESULT.get(result["result"], "—")
+    return {"text": text, "carried": result["carried"]}
+
+
+def semester(part):
+    learning, conduct = part["learning"], part["conduct"]
+    return {
+        "learning": learning and LEVEL.get(learning["level"]),
+        "lifted": learning and learning["lifted"],
+        "conduct": conduct and LEVEL[conduct["level"]],
+        "conduct_carried": conduct and conduct["carried"],
+        "comment": conduct and conduct["comment"],
+    }
+
+
+def signature_lines(card, signatures):
+    """One line a signature: who the snapshot names for the step (no name of the principal is
+    frozen anywhere), and when it was recorded."""
+    subjects = {s["subject"]: s for s in card.snapshot["subjects"]}
+    order = list(STEPS)
+    for signature in sorted(signatures, key=lambda s: (order.index(s.step), s.pk or 0)):
+        subject = subjects.get(signature.subject_id)
+        if subject:
+            names = subject["teachers"]
+        elif signature.step == SignatureStep.HOMEROOM:
+            names = card.snapshot["homeroom_teachers"]
+        else:
+            names = []
+        yield {
+            "step": STEPS[signature.step],
+            "subject": subject and subject["subject_name"],
+            "names": ", ".join(names),
+            "at": timezone.localtime(signature.signed_at).strftime("%H:%M %d/%m/%Y"),
+        }
+
+
+def html(card, signatures) -> str:
+    said = card.snapshot
+    year = said["year"]
+    context = {
+        "number": str(card.number),
+        "card": said,
+        "born": day(said["student"]["date_of_birth"]),
+        "gender": GENDER.get(said["student"]["gender"]),
+        "homeroom": ", ".join(said["homeroom_teachers"]),
+        "subjects": [
+            {
+                "name": s["subject_name"],
+                "teachers": ", ".join(s["teachers"]),
+                "averages": [average(s[key]) for key in ("semester_1", "semester_2", "year")],
+            }
+            for s in said["subjects"]
+        ],
+        "semesters": [
+            ("Học kỳ I", semester(said["semester_1"])),
+            ("Học kỳ II", semester(said["semester_2"])),
+        ],
+        "year": {
+            "learning": LEVEL[year["learning"]["level"]],
+            "lifted": year["learning"]["lifted"],
+            "conduct": LEVEL[year["conduct"]["level"]],
+            "excepted": year["conduct"]["excepted"],
+            "absent": year["absent_sessions"],
+            "promotion": PROMOTION[year["promotion"]["result"]],
+            "reasons": [PENDING_REASON[r] for r in year["promotion"]["reasons"]],
+            "award": year["award"] and AWARD[year["award"]],
+        },
+        "signatures": list(signature_lines(card, signatures)),
+    }
+    # An engine of its own: the project configures no templates. It escapes by default.
+    template = Engine(dirs=[HERE / "templates"]).get_template("report_cards/card.html")
+    return template.render(Context(context))
+
+
+def build(card, signatures) -> bytes:
+    library = weasyprint()
+    from weasyprint.text.fonts import FontConfiguration
+
+    content = html(card, signatures)
+    try:
+        return library.HTML(string=content, url_fetcher=fetcher()).write_pdf(
+            font_config=FontConfiguration()
+        )
+    except library.urls.FatalURLFetchingError:  # a BaseException: a task would not catch it
+        raise Refused from None

@@ -10,12 +10,14 @@ dependencies = [
     "django-tasks-db>=0.13.0",
     "djangorestframework>=3.18.3",
     "drf-spectacular>=0.30.0",
+    "lxml>=6.2.1",
     "openpyxl>=3.1.5",
     "opentelemetry-exporter-otlp-proto-http>=1.45.2",
     "opentelemetry-instrumentation-django>=0.66b2",
     "opentelemetry-instrumentation-psycopg>=0.66b2",
     "opentelemetry-sdk>=1.45.2",
     "psycopg[binary]>=3.3.6",
+    "weasyprint>=70.0",
 ]
 
 [tool.ruff]
@@ -31,6 +33,8 @@ known-first-party = ["testing"]  # backend/testing.py, the shared test helpers
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.test_settings"
+# Say why a test was skipped: the report card PDF tests need Pango (README.md).
+addopts = "-rs"
 python_files = ["test_*.py"]
 
 [dependency-groups]

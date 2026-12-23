@@ -204,5 +204,10 @@ LOGGING = {
     "formatters": {"json": {"()": "config.observability.JsonFormatter"}},
     "handlers": {"stdout": {"class": "logging.StreamHandler", "formatter": "json"}},
     "root": {"handlers": ["stdout"], "level": "INFO"},
-    "loggers": {"django.server": {"handlers": [], "propagate": False}},  # our line replaces it
+    "loggers": {
+        "django.server": {"handlers": [], "propagate": False},  # our line replaces it
+        # A PDF's making logs every step, and which glyphs its text has (report_cards/pdf.py).
+        "weasyprint": {"level": "WARNING"},
+        "fontTools": {"level": "WARNING"},
+    },
 }

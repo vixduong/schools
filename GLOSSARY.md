@@ -114,6 +114,10 @@ _Avoid_: Absence (one period's mark), day off
 One student's record for one school year at this School: a frozen Snapshot, its signatures and its history. Made once the year's last term is locked for the class; while it is not revoked, the semesters it was made from cannot be unlocked and the student takes no new Conduct exception. A correction is a new card; an old one is revoked, never edited.
 _Avoid_: Transcript, học bạ (in English text), report file (the PDF or XML made from it)
 
+**Card file**:
+The XML or the PDF of an issued Report card, built once from its Snapshot and signatures and kept when the card is revoked. The XML follows our unverified reading of the Ministry's format; the PDF is a printable view. Neither is the signed record.
+_Avoid_: Export, attachment, report file
+
 **Snapshot**:
 What a Report card says, copied once when the card is made. The only stored copy of an average or rating. Never an internal rating.
 _Avoid_: Export, draft

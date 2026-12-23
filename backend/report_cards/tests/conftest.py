@@ -365,6 +365,34 @@ def sign_all(credentials, ask, turns):
 
 
 @pytest.fixture
+def files_root(settings, tmp_path):
+    """The files of this test, apart from the developer's own."""
+    settings.MEDIA_ROOT = str(tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def issued(schools, ready, made, sign_all, files_root):
+    """{student name: id} of 7A's cards, An's and Bao's, signed by everyone."""
+    cards = {name: card["id"] for name, card in made().items()}
+    sign_all("subject", "homeroom", "principal", "school")
+    return cards
+
+
+@pytest.fixture
+def frozen(schools):
+    """`frozen(id)`: (card, its signatures) as the builders are given them."""
+
+    def load(pk):
+        with school_scope(schools[0].pk):
+            return ReportCard.objects.get(pk=pk), list(
+                CardSignature.objects.filter(card=pk).order_by("id")
+            )
+
+    return load
+
+
+@pytest.fixture
 def raw_exception(schools, r):
     def insert(student, level="pass"):
         return ConductException.objects.create(

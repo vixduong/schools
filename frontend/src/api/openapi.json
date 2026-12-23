@@ -4332,6 +4332,51 @@
                 }
             }
         },
+        "/api/setup/report-cards/{id}/files/{kind}/": {
+            "get": {
+                "operationId": "setup_report_cards_files_retrieve",
+                "description": "A card's file, also after the card is revoked.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/report-cards/{id}/revoke/": {
             "post": {
                 "operationId": "setup_report_cards_revoke_create",
@@ -4390,6 +4435,145 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/CardRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/report-cards/build-files/": {
+            "get": {
+                "operationId": "setup_report_cards_build_files_retrieve",
+                "description": "Counts only, no card, name or file: the School admin, who sees no results, may ask.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BuildCounts"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "setup_report_cards_build_files_create",
+                "description": "Counts only, no card, name or file: the School admin, who sees no results, may ask.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AskedClass"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AskedClass"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AskedClass"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BuildCounts"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CardRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/report-cards/files/": {
+            "get": {
+                "operationId": "setup_report_cards_files_zip",
+                "description": "A ZIP of the files of the class's issued cards; a revoked card's are downloaded one by\none, so that no old card goes out with the class's.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pdf",
+                                "xml"
+                            ]
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -7782,6 +7966,26 @@
                     ""
                 ]
             },
+            "BuildCounts": {
+                "type": "object",
+                "description": "The class's issued cards, `built`: those with both files, `failed`: those the last build\ncould not give both, 0 while one is queued or running.",
+                "properties": {
+                    "issued": {
+                        "type": "integer"
+                    },
+                    "built": {
+                        "type": "integer"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "built",
+                    "failed",
+                    "issued"
+                ]
+            },
             "Capability": {
                 "type": "object",
                 "properties": {
@@ -8040,11 +8244,16 @@
                     "recipient": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "file_kind": {
+                        "type": "string",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "at",
                     "by_name",
+                    "file_kind",
                     "id",
                     "kind",
                     "purpose",
@@ -8058,10 +8267,11 @@
                     "issued",
                     "revoked",
                     "viewed",
-                    "copy_issued"
+                    "copy_issued",
+                    "downloaded"
                 ],
                 "type": "string",
-                "description": "* `made` - Made\n* `issued` - Issued\n* `revoked` - Revoked\n* `viewed` - Viewed\n* `copy_issued` - Copy Issued"
+                "description": "* `made` - Made\n* `issued` - Issued\n* `revoked` - Revoked\n* `viewed` - Viewed\n* `copy_issued` - Copy Issued\n* `downloaded` - Downloaded"
             },
             "CardRefused": {
                 "type": "object",

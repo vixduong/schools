@@ -267,6 +267,11 @@ MATRIX: dict[str, Row] = {
         "Make, revoke and re-issue report cards",
         principal_board=W(S.SCHOOL),
     ),
+    "report_card_build": row(
+        "Build report card files",
+        school_admin=W(S.SCHOOL),
+        principal_board=W(S.SCHOOL),
+    ),
     "report_card_view": row(
         "See report cards",
         principal_board=R(S.SCHOOL, "all"),
@@ -340,6 +345,7 @@ ACTIONS: dict[str, ActionDef] = {
     "report_card.sign_principal": _write("report_card_sign_principal"),
     "report_card.manage": _write("report_card_manage"),
     "report_card.view": _read("report_card_view"),
+    "report_card.build": _write("report_card_build"),
     "ministry_reports.export": _write("ministry_reports_export"),
     "support_access.grant": _write("support_access_grant"),
     "audit.read": _read("audit_read"),

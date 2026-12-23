@@ -1601,6 +1601,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/report-cards/{id}/files/{kind}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A card's file, also after the card is revoked. */
+        get: operations["setup_report_cards_files_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/report-cards/{id}/revoke/": {
         parameters: {
             query?: never;
@@ -1612,6 +1629,44 @@ export interface paths {
         put?: never;
         /** @description The card stays readable; the next make gives the student a new one that `replaces` it. */
         post: operations["setup_report_cards_revoke_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/report-cards/build-files/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Counts only, no card, name or file: the School admin, who sees no results, may ask. */
+        get: operations["setup_report_cards_build_files_retrieve"];
+        put?: never;
+        /** @description Counts only, no card, name or file: the School admin, who sees no results, may ask. */
+        post: operations["setup_report_cards_build_files_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/report-cards/files/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A ZIP of the files of the class's issued cards; a revoked card's are downloaded one by
+         *     one, so that no old card goes out with the class's.
+         */
+        get: operations["setup_report_cards_files_zip"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2706,6 +2761,15 @@ export interface components {
         };
         /** @enum {unknown} */
         BlankEnum: "";
+        /**
+         * @description The class's issued cards, `built`: those with both files, `failed`: those the last build
+         *     could not give both, 0 while one is queued or running.
+         */
+        BuildCounts: {
+            issued: number;
+            built: number;
+            failed: number;
+        };
         Capability: {
             action: string;
             scopes: components["schemas"]["CapabilityScope"][];
@@ -2772,6 +2836,7 @@ export interface components {
             readonly reason: string;
             readonly purpose: string;
             readonly recipient: string;
+            readonly file_kind: string;
         };
         /**
          * @description * `made` - Made
@@ -2779,9 +2844,10 @@ export interface components {
          *     * `revoked` - Revoked
          *     * `viewed` - Viewed
          *     * `copy_issued` - Copy Issued
+         *     * `downloaded` - Downloaded
          * @enum {string}
          */
-        CardEventKindEnum: "made" | "issued" | "revoked" | "viewed" | "copy_issued";
+        CardEventKindEnum: "made" | "issued" | "revoked" | "viewed" | "copy_issued" | "downloaded";
         /**
          * @description The 400 of making or revoking: `status` (`term_running`: the last day of the year's last term
          *     has not come; `semester_open`: that term is not locked; `wrong_state`: already revoked),
@@ -7434,6 +7500,28 @@ export interface operations {
             };
         };
     };
+    setup_report_cards_files_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
     setup_report_cards_revoke_create: {
         parameters: {
             query?: never;
@@ -7465,6 +7553,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardRefused"];
+                };
+            };
+        };
+    };
+    setup_report_cards_build_files_retrieve: {
+        parameters: {
+            query: {
+                school_class: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildCounts"];
+                };
+            };
+        };
+    };
+    setup_report_cards_build_files_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskedClass"];
+                "application/x-www-form-urlencoded": components["schemas"]["AskedClass"];
+                "multipart/form-data": components["schemas"]["AskedClass"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildCounts"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardRefused"];
+                };
+            };
+        };
+    };
+    setup_report_cards_files_zip: {
+        parameters: {
+            query: {
+                kind: "pdf" | "xml";
+                school_class: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
         };

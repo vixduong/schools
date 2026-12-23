@@ -113,6 +113,7 @@ class CardEvent(TenantModel):
         REVOKED = "revoked"
         VIEWED = "viewed"
         COPY_ISSUED = "copy_issued"
+        DOWNLOADED = "downloaded"
 
     card = models.ForeignKey(ReportCard, on_delete=models.PROTECT, db_constraint=False)
     kind = models.CharField(max_length=20, choices=Kind)
@@ -125,6 +126,9 @@ class CardEvent(TenantModel):
     reason = models.CharField(max_length=500, blank=True, default="")
     purpose = models.CharField(max_length=200, blank=True, default="")
     recipient = models.CharField(max_length=200, blank=True, default="")
+    # Which file a `downloaded` event is of. A database default: the triggers of 0001 and 0003
+    # insert events without it.
+    file_kind = models.CharField(max_length=3, blank=True, default="", db_default="")
 
     class Meta:
         constraints = [
@@ -135,8 +139,15 @@ class CardEvent(TenantModel):
                 name="cardevent_once_per_card",
             ),
             models.CheckConstraint(
-                condition=Q(kind__in=["made", "issued", "revoked", "viewed", "copy_issued"]),
+                condition=Q(
+                    kind__in=["made", "issued", "revoked", "viewed", "copy_issued", "downloaded"]
+                ),
                 name="cardevent_kind_is_known",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="downloaded", file_kind__in=["xml", "pdf"])
+                | (~Q(kind="downloaded") & Q(file_kind="")),
+                name="cardevent_file_when_downloaded",
             ),
             models.CheckConstraint(
                 condition=(Q(kind="revoked") & ~Q(reason__regex=r"^\s*$"))
@@ -353,3 +364,45 @@ class CardSignature(TenantModel):
 
     def __str__(self):
         return f"{self.step} signature of card {self.card_id}"
+
+
+class FileKind(models.TextChoices):
+    XML = "xml"
+    PDF = "pdf"
+
+
+def file_path(instance, filename):
+    return f"{instance.school_id}/report-cards/{filename}"
+
+
+class CardFile(TenantModel):
+    """A file of an issued card, built from its snapshot and signatures (`files.py`): a file in
+    the storage backend, never served by URL, and its hash. One per card and kind, kept and
+    readable when the card is revoked later. Append-only: INSERT and SELECT only; a file is added
+    only to an issued card (trigger `cardfile_card_issued`). The path and the hash are hidden from
+    the audit log."""
+
+    card = models.ForeignKey(ReportCard, on_delete=models.PROTECT, db_constraint=False)
+    kind = models.CharField(max_length=3, choices=FileKind)
+    file = models.FileField(upload_to=file_path, max_length=255)
+    sha256 = models.CharField(max_length=64)
+    built_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="cardfile_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "card", "kind"], name="cardfile_once_per_card_and_kind"
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=["xml", "pdf"]), name="cardfile_kind_is_known"
+            ),
+            models.CheckConstraint(
+                condition=Q(sha256__regex=r"^[0-9a-f]{64}$"), name="cardfile_sha256_is_hex"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} of card {self.card_id}"

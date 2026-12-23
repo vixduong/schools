@@ -1,7 +1,9 @@
+import hashlib
 import logging
 from contextlib import contextmanager
 from datetime import timedelta
 
+from django.core.files.base import ContentFile
 from django.utils import timezone
 from django_tasks import task
 
@@ -9,8 +11,15 @@ from permissions.actor import Actor
 from schools.models import SchoolClass
 from tenancy.rls import school_scope, set_actor
 
-from . import signing
-from .models import CardSignature, ReportCard, SigningRequest, SigningRequestCard
+from . import pdf, signing, xml
+from .models import (
+    CardFile,
+    CardSignature,
+    FileKind,
+    ReportCard,
+    SigningRequest,
+    SigningRequestCard,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +33,59 @@ def _as_signer(request):
     with school_scope(request.school_id):
         set_actor("member", request.member_id)
         yield
+
+
+@task()
+def build_class_files(school_id: int, class_id: int) -> dict:
+    """Build the missing files of the class's issued cards, and return how many of those cards have
+    all their files now and how many do not. Each file has a School scope of its own, so one that
+    fails takes no other with it. Nothing raised leaves this function, and the log says card ids,
+    counts and types of exceptions: the worker's table and the log are no places for names."""
+    with school_scope(school_id):
+        cards = list(
+            ReportCard.objects.filter(school_class_id=class_id, status=ReportCard.Status.ISSUED)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+    if cards and not pdf.available():
+        logger.warning("report card PDFs cannot be built: WeasyPrint needs Pango (README.md)")
+    built = failed = 0
+    for card in cards:
+        done = [_build_file(school_id, card, kind) for kind in FileKind]
+        built += all(done)
+        failed += not all(done)
+    logger.info("report card files of class %s: %s built, %s failed", class_id, built, failed)
+    return {"built": built, "failed": failed}
+
+
+def _build_file(school_id, card_id, kind) -> bool:
+    """Whether the card has its file of this kind, built now if it was missing. The file is written
+    before its row, and removed if the row or the commit fails."""
+    saved = None
+    try:
+        with school_scope(school_id):
+            # Locked: two builds of one card take turns, and a revocation waits.
+            card = ReportCard.objects.select_for_update(no_key=True).get(pk=card_id)
+            if CardFile.objects.filter(card=card, kind=kind).exists():
+                return True
+            signatures = list(CardSignature.objects.filter(card=card).order_by("id"))
+            builder = xml.build if kind == FileKind.XML else pdf.build
+            content = builder(card, signatures)
+            record = CardFile(
+                school_id=school_id,
+                card=card,
+                kind=kind,
+                sha256=hashlib.sha256(content).hexdigest(),
+            )
+            record.file.save(f"{card.number}.{kind}", ContentFile(content), save=False)
+            saved = record.file
+            record.save()
+    except Exception as error:
+        if saved:
+            saved.delete(save=False)
+        logger.warning("report card %s: no %s file (%s)", card_id, kind, type(error).__name__)
+        return False
+    return True
 
 
 @task()
