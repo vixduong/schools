@@ -530,6 +530,35 @@ def test_a_class_change_in_semester_1_is_rated_in_the_class_they_ended_it_in(
     assert (year["learning"], year["award"]) == (final("good"), "good")
 
 
+def test_a_first_semester_ended_in_neither_class_with_a_book_is_split(
+    schools, r, make_books, make_book, rows
+):
+    a = schools[0]
+    make_books("hk1", "hk2")
+    make_book("math", "hk1", klass="7B")
+    with school_scope(a.pk):  # Bao: 7A, 7B, 7C on HK I's last day, and back in 7A for HK II
+        r["7C"] = SchoolClass.objects.create(
+            school=a, school_year=r["year"], grade=r["7A"].grade, name="7C"
+        )
+        Enrollment.objects.filter(student=r["bao"]).update(
+            valid_to=TODAY - 20 * DAY, reason_ended=Enrollment.ReasonEnded.CLASS_CHANGE
+        )
+        for klass, start, end in (("7B", 19, 14), ("7C", 13, 10), ("7A", 9, None)):
+            Enrollment.objects.create(
+                school=a,
+                student=r["bao"],
+                school_year=r["year"],
+                school_class=r[klass],
+                valid_from=TODAY - start * DAY,
+                valid_to=end and TODAY - end * DAY,
+                reason_started=Enrollment.ReasonStarted.CLASS_CHANGE,
+                reason_ended=end and Enrollment.ReasonEnded.CLASS_CHANGE,
+            )
+    bao = rows()["Bao"]
+    assert bao["semester"]["learning"] == final("good")
+    assert causes(bao["year"]["learning"]) == {"MATH": "split"}
+
+
 # --- absences ---------------------------------------------------------------------------------
 
 
