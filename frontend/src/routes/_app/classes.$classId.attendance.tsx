@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useState } from "react";
 import { classAttendanceQuery, type HeldPeriod } from "@/api/attendance";
+import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -40,15 +41,11 @@ function Screen() {
 
   return (
     <section className="grid gap-6">
-      <div>
-        <h1 className="font-serif text-4xl font-light">
-          Chuyên cần{overview.data ? ` lớp ${overview.data.class_name}` : ""}
-        </h1>
-        <p className="mt-2 italic text-ink-3">
-          P: vắng có phép · K: vắng không phép · M: muộn. Mỗi ô là các lần vắng hoặc muộn trong
-          ngày.
-        </p>
-      </div>
+      <PageHead
+        title={`Chuyên cần${overview.data ? ` lớp ${overview.data.class_name}` : ""}`}
+        lead="P: vắng có phép · K: vắng không phép · M: muộn. Mỗi ô là các lần vắng hoặc muộn trong ngày."
+        art="attendance"
+      />
       <div className="flex flex-wrap items-center gap-4">
         <Button variant="secondary" onClick={() => setWeek(shiftDay(week, -7))}>
           Tuần trước

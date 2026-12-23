@@ -11,9 +11,9 @@ importers:
       '@fontsource/be-vietnam-pro':
         specifier: ^5.3.0
         version: 5.3.0
-      '@fontsource/hepta-slab':
-        specifier: ^5.3.0
-        version: 5.3.0
+      '@fontsource/charm':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@radix-ui/react-slot':
         specifier: ^1.5.0
         version: 1.5.0(@types/react@19.3.0)(react@19.3.1)
@@ -266,8 +266,8 @@ packages:
   '@fontsource/be-vietnam-pro@5.3.0':
     resolution: {integrity: sha512-xhAQBGHDxP5BF8IJxedy5MoWUmc1DlPCcZbMLhvnPkf8TaYCbbUVs3LjpuJ4BYdTrdiCLaewNaY8z+owq/FqFw==}
 
-  '@fontsource/hepta-slab@5.3.0':
-    resolution: {integrity: sha512-d5vTcFbkkdYWzcbBpGP4An8U3BVQt09B2quyKVSwif/SUN47a7UC6ptAq298FXDrix7w0nBKkn7u0UnjriMDtg==}
+  '@fontsource/charm@5.3.1':
+    resolution: {integrity: sha512-9McV7s03y6yZnX06oEe30YfOmd9LlxKc0BGG0A7+j6/uxR0aP9YeyNpSEKXvA0JgzAYLohV8iLvVlD4JHVCULQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -2819,7 +2819,7 @@ snapshots:
 
   '@fontsource/be-vietnam-pro@5.3.0': {}
 
-  '@fontsource/hepta-slab@5.3.0': {}
+  '@fontsource/charm@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

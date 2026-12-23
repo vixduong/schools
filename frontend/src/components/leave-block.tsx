@@ -55,7 +55,7 @@ export function LeaveBlock({ student }: { student: Student }) {
   const sent = requests.data?.filter((leave) => leave.student === student.id);
   return (
     <section aria-labelledby="leave" className="mt-8 grid max-w-xl gap-6">
-      <h2 id="leave" className="font-serif text-2xl font-light">
+      <h2 id="leave" className="font-serif text-2xl font-bold">
         Đơn xin nghỉ
       </h2>
       <LeaveForm key={student.id} student={student} />

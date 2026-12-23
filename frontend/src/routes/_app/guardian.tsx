@@ -5,6 +5,7 @@ import { leaveChildrenQuery } from "@/api/leave";
 import { receivedNoticesQuery } from "@/api/notices";
 import { type Child, childDayQuery, childrenQuery, childScoresQuery } from "@/api/portal";
 import { LeaveBlock } from "@/components/leave-block";
+import { PageHead } from "@/components/page-head";
 import { STATUSES } from "@/lib/attendance";
 import { columnLabel, formatScore, resultLabel } from "@/lib/grades";
 import { sentDay } from "@/lib/notices";
@@ -26,7 +27,7 @@ function Failed({ what }: { what: string }) {
 function Block({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="mt-8 grid gap-3">
-      <h2 id={id} className="font-serif text-2xl font-light">
+      <h2 id={id} className="font-serif text-2xl font-bold">
         {title}
       </h2>
       {children}
@@ -41,11 +42,14 @@ function Screen() {
   if (children.isError) return <Failed what="danh sách học sinh" />;
   const child = children.data.find((c) => c.id === chosen) ?? children.data[0];
   return (
-    <section className="mx-auto max-w-[440px]">
+    <section>
       {!child ? (
         <>
-          <h1 className="font-serif text-4xl font-light">Học tập</h1>
-          <p className="mt-2 italic text-ink-3">Chưa có học sinh nào gắn với tài khoản này.</p>
+          <PageHead
+            title="Học tập"
+            lead="Chưa có học sinh nào gắn với tài khoản này."
+            art="guardian"
+          />
         </>
       ) : (
         <>
@@ -73,14 +77,17 @@ function Screen() {
               ))}
             </fieldset>
           )}
-          <h1 className="font-serif text-4xl font-light">{child.name}</h1>
-          <p className="mt-1 italic text-ink-3">
-            {child.left ? "Đã rời trường" : child.class_name ? `Lớp ${child.class_name}` : ""}
-          </p>
-          <Today child={child} />
-          <Scores child={child} />
-          <Leave child={child} />
-          <Notices />
+          <PageHead
+            title={child.name}
+            lead={child.left ? "Đã rời trường" : child.class_name ? `Lớp ${child.class_name}` : ""}
+            art="guardian"
+          />
+          <div className="gap-16 lg:columns-2 [&>section]:mt-0 [&>section]:break-inside-avoid [&>section]:pt-8">
+            <Today child={child} />
+            <Scores child={child} />
+            <Leave child={child} />
+            <Notices />
+          </div>
         </>
       )}
     </section>

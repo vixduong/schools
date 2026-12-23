@@ -1,23 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useEffect } from "react";
 import { schoolQuery } from "@/api/queries";
+import { SchoolScene } from "@/components/school-scene";
 import { FormFailure, NETWORK } from "@/lib/messages";
 
 export function AuthPage({ lead, children }: { lead: string; children: ReactNode }) {
   const school = useQuery(schoolQuery);
   return (
-    <main className="container py-16">
-      <div className="grid max-w-[420px] gap-4">
+    <main className="relative flex min-h-dvh flex-col lg:flex-row lg:items-center">
+      <div className="auth-card sketch relative z-10 -mt-7 mb-10 grid w-[calc(100%-2rem)] max-w-[26rem] gap-4 self-center bg-card py-7 pr-6 pl-12 lg:my-10 lg:ml-[clamp(2rem,6vw,7rem)] lg:self-auto [&_[data-slot=button]]:h-11 [&_[data-slot=input]]:h-11">
         <p className="text-sm text-secondary-foreground">{window.location.host}</p>
-        <h1 className="font-serif text-4xl font-light [overflow-wrap:break-word]">
+        <h1 className="font-serif text-4xl leading-tight font-bold [overflow-wrap:break-word]">
           {school.data?.name ?? (school.isError ? "Không tìm thấy trường" : " ")}
         </h1>
-        <p className="italic text-ink-3">{lead}</p>
+        <p className="text-ink-3">{lead}</p>
         {children}
         <p className="text-sm text-ink-3">
           Sai trường? Mỗi trường có địa chỉ riêng. Kiểm tra lại địa chỉ trên thanh trình duyệt.
         </p>
       </div>
+      {/* After the form in the document, so the form is first in tab order. */}
+      <SchoolScene className="relative order-first h-[max(15rem,38dvh)] w-full lg:fixed lg:inset-0 lg:h-auto" />
     </main>
   );
 }

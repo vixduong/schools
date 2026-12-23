@@ -1,0 +1,78 @@
+/* The schoolyard behind /login and /activate: painted layers (art/school.js) stacked and moved.
+   At rest, and with reduced motion, it is a finished still. Only transform, opacity and the frame
+   of a strip are animated. */
+.scene { position: relative; overflow: hidden; container-type: size; background: #f9cf8d; }
+.scene-stage {
+  --w: max(100cqw, 177.8cqh);
+  position: absolute; bottom: 0; left: calc((100cqw - var(--w)) * var(--focus, 0.7));
+  width: var(--w); aspect-ratio: 16 / 9;
+}
+.scene-layer { position: absolute; background-size: calc(var(--frames) * 100%) 100%; background-repeat: no-repeat; }
+[data-mode="dark"] .scene-stage { filter: brightness(0.86); }
+@media (prefers-color-scheme: dark) { :root:not([data-mode]) .scene-stage { filter: brightness(0.86); } }
+
+/* Afternoon light: the sun breathes, its rays turn a little. */
+.scene-glow, .scene-rays { position: absolute; left: 56.56%; top: 32.4%; translate: -50% -50%; border-radius: 50%; pointer-events: none; }
+.scene-glow { width: 62%; aspect-ratio: 1; background: radial-gradient(closest-side, rgb(255 246 200 / 0.75), rgb(255 226 140 / 0.3) 45%, transparent); opacity: 0.6; }
+.scene-rays {
+  width: 170%; aspect-ratio: 1; opacity: 0.85;
+  /* Shafts between the crown, the gate and the eaves: light, and the shade that makes it show. */
+  --lit: rgb(255 247 198 / 0.5); --dim: rgb(150 70 50 / 0.15);
+  background: conic-gradient(from 100deg, rgb(150 70 50 / 0) 0deg, var(--dim) 2deg, var(--lit) 4.5deg 7.5deg, var(--dim) 10deg, var(--dim) 12deg, var(--lit) 14.5deg 18.5deg, var(--dim) 21deg, var(--dim) 26deg, var(--lit) 28.5deg 34.5deg, var(--dim) 37deg, var(--dim) 40deg, var(--lit) 42.5deg 43.5deg, var(--dim) 46deg, var(--dim) 53deg, var(--lit) 55.5deg 64.5deg, var(--dim) 67deg, var(--dim) 73deg, var(--lit) 75.5deg 78.5deg, var(--dim) 81deg, var(--dim) 87deg, var(--lit) 89.5deg 99.5deg, var(--dim) 102deg, var(--dim) 107deg, var(--lit) 109.5deg 111.5deg, var(--dim) 114deg, var(--dim) 120deg, var(--lit) 122.5deg 132.5deg, var(--dim) 135deg, var(--dim) 142deg, var(--lit) 144.5deg 148.5deg, var(--dim) 151deg, rgb(150 70 50 / 0) 160deg);
+  mask: radial-gradient(closest-side, transparent 6%, #000 20%, rgb(0 0 0 / 0.75) 60%, transparent 98%);
+}
+
+.scene-petal { position: absolute; top: -3%; width: 0.62%; aspect-ratio: 1.5; border-radius: 70% 20% 65% 30%; background: #e4502f; opacity: 0; }
+.scene-plane { position: absolute; left: 77%; top: 47%; width: 4%; aspect-ratio: 68 / 46; background: url("../art/plane.webp") center / 100% 100%; opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-glow { animation: scene-breathe 9s ease-in-out infinite alternate; }
+  .scene-rays { animation: scene-rays 19s ease-in-out infinite alternate; }
+  .scene-clouds { animation: scene-drift 90s ease-in-out infinite alternate; }
+  .scene-canopyBack { transform-origin: 54% 100%; animation: scene-sway 7.3s ease-in-out -2s infinite alternate; }
+  .scene-canopyLeft { transform-origin: 88% 92%; animation: scene-sway 5.9s ease-in-out -4s infinite alternate; }
+  .scene-canopyRight { transform-origin: 28% 95%; animation: scene-sway 6.7s ease-in-out -1s infinite alternate; }
+  .scene-branch { transform-origin: 100% 10%; animation: scene-sway 4.9s ease-in-out -3s infinite alternate; }
+  .scene-dapple { animation: scene-dapple 6.1s ease-in-out infinite alternate; }
+  .scene-flag { animation: scene-frames 0.88s steps(4, jump-none) infinite; }
+  .scene-teacher { animation: scene-frames 1.5s steps(2, jump-none) infinite; }
+  .scene-girl { animation: scene-wave 5.2s step-end infinite; }
+  .scene-boy { transform-origin: 50% 100%; animation: scene-cheer 6.4s infinite; }
+  .scene-walkers { transform-origin: 20% 40%; animation: scene-frames 0.84s steps(2, jump-none) infinite, scene-leave 24s linear infinite; }
+  .scene-petal { animation: scene-fall var(--fall) linear var(--wait) infinite; }
+  .scene-plane { animation: scene-glide 17s linear 2s infinite; }
+}
+.scene[data-still] * { animation-play-state: paused !important; }
+
+@keyframes scene-frames { from { background-position-x: 0; } to { background-position-x: 100%; } }
+@keyframes scene-breathe { from { opacity: 0.4; scale: 0.94; } to { opacity: 0.75; scale: 1.06; } }
+@keyframes scene-rays { from { opacity: 0.45; rotate: -2.5deg; } 55% { opacity: 1; } to { opacity: 0.65; rotate: 3deg; } }
+@keyframes scene-drift { from { transform: translateX(-2.5%); } to { transform: translateX(3%); } }
+@keyframes scene-sway { from { transform: rotate(-0.7deg); } 40% { transform: rotate(0.1deg) translateY(0.3%); } to { transform: rotate(0.8deg); } }
+@keyframes scene-dapple { from { transform: translateX(-0.7%); opacity: 0.8; } to { transform: translateX(0.9%); opacity: 1; } }
+@keyframes scene-wave {
+  0%, 62% { background-position-x: 0; } 64%, 74%, 84% { background-position-x: 50%; }
+  68%, 78%, 88% { background-position-x: 100%; } 71%, 81%, 92% { background-position-x: 0; }
+}
+@keyframes scene-cheer {
+  0%, 70%, 100% { background-position-x: 0; transform: none; animation-timing-function: step-end; }
+  72%, 84% { background-position-x: 100%; transform: scaleY(0.97); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+  77%, 89% { background-position-x: 100%; transform: translateY(-4%); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); }
+  94% { background-position-x: 100%; transform: none; animation-timing-function: step-end; }
+}
+/* The pair walks out through the gate, and another pair follows. */
+@keyframes scene-leave {
+  0% { opacity: 0; transform: translate(24%, 14%) scale(1.12); } 6% { opacity: 1; }
+  88% { opacity: 1; } 96%, 100% { opacity: 0; transform: translate(-22%, -28%) scale(0.72); }
+}
+@keyframes scene-fall {
+  0% { transform: none; opacity: 0; } 5% { opacity: 0.95; }
+  25% { transform: translate(7cqh, 24cqh) rotate(150deg); } 50% { transform: translate(-3cqh, 48cqh) rotate(260deg); animation-timing-function: ease-in-out; }
+  75% { transform: translate(9cqh, 70cqh) rotate(430deg); } 94% { opacity: 0.95; } 100% { transform: translate(5cqh, 92cqh) rotate(520deg); opacity: 0; }
+}
+@keyframes scene-glide {
+  0% { opacity: 0; transform: none; animation-timing-function: ease-out; } 2% { opacity: 1; }
+  14% { transform: translate(-260%, -420%) rotate(188deg) scaleY(-1); animation-timing-function: ease-in-out; }
+  26% { transform: translate(-620%, -300%) rotate(172deg) scaleY(-1); animation-timing-function: ease-in-out; }
+  36% { opacity: 1; } 40%, 100% { opacity: 0; transform: translate(-1150%, -560%) rotate(190deg) scaleY(-1); }
+}

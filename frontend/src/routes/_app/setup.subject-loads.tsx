@@ -6,6 +6,7 @@ import { type Grade, gradesQuery, type SubjectLoad, subjectLoadsQuery } from "@/
 import { meQuery } from "@/api/queries";
 import { subjectsQuery, yearsQuery } from "@/api/timetable";
 import { Field, FormError } from "@/components/auth-page";
+import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -25,8 +26,11 @@ function Screen() {
   if (!access) {
     return (
       <section>
-        <h1 className="font-serif text-4xl font-light">Số tiết các môn</h1>
-        <p className="mt-2 italic text-ink-3">Bạn không có quyền xem số tiết của trường.</p>
+        <PageHead
+          title="Số tiết các môn"
+          lead="Bạn không có quyền xem số tiết của trường."
+          art="subjects"
+        />
       </section>
     );
   }
@@ -47,34 +51,39 @@ function Loads({ canEdit }: { canEdit: boolean }) {
   const active = subjects.data?.filter((s) => s.is_active) ?? [];
   return (
     <section className="grid gap-8">
-      <div>
-        <h1 className="font-serif text-4xl font-light">Số tiết các môn</h1>
-        <p className="mt-2 italic text-ink-3">
-          Số tiết một năm của mỗi môn theo khối quyết định số cột điểm thường xuyên của sổ điểm.
-          {canEdit
-            ? " Không đổi được khi đã có sổ điểm của năm học, khối và môn đó."
-            : " Chỉ để xem."}
-        </p>
-      </div>
+      <PageHead
+        title="Số tiết các môn"
+        lead={
+          <>
+            Số tiết một năm của mỗi môn theo khối quyết định số cột điểm thường xuyên của sổ điểm.
+            {canEdit
+              ? " Không đổi được khi đã có sổ điểm của năm học, khối và môn đó."
+              : " Chỉ để xem."}
+          </>
+        }
+        art="subjects"
+      />
       {failed && (
         <p role="alert" className="text-destructive">
           Không tải được dữ liệu. Kiểm tra mạng rồi tải lại trang.
         </p>
       )}
       {year !== undefined && (
-        <Field id="school-year" label="Năm học">
-          <NativeSelect
-            id="school-year"
-            value={year}
-            onChange={(e) => setPicked(Number(e.target.value))}
-          >
-            {years.data?.map((y) => (
-              <option key={y.id} value={y.id}>
-                {y.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
+        <div className="max-w-56">
+          <Field id="school-year" label="Năm học">
+            <NativeSelect
+              id="school-year"
+              value={year}
+              onChange={(e) => setPicked(Number(e.target.value))}
+            >
+              {years.data?.map((y) => (
+                <option key={y.id} value={y.id}>
+                  {y.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        </div>
       )}
       {years.data?.length === 0 && <p className="italic text-ink-3">Chưa có năm học nào.</p>}
       {year !== undefined &&
@@ -113,7 +122,7 @@ function GradeTable({
 }) {
   return (
     <div className="grid max-w-xl gap-2">
-      <h2 className="font-serif text-2xl font-light">Khối {grade.number}</h2>
+      <h2 className="font-serif text-2xl font-bold">Khối {grade.number}</h2>
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border">

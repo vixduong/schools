@@ -27,13 +27,13 @@ const GENERIC = "Không thực hiện được bước này. Sổ điểm có th
 
 export function LifecycleChips({ status }: { status: GradebookDetail["status"] }) {
   return (
-    <ol aria-label="Trạng thái sổ điểm" className="flex gap-2 text-sm">
+    <ol aria-label="Trạng thái sổ điểm" className="flex flex-wrap gap-2 text-sm">
       {LIFECYCLE.map((chip) => (
         <li
           key={chip.status}
           aria-current={chip.status === status ? "step" : undefined}
           className={cn(
-            "rounded-full border-[1.5px] border-foreground px-3 py-0.5",
+            "rounded-full border-[1.5px] border-foreground px-3 py-0.5 whitespace-nowrap",
             chip.status === status ? "bg-foreground text-background" : "text-ink-3",
           )}
         >

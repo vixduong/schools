@@ -242,59 +242,61 @@ export function TimetableGrid({
                   const label = `${day.label}, ${periodName(period)}`;
                   const teachers = cell.subject ? teachersOf(cell.subject) : [];
                   return (
-                    <td key={day.number} className="grid gap-1 p-1">
-                      <NativeSelect
-                        aria-label={`Môn, ${label}`}
-                        value={cell.subject}
-                        disabled={!canEdit}
-                        aria-invalid={
-                          incomplete && !cell.subject && cell.teacher ? true : undefined
-                        }
-                        onChange={(e) => change(key, { subject: e.target.value, teacher: "" })}
-                      >
-                        <option value="">Môn</option>
-                        {subjects
-                          .filter((s) => s.is_active || String(s.id) === cell.subject)
-                          .map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
+                    <td key={day.number} className="p-1">
+                      <div className="grid gap-1">
+                        <NativeSelect
+                          aria-label={`Môn, ${label}`}
+                          value={cell.subject}
+                          disabled={!canEdit}
+                          aria-invalid={
+                            incomplete && !cell.subject && cell.teacher ? true : undefined
+                          }
+                          onChange={(e) => change(key, { subject: e.target.value, teacher: "" })}
+                        >
+                          <option value="">Môn</option>
+                          {subjects
+                            .filter((s) => s.is_active || String(s.id) === cell.subject)
+                            .map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name}
+                              </option>
+                            ))}
+                        </NativeSelect>
+                        <NativeSelect
+                          aria-label={`Giáo viên, ${label}`}
+                          value={cell.teacher}
+                          disabled={!canEdit || !cell.subject}
+                          aria-invalid={
+                            incomplete && cell.subject && !cell.teacher ? true : undefined
+                          }
+                          onChange={(e) => change(key, { teacher: e.target.value })}
+                        >
+                          <option value="">Giáo viên</option>
+                          {teachers.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.display_name}
                             </option>
                           ))}
-                      </NativeSelect>
-                      <NativeSelect
-                        aria-label={`Giáo viên, ${label}`}
-                        value={cell.teacher}
-                        disabled={!canEdit || !cell.subject}
-                        aria-invalid={
-                          incomplete && cell.subject && !cell.teacher ? true : undefined
-                        }
-                        onChange={(e) => change(key, { teacher: e.target.value })}
-                      >
-                        <option value="">Giáo viên</option>
-                        {teachers.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.display_name}
-                          </option>
-                        ))}
-                        {cell.teacher && !teachers.some((p) => String(p.id) === cell.teacher) && (
-                          <option value={cell.teacher}>{personName(Number(cell.teacher))}</option>
-                        )}
-                      </NativeSelect>
-                      <NativeSelect
-                        aria-label={`Phòng, ${label}`}
-                        value={cell.room}
-                        disabled={!canEdit}
-                        onChange={(e) => change(key, { room: e.target.value })}
-                      >
-                        <option value="">Phòng</option>
-                        {rooms
-                          .filter((r) => r.is_active || String(r.id) === cell.room)
-                          .map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.name}
-                            </option>
-                          ))}
-                      </NativeSelect>
+                          {cell.teacher && !teachers.some((p) => String(p.id) === cell.teacher) && (
+                            <option value={cell.teacher}>{personName(Number(cell.teacher))}</option>
+                          )}
+                        </NativeSelect>
+                        <NativeSelect
+                          aria-label={`Phòng, ${label}`}
+                          value={cell.room}
+                          disabled={!canEdit}
+                          onChange={(e) => change(key, { room: e.target.value })}
+                        >
+                          <option value="">Phòng</option>
+                          {rooms
+                            .filter((r) => r.is_active || String(r.id) === cell.room)
+                            .map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                        </NativeSelect>
+                      </div>
                     </td>
                   );
                 })}

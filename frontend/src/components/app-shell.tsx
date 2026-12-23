@@ -10,7 +10,7 @@ import { reach } from "@/lib/capabilities";
 import { clearDrafts, countDrafts } from "@/lib/drafts";
 
 const navLink =
-  "whitespace-nowrap px-1 py-2 underline-offset-4 hover:underline data-[status=active]:font-semibold data-[status=active]:underline";
+  "whitespace-nowrap px-1 py-2 underline-offset-4 hover:underline data-[status=active]:pen-under data-[status=active]:font-semibold data-[status=active]:no-underline";
 
 export function AppShell() {
   const { data: me } = useSuspenseQuery(meQuery);
@@ -44,14 +44,14 @@ export function AppShell() {
 
   return (
     <>
-      <header className="sticky top-0 z-[var(--z-sticky-nav)] border-b border-border bg-secondary">
-        <div className="container flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 py-2">
-          <Link to="/" className="font-serif text-xl font-light no-underline">
+      <header className="pen-under z-[var(--z-sticky-nav)] bg-card sm:sticky! sm:top-0">
+        <div className="container flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-2 sm:gap-x-5">
+          <Link to="/" className="font-serif text-xl leading-tight font-bold no-underline">
             {me.school.name}
           </Link>
           <nav
             aria-label="Chính"
-            className="flex flex-1 flex-wrap items-center gap-x-4 max-sm:order-last max-sm:basis-full"
+            className="flex flex-1 flex-wrap items-center gap-x-3 max-xl:order-last max-xl:basis-full"
           >
             <Link to="/" className={navLink}>
               Hôm nay
@@ -78,7 +78,9 @@ export function AppShell() {
               </>
             )}
           </nav>
-          <span className="text-sm">{me.account.display_name}</span>
+          <span className="text-sm max-xl:ml-auto max-sm:mr-auto max-sm:ml-0">
+            {me.account.display_name}
+          </span>
           <ModeToggle />
           <Button variant="quiet" onClick={signOut}>
             Đăng xuất
@@ -90,7 +92,7 @@ export function AppShell() {
           )}
         </div>
       </header>
-      <main className="container py-10">
+      <main className="container py-6 sm:py-8">
         <Outlet />
       </main>
     </>

@@ -1,82 +1,87 @@
 :root {
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.488rem;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.5rem; --text-2xl: 2rem; --text-3xl: 2.488rem;
   --text-display-s: 1.728rem; --text-display: 2.488rem; --text-section: 1.44rem; --text-title: 1.2rem; --text-lead: 1rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
   --container: 1440px; --gutter: 40px; --gap-columns: 24px; --section-gap-s: 64px; --section-gap: 96px; --section-gap-l: 144px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
 
-  --color-paper: oklch(96.2% 0.012 85);
-  --color-paper-2: oklch(98.6% 0.008 90);
-  --color-paper-3: oklch(92.6% 0.016 80);
-  --color-ink: oklch(25% 0.012 65);
-  --color-ink-2: oklch(38% 0.012 65);
-  --color-muted: oklch(49% 0.014 70);
-  --color-rule: oklch(84% 0.018 80);
+  /* Light: an exercise book. Paper, sepia ink, violet school ink (mực tím) and the teacher's red pen. */
+  --color-paper: oklch(97.6% 0.014 88);
+  --color-paper-2: oklch(99.2% 0.008 92);
+  --color-paper-3: oklch(94% 0.03 86);
+  --color-ink: oklch(27% 0.03 50);
+  --color-ink-2: oklch(38% 0.035 50);
+  --color-muted: oklch(47% 0.035 55);
+  --color-rule: oklch(85% 0.035 285);
 
-  --color-accent: oklch(44% 0.13 255);
-  --color-accent-ink: oklch(98.6% 0.008 90);
-  --color-focus: oklch(46% 0.19 258);
+  --color-accent: oklch(40% 0.13 285);
+  --color-accent-ink: oklch(98.6% 0.01 90);
+  --color-focus: oklch(50% 0.19 285);
 
-  --color-error: oklch(51% 0.19 25);
-  --color-error-wash: oklch(95.5% 0.025 20);
+  --color-error: oklch(50% 0.19 28);
+  --color-error-wash: oklch(95% 0.03 40);
   --color-success: oklch(47% 0.11 150);
 
-  --color-pin-open: oklch(55% 0.13 245);
-  --color-pin-waiting: oklch(76% 0.14 80);
-  --color-pin-locked: oklch(30% 0.012 65);
-  --color-pin-alert: oklch(55% 0.2 27);
+  --color-pin-open: oklch(52% 0.15 285);
+  --color-pin-waiting: oklch(78% 0.14 75);
+  --color-pin-locked: oklch(45% 0.05 50);
+  --color-pin-alert: oklch(56% 0.2 28);
 
   --color-level-pre: oklch(94% 0.045 88);     --color-level-pre-edge: oklch(62% 0.09 80);
   --color-level-pri: oklch(93.5% 0.035 145);  --color-level-pri-edge: oklch(58% 0.08 145);
   --color-level-lower: oklch(93% 0.025 240);  --color-level-lower-edge: oklch(56% 0.07 245);
   --color-level-upper: oklch(93% 0.03 12);    --color-level-upper-edge: oklch(58% 0.09 15);
 
-  --font-display: "Hepta Slab", ui-serif, Georgia, serif;
+  --font-display: "Charm", ui-serif, Georgia, serif;
   --font-body: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
   --font-outlier: var(--font-display);
 
-  --radius-ticket: 2px; --radius-control: 6px; --radius-card: 10px; --radius-pill: 999px;
+  --radius-control: 6px; --radius-card: 10px; --radius-pill: 999px;
+  --radius-hand: 14px 5px 12px 6px / 6px 13px 5px 14px; /* corners as a hand rounds them, no two alike */
   --rule-hair: 1px; --rule-pen: 1.5px;
-  --shadow-card: none;
-  --hatch-ink: color-mix(in oklab, var(--color-ink) 55%, transparent);
-  --hatch: repeating-linear-gradient(135deg, var(--hatch-ink) 0 1px, transparent 1px 4px);
-  --color-select: color-mix(in oklab, var(--color-accent) 10%, var(--color-paper));
+  --frame: url("../art/frame.webp"); /* art/spots.js */
+  --shade: oklch(62% 0.08 35 / 0.24); /* the violet-brown shadow of the pictures */
+  --color-select: oklch(93.5% 0.075 88); /* a row the sun falls on */
   color-scheme: light;
   --tracking-display: -0.01em;
   --control-h: 36px;
 }
 
 [data-mode="dark"] {
-  --color-paper: oklch(17% 0.012 85);   --color-paper-2: oklch(21% 0.012 85);   --color-paper-3: oklch(14% 0.012 85);
-  --color-ink: oklch(93% 0.012 85);     --color-ink-2: oklch(81% 0.012 80);     --color-muted: oklch(67% 0.014 75);
-  --color-rule: oklch(33% 0.016 80);
-  --color-accent: oklch(72% 0.1 255);   --color-accent-ink: oklch(17% 0.012 85); --color-focus: oklch(74% 0.14 258);
-  --color-error: oklch(69% 0.16 25);    --color-error-wash: oklch(26% 0.05 22);  --color-success: oklch(72% 0.11 150);
-  --color-pin-open: oklch(68% 0.12 245); --color-pin-waiting: oklch(79% 0.13 80); --color-pin-locked: oklch(88% 0.01 65); --color-pin-alert: oklch(66% 0.18 27);
+  /* Dark: the blackboard. Chalk for ink, yellow chalk for what can be pressed. */
+  --color-paper: oklch(26% 0.028 168);  --color-paper-2: oklch(30% 0.03 168);   --color-paper-3: oklch(22.5% 0.026 168);
+  --color-ink: oklch(95% 0.015 95);     --color-ink-2: oklch(87% 0.015 95);     --color-muted: oklch(77% 0.02 120);
+  --color-rule: oklch(42% 0.03 168);
+  --color-accent: oklch(85% 0.11 92);   --color-accent-ink: oklch(25% 0.03 168); --color-focus: oklch(83% 0.13 92);
+  --color-error: oklch(79% 0.11 25);    --color-error-wash: oklch(33% 0.05 25);  --color-success: oklch(80% 0.1 150);
+  --color-pin-open: oklch(85% 0.11 92); --color-pin-waiting: oklch(76% 0.13 60); --color-pin-locked: oklch(72% 0.02 120); --color-pin-alert: oklch(70% 0.16 27);
   --color-level-pre: oklch(29% 0.045 88);   --color-level-pre-edge: oklch(66% 0.09 80);
   --color-level-pri: oklch(28% 0.04 145);   --color-level-pri-edge: oklch(64% 0.08 145);
   --color-level-lower: oklch(28% 0.04 245); --color-level-lower-edge: oklch(64% 0.08 245);
   --color-level-upper: oklch(29% 0.045 12); --color-level-upper-edge: oklch(66% 0.09 15);
-  --hatch-ink: color-mix(in oklab, var(--color-ink) 30%, transparent);
-  --color-select: color-mix(in oklab, var(--color-accent) 16%, var(--color-paper));
+  --frame: url("../art/frame-chalk.webp"); --shade: oklch(12% 0.02 168 / 0.5); --color-select: oklch(37% 0.045 158);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-mode]) {
-  --color-paper: oklch(17% 0.012 85);   --color-paper-2: oklch(21% 0.012 85);   --color-paper-3: oklch(14% 0.012 85);
-  --color-ink: oklch(93% 0.012 85);     --color-ink-2: oklch(81% 0.012 80);     --color-muted: oklch(67% 0.014 75);
-  --color-rule: oklch(33% 0.016 80);
-  --color-accent: oklch(72% 0.1 255);   --color-accent-ink: oklch(17% 0.012 85); --color-focus: oklch(74% 0.14 258);
-  --color-error: oklch(69% 0.16 25);    --color-error-wash: oklch(26% 0.05 22);  --color-success: oklch(72% 0.11 150);
-  --color-pin-open: oklch(68% 0.12 245); --color-pin-waiting: oklch(79% 0.13 80); --color-pin-locked: oklch(88% 0.01 65); --color-pin-alert: oklch(66% 0.18 27);
+  /* Dark: the blackboard. Chalk for ink, yellow chalk for what can be pressed. */
+  --color-paper: oklch(26% 0.028 168);  --color-paper-2: oklch(30% 0.03 168);   --color-paper-3: oklch(22.5% 0.026 168);
+  --color-ink: oklch(95% 0.015 95);     --color-ink-2: oklch(87% 0.015 95);     --color-muted: oklch(77% 0.02 120);
+  --color-rule: oklch(42% 0.03 168);
+  --color-accent: oklch(85% 0.11 92);   --color-accent-ink: oklch(25% 0.03 168); --color-focus: oklch(83% 0.13 92);
+  --color-error: oklch(79% 0.11 25);    --color-error-wash: oklch(33% 0.05 25);  --color-success: oklch(80% 0.1 150);
+  --color-pin-open: oklch(85% 0.11 92); --color-pin-waiting: oklch(76% 0.13 60); --color-pin-locked: oklch(72% 0.02 120); --color-pin-alert: oklch(70% 0.16 27);
   --color-level-pre: oklch(29% 0.045 88);   --color-level-pre-edge: oklch(66% 0.09 80);
   --color-level-pri: oklch(28% 0.04 145);   --color-level-pri-edge: oklch(64% 0.08 145);
   --color-level-lower: oklch(28% 0.04 245); --color-level-lower-edge: oklch(64% 0.08 245);
   --color-level-upper: oklch(29% 0.045 12); --color-level-upper-edge: oklch(66% 0.09 15);
-  --hatch-ink: color-mix(in oklab, var(--color-ink) 30%, transparent);
-  --color-select: color-mix(in oklab, var(--color-accent) 16%, var(--color-paper));
+  --frame: url("../art/frame-chalk.webp"); --shade: oklch(12% 0.02 168 / 0.5); --color-select: oklch(37% 0.045 158);
   color-scheme: dark;
   }
 }
+
+/* Here and not in base.css: a cascade layer loses to the unlayered :root above. */
+@media (max-width: 60rem) { :root { --gutter: 24px; --section-gap-s: 80px; --section-gap: 96px; --section-gap-l: 120px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; --section-gap-s: 56px; --section-gap: 72px; --section-gap-l: 96px; --gap-columns: 16px; } }

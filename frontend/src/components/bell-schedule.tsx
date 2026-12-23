@@ -72,7 +72,7 @@ function TimesForm({
     <form
       ref={form}
       aria-label={period ? periodName(period) : "Thêm tiết"}
-      className="grid items-start gap-2 sm:grid-cols-[7rem_1fr_1fr_auto]"
+      className="grid items-start gap-2 max-w-3xl sm:grid-cols-[10rem_1fr_1fr_auto]"
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -150,7 +150,7 @@ export function BellSchedule({
 }) {
   return (
     <section aria-labelledby="bell-schedule" className="grid gap-3">
-      <h2 id="bell-schedule" className="font-serif text-2xl font-light">
+      <h2 id="bell-schedule" className="font-serif text-2xl font-bold">
         Giờ học
       </h2>
       {periods.length === 0 && (

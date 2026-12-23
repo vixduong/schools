@@ -152,3 +152,16 @@ test("redirects stay on this site", () => {
   expect(safeRedirect("https://evil.example")).toBeUndefined();
   expect(safeRedirect("/\\evil.example/x")).toBeUndefined();
 });
+
+test("the login picture can be stopped, stays silent, and comes after the form", async () => {
+  await renderApp("/login", () => undefined);
+  const stop = await screen.findByRole("button", { name: "Dừng hình" });
+  const scene = document.querySelector(".scene");
+  expect(scene).toHaveAttribute("aria-hidden", "true");
+  expect(scene).not.toHaveAttribute("data-still");
+  fireEvent.click(stop);
+  expect(stop).toHaveAttribute("aria-pressed", "true");
+  expect(scene).toHaveAttribute("data-still");
+  const submit = screen.getByRole("button", { name: "Đăng nhập" });
+  expect(submit.compareDocumentPosition(stop)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});

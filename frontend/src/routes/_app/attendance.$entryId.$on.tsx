@@ -5,6 +5,7 @@ import { type Sheet, type Status, sheetQuery } from "@/api/attendance";
 import { api } from "@/api/client";
 import { myPeriodsQuery } from "@/api/timetable";
 import { FormError, formMessage } from "@/components/auth-page";
+import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { STATUSES, viDate } from "@/lib/attendance";
@@ -23,7 +24,7 @@ function Screen() {
   const sheet = useQuery(sheetQuery(Number(entryId), on));
   return (
     <section className="grid gap-6">
-      <h1 className="font-serif text-4xl font-light">Điểm danh</h1>
+      <PageHead title="Điểm danh" art="attendance" />
       {sheet.isPending && <p className="italic text-ink-3">Đang tải danh sách lớp…</p>}
       {sheet.isError && (
         <p role="alert" className="text-destructive">
@@ -129,7 +130,7 @@ function SheetForm({ sheet }: { sheet: Sheet }) {
                 </span>
                 {student.leave && <span className="ml-2 text-xs italic text-ink-3">Có đơn</span>}
               </span>
-              <div className="flex overflow-hidden rounded-md border-[1.5px] border-foreground">
+              <div className="flex w-fit overflow-hidden rounded-[var(--radius-hand)] border-[1.5px] border-foreground">
                 {STATUSES.map((option) => {
                   const checked = (rows[student.id]?.status ?? "present") === option.value;
                   return (

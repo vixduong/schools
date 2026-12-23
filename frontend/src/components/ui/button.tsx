@@ -4,13 +4,12 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex h-9 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold whitespace-nowrap transition-colors",
+  "inline-flex h-9 items-center justify-center gap-2 rounded-[var(--radius-hand)] px-4 text-sm font-semibold whitespace-nowrap transition-colors",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        secondary:
-          "border-[1.5px] border-foreground bg-transparent text-foreground hover:bg-secondary",
+        secondary: "border-[1.5px] border-foreground bg-card text-foreground hover:bg-secondary",
         quiet: "px-1 underline underline-offset-4 hover:bg-secondary",
         ghost: "px-0 font-normal hover:bg-secondary",
         destructive:

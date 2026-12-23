@@ -26,9 +26,9 @@ export function Ticket({
   return (
     <article
       className={cn(
-        "relative isolate mr-1.5 mb-1.5 grid gap-1 px-4 pt-5 pb-4",
-        "before:absolute before:inset-0 before:-z-10 before:translate-x-[5px] before:translate-y-[5px] before:rounded-[var(--radius-ticket)] before:bg-[image:var(--hatch)] before:content-['']",
-        "after:absolute after:inset-0 after:-z-10 after:rounded-[var(--radius-ticket)] after:border-[1.5px] after:border-foreground after:bg-card after:content-['']",
+        "relative isolate mr-1.5 mb-1.5 grid gap-1 px-4 pt-5 pb-4 [&_[data-slot=button].underline]:-ml-1",
+        "before:absolute before:inset-0 before:-z-10 before:translate-x-1.5 before:translate-y-2 before:rounded-[var(--radius-hand)] before:bg-[var(--shade)] before:content-['']",
+        "after:sketch after:absolute after:inset-0 after:-z-10 after:bg-card after:content-['']",
         className,
       )}
     >
@@ -38,7 +38,7 @@ export function Ticket({
         style={{ background: PIN_COLOUR[pin] }}
       />
       {reference && <p className="text-xs text-ink-3">{reference}</p>}
-      <p className="font-serif text-xl font-light leading-tight">{state}</p>
+      <p className="font-serif text-xl leading-tight font-bold">{state}</p>
       {children}
     </article>
   );

@@ -44,8 +44,8 @@ export function TeacherBoard() {
     ),
   );
   return (
-    <section aria-labelledby="board" className="mt-12 grid gap-4">
-      <h2 id="board" className="font-serif text-2xl font-light">
+    <section aria-labelledby="board" className="grid gap-4">
+      <h2 id="board" className="font-serif text-2xl font-bold">
         Hồ sơ khác của cô
       </h2>
       {mine.isError && (
@@ -53,7 +53,7 @@ export function TeacherBoard() {
           Không tải được các sổ điểm. Kiểm tra mạng rồi tải lại trang.
         </p>
       )}
-      <div className="grid items-start gap-8 md:grid-cols-3">
+      <div className="grid items-start gap-6 md:grid-cols-3">
         {COLUMNS.map((column) => {
           const here = tickets.filter((t) => t.status === column.status);
           return (

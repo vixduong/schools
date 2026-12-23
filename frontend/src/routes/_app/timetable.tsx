@@ -14,6 +14,7 @@ import {
 } from "@/api/timetable";
 import { Field } from "@/components/auth-page";
 import { BellSchedule } from "@/components/bell-schedule";
+import { PageHead } from "@/components/page-head";
 import { TimetableGrid } from "@/components/timetable-grid";
 import { NativeSelect } from "@/components/ui/native-select";
 import { reach } from "@/lib/capabilities";
@@ -26,8 +27,11 @@ function Screen() {
   if (!access) {
     return (
       <section>
-        <h1 className="font-serif text-4xl font-light">Thời khóa biểu</h1>
-        <p className="mt-2 italic text-ink-3">Bạn không có quyền xem thời khóa biểu của trường.</p>
+        <PageHead
+          title="Thời khóa biểu"
+          lead="Bạn không có quyền xem thời khóa biểu của trường."
+          art="timetable"
+        />
       </section>
     );
   }
@@ -64,14 +68,15 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
 
   return (
     <section className="grid gap-8">
-      <div>
-        <h1 className="font-serif text-4xl font-light">Thời khóa biểu</h1>
-        <p className="mt-2 italic text-ink-3">
-          {canEdit
+      <PageHead
+        title="Thời khóa biểu"
+        lead={
+          canEdit
             ? "Xếp một tuần cho mỗi lớp rồi áp dụng từ một ngày; tuần cũ vẫn được giữ."
-            : "Thời khóa biểu của các lớp, chỉ để xem."}
-        </p>
-      </div>
+            : "Thời khóa biểu của các lớp, chỉ để xem."
+        }
+        art="timetable"
+      />
       {failed && (
         <p role="alert" className="text-destructive">
           Không tải được dữ liệu. Kiểm tra mạng rồi tải lại trang.

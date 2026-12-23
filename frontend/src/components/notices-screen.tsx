@@ -10,6 +10,7 @@ import {
   type SentNotice,
   sentNoticesQuery,
 } from "@/api/notices";
+import rest from "@/art/rest.webp";
 import {
   Field,
   FormError,
@@ -18,6 +19,7 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
+import { PageHead } from "@/components/page-head";
 import { Ticket } from "@/components/ticket";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,14 +52,15 @@ export function NoticesScreen() {
   const canSend = !!audiences.data?.length;
   const [composing, setComposing] = useState(false);
   return (
-    <section aria-labelledby="notices" className="grid max-w-xl gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 id="notices" className="font-serif text-4xl font-light">
-          Thông báo
-        </h1>
-        {canSend && <Button onClick={() => setComposing(true)}>Gửi thông báo</Button>}
-      </div>
-      <Tabs defaultValue="received">
+    <section aria-labelledby="notices" className="grid gap-6">
+      <PageHead id="notices" title="Thông báo" art="notices">
+        {canSend && (
+          <Button className="mt-3" onClick={() => setComposing(true)}>
+            Gửi thông báo
+          </Button>
+        )}
+      </PageHead>
+      <Tabs defaultValue="received" className="max-w-2xl">
         <TabsList variant="line">
           <TabsTrigger value="received">Đã nhận</TabsTrigger>
           {canSend && <TabsTrigger value="sent">Đã gửi</TabsTrigger>}
@@ -88,7 +91,12 @@ function ReceivedList() {
           {LOAD_FAILED}
         </p>
       )}
-      {notices.data?.length === 0 && <p className="italic text-ink-3">Chưa có thông báo nào.</p>}
+      {notices.data?.length === 0 && (
+        <>
+          <img src={rest} alt="" width={390} height={291} className="w-52" />
+          <p className="italic text-ink-3">Chưa có thông báo nào.</p>
+        </>
+      )}
       {notices.data?.map((notice) => (
         <ReceivedCard key={notice.id} notice={notice} />
       ))}

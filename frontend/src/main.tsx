@@ -1,9 +1,6 @@
-import "@fontsource/hepta-slab/latin-300.css";
-import "@fontsource/hepta-slab/latin-400.css";
-import "@fontsource/hepta-slab/latin-ext-300.css";
-import "@fontsource/hepta-slab/latin-ext-400.css";
-import "@fontsource/hepta-slab/vietnamese-300.css";
-import "@fontsource/hepta-slab/vietnamese-400.css";
+import "@fontsource/charm/latin-700.css";
+import "@fontsource/charm/latin-ext-700.css";
+import "@fontsource/charm/vietnamese-700.css";
 import "@fontsource/be-vietnam-pro/latin-400.css";
 import "@fontsource/be-vietnam-pro/latin-600.css";
 import "@fontsource/be-vietnam-pro/latin-400-italic.css";

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "@/api/client";
 import { GRADEBOOK_KEY, type MyPair, myGradebooksQuery } from "@/api/grades";
 import { FormError } from "@/components/auth-page";
+import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_app/gradebook/")({ component: Screen });
@@ -18,12 +19,11 @@ function Screen() {
   const mine = useQuery(myGradebooksQuery);
   return (
     <section className="grid gap-6">
-      <div>
-        <h1 className="font-serif text-4xl font-light">Sổ điểm</h1>
-        <p className="mt-2 italic text-ink-3">
-          Chọn môn, lớp và học kỳ bạn dạy để vào sổ; chưa có sổ thì mở mới.
-        </p>
-      </div>
+      <PageHead
+        title="Sổ điểm"
+        lead="Chọn môn, lớp và học kỳ bạn dạy để vào sổ; chưa có sổ thì mở mới."
+        art="gradebook"
+      />
       {mine.isPending && <p className="italic text-ink-3">Đang tải các lớp bạn dạy…</p>}
       {mine.isError && (
         <p role="alert" className="text-destructive">

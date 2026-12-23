@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { childrenQuery } from "@/api/portal";
 import { meQuery } from "@/api/queries";
 import { myPeriodsQuery } from "@/api/timetable";
+import rest from "@/art/rest.webp";
 import { ReturnedTickets, ReviewTickets } from "@/components/gradebook-inbox";
 import { LeaveTickets } from "@/components/leave-inbox";
+import { PageHead } from "@/components/page-head";
 import { TeacherBoard } from "@/components/teacher-board";
 import { Button } from "@/components/ui/button";
 import { resultLabel } from "@/lib/attendance";
@@ -47,10 +49,16 @@ function Screen() {
   const homerooms = me.data?.role_assignments.filter((r) => r.role === "homeroom_teacher") ?? [];
   return (
     <section>
-      <h1 className="font-serif text-4xl font-light">Hôm nay</h1>
+      <PageHead
+        title="Hôm nay"
+        lead={now.toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" })}
+        art="today"
+      />
       <div
         className={cn(
-          hasInbox && "mt-4 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]",
+          "mt-6",
+          hasInbox &&
+            "grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]",
         )}
       >
         <div>
@@ -63,10 +71,13 @@ function Screen() {
             </p>
           )}
           {periods.data?.length === 0 && (
-            <p className="mt-2 italic text-ink-3">Hôm nay bạn không có tiết nào.</p>
+            <>
+              <img src={rest} alt="" width={390} height={291} className="w-52" />
+              <p className="mt-2 italic text-ink-3">Hôm nay bạn không có tiết nào.</p>
+            </>
           )}
           {!!periods.data?.length && (
-            <ol aria-label="Các tiết hôm nay" className="mt-4 max-w-xl divide-y divide-border">
+            <ol aria-label="Các tiết hôm nay" className="max-w-2xl divide-y divide-border">
               {periods.data.map((period) => {
                 const current = isCurrent(period, now);
                 return (
@@ -74,11 +85,11 @@ function Screen() {
                     key={period.id}
                     aria-current={current ? "time" : undefined}
                     className={cn(
-                      "grid grid-cols-[6.5rem_1fr_auto] items-center gap-x-4 px-2 py-3",
+                      "grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-2 py-3 sm:grid-cols-[6.5rem_minmax(0,1fr)_auto]",
                       current && "bg-[var(--color-select)]",
                     )}
                   >
-                    <span className="tabular-nums">
+                    <span className="whitespace-nowrap tabular-nums">
                       {hhmm(period.starts_at)}–{hhmm(period.ends_at)}
                     </span>
                     <span>
@@ -88,7 +99,7 @@ function Screen() {
                         {resultLabel(period.attendance)}
                       </span>
                     </span>
-                    <span className="flex items-center gap-4 text-sm text-ink-3">
+                    <span className="flex items-center gap-4 text-sm text-ink-3 max-sm:col-start-2 max-sm:justify-between">
                       {period.room_name ?? ""}
                       <Button asChild variant={current ? "default" : "quiet"}>
                         <Link
@@ -117,8 +128,8 @@ function Screen() {
           ))}
         </div>
         {hasInbox && (
-          <aside aria-labelledby="inbox" className="grid content-start gap-4">
-            <h2 id="inbox" className="font-serif text-2xl font-light">
+          <aside aria-labelledby="inbox" className="grid content-start gap-4 lg:row-span-2">
+            <h2 id="inbox" className="font-serif text-2xl font-bold">
               Cần cô xử lý
             </h2>
             {decidesLeave && <LeaveTickets />}
@@ -126,8 +137,8 @@ function Screen() {
             {reviewsGradebooks && <ReviewTickets />}
           </aside>
         )}
+        {entersScores && <TeacherBoard />}
       </div>
-      {entersScores && <TeacherBoard />}
     </section>
   );
 }

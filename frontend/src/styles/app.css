@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./base.css" layer(base);
+@import "./scene.css";
 
 @custom-variant dark (&:is([data-mode="dark"] *));
 
@@ -44,8 +45,77 @@
   --font-serif: var(--font-display);
 }
 
+/* A box drawn by hand: the painted frame, stretched around it. */
+@utility sketch {
+  border: 1px solid transparent;
+  border-image: var(--frame) 36 / 16px / 5px stretch;
+}
+
+/* One pen stroke in the current colour, along the bottom. */
+@utility pen-under {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 6px;
+    background: var(--pen, currentColor);
+    mask: var(--nib, url("../art/stroke.webp")) center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+}
+
+/* Vở ô ly: the ruling of a Vietnamese exercise book, every fifth line heavier. */
+@utility o-ly {
+  --o: color-mix(in oklab, var(--color-rule) 45%, transparent);
+  background-image:
+    linear-gradient(var(--color-rule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-rule) 1px, transparent 1px),
+    linear-gradient(var(--o) 1px, transparent 1px), linear-gradient(90deg, var(--o) 1px, transparent 1px);
+  background-size:
+    40px 40px,
+    40px 40px,
+    8px 8px,
+    8px 8px;
+}
+
+.page-head { isolation: isolate; }
+.page-head::before {
+  @apply o-ly;
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  mask: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.7) 55%, #000);
+}
+
+/* The sign-in form is a page of an exercise book: ruled, with its red margin. */
+.auth-card {
+  box-shadow: 8px 10px 0 oklch(45% 0.09 35 / 0.3);
+}
+.auth-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 1.75rem;
+  width: 1.5px;
+  background: var(--color-error);
+  opacity: 0.55;
+}
+
+/* The screen you are on is underlined with the red pen, and so is the open tab. */
+nav a[data-status="active"] {
+  --pen: var(--color-error);
+  --nib: url("../art/swipe.webp");
+}
+[data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  height: 6px;
+  background: var(--color-error);
+  mask: url("../art/swipe.webp") center / 100% 100% no-repeat;
+}
+
 /* Unlayered on purpose: it must beat the variants' layered utilities (bg-primary, hover:bg-primary/90). */
 [data-slot="button"]:active:not(:disabled) { transform: translateY(1px); }
 [data-slot="button"]:disabled {
-  background: var(--color-paper-3); color: var(--color-muted); border-color: var(--color-rule); cursor: not-allowed;
+  color: var(--color-muted); border-color: var(--color-rule); cursor: not-allowed;
 }
+[data-slot="button"]:disabled:not(.underline) { background: var(--color-paper-3); }

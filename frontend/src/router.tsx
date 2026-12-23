@@ -35,7 +35,7 @@ export function makeApp(history?: RouterHistory) {
 function AppError({ error }: ErrorComponentProps) {
   return (
     <main className="container grid max-w-[420px] gap-4 py-16">
-      <h1 className="font-serif text-4xl font-light">Có lỗi xảy ra</h1>
+      <h1 className="font-serif text-4xl leading-tight font-bold">Có lỗi xảy ra</h1>
       <p>Không tải được trang này. Kiểm tra mạng rồi tải lại; nếu vẫn lỗi, báo quản trị trường.</p>
       <Button className="justify-self-start" onClick={() => window.location.reload()}>
         Tải lại trang
