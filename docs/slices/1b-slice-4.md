@@ -94,3 +94,13 @@ Absences for one day: morning 5 of 5 absent and afternoon 2 of 2 absent → 2 (`
 ## Not in this slice
 
 Re-assessment and held-back students (O3); a rating per subject group or a rank in class; internal schemes (slice 5); Guardian and student views (slice 10); absences brought from the previous School; storing any result (slice 6); Upper Secondary topic clusters (`not_modelled`).
+
+## Deviations (Part A)
+
+- The endpoint's view is `backend/grades/results_views.py`; names, `left_on`, conduct and the lock come from the conduct sheet of slice 3, so the two screens agree.
+- `learning` also has `reason` (`rules`, `terms`) for `unavailable`, and each entry of `missing` a `subject_name` and a `cause`: `not_approved`, `not_opened`, `missing`, `split`, `unavailable`, or `one_semester` (O10).
+- A class with no counted subject is `insufficient` with an empty `missing`, not Chưa đạt.
+- `promotion.result` and `award` are null until the year's learning and conduct are both final, so a student without enough data is never `pending`. A version lacking `promotion` or `awards` gives the value `unavailable` there; `absent_sessions` is then null.
+- `year` is null, and the semester's conduct too, for a student who left. An exception shows as `excepted` on the year's conduct; its reason stays on the conduct sheet.
+- O10 as built: a scored subject taught in semester 2 only has no year average (`missing`), or uses the previous School's; a comment-only one keeps semester 2's result, which is its year result (Art. 9.1.a), so it does not hold the year open.
+- A class with fewer than six scored subjects that count cannot rate above Chưa đạt: the rules are applied as they stand, and nothing warns of a missing teacher assignment or subject load.

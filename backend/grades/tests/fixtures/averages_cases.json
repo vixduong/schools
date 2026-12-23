@@ -541,6 +541,32 @@
       }
     },
     {
+      "id": "J2",
+      "terms": [
+        2,
+        0
+      ],
+      "book": {
+        "assessment": "scored",
+        "regular": 3,
+        "status": "approved",
+        "local": {
+          "regular 1": "8.0",
+          "regular 2": "7.0",
+          "regular 3": "9.0",
+          "mid_term 1": "6.5",
+          "end_term 1": "7.5"
+        },
+        "carried": {}
+      },
+      "expected": {
+        "semester": {
+          "value": "7.4",
+          "state": "final"
+        }
+      }
+    },
+    {
       "id": "O1",
       "terms": [
         1,

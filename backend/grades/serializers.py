@@ -493,6 +493,7 @@ class SemesterRefusedSerializer(serializers.Serializer):
 
 MAX_RATINGS_PER_SAVE = 200
 CONDUCT_STATES = ["final", "missing", "unavailable"]
+CONDUCT_REASONS = ["no_first", "no_second", "terms", "rules"]
 
 
 class ConductRatingInputSerializer(serializers.Serializer):
@@ -563,9 +564,7 @@ class ConductYearSerializer(serializers.Serializer):
 
     level = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
     state = serializers.ChoiceField(choices=CONDUCT_STATES)
-    reason = serializers.ChoiceField(
-        choices=["no_first", "no_second", "terms", "rules"], allow_null=True
-    )
+    reason = serializers.ChoiceField(choices=CONDUCT_REASONS, allow_null=True)
     exception = ConductExceptionSerializer(allow_null=True)
 
 
@@ -630,3 +629,95 @@ class ConductExceptionRefusedSerializer(serializers.Serializer):
     reason = serializers.ListField(child=serializers.CharField(), required=False)
     school_class = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class ResultCauseSerializer(serializers.Serializer):
+    """A subject that keeps a rating open: its gradebook is not approved or not opened, the
+    student's average is `missing`, `split` or `unavailable`, or it is taught in semester 1 only."""
+
+    subject = serializers.IntegerField()
+    subject_name = serializers.CharField()
+    cause = serializers.ChoiceField(
+        choices=["not_approved", "not_opened", "missing", "split", "unavailable", "one_semester"]
+    )
+
+
+class LearningRatingSerializer(serializers.Serializer):
+    """`level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `missing` names
+    the subjects of `insufficient` (none when the class has no counted subject), `reason` why
+    `unavailable`; `left`: not in the class at the term's end."""
+
+    state = serializers.ChoiceField(choices=["final", "insufficient", "left", "unavailable"])
+    reason = serializers.ChoiceField(choices=["rules", "terms"], allow_null=True)
+    level = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+    lifted = serializers.BooleanField()
+    missing = ResultCauseSerializer(many=True)
+
+
+class SemesterResultSerializer(serializers.Serializer):
+    learning = LearningRatingSerializer()
+    conduct = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+
+
+class YearConductSerializer(serializers.Serializer):
+    """As `ConductYearSerializer`; `excepted`: an exception after summer training gave it (its
+    reason stays on the conduct sheet)."""
+
+    level = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+    state = serializers.ChoiceField(choices=CONDUCT_STATES)
+    reason = serializers.ChoiceField(choices=CONDUCT_REASONS, allow_null=True)
+    excepted = serializers.BooleanField()
+
+
+class PromotionSerializer(serializers.Serializer):
+    """`result` is null until the year's learning and conduct are both final. `pending` ("chờ xét
+    lại", never "held back") has every failing reason."""
+
+    result = serializers.ChoiceField(
+        choices=["promoted", "completed", "pending", "unavailable"], allow_null=True
+    )
+    reasons = serializers.ListField(
+        child=serializers.ChoiceField(choices=["learning", "conduct", "absence"])
+    )
+
+
+class YearResultSerializer(serializers.Serializer):
+    """`absent_sessions` counts this School's marks only (null when the rules do not say what a
+    session is); `award` is null for none and for a year not final."""
+
+    learning = LearningRatingSerializer()
+    conduct = YearConductSerializer()
+    absent_sessions = serializers.IntegerField(allow_null=True)
+    promotion = PromotionSerializer()
+    award = serializers.ChoiceField(choices=["excellent", "good", "unavailable"], allow_null=True)
+
+
+class SubjectAveragesSerializer(serializers.Serializer):
+    """Both null without a gradebook; `year` also outside the second of two terms."""
+
+    subject = serializers.IntegerField()
+    semester = AverageSerializer(allow_null=True)
+    year = AverageSerializer(allow_null=True)
+
+
+class StudentResultsSerializer(serializers.Serializer):
+    """`year` is null outside the year's last term and for a student not in the class then.
+    `arrived_on`: the day of a transfer in; absences before it are not known here."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    left_on = serializers.DateField(allow_null=True)
+    arrived_on = serializers.DateField(allow_null=True)
+    averages = SubjectAveragesSerializer(many=True)
+    semester = SemesterResultSerializer()
+    year = YearResultSerializer(allow_null=True)
+
+
+class ClassResultsSerializer(serializers.Serializer):
+    """A class's results in a term: the subjects that count, and the students enrolled in it
+    during the term, by name. Calculated on read (`grades/results_data.py`), never stored."""
+
+    locked = serializers.BooleanField()
+    is_last_term = serializers.BooleanField()
+    subjects = SemesterSubjectSerializer(many=True)
+    students = StudentResultsSerializer(many=True)

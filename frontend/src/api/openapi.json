@@ -736,6 +736,50 @@
                 }
             }
         },
+        "/api/setup/class-results/": {
+            "get": {
+                "operationId": "setup_class_results_retrieve",
+                "description": "Read as the conduct sheet is (`conduct.rate`), because it shows conduct.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "term",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClassResults"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/classes/": {
             "get": {
                 "operationId": "setup_classes_list",
@@ -6738,6 +6782,15 @@
                 "type": "string",
                 "description": "* `rules` - rules\n* `terms` - terms\n* `no_previous_average` - no_previous_average"
             },
+            "AwardEnum": {
+                "enum": [
+                    "excellent",
+                    "good",
+                    "unavailable"
+                ],
+                "type": "string",
+                "description": "* `excellent` - excellent\n* `good` - good\n* `unavailable` - unavailable"
+            },
             "BellPeriod": {
                 "type": "object",
                 "description": "`IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs\nfrom the stored one answers 400 `{\"<field>\": [\"immutable\"]}` (the same value is accepted, so a\nclient may PUT the whole row back).",
@@ -6956,6 +7009,18 @@
                 ],
                 "type": "string",
                 "description": "* `regular` - Regular\n* `mid_term` - Mid Term\n* `end_term` - End Term\n* `previous_semester_average` - Previous Semester Average"
+            },
+            "CauseEnum": {
+                "enum": [
+                    "not_approved",
+                    "not_opened",
+                    "missing",
+                    "split",
+                    "unavailable",
+                    "one_semester"
+                ],
+                "type": "string",
+                "description": "* `not_approved` - not_approved\n* `not_opened` - not_opened\n* `missing` - missing\n* `split` - split\n* `unavailable` - unavailable\n* `one_semester` - one_semester"
             },
             "Cell": {
                 "type": "object",
@@ -7213,6 +7278,36 @@
                     "gradebooks",
                     "term",
                     "term_name"
+                ]
+            },
+            "ClassResults": {
+                "type": "object",
+                "description": "A class's results in a term: the subjects that count, and the students enrolled in it\nduring the term, by name. Calculated on read (`grades/results_data.py`), never stored.",
+                "properties": {
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "is_last_term": {
+                        "type": "boolean"
+                    },
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SemesterSubject"
+                        }
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StudentResults"
+                        }
+                    }
+                },
+                "required": [
+                    "is_last_term",
+                    "locked",
+                    "students",
+                    "subjects"
                 ]
             },
             "Column": {
@@ -8366,6 +8461,71 @@
                 "type": "string",
                 "description": "* `pending` - pending\n* `accepted` - accepted\n* `revoked` - revoked\n* `expired` - expired"
             },
+            "LearningRating": {
+                "type": "object",
+                "description": "`level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `missing` names\nthe subjects of `insufficient` (none when the class has no counted subject), `reason` why\n`unavailable`; `left`: not in the class at the term's end.",
+                "properties": {
+                    "state": {
+                        "$ref": "#/components/schemas/LearningRatingStateEnum"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/LearningRatingReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "level": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "lifted": {
+                        "type": "boolean"
+                    },
+                    "missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ResultCause"
+                        }
+                    }
+                },
+                "required": [
+                    "level",
+                    "lifted",
+                    "missing",
+                    "reason",
+                    "state"
+                ]
+            },
+            "LearningRatingReasonEnum": {
+                "enum": [
+                    "rules",
+                    "terms"
+                ],
+                "type": "string",
+                "description": "* `rules` - rules\n* `terms` - terms"
+            },
+            "LearningRatingStateEnum": {
+                "enum": [
+                    "final",
+                    "insufficient",
+                    "left",
+                    "unavailable"
+                ],
+                "type": "string",
+                "description": "* `final` - final\n* `insufficient` - insufficient\n* `left` - left\n* `unavailable` - unavailable"
+            },
             "Leave": {
                 "type": "object",
                 "description": "`on` is the student's last day at this School; a future date schedules the leave.\n`destination` (free text) is required for a transfer out.",
@@ -9421,6 +9581,43 @@
                     }
                 }
             },
+            "Promotion": {
+                "type": "object",
+                "description": "`result` is null until the year's learning and conduct are both final. `pending` (\"chờ xét\nlại\", never \"held back\") has every failing reason.",
+                "properties": {
+                    "result": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PromotionResultEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "reasons": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReasonsEnum"
+                        }
+                    }
+                },
+                "required": [
+                    "reasons",
+                    "result"
+                ]
+            },
+            "PromotionResultEnum": {
+                "enum": [
+                    "promoted",
+                    "completed",
+                    "pending",
+                    "unavailable"
+                ],
+                "type": "string",
+                "description": "* `promoted` - promoted\n* `completed` - completed\n* `pending` - pending\n* `unavailable` - unavailable"
+            },
             "ReasonEndedEnum": {
                 "enum": [
                     "transfer_out",
@@ -9441,6 +9638,15 @@
                 ],
                 "type": "string",
                 "description": "* `new_year` - New Year\n* `transfer_in` - Transfer In\n* `class_change` - Class Change\n* `return` - Return"
+            },
+            "ReasonsEnum": {
+                "enum": [
+                    "learning",
+                    "conduct",
+                    "absence"
+                ],
+                "type": "string",
+                "description": "* `learning` - learning\n* `conduct` - conduct\n* `absence` - absence"
             },
             "ReceivedNotice": {
                 "type": "object",
@@ -9594,6 +9800,26 @@
                 "required": [
                     "entries",
                     "valid_from"
+                ]
+            },
+            "ResultCause": {
+                "type": "object",
+                "description": "A subject that keeps a rating open: its gradebook is not approved or not opened, the\nstudent's average is `missing`, `split` or `unavailable`, or it is taught in semester 1 only.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "cause": {
+                        "$ref": "#/components/schemas/CauseEnum"
+                    }
+                },
+                "required": [
+                    "cause",
+                    "subject",
+                    "subject_name"
                 ]
             },
             "ResultEnum": {
@@ -10293,6 +10519,29 @@
                     }
                 }
             },
+            "SemesterResult": {
+                "type": "object",
+                "properties": {
+                    "learning": {
+                        "$ref": "#/components/schemas/LearningRating"
+                    },
+                    "conduct": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "conduct",
+                    "learning"
+                ]
+            },
             "SemesterSubject": {
                 "type": "object",
                 "description": "A subject of the class in the term; `draft`, `submitted` and `not_opened` block a lock.",
@@ -10838,6 +11087,54 @@
                     "name"
                 ]
             },
+            "StudentResults": {
+                "type": "object",
+                "description": "`year` is null outside the year's last term and for a student not in the class then.\n`arrived_on`: the day of a transfer in; absences before it are not known here.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "left_on": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "arrived_on": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "averages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SubjectAverages"
+                        }
+                    },
+                    "semester": {
+                        "$ref": "#/components/schemas/SemesterResult"
+                    },
+                    "year": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/YearResult"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "arrived_on",
+                    "averages",
+                    "id",
+                    "left_on",
+                    "name",
+                    "semester",
+                    "year"
+                ]
+            },
             "StudentStatusEnum": {
                 "enum": [
                     "studying",
@@ -10920,6 +11217,36 @@
                     "code",
                     "id",
                     "name"
+                ]
+            },
+            "SubjectAverages": {
+                "type": "object",
+                "description": "Both null without a gradebook; `year` also outside the second of two terms.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "semester": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Average"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "year": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Average"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "semester",
+                    "subject",
+                    "year"
                 ]
             },
             "SubjectGroup": {
@@ -11256,6 +11583,83 @@
                     "reason",
                     "school_class",
                     "term"
+                ]
+            },
+            "YearConduct": {
+                "type": "object",
+                "description": "As `ConductYearSerializer`; `excepted`: an exception after summer training gave it (its\nreason stays on the conduct sheet).",
+                "properties": {
+                    "level": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/ConductYearStateEnum"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductYearReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "excepted": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "excepted",
+                    "level",
+                    "reason",
+                    "state"
+                ]
+            },
+            "YearResult": {
+                "type": "object",
+                "description": "`absent_sessions` counts this School's marks only (null when the rules do not say what a\nsession is); `award` is null for none and for a year not final.",
+                "properties": {
+                    "learning": {
+                        "$ref": "#/components/schemas/LearningRating"
+                    },
+                    "conduct": {
+                        "$ref": "#/components/schemas/YearConduct"
+                    },
+                    "absent_sessions": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "promotion": {
+                        "$ref": "#/components/schemas/Promotion"
+                    },
+                    "award": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AwardEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "absent_sessions",
+                    "award",
+                    "conduct",
+                    "learning",
+                    "promotion"
                 ]
             }
         },

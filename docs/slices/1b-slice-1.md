@@ -36,7 +36,7 @@ No ORM and no clock: inputs are plain values (rules, required columns, per-colum
 - The rounding mode is `getattr(decimal, rules["rounding"])`, passed to `quantize` explicitly; never the context default (half-even).
 - `n` is the gradebook's own regular column count (derived from the profile and the subject's periods per year when it was opened).
 - A column's value: the current local entry, else the current carried row of the same `(kind, index)`, else empty. Averages are `final` only on an approved book, where every cell of a student in the class is filled by the workflow.
-- **Precedence of states** for one student and gradebook: `unavailable` (rules or terms) > `split` > `left` > `missing` > `provisional` > `final`. `split` = the student is on the roster of two gradebooks of the same subject and term (they changed class in the term); the two are not combined (see Not in this slice). `left` = the student's enrolment in this class ended before the term ended; no value. A class change at the term boundary, a school year that has ended and an arrival dated later in the term are not `left`.
+- **Precedence of states** for one student and gradebook: `unavailable` (rules or terms) > `split` > `left` > `missing` > `provisional` > `final`. `split` = the student is on the roster of two gradebooks of the same subject and term (they changed class in the term) and did not end the term in this class; the two are not combined (see Not in this slice). Changed by slice 4 (O9): the gradebook of the class they are in on the term's last day, or today while it runs, is their own and is not `split`, there and when semester 1 is read for the year average. `left` = the student's enrolment in this class ended before the term ended; no value. A class change at the term boundary, a school year that has ended and an arrival dated later in the term are not `left`.
 - **Year average** (semester 2 gradebook only): semester 1 comes from the student's own semester 1 gradebook of the same subject (any class), or, when the student has none, from the `previous_semester_average` (state `final`, `carried: true`); a local semester 1 gradebook wins over a carried figure. Neither present: `missing`, reason `no_previous_average`. The year state is the worse of the two semesters by the order above; it has a value only when the worse is `final` or `provisional`.
 - A profile version missing a needed key gives `unavailable`, never a guess (schema 1 has every key today, so the test crafts a rules dict).
 
@@ -71,7 +71,7 @@ Circular 22/2021 profile, three regular columns (n = 3), half-up. Expected value
 | N, year without a first semester | arrival in semester 2, no previous average entered | year null, `missing`, `no_previous_average` |
 | H, comment-only | all assessments of the book (2 regular, mid-term, end-term): all Đạt → Đạt; a regular Chưa đạt → Chưa đạt; end-term Chưa đạt, the rest Đạt → Chưa đạt (H6); one empty, draft → `missing`; carried Đạt + local Đạt → Đạt; year = semester 2's | as stated |
 | I, left | student with the row read-only after leaving | `left`, no value |
-| J, split | the student on the roster of two gradebooks of one subject and term | `split` in both (wins over `left`) |
+| J, split | the student on the roster of two gradebooks of one subject and term | `split` in the class they left (wins over `left`); in the class they ended the term in, its average as in A (J2; slice 4, O9) |
 | O, terms | a school year with one term, and one with three | year average `unavailable`, reason `terms`; semester averages still computed |
 
 ## Checks (each runs on its own)
@@ -91,7 +91,7 @@ Circular 22/2021 profile, three regular columns (n = 3), half-up. Expected value
 
 - Schema 2 of the profile `rules` (conduct levels, promotion conditions): slices 3 and 4 add the keys they read.
 - Learning ratings, promotion, conduct, awards (slices 3 and 4); the semester lock (slice 2); averages on the Guardian or student view (slice 10); a stored or exported average.
-- Combining one subject's cells from two gradebooks after a mid-term class change: the state is `split`.
+- Combining one subject's cells from two gradebooks after a mid-term class change: the state is `split` in the class the student left.
 - Entering a `previous_semester_average` after the semester 2 gradebook is submitted: the existing `gradebook_open` trigger refuses it, so a missing figure is fixed by reopening the book (audited, 1a slice 5); a submit warning for it is left to a later slice.
 - Re-assessment after summer training and its effect on the year average.
 - A `previous_semester_average` is accepted for any term with an earlier term in its year, a year of three terms included, although such a year shows no year average (`terms`): harmless, left as is.

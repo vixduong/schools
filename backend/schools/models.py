@@ -473,7 +473,7 @@ class AssessmentProfileVersion(models.Model):
 
     `rules` shape for Lower/Upper Secondary (Circular 22/2021), all keys required:
 
-        {"schema": 1,
+        {"schema": 2,
          "verified": "ocr",                  # how the values were read: re-check against the PDF
          "effective_from_assumed": true,     # the circular's own date was not in the research
          "scale": {"max": 10, "decimals": 1, "rounding": "half_up", "rounding_assumed": true},
@@ -493,12 +493,20 @@ class AssessmentProfileVersion(models.Model):
          "not_modelled": ["<what this shape does not capture yet>"],
          "learning_ratings": [               # best first; the last one has "otherwise": true
              {"name": "Tốt",
+              "code": "good",                # good, fair, pass, fail (schools.0013)
               "comment_subjects_not_passed_max": 0,
               "every_scored_at_least": 6.5,  # null = no such condition
               "scored_at_least": {"subjects": 6, "score": 8.0},
               "no_scored_below": null},
              ...],
          "rating_adjustment": "<text>",
+         "learning_lift": {"references": ["good", "fair"], "min_drop": 2, "raise": 1},
+         "promotion": {"learning_min": "pass", "conduct_min": "pass", "absent_sessions_max": 45,
+                       "absence_session": "half_day"},              # or "day"
+         "awards": [                         # best first, year only
+             {"code": "excellent", "name": "<text>", "learning": "good", "conduct": "good",
+              "scored_at_least": {"subjects": 6, "score": 9.0}},    # null = no such condition
+             ...],
          "conduct": {                        # kết quả rèn luyện (schools.0012)
              "levels": ["good", "fair", "pass", "fail"],
              "year": {"<semester 2>": {"<semester 1>": "<year>"}}}}   # all 16 pairs

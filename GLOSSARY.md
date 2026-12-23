@@ -90,6 +90,22 @@ _Avoid_: Behaviour score, hạnh kiểm (in English text), discipline mark
 The principal board's re-rating of a student after summer training (Circular 22/2021 Art. 13), with a reason. It replaces the year conduct only while that is Chưa đạt.
 _Avoid_: Override, appeal
 
+**Learning rating** (kết quả học tập):
+A student's level for a term or the school year, worked out from the averages of all their subjects by the thresholds of the Assessment Profile Version (Circular 22/2021 Art. 9.2), with the codes and labels of the Conduct rating. It is raised one step when a single subject alone made it fall two or more (Art. 9.3). Calculated on read; none while an average is not final.
+_Avoid_: Academic rank, GPA, học lực (in English text)
+
+**Promotion** (được lên lớp):
+The year's outcome under Circular 22/2021 Art. 12, from the year's learning rating, the year conduct and the Absence sessions: promoted, programme completed (Grades 9 and 12), or pending ("chờ xét lại") with the failing conditions. Never "held back": re-assessment is not recorded.
+_Avoid_: Passing, held back, ở lại lớp
+
+**Official award** (danh hiệu):
+The title a year's results earn under Circular 22/2021 Art. 15, by the Assessment Profile Version: Học sinh Xuất sắc or Học sinh Giỏi. A School's own scheme gives an internal rating, never an Official award.
+_Avoid_: Prize, honour, internal rating
+
+**Absence session** (buổi nghỉ học):
+A morning or an afternoon in which every held period is marked absent for the student, excused or not; a late mark is no absence. Promotion allows at most 45 in a school year. The Assessment Profile Version says whether a session is half a day or a whole day.
+_Avoid_: Absence (one period's mark), day off
+
 **Assessment Profile**:
 The rules for how students in one Level are assessed: numeric scores with weights, achievement levels with comments, or developmental observation. Attached to a Level, never to a School as a whole.
 _Avoid_: Grading scheme, grading config

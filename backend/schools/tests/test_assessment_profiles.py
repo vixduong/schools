@@ -16,6 +16,7 @@ seed_migration = importlib.import_module(
 )
 start_migration = importlib.import_module("schools.migrations.0007_secondary_profile_from_2024")
 conduct_migration = importlib.import_module("schools.migrations.0012_secondary_profile_conduct")
+ratings_migration = importlib.import_module("schools.migrations.0013_secondary_profile_ratings")
 KINDS = ("lower_secondary", "upper_secondary")
 
 
@@ -37,6 +38,7 @@ def seeded(db):
     seed_migration.seed(apps, None)
     start_migration.apply(apps, None)
     conduct_migration.apply(apps, None)
+    ratings_migration.apply(apps, None)
 
 
 def test_lower_and_upper_secondary_are_seeded_from_circular_22_2021(seeded):
@@ -69,6 +71,48 @@ def test_lower_and_upper_secondary_are_seeded_from_circular_22_2021(seeded):
         assert len(rules["not_modelled"]) == 2
         assert rules["conduct"]["levels"] == ["good", "fair", "pass", "fail"]
         assert set(rules["conduct"]["year"]) == set(rules["conduct"]["levels"])
+        assert rules["schema"] == 2
+        assert {name: r["code"] for name, r in ratings.items()} == {
+            "Tốt": "good",
+            "Khá": "fair",
+            "Đạt": "pass",
+            "Chưa đạt": "fail",
+        }
+        assert rules["learning_lift"] == {"references": ["good", "fair"], "min_drop": 2, "raise": 1}
+        assert rules["promotion"] == {
+            "learning_min": "pass",
+            "conduct_min": "pass",
+            "absent_sessions_max": 45,
+            "absence_session": "half_day",
+        }
+        assert [
+            (a["code"], a["name"], a["learning"], a["conduct"], a["scored_at_least"])
+            for a in rules["awards"]
+        ] == [
+            ("excellent", "Học sinh Xuất sắc", "good", "good", {"subjects": 6, "score": 9.0}),
+            ("good", "Học sinh Giỏi", "good", "good", None),
+        ]
+        assert "rating_adjustment" in rules  # the circular's words stay beside the lift
+
+
+def test_the_rating_rules_are_added_once_and_can_be_reverted(seeded):
+    def rows():
+        return list(
+            AssessmentProfileVersion.objects.order_by("level_kind").values_list("rules", flat=True)
+        )
+
+    applied = rows()
+    assert all("learning_lift" in rules for rules in applied)
+    ratings_migration.apply(apps, None)  # nothing left to update
+    assert rows() == applied
+    ratings_migration.revert(apps, None)
+    ratings_migration.revert(apps, None)
+    for rules in rows():
+        assert rules["schema"] == 1 and "conduct" in rules
+        assert not {"learning_lift", "promotion", "awards"} & set(rules)
+        assert all("code" not in rating for rating in rules["learning_ratings"])
+    ratings_migration.apply(apps, None)
+    assert rows() == applied
 
 
 def test_the_conduct_table_is_added_once_and_can_be_reverted(seeded):

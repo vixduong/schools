@@ -154,7 +154,7 @@ def test_an_empty_cell_lists_the_column_and_a_comment_only_subject_gives_a_resul
     assert (bao["result"], bao["state"]) == ("fail", "provisional")
 
 
-def test_a_student_on_two_gradebooks_of_the_subject_and_term_is_split(
+def test_a_class_change_in_the_term_is_split_only_in_the_class_they_left(
     schools, w, book, open_book, call, client_of
 ):
     with school_scope(schools[0].pk):  # Dung went to 7B three days ago
@@ -166,9 +166,12 @@ def test_a_student_on_two_gradebooks_of_the_subject_and_term_is_split(
             valid_from=TODAY - 2 * DAY,
             reason_started=Enrollment.ReasonStarted.CLASS_CHANGE,
         )
-    open_book(klass=w["7B"], client=client_of("t2@example.com"))
+    other = open_book(klass=w["7B"], client=client_of("t2@example.com"))
     dung = averages_of(detail(call, client_of, book), w["dung"])["semester"]
     assert dung["state"] == "split"
+    # the class they are in on the term's last day, or today while it runs, holds their book
+    dung = averages_of(detail(call, client_of, other, who="t2@example.com"), w["dung"])["semester"]
+    assert (dung["state"], len(dung["missing"])) == ("missing", 5)
 
 
 def test_a_student_or_a_guardian_reaches_no_gradebook(
@@ -366,6 +369,39 @@ def test_a_class_change_at_the_semester_boundary_leaves_both_books_with_averages
     assert save(second["id"], cells, client=client_of(t2)).status_code == 200
     year = averages_of(detail(call, client_of, second, who=t2), w["bao"])["year"]
     assert (year["value"], year["state"]) == (8.0, "provisional")
+
+
+def test_the_year_reads_the_first_semester_of_the_class_they_ended_it_in(
+    schools, second_semester, open_book, fill, save, columns, take, reviewers, call, client_of
+):
+    a, w, t2 = schools[0], second_semester, "t2@example.com"
+    left_behind = open_book(term=w["hk1"])
+    fill(left_behind, {"bao": dict.fromkeys(ALL_8, 2)})
+    with school_scope(a.pk):  # Bao moved from 7A to 7B five days before HK I ended
+        Enrollment.objects.filter(student=w["bao"], school_class=w["7A"]).update(
+            valid_to=TODAY - 16 * DAY, reason_ended=Enrollment.ReasonEnded.CLASS_CHANGE
+        )
+        Enrollment.objects.create(
+            school=a,
+            student=w["bao"],
+            school_year=w["year"],
+            school_class=w["7B"],
+            valid_from=TODAY - 15 * DAY,
+            reason_started=Enrollment.ReasonStarted.CLASS_CHANGE,
+        )
+    for term in ("hk1", "hk2"):
+        book = open_book(term=w[term], klass=w["7B"], client=client_of(t2))
+        ids = columns(book)
+        cells = [
+            {"column": ids[key(name)], "student": w[who].pk, "value": 8, "expected": None}
+            for who in ("bao", "binh")
+            for name in ALL_8
+        ]
+        assert save(book["id"], cells, client=client_of(t2)).status_code == 200
+        assert take(t2, book, "submit").status_code == 200
+        assert take(REVIEWER, book, "approve").status_code == 200
+    year = averages_of(detail(call, client_of, book, who=t2), w["bao"])["year"]
+    assert (year["value"], year["state"]) == (8.0, "final")
 
 
 # --- a carried cell fills an empty one -----------------------------------------------------------

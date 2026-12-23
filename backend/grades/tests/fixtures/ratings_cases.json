@@ -1,0 +1,37 @@
+{
+  "_about": "docs/slices/1b-slice-4.md § Fixture: Circular 22/2021 rules (schools.0004, 0007, 0012, 0013). `scored` is [average, how many subjects]; `comments` the comment-only results. A field the plan does not state is left out. Values are the plan's; do not edit them here.",
+  "learning": [
+    {"id": "A", "scored": [["8.0", 6], ["6.5", 2]], "comments": ["pass", "pass"], "expected": {"level": "good"}},
+    {"id": "B", "scored": [["8.0", 5], ["7.9", 1], ["7.0", 2]], "comments": ["pass", "pass"], "expected": {"level": "fair"}},
+    {"id": "C", "scored": [["8.0", 7], ["6.4", 1]], "comments": ["pass", "pass"], "expected": {"level": "fair", "lifted": false}},
+    {"id": "D", "scored": [["8.0", 7], ["4.9", 1]], "comments": ["pass", "pass"], "expected": {"level": "fair", "lifted": true}},
+    {"id": "E", "scored": [["8.0", 7], ["3.4", 1]], "comments": ["pass", "pass"], "expected": {"level": "pass", "lifted": true}},
+    {"id": "F", "scored": [["8.0", 5], ["7.0", 2], ["4.9", 1]], "comments": ["pass", "pass"], "expected": {"level": "pass", "lifted": false}},
+    {"id": "G", "scored": [["8.0", 6], ["7.0", 2]], "comments": ["pass", "fail"], "expected": {"level": "fair", "lifted": true}},
+    {"id": "H", "scored": [["8.0", 6], ["7.0", 2]], "comments": ["fail", "fail"], "expected": {"level": "fail", "lifted": false}},
+    {"id": "I", "scored": [["6.5", 7], ["3.4", 1]], "comments": ["pass", "pass"], "expected": {"level": "pass", "lifted": true}},
+    {"id": "J", "scored": [["6.5", 7], ["4.9", 1]], "comments": ["pass", "pass"], "expected": {"level": "pass", "lifted": false}},
+    {"id": "K", "scored": [["6.5", 7], ["5.0", 1]], "comments": ["pass", "pass"], "expected": {"level": "fair"}},
+    {"id": "L", "scored": [["8.0", 7], ["4.9", 2]], "comments": ["pass", "pass"], "expected": {"level": "pass", "lifted": false}},
+    {"id": "M", "scored": [["8.0", 6], ["4.9", 1]], "comments": ["pass", "fail"], "expected": {"level": "pass", "lifted": false}},
+    {"id": "N", "scored": [["5.0", 5], ["4.0", 3]], "comments": ["pass", "pass"], "expected": {"level": "fail"}},
+    {"id": "O", "scored": [["9.0", 6], ["8.0", 2]], "comments": ["pass", "pass"], "conduct": "good", "expected": {"level": "good", "award": "excellent"}},
+    {"id": "P", "scored": [["9.0", 5], ["8.9", 1], ["8.0", 2]], "comments": ["pass", "pass"], "conduct": "good", "expected": {"level": "good", "award": "good"}},
+    {"id": "Q", "scored": [["9.0", 6], ["8.0", 2]], "comments": ["pass", "pass"], "conduct": "fair", "expected": {"level": "good", "award": null}},
+    {"id": "R", "scored": [["8.0", 7], ["4.9", 1]], "comments": ["pass", "pass"], "conduct": "good", "expected": {"level": "fair", "award": null}}
+  ],
+  "promotion": [
+    {"id": "S-45", "learning": "pass", "conduct": "pass", "absent_sessions": 45, "grade": 7, "expected": {"result": "promoted", "reasons": []}},
+    {"id": "S-46", "learning": "pass", "conduct": "pass", "absent_sessions": 46, "grade": 7, "expected": {"result": "pending", "reasons": ["absence"]}},
+    {"id": "S-grade-9", "learning": "pass", "conduct": "pass", "absent_sessions": 45, "grade": 9, "expected": {"result": "completed", "reasons": []}},
+    {"id": "T", "learning": "fail", "conduct": "fail", "absent_sessions": 0, "grade": 7, "expected": {"result": "pending", "reasons": ["learning", "conduct"]}},
+    {"id": "U", "learning": "pass", "conduct": "fail", "exception": "pass", "absent_sessions": 0, "grade": 7, "expected": {"result": "promoted", "reasons": []}}
+  ],
+  "absences": [
+    {"id": "both-sessions", "morning": ["absent_unexcused", "absent_unexcused", "absent_unexcused", "absent_unexcused", "absent_unexcused"], "afternoon": ["absent_unexcused", "absent_unexcused"], "expected": {"half_day": 2, "day": 1}},
+    {"id": "one-late", "morning": ["absent_unexcused", "absent_unexcused", "absent_unexcused", "absent_unexcused", "late"], "afternoon": [], "expected": {"half_day": 0}},
+    {"id": "two-periods-taken", "morning": ["absent_unexcused", "absent_unexcused"], "afternoon": [], "expected": {"half_day": 1}},
+    {"id": "excused-and-unexcused", "morning": ["absent_excused", "absent_unexcused"], "afternoon": [], "expected": {"half_day": 1}},
+    {"id": "morning-only", "morning": ["absent_unexcused", "absent_unexcused", "absent_unexcused", "absent_unexcused", "absent_unexcused"], "afternoon": ["present", "present"], "expected": {"half_day": 1, "day": 0}}
+  ]
+}

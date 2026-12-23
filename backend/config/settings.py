@@ -152,6 +152,11 @@ SPECTACULAR_SETTINGS = {
         "GradebookStepActionEnum": "grades.models.GradebookStep.Action",
         "SemesterLockActionEnum": "grades.models.SemesterLockStep.Action",
         "ConductLevelEnum": "grades.models.ConductLevel",
+        # The conduct sheet's and the class results' year conduct share these two.
+        "ConductYearStateEnum": "grades.serializers.CONDUCT_STATES",
+        "ConductYearReasonEnum": "grades.serializers.CONDUCT_REASONS",
+        # A score's result keeps its name beside a promotion's.
+        "ResultEnum": "grades.models.ScoreEntry.Result",
         # An average's `state` keeps its name beside the semester lock's.
         "StateEnum": "grades.serializers.AVERAGE_STATES",
         "SemesterSubjectStateEnum": "grades.models.SemesterSubjectState",

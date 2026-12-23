@@ -305,6 +305,23 @@ export interface paths {
         patch: operations["setup_bell_periods_partial_update"];
         trace?: never;
     };
+    "/api/setup/class-results/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read as the conduct sheet is (`conduct.rate`), because it shows conduct. */
+        get: operations["setup_class_results_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/classes/": {
         parameters: {
             query?: never;
@@ -2393,6 +2410,13 @@ export interface components {
          */
         AverageReasonEnum: "rules" | "terms" | "no_previous_average";
         /**
+         * @description * `excellent` - excellent
+         *     * `good` - good
+         *     * `unavailable` - unavailable
+         * @enum {string}
+         */
+        AwardEnum: "excellent" | "good" | "unavailable";
+        /**
          * @description `IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs
          *     from the stored one answers 400 `{"<field>": ["immutable"]}` (the same value is accepted, so a
          *     client may PUT the whole row back).
@@ -2466,6 +2490,16 @@ export interface components {
          * @enum {string}
          */
         CarriedKindEnum: "regular" | "mid_term" | "end_term" | "previous_semester_average";
+        /**
+         * @description * `not_approved` - not_approved
+         *     * `not_opened` - not_opened
+         *     * `missing` - missing
+         *     * `split` - split
+         *     * `unavailable` - unavailable
+         *     * `one_semester` - one_semester
+         * @enum {string}
+         */
+        CauseEnum: "not_approved" | "not_opened" | "missing" | "split" | "unavailable" | "one_semester";
         /**
          * @description A cell with a current entry (an empty cell has none). A cleared cell has an entry with
          *     neither value nor result.
@@ -2541,6 +2575,16 @@ export interface components {
             term: number | null;
             term_name: string | null;
             gradebooks: components["schemas"]["ChildGradebook"][];
+        };
+        /**
+         * @description A class's results in a term: the subjects that count, and the students enrolled in it
+         *     during the term, by name. Calculated on read (`grades/results_data.py`), never stored.
+         */
+        ClassResults: {
+            locked: boolean;
+            is_last_term: boolean;
+            subjects: components["schemas"]["SemesterSubject"][];
+            students: components["schemas"]["StudentResults"][];
         };
         Column: {
             readonly id: number;
@@ -2946,6 +2990,32 @@ export interface components {
          * @enum {string}
          */
         InvitationStatusEnum: "pending" | "accepted" | "revoked" | "expired";
+        /**
+         * @description `level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `missing` names
+         *     the subjects of `insufficient` (none when the class has no counted subject), `reason` why
+         *     `unavailable`; `left`: not in the class at the term's end.
+         */
+        LearningRating: {
+            state: components["schemas"]["LearningRatingStateEnum"];
+            reason: (components["schemas"]["LearningRatingReasonEnum"] | components["schemas"]["NullEnum"]) | null;
+            level: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            lifted: boolean;
+            missing: components["schemas"]["ResultCause"][];
+        };
+        /**
+         * @description * `rules` - rules
+         *     * `terms` - terms
+         * @enum {string}
+         */
+        LearningRatingReasonEnum: "rules" | "terms";
+        /**
+         * @description * `final` - final
+         *     * `insufficient` - insufficient
+         *     * `left` - left
+         *     * `unavailable` - unavailable
+         * @enum {string}
+         */
+        LearningRatingStateEnum: "final" | "insufficient" | "left" | "unavailable";
         /**
          * @description `on` is the student's last day at this School; a future date schedules the leave.
          *     `destination` (free text) is required for a transfer out.
@@ -3353,6 +3423,22 @@ export interface components {
             ends_on?: string;
         };
         /**
+         * @description `result` is null until the year's learning and conduct are both final. `pending` ("chờ xét
+         *     lại", never "held back") has every failing reason.
+         */
+        Promotion: {
+            result: (components["schemas"]["PromotionResultEnum"] | components["schemas"]["NullEnum"]) | null;
+            reasons: components["schemas"]["ReasonsEnum"][];
+        };
+        /**
+         * @description * `promoted` - promoted
+         *     * `completed` - completed
+         *     * `pending` - pending
+         *     * `unavailable` - unavailable
+         * @enum {string}
+         */
+        PromotionResultEnum: "promoted" | "completed" | "pending" | "unavailable";
+        /**
          * @description * `transfer_out` - Transfer Out
          *     * `class_change` - Class Change
          *     * `dropped_out` - Dropped Out
@@ -3369,6 +3455,13 @@ export interface components {
          * @enum {string}
          */
         ReasonStartedEnum: "new_year" | "transfer_in" | "class_change" | "return";
+        /**
+         * @description * `learning` - learning
+         *     * `conduct` - conduct
+         *     * `absence` - absence
+         * @enum {string}
+         */
+        ReasonsEnum: "learning" | "conduct" | "absence";
         /** @description A notice as its recipient reads it (the view gives a `NoticeRecipient`). */
         ReceivedNotice: {
             id: number;
@@ -3424,6 +3517,15 @@ export interface components {
             /** Format: date */
             valid_from: string;
             entries: components["schemas"]["TimetableSlot"][];
+        };
+        /**
+         * @description A subject that keeps a rating open: its gradebook is not approved or not opened, the
+         *     student's average is `missing`, `split` or `unavailable`, or it is taught in semester 1 only.
+         */
+        ResultCause: {
+            subject: number;
+            subject_name: string;
+            cause: components["schemas"]["CauseEnum"];
         };
         /**
          * @description * `pass` - Pass
@@ -3659,6 +3761,10 @@ export interface components {
             school_class?: string[];
             constraint?: string[];
         };
+        SemesterResult: {
+            learning: components["schemas"]["LearningRating"];
+            conduct: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
         /** @description A subject of the class in the term; `draft`, `submitted` and `not_opened` block a lock. */
         SemesterSubject: {
             subject: number;
@@ -3845,6 +3951,21 @@ export interface components {
             name: string;
         };
         /**
+         * @description `year` is null outside the year's last term and for a student not in the class then.
+         *     `arrived_on`: the day of a transfer in; absences before it are not known here.
+         */
+        StudentResults: {
+            id: number;
+            name: string;
+            /** Format: date */
+            left_on: string | null;
+            /** Format: date */
+            arrived_on: string | null;
+            averages: components["schemas"]["SubjectAverages"][];
+            semester: components["schemas"]["SemesterResult"];
+            year: components["schemas"]["YearResult"] | null;
+        };
+        /**
          * @description * `studying` - Studying
          *     * `transferred_out` - Transferred Out
          *     * `dropped_out` - Dropped Out
@@ -3879,6 +4000,12 @@ export interface components {
             ministry_code?: string | null;
             assessment?: components["schemas"]["AssessmentEnum"];
             is_active?: boolean;
+        };
+        /** @description Both null without a gradebook; `year` also outside the second of two terms. */
+        SubjectAverages: {
+            subject: number;
+            semester: components["schemas"]["Average"] | null;
+            year: components["schemas"]["Average"] | null;
         };
         /**
          * @description `IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs
@@ -3993,6 +4120,27 @@ export interface components {
             term: number;
             school_class: number;
             reason: string;
+        };
+        /**
+         * @description As `ConductYearSerializer`; `excepted`: an exception after summer training gave it (its
+         *     reason stays on the conduct sheet).
+         */
+        YearConduct: {
+            level: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            state: components["schemas"]["ConductYearStateEnum"];
+            reason: (components["schemas"]["ConductYearReasonEnum"] | components["schemas"]["NullEnum"]) | null;
+            excepted: boolean;
+        };
+        /**
+         * @description `absent_sessions` counts this School's marks only (null when the rules do not say what a
+         *     session is); `award` is null for none and for a year not final.
+         */
+        YearResult: {
+            learning: components["schemas"]["LearningRating"];
+            conduct: components["schemas"]["YearConduct"];
+            absent_sessions: number | null;
+            promotion: components["schemas"]["Promotion"];
+            award: (components["schemas"]["AwardEnum"] | components["schemas"]["NullEnum"]) | null;
         };
     };
     responses: never;
@@ -4434,6 +4582,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BellPeriod"];
+                };
+            };
+        };
+    };
+    setup_class_results_retrieve: {
+        parameters: {
+            query: {
+                school_class: number;
+                term: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassResults"];
                 };
             };
         };

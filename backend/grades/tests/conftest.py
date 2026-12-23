@@ -58,11 +58,13 @@ def profile_versions(transactional_db):
     seed = importlib.import_module("schools.migrations.0004_seed_secondary_assessment_profile")
     start = importlib.import_module("schools.migrations.0007_secondary_profile_from_2024")
     conduct = importlib.import_module("schools.migrations.0012_secondary_profile_conduct")
+    ratings = importlib.import_module("schools.migrations.0013_secondary_profile_ratings")
     with owner_role():
         AssessmentProfileVersion.objects.all().delete()
         seed.seed(apps, None)
         start.apply(apps, None)
         conduct.apply(apps, None)
+        ratings.apply(apps, None)
 
 
 def teach(school, membership, subject, klass):
