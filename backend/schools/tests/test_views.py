@@ -246,7 +246,7 @@ def test_a_subject_has_one_primary_code_per_school_while_it_is_active(admin, adm
 
     created = subject(admin, A, "TV", primary_code="vietnamese")
     assert (created.status_code, created.json().get("primary_code")) == (201, "vietnamese")
-    # Without one a subject has levels only; any number of them may have none.
+    # Any number of subjects may have none.
     for code in ("X1", "X2"):
         plain = subject(admin, A, code)
         assert (plain.status_code, plain.json()["primary_code"]) == (201, None)
