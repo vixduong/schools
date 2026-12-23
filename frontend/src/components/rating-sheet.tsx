@@ -256,7 +256,9 @@ export function useRatingSheet<
   function change(student: Student, part: Part, text: string) {
     const key = keyOf(student.id, part);
     setEdits((current) => {
-      if (text === saved(student, part).value) {
+      // Spaces over an empty value are no change: nothing to keep, and no row to write.
+      const { value } = saved(student, part);
+      if (text === value || (!value && !text.trim())) {
         const { [key]: _gone, ...rest } = current;
         return rest;
       }

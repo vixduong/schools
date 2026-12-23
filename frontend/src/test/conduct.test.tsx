@@ -797,13 +797,53 @@ test("a semester 2 draft is not offered in semester 1", async () => {
   expect(localStorage.getItem(KEY)).toBe(stored);
 });
 
-test("signing out counts a conduct draft", async () => {
-  localStorage.setItem(KEY, BINH_DRAFT());
+test("a comment of only spaces is no change, and asks for no level", async () => {
+  await openConduct();
+  const binh = await row("Bình");
+  fireEvent.change(within(binh).getByRole("textbox"), { target: { value: "   " } });
+  expect(screen.getByRole("status")).toHaveTextContent("Đã lưu");
+  expect(save()).toBeDisabled();
+  expect(localStorage.getItem(KEY)).toBeNull();
+});
+
+test("a rating refused for the right says the words both rating pages share", async () => {
+  await openConduct({
+    reply: () => ({
+      status: 403,
+      body: { detail: "You do not have permission to perform this action." },
+    }),
+  });
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  fireEvent.click(save());
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Bạn không còn quyền với bảng này. Tải lại trang để xem.",
+  );
+});
+
+/** A draft of `parts`, each something typed, under the key `suffix` of this member. */
+const storeDraft = (suffix: string, ...parts: string[]) =>
+  localStorage.setItem(
+    `gradebook-draft:${location.host}:${ME.account.id}:${suffix}`,
+    JSON.stringify({
+      at: Date.now(),
+      edits: Object.fromEntries(parts.map((part) => [part, { text: "good", expected: null }])),
+    }),
+  );
+
+test.each([
+  [[], "Còn 2 học sinh chưa lưu"],
+  [["7"], "Còn 1 ô và 2 học sinh chưa lưu"],
+  [["7", "comments-7"], "Còn 1 ô, 1 nhận xét và 2 học sinh chưa lưu"],
+])("signing out counts conduct and trait drafts by student, with %j", async (books, words) => {
+  storeDraft("conduct-5-2", "2:level", "2:comment");
+  storeDraft("traits-5-2-mid_term", "2:kindness", "3:kindness");
+  storeDraft("traits-5-2-end_term", "3:language");
+  for (const book of books) storeDraft(book, "2:1");
   const confirm = vi.fn((_message: string) => false);
   vi.stubGlobal("confirm", confirm);
   await openConduct();
   fireEvent.click(await screen.findByRole("button", { name: "Đăng xuất" }));
-  expect(String(confirm.mock.calls[0]?.[0])).toContain("Còn 1 ô chưa lưu");
+  expect(String(confirm.mock.calls[0]?.[0])).toContain(words);
 });
 
 test.each([

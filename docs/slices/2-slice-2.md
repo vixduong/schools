@@ -34,7 +34,7 @@ New row **Rate qualities and competencies** (`traits.rate`): the cells of `condu
 
 ## Screen (Part B)
 
-`/classes/$classId/traits`, **Phẩm chất và năng lực lớp 4A**: term and checkpoint pickers; one student at a time open (fifteen choices each do not fit one row): the list shows "15/15" or what is missing, opening a student shows the three groups with Tốt, Đạt, Cần cố gắng and the two comments. **Tất cả Tốt** and **Tất cả Đạt** fill the open student's empty traits only. Saving, drafts, conflicts, the lock and leaving as on the conduct page, with its code shared, not copied. Links from the teacher home and `/semester-locks`; the conduct and class results links do not show for a Primary class.
+`/classes/$classId/traits`, **Phẩm chất và năng lực lớp 4A**: term and checkpoint pickers; one student at a time open (fifteen choices each do not fit one row): the list shows "15/15" or what is missing, opening a student shows the three groups with Tốt, Đạt, Cần cố gắng and the two comments. **Mục còn lại: Tốt** and **Mục còn lại: Đạt** fill the open student's empty traits only, and skip those an offered draft still holds. Saving, drafts, conflicts, the lock and leaving as on the conduct page, with its code shared, not copied. Links from the teacher home and `/semester-locks`; the conduct and class results links do not show for a Primary class.
 
 ## Checks
 
@@ -60,3 +60,10 @@ The annual rating (slice 3); subject teachers' notes to the homeroom teacher; a 
 - `/semester-locks` shows a Primary class the traits link to members with `traits.rate`; Học bạ stays hidden for it, as before. The teacher home asks `traits/` only for a class `conduct/` refuses.
 - `traits/history/` has no screen: the plan's Screen section names none.
 - The conduct page's sheet (drafts, conflicts, save, refusals, pickers) moved to `components/rating-sheet.tsx`, which both pages use; its tests are unchanged.
+
+## Review fixes (Part B)
+
+- The fill buttons were **Tất cả Tốt** and **Tất cả Đạt**, and filled traits an offered draft held, so restoring it afterwards did not bring its ratings back.
+- The sign-out warning counts conduct, quality and competency drafts by student ("học sinh"), not as "ô". Cells and comments are counted as before.
+- A refused right (403) on either rating page says "Bạn không còn quyền với bảng này. Tải lại trang để xem."
+- Spaces typed over an empty comment are no change: no draft and no row. Over a saved comment they clear it, as emptying the box does.

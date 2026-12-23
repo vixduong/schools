@@ -176,8 +176,8 @@ test("one student is open at a time, with the three groups and the two comments"
 });
 
 test.each([
-  ["Tất cả Tốt", "good"],
-  ["Tất cả Đạt", "met"],
+  ["Mục còn lại: Tốt", "good"],
+  ["Mục còn lại: Đạt", "met"],
 ])("%s fills only the open student's empty traits", async (button, level) => {
   const { writes } = await openTraits();
   const binh = await open("Bình");
@@ -207,6 +207,57 @@ test.each([
       },
     ],
   });
+});
+
+test("filling the rest leaves what an offered draft holds, restored after", async () => {
+  localStorage.setItem(
+    `gradebook-draft:${location.host}:${ME.account.id}:traits-5-2-mid_term`,
+    JSON.stringify({
+      at: Date.now(),
+      edits: { "3:kindness": { text: "needs_effort", expected: null } },
+    }),
+  );
+  await openTraits();
+  const chi = await open("Chi");
+  fireEvent.click(within(chi).getByRole("button", { name: "Mục còn lại: Tốt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Khôi phục" }));
+  expect(radio(chi, "Nhân ái", "Chi", "Cần cố gắng")).toBeChecked();
+  expect(radio(chi, "Yêu nước", "Chi", "Tốt")).toBeChecked();
+  expect(chi).toHaveTextContent("5/5");
+});
+
+test("a save at the end of term names its term and checkpoint", async () => {
+  const { writes } = await openTraits({ path: "/classes/5/traits?term=1&checkpoint=end_term" });
+  const chi = await open("Chi");
+  fireEvent.click(radio(chi, "Nhân ái", "Chi", "Tốt"));
+  fireEvent.click(save());
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(await writes[0]!.json()).toMatchObject({ term: 1, checkpoint: "end_term" });
+});
+
+test("a comment of only spaces is no change, and nothing is kept or sent", async () => {
+  await openTraits();
+  const chi = await open("Chi");
+  const comment = within(chi).getByRole("textbox", { name: "Nhận xét năng lực" });
+  fireEvent.change(comment, { target: { value: "  \n " } });
+  expect(screen.getByRole("status")).toHaveTextContent("Đã lưu");
+  expect(save()).toBeDisabled();
+  expect(localStorage).toHaveLength(0);
+});
+
+test("a save refused for the right says the words both rating pages share", async () => {
+  await openTraits({
+    reply: () => ({
+      status: 403,
+      body: { detail: "You do not have permission to perform this action." },
+    }),
+  });
+  const chi = await open("Chi");
+  fireEvent.click(radio(chi, "Nhân ái", "Chi", "Tốt"));
+  fireEvent.click(save());
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Bạn không còn quyền với bảng này. Tải lại trang để xem.",
+  );
 });
 
 test("a partial row, and a comment with no level, are saved as they are", async () => {
@@ -391,7 +442,7 @@ test.each([
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Tất cả Tốt" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Mục còn lại/ })).not.toBeInTheDocument();
 });
 
 test.each([
@@ -415,9 +466,9 @@ test("a sheet that cannot load says so", async () => {
 }, 15_000);
 
 test.each([
-  [200, 400, "/classes/5/conduct"],
-  [400, 200, "/classes/5/traits"],
-])("the teacher home links to what the homeroom class takes", async (conduct, traits, href) => {
+  [200, 400, ["/classes/5/conduct", "/classes/5/results"]],
+  [400, 200, ["/classes/5/traits"]],
+])("the teacher home links to what the homeroom class takes", async (conduct, traits, hrefs) => {
   const { calls } = await renderApp("/", (r) => {
     const { pathname } = new URL(r.url);
     if (pathname === "/api/auth/me/") return { status: 200, body: HOMEROOM };
@@ -433,8 +484,8 @@ test.each([
       screen
         .getAllByRole("link")
         .map((a) => a.getAttribute("href"))
-        .filter((h) => /(conduct|traits)$/.test(h ?? "")),
-    ).toEqual([href]),
+        .filter((h) => /(conduct|traits|results)$/.test(h ?? "")),
+    ).toEqual(hrefs),
   );
   if (conduct === 200)
     expect(calls.map((r) => new URL(r.url).pathname)).not.toContain("/api/setup/traits/");

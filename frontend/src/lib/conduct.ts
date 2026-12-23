@@ -43,7 +43,7 @@ export const ROW_PROBLEM: Record<ConductRowError["code"] | "no_level", string> =
 
 export const LOCKED_REFUSAL =
   "Học kỳ đã khóa nên chưa lưu được. Thay đổi còn trong bản nháp trên máy này.";
-const NO_RIGHT = "Bạn không còn quyền xếp loại lớp này. Tải lại trang để xem.";
+const NO_RIGHT = "Bạn không còn quyền với bảng này. Tải lại trang để xem.";
 
 /** A refused save or exception in Vietnamese. Refused rows are not one of these: each row says
  * its own. `drafted`: what was typed is kept in a draft, as ratings are and an exception is not. */

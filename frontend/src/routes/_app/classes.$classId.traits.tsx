@@ -224,6 +224,7 @@ function Sheet({
           student={student}
           sheet={sheet}
           edits={state.edits}
+          pending={state.pending}
           open={open === student.id}
           editable={editable && student.rateable}
           busy={state.busy}
@@ -244,6 +245,7 @@ function Row({
   student,
   sheet,
   edits,
+  pending,
   open,
   editable,
   busy,
@@ -258,6 +260,7 @@ function Row({
   student: TraitStudent;
   sheet: TraitSheet;
   edits: Edits;
+  pending: Edits | null; // the offered draft, not restored yet
   open: boolean;
   editable: boolean;
   busy: boolean; // a save is in flight: what was sent must not change under it
@@ -374,10 +377,14 @@ function Row({
                     type="button"
                     variant="secondary"
                     disabled={busy}
-                    // Only the empty ones: what is chosen or saved stays.
-                    onClick={() => missing.forEach((t) => onChange(t.code, level.code))}
+                    // Only the empty ones: what is chosen, saved or held by the offered draft stays.
+                    onClick={() =>
+                      missing
+                        .filter((t) => !pending?.[keyOf(student.id, t.code)])
+                        .forEach((t) => onChange(t.code, level.code))
+                    }
                   >
-                    Tất cả {level.name}
+                    Mục còn lại: {level.name}
                   </Button>
                 ))}
             </div>

@@ -161,6 +161,9 @@ export function useDraftedEdits({
   return { edits, setEdits, pending, setPending };
 }
 
+/** The student a part of a rating sheet belongs to: its key starts with the id. */
+const studentOf = (part: string) => Number(part.split(":")[0]);
+
 /** Typed parts of a student a refetch took off the list can no longer be sent: they are dropped,
  * and the students named. A part's key starts with the student's id. */
 export function useGoneStudents({
@@ -181,7 +184,6 @@ export function useGoneStudents({
   useEffect(() => {
     if (!editable) return;
     const here = new Set(students.map((s) => s.id));
-    const studentOf = (part: string) => Number(part.split(":")[0]);
     const missing = [...new Set(Object.keys(edits).map(studentOf))].filter((id) => !here.has(id));
     if (!missing.length) return;
     setEdits((current) =>
@@ -212,9 +214,25 @@ export const countDrafts = (account: number) => countParts(draftKeysOf(account))
 export const countCommentDrafts = (account: number) =>
   countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}comments-`)));
 
-/** "2 ô và 1 nhận xét": what is unsaved, leaving out what there is none of. */
-export const unsavedText = (cells: number, comments: number) =>
-  [cells && `${cells} ô`, comments && `${comments} nhận xét`].filter(Boolean).join(" và ");
+/** The conduct, quality and competency drafts, which the sign-out warning counts by student: how
+ * many parts they hold, and of how many students. */
+export function countRatingDrafts(account: number) {
+  const prefix = prefixOf(account);
+  const parts = draftKeysOf(account)
+    .filter((k) => /^(conduct|traits)-/.test(k.slice(prefix.length)))
+    .flatMap((k) => Object.keys(readDraft(k) ?? {}));
+  return { parts: parts.length, students: new Set(parts.map(studentOf)).size };
+}
+
+/** "2 ô, 1 nhận xét và 3 học sinh": what is unsaved, leaving out what there is none of. */
+export const unsavedText = (cells: number, comments: number, students = 0) =>
+  new Intl.ListFormat("vi").format(
+    [
+      cells && `${cells} ô`,
+      comments && `${comments} nhận xét`,
+      students && `${students} học sinh`,
+    ].filter((named) => typeof named === "string"),
+  );
 
 /** Every draft of the member on this browser (an explicit sign-out). */
 export function clearDrafts(account: number) {

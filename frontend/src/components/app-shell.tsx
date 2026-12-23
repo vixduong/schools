@@ -7,7 +7,13 @@ import { meQuery } from "@/api/queries";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
 import { reach } from "@/lib/capabilities";
-import { clearDrafts, countCommentDrafts, countDrafts, unsavedText } from "@/lib/drafts";
+import {
+  clearDrafts,
+  countCommentDrafts,
+  countDrafts,
+  countRatingDrafts,
+  unsavedText,
+} from "@/lib/drafts";
 
 const navLink =
   "whitespace-nowrap px-1 py-2 underline-offset-4 hover:underline data-[status=active]:pen-under data-[status=active]:font-semibold data-[status=active]:no-underline";
@@ -26,7 +32,8 @@ export function AppShell() {
     // Signing out removes this person's drafts from the browser: ask first.
     const waiting = countDrafts(me.account.id);
     const comments = countCommentDrafts(me.account.id);
-    const unsaved = unsavedText(waiting - comments, comments);
+    const ratings = countRatingDrafts(me.account.id);
+    const unsaved = unsavedText(waiting - comments - ratings.parts, comments, ratings.students);
     if (
       waiting > 0 &&
       !window.confirm(`Còn ${unsaved} chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?`)
