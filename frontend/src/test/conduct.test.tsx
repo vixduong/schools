@@ -513,6 +513,97 @@ test("ratings left behind are offered back, and saved only when asked", async ()
   expect(first.writes).toHaveLength(0);
 });
 
+test("a draft cannot be restored while a save is in flight", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  let finish!: (reply: Reply) => void;
+  const held = new Promise<Reply>((resolve) => {
+    finish = resolve;
+  });
+  const { history } = await openConduct({ reply: () => held });
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  history.push("/notices");
+  await waitFor(() => expect(screen.queryByText("Bình")).not.toBeInTheDocument());
+  history.push("/classes/5/conduct");
+  const draft = await screen.findByRole("region", { name: "Bản nháp chưa lưu" });
+  fireEvent.click(radio(await row("An"), "Đạt"));
+  fireEvent.click(save());
+  await waitFor(() =>
+    expect(within(draft).getByRole("button", { name: "Khôi phục" })).toBeDisabled(),
+  );
+  expect(within(draft).getByRole("button", { name: "Bỏ" })).toBeDisabled();
+  finish({ status: 200, body: SHEET() });
+});
+
+test("an unlocked semester drops the old lock refusal", async () => {
+  const { queryClient, server } = await openConduct({
+    reply: (server) => {
+      server.sheet = SHEET({ locked: true });
+      return { status: 400, body: { status: ["semester_locked"] } };
+    },
+  });
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  fireEvent.click(save());
+  expect(await screen.findByRole("alert")).toHaveTextContent("Học kỳ đã khóa nên chưa lưu được");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument(),
+  );
+  server.sheet = SHEET();
+  await queryClient.invalidateQueries();
+  await screen.findByRole("button", { name: "Lưu" });
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+});
+
+test.each([
+  [[{}, { comment: ["Ensure this field has no more than 500 characters."] }]],
+  [{ non_field_errors: ["Expected a list of items."] }],
+  [["duplicate"]],
+])("a refusal of the body itself, %j, is said on the form", async (ratings) => {
+  await openConduct({ reply: () => ({ status: 400, body: { ratings } }) });
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  fireEvent.click(save());
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không lưu được");
+});
+
+test("a row refused for a student who moved class says why, though the other class rated them", async () => {
+  await openConduct({
+    reply: (server) => {
+      server.sheet = SHEET({
+        students: [STUDENT(1, "An", { rateable: false }), STUDENT(2, "Bình")],
+      });
+      return { status: 400, body: { ratings: [{ student: 1, code: "not_in_class" }] } };
+    },
+  });
+  const an = await row("An");
+  fireEvent.click(radio(an, "Khá"));
+  fireEvent.click(save());
+  // once the refetch has turned the row read only
+  await waitFor(() => expect(within(an).queryByRole("radio")).not.toBeInTheDocument());
+  expect(an).toHaveTextContent("Học sinh không còn trong lớp");
+});
+
+test("a year an exception already changed offers the action again, to correct it", async () => {
+  const exception = {
+    level: "fair",
+    reason: "r",
+    by_name: "Thầy Hiệu",
+    at: "2027-08-01T03:00:00Z",
+  };
+  await openConduct({
+    me: BOARD,
+    sheet: SHEET({
+      locked: true,
+      can_rate: false,
+      can_except: true,
+      last_term: true,
+      students: [
+        STUDENT(1, "An", { first_semester: FIRST("pass"), year: YEAR("fair", { exception }) }),
+      ],
+    }),
+  });
+  await row("An");
+  expect(screen.getByRole("button", { name: ASK })).toBeInTheDocument();
+});
+
 test("the teacher home leads to the homeroom class's conduct", async () => {
   await openConduct({ path: "/" });
   expect(await screen.findByRole("link", { name: "Rèn luyện lớp chủ nhiệm" })).toHaveAttribute(

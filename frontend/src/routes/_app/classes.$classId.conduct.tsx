@@ -125,6 +125,14 @@ function saved(student: ConductStudent, part: Part) {
   return { value: value ?? "", id: rating?.id ?? null };
 }
 
+/** `ratings` of a 400 is also the field errors of a malformed body: those name no student and
+ * get the form's message. */
+function isRowErrors(rows: unknown): rows is ConductRowError[] {
+  return (
+    Array.isArray(rows) && rows.length > 0 && rows.every((r) => typeof r?.student === "number")
+  );
+}
+
 /** The save was refused: these rows. */
 class RowsRefused extends Error {
   constructor(readonly rows: ConductRowError[]) {
@@ -284,9 +292,8 @@ function Sheet({
         body: { term: term.id, school_class: classId, ratings: toRatings(sheet, sent, firstTerm) },
       });
       if (data) return data;
-      const refused = error?.ratings;
-      if (response.status === 400 && refused?.some((r) => typeof r === "object"))
-        throw new RowsRefused(refused);
+      const refused: unknown = error?.ratings;
+      if (response.status === 400 && isRowErrors(refused)) throw new RowsRefused(refused);
       throw conductFailure(response.status, error);
     },
     onSuccess: (data) => {
@@ -302,6 +309,12 @@ function Sheet({
     // Done or not, the sheet and the lock list are the server's word.
     onSettled: () => queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY }),
   });
+
+  // A sheet that turns writable again (unlocked) drops the refusal that said it was locked.
+  const { reset } = save;
+  useEffect(() => {
+    if (editable) reset();
+  }, [editable, reset]);
 
   function submit() {
     if (!editable || save.isPending || dirty === 0) return;
@@ -349,8 +362,10 @@ function Sheet({
           className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm italic text-ink-3"
         >
           <span>Còn {studentsIn(pending).size} học sinh chưa lưu từ lần trước</span>
+          {/* Not while saving: a success clears the edits, which would take these with it. */}
           <Button
             variant="quiet"
+            disabled={save.isPending}
             onClick={() => {
               setEdits((current) => ({ ...pending, ...current }));
               setPending(null);
@@ -358,7 +373,7 @@ function Sheet({
           >
             Khôi phục
           </Button>
-          <Button variant="quiet" onClick={() => setPending(null)}>
+          <Button variant="quiet" disabled={save.isPending} onClick={() => setPending(null)}>
             Bỏ
           </Button>
         </section>
@@ -614,7 +629,10 @@ function Row({
         )}
         {bad && (
           <div id={problemId} className="grid gap-1 text-destructive">
-            {stale.length === 0 && problem && <p>{ROW_PROBLEM[problem]}</p>}
+            {/* A conflict says itself below, with what the other person saved. */}
+            {problem && (problem !== "conflict" || stale.length === 0) && (
+              <p>{ROW_PROBLEM[problem]}</p>
+            )}
             {(stale.includes("level") || stale.includes("comment")) && rating && (
               <p className="wrap-anywhere">
                 Người khác vừa lưu: {conductLabel(rating.level)} · {rating.rated_by_name},{" "}
