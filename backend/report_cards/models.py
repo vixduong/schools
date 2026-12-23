@@ -376,7 +376,7 @@ def file_path(instance, filename):
 
 
 class CardFile(TenantModel):
-    """A file of an issued card, built from its snapshot and signatures (`files.py`): a file in
+    """A file of an issued card, built from its snapshot and signatures (`tasks.py`): a file in
     the storage backend, never served by URL, and its hash. One per card and kind, kept and
     readable when the card is revoked later. Append-only: INSERT and SELECT only; a file is added
     only to an issued card (trigger `cardfile_card_issued`). The path and the hash are hidden from

@@ -1,7 +1,7 @@
 """The PDF of a report card (docs/slices/1b-slice-7.md): a printable view of the digital record,
-from the snapshot and its signatures alone, never the signed record itself. Names and comments are
-untrusted text: the template escapes them, and the renderer reaches the bundled fonts and nothing
-else.
+from the snapshot and its signatures, never the signed record itself. The one live value is each
+signer's account name, read when the file is built. Names and comments are untrusted text: the
+template escapes them, and the renderer reaches the bundled fonts and nothing else.
 
 WeasyPrint needs Pango (README.md) and is imported only here, when a PDF is made, so the app runs
 without it."""
