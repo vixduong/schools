@@ -249,6 +249,49 @@ class SemesterLockStep(TenantModel):
         return f"{self.school_class_id}/{self.term_id}: {self.action}"
 
 
+class RatingScheme(TenantModel):
+    """A School's own named set of levels, for awards or scholarships (GLOSSARY "Internal rating
+    scheme"), shown beside the official rating and never instead of it. Its content never changes:
+    the app role has UPDATE of `is_active` only and no DELETE. `levels`: 1 to 10, best first,
+    each `{name, every_scored_at_least, scored_at_least: {subjects, score}, conduct_min,
+    comment_subjects_not_passed_max}`, null for no condition (trigger `ratingscheme_levels_valid`).
+    Writes are audited whole: a scheme is configuration, no student data."""
+
+    class Period(models.TextChoices):
+        SEMESTER = "semester"
+        YEAR = "year"
+
+    name = models.CharField(max_length=100)
+    period = models.CharField(max_length=10, choices=Period)
+    levels = models.JSONField()
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    created_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="ratingscheme_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "name"],
+                condition=Q(is_active=True),
+                name="ratingscheme_active_name_key",
+            ),
+            models.CheckConstraint(
+                condition=~Q(name__regex=r"^\s*$"), name="ratingscheme_name_not_blank"
+            ),
+            models.CheckConstraint(
+                condition=Q(period__in=["semester", "year"]), name="ratingscheme_period_is_known"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.period})"
+
+
 class SemesterSubjectState(models.TextChoices):
     """A subject of a class in a term, as a semester lock sees it (SQL `semester_subjects`)."""
 

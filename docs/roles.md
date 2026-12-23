@@ -47,6 +47,7 @@ Deferred past the MVP: clerical staff (văn thư), accountant (kế toán), scho
 | Unlock a locked semester (reason required, logged) | ✘ | ✘ | ✔ named by School | ✘ | ✘ | ✘ | ✘ | ✘ |
 | See scores | ✘ | ✘ | 👁 all | 👁 all | 👁 all | 👁 all | 👁 self, once released | 👁 linked, once released |
 | Rate conduct (end of term) | ✘ | ✘ | 👁 | ✘ | ✔ own class | ✘ | 👁 self | 👁 linked |
+| See internal scheme results | ✘ | ✘ | 👁 | ✘ | 👁 own class | ✘ | ✘ | ✘ |
 | Enter a conduct exception after summer training (reason required, logged) | ✘ | ✘ | ✔ | ✘ | ✘ | ✘ | ✘ | ✘ |
 | Author and publish lessons | ✘ | ✘ | 👁 | 👁 group's | ✘ | ✔ own subject | 👁 published to own class | ✘ |
 | Author a test; publish a regular test (incl. 15 and 30-minute quizzes) | ✘ | ✘ | 👁 | 👁 | ✘ | ✔ own subject × class | ✘ | ✘ |

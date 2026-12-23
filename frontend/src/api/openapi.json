@@ -4069,6 +4069,131 @@
                 }
             }
         },
+        "/api/setup/rating-schemes/": {
+            "get": {
+                "operationId": "setup_rating_schemes_list",
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/RatingScheme"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "setup_rating_schemes_create",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RatingScheme"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RatingScheme"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RatingScheme"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RatingScheme"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/rating-schemes/{id}/": {
+            "patch": {
+                "operationId": "setup_rating_schemes_partial_update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedRatingScheme"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedRatingScheme"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedRatingScheme"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RatingScheme"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/role-assignments/": {
             "get": {
                 "operationId": "setup_role_assignments_list",
@@ -7282,7 +7407,7 @@
             },
             "ClassResults": {
                 "type": "object",
-                "description": "A class's results in a term: the subjects a rating waits for (those that count, and\n`no_load`), those left out as `not_taught`, and the students enrolled in it during the term,\nby name. Calculated on read (`grades/results_data.py`), never stored.",
+                "description": "A class's results in a term: the subjects a rating waits for (those that count, and\n`no_load`), those left out as `not_taught`, and the students enrolled in it during the term,\nby name. Calculated on read (`grades/results_data.py`), never stored. `schemes`: the School's\nactive rating schemes of this term (year schemes in the last term only), there only for a\nmember with `internal_ratings.view` on the class.",
                 "properties": {
                     "locked": {
                         "type": "boolean"
@@ -7306,6 +7431,12 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/StudentResults"
+                        }
+                    },
+                    "schemes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ResultScheme"
                         }
                     }
                 },
@@ -8351,6 +8482,27 @@
                     "kind"
                 ]
             },
+            "InternalRating": {
+                "type": "object",
+                "description": "One student under one of the School's own schemes: `level` is the name of the level they\nmeet, null for none and unless `state` is `final`.",
+                "properties": {
+                    "scheme": {
+                        "type": "integer"
+                    },
+                    "level": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/LearningRatingStateEnum"
+                    }
+                },
+                "required": [
+                    "level",
+                    "scheme",
+                    "state"
+                ]
+            },
             "Invitation": {
                 "type": "object",
                 "description": "Who the School expects, and as what. `code` is in the response only when the invitation\nis issued (and in `invitations/print/`, which issues fresh codes). `status` reads `expired`\nfor a pending invitation past `expires_at`. `identifier` (VN mobile or email) binds the\ninvitation to one sign-in; empty, anyone holding the code may activate it. Payload per\n`kind`: staff `roles`; guardian `student` and `relation`; student `student` (Lower or Upper\nSecondary, without a sign-in yet). Never edited: revoke and issue a new one.",
@@ -9324,6 +9476,32 @@
                     }
                 }
             },
+            "PatchedRatingScheme": {
+                "type": "object",
+                "description": "A School's own scheme. Only `is_active` changes: `name`, `period` or `levels` sent with\nanother value answers 400 `immutable`.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 100
+                    },
+                    "period": {
+                        "$ref": "#/components/schemas/PeriodEnum"
+                    },
+                    "levels": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RatingLevel"
+                        }
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "PatchedRoleAssignmentSetup": {
                 "type": "object",
                 "description": "Who holds which duty, where and when. Only `valid_to` can change afterwards, and the named\nduties of a principal-board member: `can_reopen_gradebooks` and `signs_for_principal` (the\nSchool names who reopens gradebooks and who signs for the principal), and `title`, which is\nset once while empty and then stays. All three stay empty on every other role. To end a role\nset `valid_to`; to resume the role later, create a new assignment.\n\nDuties are sensitive: nobody turns on `can_reopen_gradebooks`, `signs_for_principal` or\n`title=principal` on their own row (400 `self_duty_change`); another School admin or\nprincipal-board member does it. On a row still `pending_confirmation` the duties cannot change\nat all (400 `pending_confirmation`). A School admin granting themselves principal_board\ncreates a `pending_confirmation` row that grants nothing until a second person confirms it\n(`confirm` action).",
@@ -9620,6 +9798,14 @@
                     }
                 }
             },
+            "PeriodEnum": {
+                "enum": [
+                    "semester",
+                    "year"
+                ],
+                "type": "string",
+                "description": "* `semester` - Semester\n* `year` - Year"
+            },
             "Promotion": {
                 "type": "object",
                 "description": "`result` is null until the year's learning and conduct are both final. `pending` (\"chờ xét\nlại\", never \"held back\") has every failing reason.",
@@ -9656,6 +9842,87 @@
                 ],
                 "type": "string",
                 "description": "* `promoted` - promoted\n* `completed` - completed\n* `pending` - pending\n* `unavailable` - unavailable"
+            },
+            "RatingLevel": {
+                "type": "object",
+                "description": "One level of a scheme; every condition is sent, null for none (the database holds the\nsame shape: trigger `ratingscheme_levels_valid`).",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 100
+                    },
+                    "every_scored_at_least": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 10,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "scored_at_least": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ScoredAtLeast"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "comment_subjects_not_passed_max": {
+                        "type": "integer",
+                        "maximum": 30,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "conduct_min": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "comment_subjects_not_passed_max",
+                    "conduct_min",
+                    "every_scored_at_least",
+                    "name",
+                    "scored_at_least"
+                ]
+            },
+            "RatingScheme": {
+                "type": "object",
+                "description": "A School's own scheme. Only `is_active` changes: `name`, `period` or `levels` sent with\nanother value answers 400 `immutable`.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 100
+                    },
+                    "period": {
+                        "$ref": "#/components/schemas/PeriodEnum"
+                    },
+                    "levels": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RatingLevel"
+                        }
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "levels",
+                    "name",
+                    "period"
+                ]
             },
             "ReasonEndedEnum": {
                 "enum": [
@@ -9868,6 +10135,25 @@
                 ],
                 "type": "string",
                 "description": "* `pass` - Pass\n* `fail` - Fail"
+            },
+            "ResultScheme": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "period": {
+                        "$ref": "#/components/schemas/PeriodEnum"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "period"
+                ]
             },
             "Return": {
                 "type": "object",
@@ -10432,6 +10718,26 @@
                     "id",
                     "name",
                     "starts_on"
+                ]
+            },
+            "ScoredAtLeast": {
+                "type": "object",
+                "properties": {
+                    "subjects": {
+                        "type": "integer",
+                        "maximum": 30,
+                        "minimum": 1
+                    },
+                    "score": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 10,
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "score",
+                    "subjects"
                 ]
             },
             "SemesterLock": {
@@ -11128,7 +11434,7 @@
             },
             "StudentResults": {
                 "type": "object",
-                "description": "`year` is null outside the year's last term and for a student not in the class then.\n`arrived_on`: the day of a transfer in; absences before it are not known here.",
+                "description": "`year` is null outside the year's last term and for a student not in the class then.\n`arrived_on`: the day of a transfer in; absences before it are not known here. `internal`:\nas `ClassResultsSerializer.schemes`; a year scheme has none when `year` is null.",
                 "properties": {
                     "id": {
                         "type": "integer"
@@ -11162,6 +11468,12 @@
                             }
                         ],
                         "nullable": true
+                    },
+                    "internal": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InternalRating"
+                        }
                     }
                 },
                 "required": [

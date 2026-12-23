@@ -155,6 +155,7 @@ SPECTACULAR_SETTINGS = {
         # The conduct sheet's and the class results' year conduct share these two.
         "ConductYearStateEnum": "grades.serializers.CONDUCT_STATES",
         "ConductYearReasonEnum": "grades.serializers.CONDUCT_REASONS",
+        "LearningRatingStateEnum": "grades.serializers.LEARNING_STATES",
         # A score's result keeps its name beside a promotion's.
         "ResultEnum": "grades.models.ScoreEntry.Result",
         # An average's `state` keeps its name beside the semester lock's.

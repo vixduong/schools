@@ -46,6 +46,23 @@ def level_index(levels, subjects):
     return [holds(level) for level in levels].index(True)
 
 
+def scheme_level(levels, subjects, conduct, conducts):
+    """The name of the first level of a School's own scheme, best first, that `subjects` and
+    `conduct` meet, or None. The conditions on the subjects are read as a profile level's are,
+    with no floor, no catch-all and no lift; None is no condition. `conducts`: best first."""
+    for level in levels:
+        cap, minimum = level["comment_subjects_not_passed_max"], level["conduct_min"]
+        asked = {
+            **level,
+            "no_scored_below": None,
+            "comment_subjects_not_passed_max": len(subjects) if cap is None else cap,
+        }
+        behaved = minimum is None or conducts.index(conduct) <= conducts.index(minimum)
+        if behaved and level_index([asked, {"otherwise": True}], subjects) == 0:
+            return level["name"]
+    return None
+
+
 def learning(rules, subjects):
     """(level, lifted) from `subjects`, (assessment, average or `pass`/`fail`) of each. Lifted
     (Art. 9.3): without one single subject the level is a reference at least `min_drop` better.

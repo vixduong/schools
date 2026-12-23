@@ -102,6 +102,10 @@ _Avoid_: Passing, held back, ở lại lớp
 The title a year's results earn under Circular 22/2021 Art. 15, by the Assessment Profile Version: Học sinh Xuất sắc or Học sinh Giỏi. A School's own scheme gives an internal rating, never an Official award.
 _Avoid_: Prize, honour, internal rating
 
+**Internal rating scheme**:
+A School's own named set of levels (for awards or scholarships), worked out from the same averages and conduct as the official rating and shown beside it. Never on the report card or in a Ministry report. Its content never changes: a School stops using it and creates a new one.
+_Avoid_: Custom award, Official award, grading scheme
+
 **Absence session** (buổi nghỉ học):
 A morning or an afternoon in which every held period is marked absent for the student, excused or not; a late mark is no absence. Promotion allows at most 45 in a school year. The Assessment Profile Version says whether a session is half a day or a whole day.
 _Avoid_: Absence (one period's mark), day off

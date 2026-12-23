@@ -26,6 +26,16 @@ Row after "Configure School": none new for defining (`school.configure`: School 
 - `GET`/`POST rating-schemes/`, `PATCH rating-schemes/<id>/` `{is_active}`: `school.configure` (GET also `read=True`). Any other field in a PATCH: 400 `immutable`. Refused levels name the level and the field.
 - `GET class-results/` gains `schemes` ([{id, name, period}] active) and per student `internal` ([{scheme, level or null, state}]), only when the member holds `internal_ratings.view` on the class. Semester schemes use the term's averages and conduct, year schemes the year's (last term only). `insufficient` when the official rating is.
 
+## Choices made in Part A
+
+- A scheme waits for the official learning rating of the same part and takes its state (`insufficient`, `left`, `unavailable`). `few_scored` blocks it too: a class with too few scored subjects is not fully set up, and "every scored subject at least …" would hold on whatever is there, or on nothing.
+- A scheme with a `conduct_min` in any level is `insufficient` while that part's conduct is not known; a scheme without one does not wait for conduct.
+- A year scheme uses the year's conduct as shown to the School, so after a conduct exception (that year still earns no Official award). In an earlier term no year scheme is listed; a student whose `year` is null has no entry for one.
+- Without `internal_ratings.view`, `schemes` and `internal` are absent.
+- Limits the model section does not give: a level name has at most 100 characters and is unique in its scheme, `comment_subjects_not_passed_max` is 0 to 30, a scheme name is not blank (`ratingscheme_name_not_blank`).
+- PATCH follows the other setup rows: `name`, `period` or `levels` sent with its stored value is accepted.
+- Refused levels answer 400 `{"levels": {"<position from 0>": {"<field>": [...]}}}`; a level with no condition is `non_field_errors: ["no_condition"]`, a repeated name `name: ["duplicate"]`.
+
 ## Screen (Part B)
 
 - `/setup/rating-schemes`, nav **Xếp loại nội bộ** (`school.configure`): the schemes with their conditions in words ("Mọi môn từ 7,0; ít nhất 6 môn từ 8,5; rèn luyện từ Khá"); a form to add one, level by level; **Ngừng dùng** asks first. The page says it shows the rules only, and that results are seen by the principal board and homeroom teachers.

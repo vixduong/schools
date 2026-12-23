@@ -1511,6 +1511,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/rating-schemes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["setup_rating_schemes_list"];
+        put?: never;
+        post: operations["setup_rating_schemes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/rating-schemes/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["setup_rating_schemes_partial_update"];
+        trace?: never;
+    };
     "/api/setup/role-assignments/": {
         parameters: {
             query?: never;
@@ -2580,7 +2612,9 @@ export interface components {
         /**
          * @description A class's results in a term: the subjects a rating waits for (those that count, and
          *     `no_load`), those left out as `not_taught`, and the students enrolled in it during the term,
-         *     by name. Calculated on read (`grades/results_data.py`), never stored.
+         *     by name. Calculated on read (`grades/results_data.py`), never stored. `schemes`: the School's
+         *     active rating schemes of this term (year schemes in the last term only), there only for a
+         *     member with `internal_ratings.view` on the class.
          */
         ClassResults: {
             locked: boolean;
@@ -2588,6 +2622,7 @@ export interface components {
             subjects: components["schemas"]["SemesterSubject"][];
             not_taught: components["schemas"]["SemesterSubject"][];
             students: components["schemas"]["StudentResults"][];
+            schemes?: components["schemas"]["ResultScheme"][];
         };
         Column: {
             readonly id: number;
@@ -2947,6 +2982,15 @@ export interface components {
             file: string;
         };
         /**
+         * @description One student under one of the School's own schemes: `level` is the name of the level they
+         *     meet, null for none and unless `state` is `final`.
+         */
+        InternalRating: {
+            scheme: number;
+            level: string | null;
+            state: components["schemas"]["LearningRatingStateEnum"];
+        };
+        /**
          * @description Who the School expects, and as what. `code` is in the response only when the invitation
          *     is issued (and in `invitations/print/`, which issues fresh codes). `status` reads `expired`
          *     for a pending invitation past `expires_at`. `identifier` (VN mobile or email) binds the
@@ -3298,6 +3342,17 @@ export interface components {
             kind?: components["schemas"]["LevelKindEnum"];
         };
         /**
+         * @description A School's own scheme. Only `is_active` changes: `name`, `period` or `levels` sent with
+         *     another value answers 400 `immutable`.
+         */
+        PatchedRatingScheme: {
+            readonly id?: number;
+            name?: string;
+            period?: components["schemas"]["PeriodEnum"];
+            levels?: components["schemas"]["RatingLevel"][];
+            is_active?: boolean;
+        };
+        /**
          * @description Who holds which duty, where and when. Only `valid_to` can change afterwards, and the named
          *     duties of a principal-board member: `can_reopen_gradebooks` and `signs_for_principal` (the
          *     School names who reopens gradebooks and who signs for the principal), and `title`, which is
@@ -3437,6 +3492,12 @@ export interface components {
             ends_on?: string;
         };
         /**
+         * @description * `semester` - Semester
+         *     * `year` - Year
+         * @enum {string}
+         */
+        PeriodEnum: "semester" | "year";
+        /**
          * @description `result` is null until the year's learning and conduct are both final. `pending` ("chờ xét
          *     lại", never "held back") has every failing reason.
          */
@@ -3452,6 +3513,29 @@ export interface components {
          * @enum {string}
          */
         PromotionResultEnum: "promoted" | "completed" | "pending" | "unavailable";
+        /**
+         * @description One level of a scheme; every condition is sent, null for none (the database holds the
+         *     same shape: trigger `ratingscheme_levels_valid`).
+         */
+        RatingLevel: {
+            name: string;
+            /** Format: double */
+            every_scored_at_least: number | null;
+            scored_at_least: components["schemas"]["ScoredAtLeast"] | null;
+            comment_subjects_not_passed_max: number | null;
+            conduct_min: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
+        /**
+         * @description A School's own scheme. Only `is_active` changes: `name`, `period` or `levels` sent with
+         *     another value answers 400 `immutable`.
+         */
+        RatingScheme: {
+            readonly id: number;
+            name: string;
+            period: components["schemas"]["PeriodEnum"];
+            levels: components["schemas"]["RatingLevel"][];
+            is_active?: boolean;
+        };
         /**
          * @description * `transfer_out` - Transfer Out
          *     * `class_change` - Class Change
@@ -3548,6 +3632,11 @@ export interface components {
          * @enum {string}
          */
         ResultEnum: "pass" | "fail";
+        ResultScheme: {
+            id: number;
+            name: string;
+            period: components["schemas"]["PeriodEnum"];
+        };
         /** @description `POST gradebooks/{id}/return/`. */
         Return: {
             comment: string;
@@ -3731,6 +3820,11 @@ export interface components {
             starts_on: string;
             /** Format: date */
             ends_on: string;
+        };
+        ScoredAtLeast: {
+            subjects: number;
+            /** Format: double */
+            score: number;
         };
         /**
          * @description A class in a term: `locked` by its own latest step, `closed` by that or a later term's,
@@ -3967,7 +4061,8 @@ export interface components {
         };
         /**
          * @description `year` is null outside the year's last term and for a student not in the class then.
-         *     `arrived_on`: the day of a transfer in; absences before it are not known here.
+         *     `arrived_on`: the day of a transfer in; absences before it are not known here. `internal`:
+         *     as `ClassResultsSerializer.schemes`; a year scheme has none when `year` is null.
          */
         StudentResults: {
             id: number;
@@ -3979,6 +4074,7 @@ export interface components {
             averages: components["schemas"]["SubjectAverages"][];
             semester: components["schemas"]["SemesterResult"];
             year: components["schemas"]["YearResult"] | null;
+            internal?: components["schemas"]["InternalRating"][];
         };
         /**
          * @description * `studying` - Studying
@@ -6428,6 +6524,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Audience"][];
+                };
+            };
+        };
+    };
+    setup_rating_schemes_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingScheme"][];
+                };
+            };
+        };
+    };
+    setup_rating_schemes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RatingScheme"];
+                "application/x-www-form-urlencoded": components["schemas"]["RatingScheme"];
+                "multipart/form-data": components["schemas"]["RatingScheme"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingScheme"];
+                };
+            };
+        };
+    };
+    setup_rating_schemes_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedRatingScheme"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedRatingScheme"];
+                "multipart/form-data": components["schemas"]["PatchedRatingScheme"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingScheme"];
                 };
             };
         };

@@ -2,6 +2,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from schools.models import SchoolClass, Subject, Term
+from schools.serializers import SetupSerializer
 
 from .models import (
     CarriedResult,
@@ -9,6 +10,7 @@ from .models import (
     Gradebook,
     GradebookColumn,
     GradebookStep,
+    RatingScheme,
     ScoreEntry,
     SemesterLockStep,
     SemesterSubjectState,
@@ -667,13 +669,17 @@ class ResultCauseSerializer(serializers.Serializer):
     )
 
 
+# A learning rating's states, which a School's own scheme takes over.
+LEARNING_STATES = ["final", "insufficient", "left", "unavailable"]
+
+
 class LearningRatingSerializer(serializers.Serializer):
     """`level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `insufficient`
     has either the subjects at fault in `missing` or `reason` `few_scored` (fewer scored subjects
     than the rules count). `reason` also says why `unavailable`; `left`: not in the class at the
     term's end."""
 
-    state = serializers.ChoiceField(choices=["final", "insufficient", "left", "unavailable"])
+    state = serializers.ChoiceField(choices=LEARNING_STATES)
     reason = serializers.ChoiceField(choices=["rules", "terms", "few_scored"], allow_null=True)
     level = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
     lifted = serializers.BooleanField()
@@ -727,9 +733,25 @@ class SubjectAveragesSerializer(serializers.Serializer):
     year = AverageSerializer(allow_null=True)
 
 
+class ResultSchemeSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    period = serializers.ChoiceField(choices=RatingScheme.Period.choices)
+
+
+class InternalRatingSerializer(serializers.Serializer):
+    """One student under one of the School's own schemes: `level` is the name of the level they
+    meet, null for none and unless `state` is `final`."""
+
+    scheme = serializers.IntegerField()
+    level = serializers.CharField(allow_null=True)
+    state = serializers.ChoiceField(choices=LEARNING_STATES)
+
+
 class StudentResultsSerializer(serializers.Serializer):
     """`year` is null outside the year's last term and for a student not in the class then.
-    `arrived_on`: the day of a transfer in; absences before it are not known here."""
+    `arrived_on`: the day of a transfer in; absences before it are not known here. `internal`:
+    as `ClassResultsSerializer.schemes`; a year scheme has none when `year` is null."""
 
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -738,15 +760,88 @@ class StudentResultsSerializer(serializers.Serializer):
     averages = SubjectAveragesSerializer(many=True)
     semester = SemesterResultSerializer()
     year = YearResultSerializer(allow_null=True)
+    internal = InternalRatingSerializer(many=True, required=False)
 
 
 class ClassResultsSerializer(serializers.Serializer):
     """A class's results in a term: the subjects a rating waits for (those that count, and
     `no_load`), those left out as `not_taught`, and the students enrolled in it during the term,
-    by name. Calculated on read (`grades/results_data.py`), never stored."""
+    by name. Calculated on read (`grades/results_data.py`), never stored. `schemes`: the School's
+    active rating schemes of this term (year schemes in the last term only), there only for a
+    member with `internal_ratings.view` on the class."""
 
     locked = serializers.BooleanField()
     is_last_term = serializers.BooleanField()
     subjects = SemesterSubjectSerializer(many=True)
     not_taught = SemesterSubjectSerializer(many=True)
     students = StudentResultsSerializer(many=True)
+    schemes = ResultSchemeSerializer(many=True, required=False)
+
+
+class ThresholdField(serializers.DecimalField):
+    """A score a scheme's level asks for: 0 to 10 with one decimal, stored as a JSON number."""
+
+    def __init__(self, **kwargs):
+        super().__init__(
+            max_digits=3,
+            decimal_places=1,
+            min_value=0,
+            max_value=10,
+            coerce_to_string=False,
+            **kwargs,
+        )
+
+    def to_internal_value(self, data):
+        return float(super().to_internal_value(data))
+
+
+class ScoredAtLeastSerializer(serializers.Serializer):
+    subjects = serializers.IntegerField(min_value=1, max_value=30)
+    score = ThresholdField()
+
+
+class RatingLevelSerializer(serializers.Serializer):
+    """One level of a scheme; every condition is sent, null for none (the database holds the
+    same shape: trigger `ratingscheme_levels_valid`)."""
+
+    name = serializers.CharField(max_length=100)
+    every_scored_at_least = ThresholdField(allow_null=True)
+    scored_at_least = ScoredAtLeastSerializer(allow_null=True)
+    comment_subjects_not_passed_max = serializers.IntegerField(
+        min_value=0, max_value=30, allow_null=True
+    )
+    conduct_min = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+
+    def validate(self, attrs):
+        if all(value is None for key, value in attrs.items() if key != "name"):
+            raise serializers.ValidationError("no_condition")
+        return attrs
+
+
+class RatingSchemeSerializer(SetupSerializer):
+    """A School's own scheme. Only `is_active` changes: `name`, `period` or `levels` sent with
+    another value answers 400 `immutable`."""
+
+    IMMUTABLE = ("name", "period", "levels")
+
+    levels = RatingLevelSerializer(many=True, allow_empty=False, max_length=10)
+
+    class Meta:
+        model = RatingScheme
+        fields = ["school", "id", "name", "period", "levels", "is_active"]
+        validators = []  # the database names a duplicate active name, as every setup rule
+
+    def validate_levels(self, levels):
+        names = [level["name"] for level in levels]
+        repeated = {  # keyed by the level's position, as a level's own errors are
+            i: {"name": ["duplicate"]} for i, name in enumerate(names) if name in names[:i]
+        }
+        if repeated:
+            raise serializers.ValidationError(repeated)
+        return levels
+
+    def update(self, instance, validated_data):
+        """UPDATE of the one column the app role may change (no other is granted)."""
+        instance.is_active = validated_data.get("is_active", instance.is_active)
+        instance.save(update_fields=["is_active"])
+        return instance

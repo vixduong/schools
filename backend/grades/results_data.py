@@ -6,6 +6,8 @@ from collections import Counter
 
 from django.db.models import Count, F, Q
 
+from permissions.actor import Actor
+from permissions.engine import can
 from schools.models import AssessmentProfileVersion, Enrollment, SchoolClass
 from timetable.models import AttendanceMark
 
@@ -13,7 +15,7 @@ from . import ratings
 from .average_data import at_the_end, roster_averages
 from .conduct_views import sheet, year_terms
 from .lock_views import subjects_of
-from .models import Gradebook, SemesterSubjectState
+from .models import ConductLevel, Gradebook, RatingScheme, SemesterSubjectState
 
 # The subjects a rating waits for: those a semester lock counts, and `no_load`, a subject with a
 # teacher whose missing subject load keeps its gradebook from being opened.
@@ -112,6 +114,19 @@ def no_rating(state, reason=None, missing=()):
     }
 
 
+def internal_rating(scheme, learned, subjects, conduct):
+    """One student under one of the School's own schemes, from what the official rating of the
+    same part was worked out from. It waits for that rating (`few_scored` included: a class set up
+    with too few subjects says nothing), and for the conduct if a level asks for one."""
+    state, level = learned["state"], None
+    if state == "final":
+        if conduct is None and any(lv["conduct_min"] is not None for lv in scheme.levels):
+            state = "insufficient"
+        else:
+            level = ratings.scheme_level(scheme.levels, subjects, conduct, ConductLevel.values)
+    return {"scheme": scheme.pk, "level": level, "state": state}
+
+
 def year_verdict(rules, given, learned, conduct, absences, last_grade):
     """The promotion and the award, only once the year's learning and conduct are both known. A
     conduct exception (Art. 13) re-rates the year for promotion only: no official award."""
@@ -163,17 +178,26 @@ def class_results(request, term, klass):
         .order_by("valid_from")
         .values_list("student_id", "valid_from")
     )
+    schemes = None  # not this member's to see
+    if can(Actor.of(request), "internal_ratings.view", klass):
+        schemes = RatingScheme.objects.filter(is_active=True).order_by("name", "id")
+        if not conduct["last_term"]:
+            schemes = schemes.exclude(period=RatingScheme.Period.YEAR)
+        schemes = list(schemes)
     rows = []
     for student in students:
         pk = student["id"]
         averages = {subject: found[pk] for subject, found in by_subject.items()}
         rating = student["rating"]
+        term_given, term_missing = rating_inputs(subjects, averages, "semester")
         semester = {
             "learning": no_rating("left")
             if pk in left
-            else learning(rules, *rating_inputs(subjects, averages, "semester")),
+            else learning(rules, term_given, term_missing),
             "conduct": rating["level"] if rating and pk not in left else None,
         }
+        # by scheme period: what its schemes are rated from
+        parts = {"semester": (semester["learning"], term_given, semester["conduct"])}
         year = None
         if conduct["last_term"] and student["rateable"]:
             given, missing = rating_inputs(subjects, averages, "year", dropped.get(pk, ()))
@@ -197,6 +221,7 @@ def class_results(request, term, klass):
                     klass.grade.number in LAST_GRADES,
                 ),
             }
+            parts["year"] = (learned, given, student["year"]["level"])
         rows.append(
             {
                 "id": pk,
@@ -206,6 +231,17 @@ def class_results(request, term, klass):
                 "averages": [{"subject": key, **found} for key, found in averages.items()],
                 "semester": semester,
                 "year": year,
+                **(
+                    {}
+                    if schemes is None
+                    else {
+                        "internal": [
+                            internal_rating(s, *parts[s.period])
+                            for s in schemes
+                            if s.period in parts
+                        ]
+                    }
+                ),
             }
         )
     return {
@@ -214,4 +250,5 @@ def class_results(request, term, klass):
         "subjects": subjects,
         "not_taught": [s for s in listed if s["state"] == SemesterSubjectState.NOT_TAUGHT],
         "students": rows,
+        **({} if schemes is None else {"schemes": schemes}),
     }

@@ -6,6 +6,7 @@ import importlib
 import threading
 import time
 from datetime import timedelta
+from decimal import Decimal
 
 import psycopg
 import pytest
@@ -15,7 +16,13 @@ from django.db import IntegrityError, connection, connections
 from django.utils import timezone
 
 from accounts.models import RoleAssignment
-from grades.models import Gradebook, GradebookColumn
+from grades.models import (
+    ConductRating,
+    Gradebook,
+    GradebookColumn,
+    GradebookStep,
+    ScoreEntry,
+)
 from schools.models import (
     AssessmentProfileVersion,
     Enrollment,
@@ -30,6 +37,9 @@ from testing import A, enroll, make_account, member, owner_role, sign_in
 
 DAY = timedelta(days=1)
 TODAY = timezone.localdate()
+BOARD, HOMEROOM = "board@example.com", "alice@example.com"
+MORE = ("s2", "s3", "s4", "s5", "s6", "s7")
+SUBJECTS = ("math", *MORE, "pe")  # seven scored and one comment-only
 
 
 @pytest.fixture(autouse=True)
@@ -77,6 +87,16 @@ def teach(school, membership, subject, klass):
         school_class=klass,
         valid_from=TODAY - 30 * DAY,
     )
+
+
+def unteach(school, r, subject, klass="7A", until=None):
+    """The subject's teacher of the class from the start (never taught), or up to `until`."""
+    with school_scope(school.pk):
+        given = RoleAssignment.objects.filter(subject=r[subject], school_class=r[klass])
+        if until is None:
+            given.delete()
+        else:
+            given.update(valid_to=until)
 
 
 def staff(school, email):
@@ -410,3 +430,137 @@ def behind(app_conn, lock_wait, school, sql, params, request):
     app_conn.execute("COMMIT")
     thread.join(10)
     return results["response"]
+
+
+@pytest.fixture
+def r(schools, w):
+    """`w` with today inside HK II (HK I ended ten days ago) and six more scored subjects, every
+    subject taught in 7A by t1 and in 7B by t2. HK I's last day had An, Bao and Dung in 7A; HK II
+    has An, Bao and Eve (who arrived three days ago). Binh is in 7B."""
+    a = schools[0]
+    with school_scope(a.pk):
+        Term.objects.filter(pk=w["hk1"].pk).update(ends_on=TODAY - 10 * DAY)
+        Term.objects.filter(pk=w["hk2"].pk).update(starts_on=TODAY - 9 * DAY)
+        w["hk1"].refresh_from_db()
+        w["hk2"].refresh_from_db()
+        for name in MORE:
+            w[name] = make_subject(a, name)
+            SubjectLoad.objects.create(
+                school=a,
+                school_year=w["year"],
+                grade=w["7A"].grade,
+                subject=w[name],
+                periods_per_year=70,
+            )
+            teach(a, w["t1"], w[name], w["7A"])
+        for name in (*MORE, "pe"):
+            teach(a, w["t2"], w[name], w["7B"])
+    return w
+
+
+@pytest.fixture
+def make_book(schools, r):
+    """`make_book("math", "hk2", {"bao": "4.9"})`: a gradebook of one end-term column (so the
+    average is that score) straight in the database, 8.0 or Đạt for everyone in the class but as
+    given (None: no score), taken to `status`."""
+    a = schools[0]
+
+    def make(subject, term="hk2", scores=None, klass="7A", status="approved"):
+        kind = r[subject].assessment
+        with school_scope(a.pk):
+            book = Gradebook.objects.create(
+                school=a,
+                school_year=r["year"],
+                term=r[term],
+                subject=r[subject],
+                school_class=r[klass],
+                profile_version=AssessmentProfileVersion.objects.get(level_kind="lower_secondary"),
+                opened_by=r["t1"],
+            )
+            column = GradebookColumn.objects.create(
+                school=a, gradebook=book, kind="end_term", index=1
+            )
+            given = {r[who].pk: score for who, score in (scores or {}).items()}
+            present = Enrollment.objects.in_force(TODAY).filter(
+                school_class=r[klass], valid_from__lte=r[term].ends_on
+            )
+            for pk in present.values_list("student_id", flat=True):
+                score = given.get(pk, "8.0" if kind == "scored" else "pass")
+                if score is not None:
+                    ScoreEntry.objects.create(
+                        school=a,
+                        column=column,
+                        student_id=pk,
+                        entered_by=r["t1"],
+                        **({"value": Decimal(score)} if kind == "scored" else {"result": score}),
+                    )
+            if status != "draft":
+                step(a, book, "submit", r["t1"])
+            if status == "approved":
+                GradebookColumn.objects.filter(pk=column.pk).update(
+                    released_at=book.opened_at, released_by=r["t1"]
+                )
+                step(a, book, "approve", r["t2"])
+
+    return make
+
+
+def step(school, book, action, by):
+    GradebookStep.objects.create(school=school, gradebook=book, action=action, by=by)
+
+
+@pytest.fixture
+def make_books(r, make_book):
+    """`make_books("hk1", "hk2", but={"s2"}, klass="7A", math={"bao": "4.9"})`: an approved book of
+    every subject but those named, with the scores of `make_book`."""
+
+    def make(*terms, but=(), klass="7A", **scores):
+        for term in terms:
+            for subject in SUBJECTS:
+                if subject not in but:
+                    make_book(subject, term, scores.get(subject), klass)
+
+    return make
+
+
+@pytest.fixture
+def rate(schools, r):
+    """`rate("good", "an", "bao", terms=("hk2",))`: conduct ratings straight in the database."""
+
+    def make(level, *students, terms=("hk1", "hk2"), klass="7A", carried=False):
+        with school_scope(schools[0].pk):
+            for term in terms:
+                for student in students:
+                    ConductRating.objects.create(
+                        school=schools[0],
+                        school_year=r["year"],
+                        term=r[term],
+                        school_class=r[klass],
+                        student=r[student],
+                        level=level,
+                        carried=carried,
+                        rated_by=r["t1"],
+                    )
+
+    return make
+
+
+@pytest.fixture
+def results(r, call, client_of):
+    """`results("hk2")`: the response, as alice."""
+
+    def get(term="hk2", klass="7A", who=HOMEROOM):
+        query = f"term={r[term].pk}&school_class={r[klass].pk}"
+        return call(client_of(who), "get", f"class-results/?{query}")
+
+    return get
+
+
+@pytest.fixture
+def rows(results):
+    def get(*args, **kwargs):
+        response = results(*args, **kwargs)
+        assert response.status_code == 200, response.content
+        return {row["name"]: row for row in response.json()["students"]}
+
+    return get

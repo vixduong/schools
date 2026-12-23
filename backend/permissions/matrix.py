@@ -201,6 +201,11 @@ MATRIX: dict[str, Row] = {
         student=R(S.SELF, "self"),
         guardian=R(S.LINKED, "linked"),
     ),
+    "internal_ratings_view": row(
+        "See internal scheme results",
+        principal_board=R(S.SCHOOL),
+        homeroom_teacher=R(S.HOMEROOM_CLASS, "own class"),
+    ),
     "conduct_exception": row(
         "Enter a conduct exception after summer training (reason required, logged)",
         principal_board=W(S.SCHOOL),
@@ -303,6 +308,7 @@ ACTIONS: dict[str, ActionDef] = {
     "semester.unlock": _write("semester_unlock"),
     "scores.view": _read("scores_view"),
     "conduct.rate": _write("conduct_rate"),
+    "internal_ratings.view": _read("internal_ratings_view"),
     "conduct.exception": _write("conduct_exception"),
     "lessons.author": _write("lessons"),
     "lessons.view": _read("lessons"),
