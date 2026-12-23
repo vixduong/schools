@@ -522,6 +522,12 @@ class SaveConductSerializer(LockSemesterSerializer):
         return attrs
 
 
+class ConductSheetQuerySerializer(LockSemesterSerializer):
+    """`GET conduct/?school_class=&term=`; without `term`, the current one."""
+
+    term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all(), required=False)
+
+
 class ConductHistoryQuerySerializer(LockSemesterSerializer):
     """`GET conduct/history/?term=&school_class=&student=`."""
 
@@ -580,10 +586,20 @@ class ConductStudentSerializer(serializers.Serializer):
     year = ConductYearSerializer(allow_null=True)
 
 
+class ConductTermSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
 class ConductSheetSerializer(serializers.Serializer):
     """A class's conduct in a term: the students enrolled in it during the term, by name.
-    `can_rate` and `can_except` are the member's matrix actions, whatever the lock."""
+    `can_rate` and `can_except` are the member's matrix actions, whatever the lock. `terms` are
+    those of the class's school year in date order; `term`, the one shown, is null when the year
+    has none."""
 
+    class_name = serializers.CharField()
+    term = serializers.IntegerField(allow_null=True)
+    terms = ConductTermSerializer(many=True)
     locked = serializers.BooleanField()
     can_rate = serializers.BooleanField()
     can_except = serializers.BooleanField()

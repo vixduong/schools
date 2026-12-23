@@ -31,7 +31,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { type DraftEdit, draftKey, readDraft, writeDraft } from "@/lib/drafts";
+import {
+  confirmDraft,
+  type DraftEdit,
+  draftKey,
+  readDraft,
+  useConfirmedDraft,
+  writeDraft,
+} from "@/lib/drafts";
 import {
   CELL_ERROR,
   columnLabel,
@@ -160,6 +167,8 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
     }
   }
 
+  useConfirmedDraft(draftId, setEdits, setPending);
+
   const saved = useMemo(
     () =>
       new Map(
@@ -259,6 +268,12 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
         }
         return next;
       });
+      // Also when the page was left meanwhile.
+      const confirmed = data.cells.flatMap(({ column, student }) => {
+        const key = keyOf(column, student);
+        return sent[key] ? [[key, sent[key]] as const] : [];
+      });
+      confirmDraft(draftId, Object.fromEntries(confirmed));
       setProblems({});
       setFailure(undefined);
     },

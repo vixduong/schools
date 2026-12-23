@@ -2684,9 +2684,14 @@ export interface components {
         };
         /**
          * @description A class's conduct in a term: the students enrolled in it during the term, by name.
-         *     `can_rate` and `can_except` are the member's matrix actions, whatever the lock.
+         *     `can_rate` and `can_except` are the member's matrix actions, whatever the lock. `terms` are
+         *     those of the class's school year in date order; `term`, the one shown, is null when the year
+         *     has none.
          */
         ConductSheet: {
+            class_name: string;
+            term: number | null;
+            terms: components["schemas"]["ConductTerm"][];
             locked: boolean;
             can_rate: boolean;
             can_except: boolean;
@@ -2703,6 +2708,10 @@ export interface components {
             rating: components["schemas"]["CurrentRating"] | null;
             first_semester: components["schemas"]["FirstSemester"] | null;
             year: components["schemas"]["ConductYear"] | null;
+        };
+        ConductTerm: {
+            id: number;
+            name: string;
         };
         /**
          * @description The year's rating (`grades/conduct.py`, never stored). `reason` explains `missing`
@@ -4818,7 +4827,7 @@ export interface operations {
         parameters: {
             query: {
                 school_class: number;
-                term: number;
+                term?: number;
             };
             header?: never;
             path?: never;

@@ -107,9 +107,23 @@ def exception_data(exception):
 
 def sheet(request, term, klass):
     """The class's students of the term with their ratings, in a fixed number of queries. A
-    student not rateable here shows only what this class itself wrote."""
+    student not rateable here shows only what this class itself wrote. Without `term`: of the
+    latest started one, else the first."""
     today = timezone.localdate()
     terms = year_terms(klass.school_year_id)
+    actor = Actor.of(request)
+    can_rate = can(actor, "conduct.rate", klass)
+    head = {
+        "class_name": klass.name,
+        "terms": [{"id": t.pk, "name": t.name} for t in terms],
+        "can_rate": can_rate,
+        "can_except": can(actor, "conduct.exception", klass),
+    }
+    if not terms:
+        empty = {"term": None, "locked": False, "last_term": False, "students": []}
+        return serializers.ConductSheetSerializer({**head, **empty}).data
+    if term is None:
+        term = next((t for t in reversed(terms) if t.starts_on <= today), terms[0])
     last = terms[-1].pk == term.pk
     first = terms[0] if last and len(terms) == 2 else None
     periods = {}
@@ -128,8 +142,6 @@ def sheet(request, term, klass):
         .values_list("id", "full_name")
     )
     ratings = current_ratings(terms, periods)
-    actor = Actor.of(request)
-    can_rate = can(actor, "conduct.rate", klass)
     exceptions, arrived, rules = {}, set(), None
     if last:
         rows = (
@@ -194,9 +206,9 @@ def sheet(request, term, klass):
         data.append(entry)
     return serializers.ConductSheetSerializer(
         {
+            **head,
+            "term": term.pk,
             "locked": semester_is_locked(klass.school_id, klass.pk, term.pk),
-            "can_rate": can_rate,
-            "can_except": can(actor, "conduct.exception", klass),
             "last_term": last,
             "students": data,
         }
@@ -233,12 +245,19 @@ class ConductView(AskedMixin, GenericAPIView):
 
     permission_classes = [HasMembership, Can("conduct.rate", asked_class, read=True)]
     serializer_class = serializers.ConductSheetSerializer
-    query = serializers.LockSemesterSerializer
+    query = serializers.ConductSheetQuerySerializer
     body = serializers.SaveConductSerializer
 
-    @extend_schema(parameters=TERM_AND_CLASS, responses=serializers.ConductSheetSerializer)
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("school_class", int, required=True),
+            OpenApiParameter("term", int),
+        ],
+        responses=serializers.ConductSheetSerializer,
+    )
     def get(self, request):
-        term, klass = self.asked(request)["term"], self.asked(request)["school_class"]
+        given = self.asked(request)
+        term, klass = given.get("term"), given["school_class"]
         check_class(klass, term)
         return Response(sheet(request, term, klass))
 

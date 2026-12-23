@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { conductDraftKey, readDraft } from "@/lib/drafts";
 import { ME, type Reply, renderApp } from "./render-app";
 
 afterEach(() => {
@@ -25,16 +26,6 @@ const BOARD = {
   ],
 };
 
-const BOOK = (id: number, term: number, term_name: string) => ({
-  id,
-  school_year: 1,
-  term,
-  term_name,
-  school_class: 5,
-  class_name: "7A",
-});
-const BOOKS = [BOOK(3, 2, "HK II"), BOOK(1, 1, "HK I"), BOOK(2, 1, "HK I")];
-
 const RATING = (id: number, level: string, comment = "", rated_by_name = "Cô Lan") => ({
   id,
   level,
@@ -57,6 +48,12 @@ const SHEET = (over: Record<string, unknown> = {}) => ({
   can_rate: true,
   can_except: false,
   last_term: false,
+  class_name: "7A",
+  term: 2 as number | null,
+  terms: [
+    { id: 1, name: "HK I" },
+    { id: 2, name: "HK II" },
+  ],
   students: [STUDENT(1, "An", { rating: RATING(11, "good", "Chăm") }), STUDENT(2, "Bình")],
   ...over,
 });
@@ -78,61 +75,30 @@ const FIRST = (level: string | null, over: Record<string, unknown> = {}) => ({
 
 type Sheet = ReturnType<typeof SHEET>;
 
-/** `/classes/5/conduct` for `me`. The sheet is `server.sheet`; a write is kept and answered by
- * `reply`, and a 200 to a PUT moves the sheet to its body. A teacher may not read the setup
- * lists, as the API answers them. */
+/** `/classes/5/conduct` for `me`. The sheet is `server.sheet`, of the term asked for; a write is
+ * kept and answered by `reply`, and a 200 to a PUT moves the sheet to its body. The other setup
+ * lists answer 404: the screen needs none of them. */
 async function openConduct({
   me = HOMEROOM,
   sheet = SHEET(),
-  books = BOOKS,
   path = "/classes/5/conduct",
   reply = () => ({ status: 200, body: SHEET() }),
 }: {
   me?: typeof HOMEROOM | typeof BOARD;
   sheet?: Sheet;
-  books?: typeof BOOKS;
   path?: string;
   reply?: (server: { sheet: Sheet }) => Reply | Promise<Reply>;
 } = {}) {
   const writes: Request[] = [];
   const server = { sheet };
   const app = await renderApp(path, async (r) => {
-    const { pathname } = new URL(r.url);
+    const { pathname, searchParams } = new URL(r.url);
     if (pathname === "/api/auth/me/") return { status: 200, body: me };
-    if (pathname === "/api/setup/gradebooks/") return { status: 200, body: books };
-    if (pathname === "/api/setup/terms/" || pathname === "/api/setup/classes/") {
-      if (me !== BOARD) return { status: 403 };
-      return {
-        status: 200,
-        body: pathname.endsWith("terms/")
-          ? [
-              {
-                id: 1,
-                school_year: 1,
-                name: "HK I",
-                starts_on: "2000-01-01",
-                ends_on: "2000-06-30",
-              },
-              {
-                id: 2,
-                school_year: 1,
-                name: "HK II",
-                starts_on: "2000-07-01",
-                ends_on: "2099-12-31",
-              },
-              {
-                id: 9,
-                school_year: 9,
-                name: "Năm khác",
-                starts_on: "2000-01-01",
-                ends_on: "2099-12-31",
-              },
-            ]
-          : [{ id: 5, school_year: 1, grade: 1, name: "7A", room: null }],
-      };
-    }
     if (pathname.startsWith("/api/setup/conduct/")) {
-      if (r.method === "GET") return { status: 200, body: server.sheet };
+      if (r.method === "GET") {
+        const term = Number(searchParams.get("term")) || server.sheet.term;
+        return { status: 200, body: { ...server.sheet, term } };
+      }
       writes.push(r.clone());
       const answer = await reply(server);
       if (r.method === "PUT" && answer.status === 200) server.sheet = answer.body as Sheet;
@@ -153,7 +119,7 @@ const sheetsAsked = (calls: Request[]) =>
     .filter((url) => url.pathname === "/api/setup/conduct/")
     .map((url) => url.searchParams.get("term"));
 
-test("a homeroom teacher opens the latest term, from the class's gradebooks", async () => {
+test("a homeroom teacher opens the current term, named by the sheet itself", async () => {
   const { calls } = await openConduct();
   const an = await row("An");
   expect(screen.getByRole("heading", { name: "Rèn luyện lớp 7A" })).toBeInTheDocument();
@@ -164,8 +130,9 @@ test("a homeroom teacher opens the latest term, from the class's gradebooks", as
       .getAllByRole("option")
       .map((o) => o.textContent),
   ).toEqual(["HK I", "HK II"]);
-  expect(sheetsAsked(calls)).toEqual(["2"]);
-  expect(calls.map((r) => new URL(r.url).pathname)).not.toContain("/api/setup/terms/");
+  expect(sheetsAsked(calls)).toEqual([null]); // no term asked for: the server's choice
+  for (const list of ["gradebooks", "terms", "classes"])
+    expect(calls.map((r) => new URL(r.url).pathname)).not.toContain(`/api/setup/${list}/`);
   const group = within(an).getByRole("radiogroup", { name: "Rèn luyện, An" });
   expect(
     within(group)
@@ -177,7 +144,7 @@ test("a homeroom teacher opens the latest term, from the class's gradebooks", as
   expect(save()).toBeDisabled();
 });
 
-test("the board reads the term the link names, of the class's year only", async () => {
+test("the board reads the term the link names", async () => {
   const { calls } = await openConduct({
     me: BOARD,
     sheet: SHEET({ can_rate: false, can_except: true }),
@@ -195,10 +162,20 @@ test("the board reads the term the link names, of the class's year only", async 
   expect(screen.getByText("Bạn chỉ xem được bảng này.")).toBeInTheDocument();
 });
 
-test("a class without a gradebook says why no term can be picked", async () => {
-  const { calls } = await openConduct({ books: [] });
-  expect(await screen.findByText(/Lớp chưa mở sổ điểm nào/)).toBeInTheDocument();
-  expect(sheetsAsked(calls)).toEqual([]);
+test("a year without terms says so", async () => {
+  await openConduct({ sheet: SHEET({ term: null, terms: [], students: [] }) });
+  expect(await screen.findByText("Năm học của lớp chưa có học kỳ nào.")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Rèn luyện lớp 7A" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
+});
+
+test("a refetch without a term keeps the term opened on, though a newer one has started", async () => {
+  const { calls, queryClient, server } = await openConduct({ sheet: SHEET({ term: 1 }) });
+  await row("An");
+  server.sheet = SHEET({ term: 2 });
+  await queryClient.invalidateQueries();
+  await waitFor(() => expect(sheetsAsked(calls)).toEqual([null, "1"]));
+  expect(screen.getByRole("combobox", { name: "Học kỳ" })).toHaveDisplayValue("HK I");
 });
 
 test("Lưu sends only the changed rows, with the rating each was typed against", async () => {
@@ -269,13 +246,15 @@ test("a conflict shows the other person's level, to keep or to take", async () =
   fireEvent.click(radio(binh, "Đạt"));
   fireEvent.click(save());
   await waitFor(() => expect(an).toHaveTextContent("Thầy Nam"));
-  expect(an).toHaveTextContent(/Người khác vừa lưu: Đạt · Thầy Nam/);
+  expect(an).toHaveTextContent(/Đã có xếp loại mới hơn: Đạt · Thầy Nam/);
   expect(an).toHaveTextContent("Đi muộn");
-  expect(binh).toHaveTextContent(/Người khác vừa lưu: Chưa đạt/);
+  expect(binh).toHaveTextContent(/Đã có xếp loại mới hơn: Chưa đạt/);
   expect(radio(an, "Khá")).toBeChecked(); // what was typed stays
   await waitFor(() => expect(radio(an, "Khá")).toHaveFocus());
   fireEvent.click(within(an).getByRole("button", { name: "Giữ của tôi, An" }));
+  expect(within(an).getByRole("heading")).toHaveFocus();
   fireEvent.click(within(binh).getByRole("button", { name: "Dùng mức đang có, Bình" }));
+  expect(within(binh).getByRole("heading")).toHaveFocus();
   expect(radio(binh, "Chưa đạt")).toBeChecked();
   fireEvent.click(save());
   await waitFor(() => expect(writes).toHaveLength(2));
@@ -305,6 +284,7 @@ test("a locked semester is read only and says so", async () => {
   expect(screen.getByText("Học kỳ đã khóa.")).toBeInTheDocument();
   expect(within(an).queryByRole("radio")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/bản nháp trên máy này/)).not.toBeInTheDocument();
 });
 
 test("a lock that refuses a save stays readable once the sheet turns read only", async () => {
@@ -322,6 +302,7 @@ test("a lock that refuses a save stays readable once the sheet turns read only",
   );
   expect(screen.getByRole("alert")).toHaveTextContent("Học kỳ đã khóa nên chưa lưu được");
   expect(localStorage.length).toBe(1); // the draft keeps what was typed
+  expect(screen.getAllByText(/bản nháp trên máy này/)).toHaveLength(1);
 });
 
 test.each([
@@ -496,7 +477,7 @@ test("leaving or changing the term with unsaved ratings asks first", async () =>
   history.push("/");
   await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
   expect(radio(await row("Bình"), "Khá")).toBeChecked();
-  expect(sheetsAsked(calls)).toEqual(["2"]);
+  expect(sheetsAsked(calls)).toEqual([null]);
 });
 
 test("ratings left behind are offered back, and saved only when asked", async () => {
@@ -579,6 +560,10 @@ test("a row refused for a student who moved class says why, though the other cla
   // once the refetch has turned the row read only
   await waitFor(() => expect(within(an).queryByRole("radio")).not.toBeInTheDocument());
   expect(an).toHaveTextContent("Học sinh không còn trong lớp");
+  await waitFor(() =>
+    expect(within(an).getByRole("button", { name: "Bỏ thay đổi, An" })).toHaveFocus(),
+  );
+  expect(within(an).queryByRole("button", { name: /Giữ của tôi/ })).not.toBeInTheDocument();
 });
 
 test("a year an exception already changed offers the action again, to correct it", async () => {
@@ -604,10 +589,244 @@ test("a year an exception already changed offers the action again, to correct it
   expect(screen.getByRole("button", { name: ASK })).toBeInTheDocument();
 });
 
+test("the teacher home has no conduct link for a class that takes none", async () => {
+  const { calls } = await renderApp("/", (r) => {
+    const { pathname } = new URL(r.url);
+    if (pathname === "/api/auth/me/") return { status: 200, body: HOMEROOM };
+    if (pathname === "/api/setup/conduct/")
+      return { status: 400, body: { school_class: ["not_secondary"] } };
+  });
+  await screen.findByRole("link", { name: "Chuyên cần lớp chủ nhiệm" });
+  await waitFor(() => expect(sheetsAsked(calls)).toHaveLength(1));
+  expect(screen.queryByRole("link", { name: "Rèn luyện lớp chủ nhiệm" })).not.toBeInTheDocument();
+});
+
 test("the teacher home leads to the homeroom class's conduct", async () => {
   await openConduct({ path: "/" });
   expect(await screen.findByRole("link", { name: "Rèn luyện lớp chủ nhiệm" })).toHaveAttribute(
     "href",
     "/classes/5/conduct",
   );
+});
+
+// --- the draft, stale rows and focus ----------------------------------------------------------
+
+const KEY = conductDraftKey(ME.account.id, 5, 2);
+const draftOf = (edits: Record<string, { text: string; expected: number | null }>) =>
+  JSON.stringify({ at: Date.now(), edits });
+const BINH_DRAFT = () => draftOf({ "2:level": { text: "fair", expected: null } });
+const DRAFT = { name: "Bản nháp chưa lưu" };
+const newer = () =>
+  SHEET({
+    students: [
+      STUDENT(1, "An", { rating: RATING(21, "pass", "", "Thầy Nam") }),
+      STUDENT(2, "Bình"),
+    ],
+  });
+
+test("a restored comment older than the current rating is not sent under a newer pick", async () => {
+  localStorage.setItem(KEY, draftOf({ "1:comment": { text: "Ghi chép cũ", expected: 5 } }));
+  const { writes } = await openConduct();
+  const an = await row("An");
+  fireEvent.click(radio(an, "Khá")); // typed against the current rating
+  fireEvent.click(screen.getByRole("button", { name: "Khôi phục" }));
+  expect(an).toHaveTextContent("Đã có xếp loại mới hơn: Tốt");
+  fireEvent.click(save());
+  await waitFor(() => expect(radio(an, "Khá")).toHaveFocus());
+  expect(writes).toHaveLength(0);
+});
+
+test("typing again after a refetch keeps the rating first typed against", async () => {
+  const { server, queryClient } = await openConduct();
+  const an = await row("An");
+  fireEvent.click(radio(an, "Khá"));
+  server.sheet = newer();
+  await queryClient.invalidateQueries();
+  await waitFor(() => expect(an).toHaveTextContent("Đã có xếp loại mới hơn"));
+  fireEvent.click(radio(an, "Chưa đạt"));
+  expect(an).toHaveTextContent("Đã có xếp loại mới hơn");
+  expect(readDraft(KEY)?.["1:level"]).toEqual({ text: "fail", expected: 11 });
+});
+
+test("a refused student no longer listed is named on the form, and their typing dropped", async () => {
+  const { writes } = await openConduct({
+    reply: (server) => {
+      server.sheet = SHEET({ students: [STUDENT(1, "An")] });
+      return { status: 400, body: { ratings: [{ student: 2, code: "not_in_class" }] } };
+    },
+  });
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  fireEvent.click(save());
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Không còn trong lớp nên chưa lưu được: Bình.");
+  await waitFor(() => expect(alert.parentElement).toHaveFocus());
+  expect(save()).toBeDisabled();
+  expect(screen.getByRole("status")).toHaveTextContent("Chưa lưu");
+  expect(localStorage.getItem(KEY)).toBeNull();
+  fireEvent.submit(save().closest("form") as HTMLFormElement);
+  expect(writes).toHaveLength(1);
+});
+
+test("a student gone on a refetch is not sent; the rest still are", async () => {
+  const { writes, server, queryClient } = await openConduct();
+  fireEvent.click(radio(await row("An"), "Khá"));
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  server.sheet = SHEET({ students: [STUDENT(1, "An", { rating: RATING(11, "good", "Chăm") })] });
+  await queryClient.invalidateQueries();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Bình");
+  fireEvent.click(save());
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(await writes[0]?.json()).toMatchObject({ ratings: [{ student: 1 }] });
+});
+
+test("typing for a student who can no longer be rated offers only to drop it", async () => {
+  const { writes, server, queryClient } = await openConduct();
+  const an = await row("An");
+  fireEvent.click(radio(an, "Khá"));
+  server.sheet = SHEET({ students: [STUDENT(1, "An", { rateable: false }), STUDENT(2, "Bình")] });
+  await queryClient.invalidateQueries();
+  await waitFor(() => expect(an).toHaveTextContent("Học sinh không còn trong lớp"));
+  expect(within(an).queryByRole("button", { name: /Giữ của tôi/ })).not.toBeInTheDocument();
+  expect(within(an).queryByRole("button", { name: /Dùng mức/ })).not.toBeInTheDocument();
+  const drop = within(an).getByRole("button", { name: "Bỏ thay đổi, An" });
+  fireEvent.click(save());
+  await waitFor(() => expect(drop).toHaveFocus());
+  expect(writes).toHaveLength(0);
+  fireEvent.click(drop);
+  expect(within(an).getByRole("heading")).toHaveFocus();
+  expect(an).not.toHaveTextContent("không còn trong lớp");
+});
+
+/** A save whose reply waits for `finish`. */
+function heldReply() {
+  let finish!: (reply: Reply) => void;
+  const held = new Promise<Reply>((resolve) => {
+    finish = resolve;
+  });
+  return { reply: () => held, finish };
+}
+const BINH_SAVED = () => ({
+  status: 200,
+  body: SHEET({ students: [STUDENT(1, "An"), STUDENT(2, "Bình", { rating: RATING(12, "fair") })] }),
+});
+
+test.each([
+  ["the page was left", "/notices"],
+  ["the term was switched", "/classes/5/conduct?term=1"],
+])("a save confirmed after %s takes its rows out of the draft", async (_name, to) => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const { reply, finish } = heldReply();
+  const { history } = await openConduct({ reply });
+  const binh = await row("Bình");
+  fireEvent.click(radio(binh, "Khá"));
+  fireEvent.click(save());
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Đang lưu"));
+  history.push(to);
+  await waitFor(() => expect(binh).not.toBeInTheDocument());
+  expect(readDraft(KEY)).not.toBeNull();
+  finish(BINH_SAVED());
+  await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
+});
+
+test.each([
+  ["offered", false],
+  ["restored", true],
+])("a save confirmed after coming back drops what was %s", async (_name, restore) => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const { reply, finish } = heldReply();
+  const { history } = await openConduct({ reply });
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  fireEvent.click(save());
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Đang lưu"));
+  history.push("/notices");
+  await waitFor(() => expect(screen.queryByText("Bình")).not.toBeInTheDocument());
+  history.push("/classes/5/conduct");
+  const draft = await screen.findByRole("region", DRAFT);
+  if (restore) fireEvent.click(within(draft).getByRole("button", { name: "Khôi phục" }));
+  finish(BINH_SAVED());
+  await waitFor(() => expect(screen.queryByRole("region", DRAFT)).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Đã lưu"));
+  fireEvent.click(radio(await row("An"), "Đạt"));
+  expect(Object.keys(readDraft(KEY) ?? {})).toEqual(["1:level"]);
+});
+
+test("Khôi phục goes to the first restored row, Bỏ to the list", async () => {
+  localStorage.setItem(KEY, BINH_DRAFT());
+  await openConduct();
+  const binh = await row("Bình");
+  fireEvent.click(screen.getByRole("button", { name: "Khôi phục" }));
+  expect(within(binh).getByRole("heading")).toHaveFocus();
+});
+
+test("Bỏ moves to the list of students", async () => {
+  localStorage.setItem(KEY, BINH_DRAFT());
+  await openConduct();
+  await row("Bình");
+  fireEvent.click(screen.getByRole("button", { name: "Bỏ" }));
+  expect(screen.getByRole("list", { name: "Học sinh" })).toHaveFocus();
+});
+
+test("a lock found by a refetch says the draft is kept", async () => {
+  const { server, queryClient } = await openConduct();
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  server.sheet = SHEET({ locked: true });
+  await queryClient.invalidateQueries();
+  expect(
+    await screen.findByText(/Những gì chưa lưu còn trong bản nháp trên máy này\./),
+  ).toBeInTheDocument();
+});
+
+test("a draft is offered again after an unlock, and kept on the next edit", async () => {
+  localStorage.setItem(KEY, BINH_DRAFT());
+  const { server, queryClient } = await openConduct({ sheet: SHEET({ locked: true }) });
+  await row("An");
+  expect(screen.queryByRole("region", DRAFT)).not.toBeInTheDocument();
+  server.sheet = SHEET();
+  await queryClient.invalidateQueries();
+  await screen.findByRole("region", DRAFT);
+  fireEvent.click(radio(await row("An"), "Đạt"));
+  expect(Object.keys(readDraft(KEY) ?? {}).sort()).toEqual(["1:level", "2:level"]);
+});
+
+test("a semester 2 draft is not offered in semester 1", async () => {
+  const stored = BINH_DRAFT();
+  localStorage.setItem(KEY, stored);
+  await openConduct({ path: "/classes/5/conduct?term=1" });
+  await row("An");
+  expect(screen.queryByRole("region", DRAFT)).not.toBeInTheDocument();
+  expect(localStorage.getItem(KEY)).toBe(stored);
+});
+
+test("signing out counts a conduct draft", async () => {
+  localStorage.setItem(KEY, BINH_DRAFT());
+  const confirm = vi.fn((_message: string) => false);
+  vi.stubGlobal("confirm", confirm);
+  await openConduct();
+  fireEvent.click(await screen.findByRole("button", { name: "Đăng xuất" }));
+  expect(String(confirm.mock.calls[0]?.[0])).toContain("Còn 1 ô chưa lưu");
+});
+
+test.each([
+  ["a teacher", HOMEROOM, { can_except: false, can_rate: false, locked: true }],
+  ["an open semester", BOARD, { can_except: true, can_rate: false, locked: false }],
+])("there is no exception button for %s", async (_name, me, over) => {
+  await openConduct({ me, sheet: { ...FAILED_YEAR(), ...over } });
+  await row("An");
+  expect(screen.queryByRole("button", { name: ASK })).not.toBeInTheDocument();
+});
+
+test.each([
+  [{ constraint: ["conductexception_after_failed_year"] }, /quy định của hệ thống/],
+  [{}, /Không lưu được/],
+])("a refused exception, %j, promises nothing about typed text", async (body, words) => {
+  await openConduct({ me: BOARD, sheet: FAILED_YEAR(), reply: () => ({ status: 400, body }) });
+  await row("An");
+  fireEvent.click(screen.getByRole("button", { name: ASK }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "pass" } });
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "r" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu xếp loại" }));
+  const alert = await within(dialog).findByRole("alert");
+  expect(alert).toHaveTextContent(words);
+  expect(alert).not.toHaveTextContent("chưa mất");
 });

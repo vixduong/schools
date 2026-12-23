@@ -1175,8 +1175,7 @@
                         "name": "term",
                         "schema": {
                             "type": "integer"
-                        },
-                        "required": true
+                        }
                     }
                 ],
                 "tags": [
@@ -7578,8 +7577,21 @@
             },
             "ConductSheet": {
                 "type": "object",
-                "description": "A class's conduct in a term: the students enrolled in it during the term, by name.\n`can_rate` and `can_except` are the member's matrix actions, whatever the lock.",
+                "description": "A class's conduct in a term: the students enrolled in it during the term, by name.\n`can_rate` and `can_except` are the member's matrix actions, whatever the lock. `terms` are\nthose of the class's school year in date order; `term`, the one shown, is null when the year\nhas none.",
                 "properties": {
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "term": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "terms": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ConductTerm"
+                        }
+                    },
                     "locked": {
                         "type": "boolean"
                     },
@@ -7602,9 +7614,12 @@
                 "required": [
                     "can_except",
                     "can_rate",
+                    "class_name",
                     "last_term",
                     "locked",
-                    "students"
+                    "students",
+                    "term",
+                    "terms"
                 ]
             },
             "ConductStudent": {
@@ -7658,6 +7673,21 @@
                     "rateable",
                     "rating",
                     "year"
+                ]
+            },
+            "ConductTerm": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
                 ]
             },
             "ConductYear": {

@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { createFileRoute, useBlocker } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
@@ -9,7 +15,6 @@ import {
   type ConductSheet,
   type ConductStudent,
   conductQuery,
-  conductTermsQuery,
   GRADEBOOK_KEY,
 } from "@/api/grades";
 import { meQuery } from "@/api/queries";
@@ -28,9 +33,22 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { viDate } from "@/lib/attendance";
-import { reach } from "@/lib/capabilities";
-import { CONDUCT_LEVELS, conductFailure, conductLabel, ROW_PROBLEM, YEAR_WHY } from "@/lib/conduct";
-import { conductDraftKey, type DraftEdit, readDraft, writeDraft } from "@/lib/drafts";
+import {
+  CONDUCT_LEVELS,
+  conductFailure,
+  conductLabel,
+  LOCKED_REFUSAL,
+  ROW_PROBLEM,
+  YEAR_WHY,
+} from "@/lib/conduct";
+import {
+  conductDraftKey,
+  confirmDraft,
+  type DraftEdit,
+  readDraft,
+  useConfirmedDraft,
+  writeDraft,
+} from "@/lib/drafts";
 import { stamp } from "@/lib/grades";
 import { cn } from "@/lib/utils";
 
@@ -45,38 +63,32 @@ function Screen() {
   const classId = Number(Route.useParams().classId);
   const asked = Route.useSearch().term;
   const navigate = Route.useNavigate();
-  const { data: me } = useSuspenseQuery(meQuery);
-  const context = useQuery(conductTermsQuery(classId, !!reach(me, "school.configure")));
-  const terms = context.data?.terms ?? [];
-  // The term opened on stays: a refetch that finds a newer one must not swap the sheet under
-  // what is typed.
-  const [opened, setOpened] = useState<number>();
-  if (opened === undefined && context.data?.current !== undefined) setOpened(context.data.current);
-  const term = terms.find((t) => t.id === asked) ?? terms.find((t) => t.id === opened);
-  const sheet = useQuery({ ...conductQuery(classId, term?.id ?? 0), enabled: term !== undefined });
+  const queryClient = useQueryClient();
+  const query = conductQuery(classId, asked);
+  const sheet = useQuery({ ...query, placeholderData: keepPreviousData });
+  // The class's name and terms stay while another term loads or fails to.
+  const known = sheet.data ?? queryClient.getQueryData(conductQuery(classId).queryKey);
+  const data = sheet.isPlaceholderData ? undefined : sheet.data;
+  const terms = known?.terms ?? [];
+  const term = terms.find((t) => t.id === (asked ?? known?.term));
   const firstTerm = terms[0] && terms[0].id !== term?.id ? terms[0].id : undefined;
 
   return (
     <section className="grid gap-6">
       <PageHead
-        title={`Rèn luyện${context.data?.className ? ` lớp ${context.data.className}` : ""}`}
+        title={`Rèn luyện${known ? ` lớp ${known.class_name}` : ""}`}
         lead="Kết quả rèn luyện của từng học sinh trong học kỳ."
         art="gradebook"
       />
-      {(context.isError || sheet.isError) && (
+      {sheet.isError && (
         <p role="alert" className="text-destructive">
           Không tải được bảng rèn luyện. Kiểm tra mạng rồi tải lại trang; nếu vẫn lỗi, bạn có thể
           không có quyền xem lớp này.
         </p>
       )}
-      {(context.isPending || (term && sheet.isPending)) && (
-        <p className="italic text-ink-3">Đang tải…</p>
-      )}
-      {context.data && terms.length === 0 && (
-        <p className="italic text-ink-3">
-          Lớp chưa mở sổ điểm nào nên chưa chọn được học kỳ. Khi giáo viên bộ môn mở sổ, bạn xếp
-          loại được ở đây.
-        </p>
+      {!data && !sheet.isError && <p className="italic text-ink-3">Đang tải…</p>}
+      {data && terms.length === 0 && (
+        <p className="italic text-ink-3">Năm học của lớp chưa có học kỳ nào.</p>
       )}
       {term && (
         <div className="max-w-64">
@@ -96,13 +108,14 @@ function Screen() {
           </Field>
         </div>
       )}
-      {term && sheet.data && (
+      {term && data && (
         <Sheet
           key={`${classId}-${term.id}`}
           classId={classId}
           term={term}
           firstTerm={firstTerm}
-          sheet={sheet.data}
+          sheet={data}
+          sheetKey={query.queryKey}
         />
       )}
     </section>
@@ -115,8 +128,16 @@ type Part = "level" | "comment" | "first";
 type Problem = ConductRowError["code"] | "no_level";
 
 const keyOf = (student: number, part: Part) => `${student}:${part}`;
-const studentsIn = (edits: Edits) =>
-  new Set(Object.keys(edits).map((key) => Number(key.split(":")[0])));
+const studentOf = (key: string) => Number(key.split(":")[0]);
+const studentsIn = (edits: Edits) => new Set(Object.keys(edits).map(studentOf));
+
+/** Why what is typed for a row can no longer be saved: the sheet stopped offering that part. */
+function shut(student: ConductStudent, edits: Edits): Problem | undefined {
+  const typed = (part: Part) => edits[keyOf(student.id, part)] !== undefined;
+  if (!student.rateable && (typed("level") || typed("comment"))) return "not_in_class";
+  if (!student.first_semester?.can_carry && typed("first")) return "not_arrived";
+  return undefined;
+}
 
 /** The server's value of a part, and the id of the rating it belongs to. */
 function saved(student: ConductStudent, part: Part) {
@@ -172,11 +193,13 @@ function Sheet({
   term,
   firstTerm,
   sheet,
+  sheetKey,
 }: {
   classId: number;
   term: { id: number; name: string };
   firstTerm: number | undefined;
   sheet: ConductSheet;
+  sheetKey: ReturnType<typeof conductQuery>["queryKey"];
 }) {
   const queryClient = useQueryClient();
   const { data: me } = useSuspenseQuery(meQuery);
@@ -186,8 +209,13 @@ function Sheet({
   const [edits, setEdits] = useState<Edits>({});
   const [problems, setProblems] = useState<Record<number, Problem>>({});
   const [excepting, setExcepting] = useState<ConductStudent | null>(null);
-  const [refusedFirst, setRefusedFirst] = useState<number | null>(null);
+  const [refused, setRefused] = useState<number[] | null>(null);
+  const [gone, setGone] = useState<string[]>([]);
   const rows = useRef(new Map<number, HTMLLIElement>());
+  const list = useRef<HTMLOListElement>(null);
+  const goneNote = useRef<HTMLDivElement>(null);
+  const names = useRef(new Map<number, string>()); // of every student the sheet has listed
+  for (const s of sheet.students) names.current.set(s.id, s.name);
 
   // The stored draft, offered (never applied) until the person chooses: only the parts that can
   // still be changed.
@@ -215,6 +243,20 @@ function Sheet({
     setEdits((current) => (Object.keys(current).length ? {} : current));
     setProblems((current) => (Object.keys(current).length ? {} : current));
   }, [editable]);
+
+  useConfirmedDraft(draftId, setEdits, setPending);
+
+  // A student a refetch took off the sheet: what was typed for them can no longer be sent.
+  useEffect(() => {
+    if (!editable) return;
+    const here = new Set(sheet.students.map((s) => s.id));
+    const missing = [...studentsIn(edits)].filter((id) => !here.has(id));
+    if (!missing.length) return;
+    setEdits((current) =>
+      Object.fromEntries(Object.entries(current).filter(([key]) => here.has(studentOf(key)))),
+    );
+    setGone(missing.map((id) => names.current.get(id) ?? ""));
+  }, [sheet, edits, editable]);
 
   // Nothing is written on the mount or as the sheet turns writable: the edits are empty then.
   const couldWrite = useRef(false);
@@ -280,10 +322,16 @@ function Sheet({
 
   /** The parts typed against a rating that is no longer the current one. */
   function stale(student: ConductStudent): Part[] {
+    if (shut(student, edits)) return [];
     return (["level", "comment", "first"] as const).filter((part) => {
       const typed = edits[keyOf(student.id, part)];
       return typed !== undefined && typed.expected !== saved(student, part).id;
     });
+  }
+
+  /** The row's buttons go once used: the focus stays on the row. */
+  function focusRow(student: number) {
+    rows.current.get(student)?.querySelector("h2")?.focus();
   }
 
   const save = useMutation({
@@ -296,15 +344,16 @@ function Sheet({
       if (response.status === 400 && isRowErrors(refused)) throw new RowsRefused(refused);
       throw conductFailure(response.status, error);
     },
-    onSuccess: (data) => {
-      queryClient.setQueryData(conductQuery(classId, term.id).queryKey, data);
-      setEdits({});
+    onSuccess: (data, sent) => {
+      queryClient.setQueryData(sheetKey, data);
+      confirmDraft(draftId, sent); // also when the page or the term was left meanwhile
       setProblems({});
+      setGone([]);
     },
     onError: (error) => {
       if (!(error instanceof RowsRefused)) return;
       setProblems(Object.fromEntries(error.rows.map((r) => [r.student, r.code])));
-      setRefusedFirst(error.rows[0]?.student ?? null);
+      setRefused(error.rows.map((r) => r.student));
     },
     // Done or not, the sheet and the lock list are the server's word.
     onSettled: () => queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY }),
@@ -318,41 +367,64 @@ function Sheet({
 
   function submit() {
     if (!editable || save.isPending || dirty === 0) return;
+    setGone([]);
+    // One row that cannot be saved as it stands holds the save: a stale comment would otherwise
+    // go with a level picked since, and overwrite what the row shows as newer.
+    const held = sheet.students.find((s) => shut(s, edits) || stale(s).length);
+    if (held) {
+      setRefused([held.id]);
+      return;
+    }
     const unrated = sheet.students.filter(
       (s) => edits[keyOf(s.id, "comment")] && !edits[keyOf(s.id, "level")] && !s.rating,
     );
     if (unrated.length) {
       setProblems(Object.fromEntries(unrated.map((s) => [s.id, "no_level" as const])));
-      setRefusedFirst(unrated[0]?.id ?? null);
+      setRefused(unrated.map((s) => s.id));
       return;
     }
     save.mutate(edits);
   }
 
-  // After a refusal the first refused row takes focus, once its fields take input again.
+  // After a refusal the first refused row takes focus, once its fields take input again; when the
+  // refused students are no longer listed, the message naming them.
   useEffect(() => {
-    if (refusedFirst === null || save.isPending) return;
-    const row = rows.current.get(refusedFirst);
+    // The refetch after a refusal can land in the cache before it is rendered here.
+    if (refused === null || save.isPending || queryClient.getQueryData(sheetKey) !== sheet) return;
+    const row = refused.map((id) => rows.current.get(id)).find(Boolean);
     const marked = row?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    const target =
-      marked?.querySelector<HTMLElement>("input:checked") ??
-      marked?.querySelector<HTMLElement>("input") ??
-      marked ??
-      row?.querySelector<HTMLElement>("button");
+    const target = row
+      ? (marked?.querySelector<HTMLElement>("input:checked") ??
+        marked?.querySelector<HTMLElement>("input") ??
+        marked ??
+        row.querySelector<HTMLElement>("button"))
+      : goneNote.current;
+    if (!target && gone.length === 0) return; // the message is not up yet
     target?.focus();
-    setRefusedFirst(null);
-  }, [refusedFirst, save.isPending]);
+    setRefused(null);
+  }, [refused, save.isPending, gone, sheet, sheetKey, queryClient]);
 
-  const failed = sheet.students.filter((s) => problems[s.id] || stale(s).length).length;
+  const failed = sheet.students.filter(
+    (s) => problems[s.id] || shut(s, edits) || stale(s).length,
+  ).length;
   let status = "Đã lưu";
   if (save.isPending) status = "Đang lưu…";
   else if (failed) status = `Lỗi ${failed} học sinh`;
   else if (dirty) status = `Chưa lưu ${dirty} học sinh`;
+  else if (gone.length) status = "Chưa lưu";
   const failure = save.error instanceof RowsRefused ? undefined : formMessage(save.error);
 
   return (
     <div className="grid max-w-4xl gap-4">
-      {sheet.locked && <p className="font-semibold">Học kỳ đã khóa.</p>}
+      {sheet.locked && (
+        <p className="font-semibold">
+          Học kỳ đã khóa.
+          {/* Unless the refused save already says so. */}
+          {failure !== LOCKED_REFUSAL &&
+            readDraft(draftId) !== null &&
+            " Những gì chưa lưu còn trong bản nháp trên máy này."}
+        </p>
+      )}
       {!sheet.locked && !sheet.can_rate && (
         <p className="italic text-ink-3">Bạn chỉ xem được bảng này.</p>
       )}
@@ -369,11 +441,22 @@ function Sheet({
             onClick={() => {
               setEdits((current) => ({ ...pending, ...current }));
               setPending(null);
+              const restored = studentsIn(pending);
+              const first = sheet.students.find((s) => restored.has(s.id));
+              if (first) focusRow(first.id);
+              else list.current?.focus();
             }}
           >
             Khôi phục
           </Button>
-          <Button variant="quiet" disabled={save.isPending} onClick={() => setPending(null)}>
+          <Button
+            variant="quiet"
+            disabled={save.isPending}
+            onClick={() => {
+              setPending(null);
+              list.current?.focus();
+            }}
+          >
             Bỏ
           </Button>
         </section>
@@ -389,7 +472,7 @@ function Sheet({
           submit();
         }}
       >
-        <ol aria-label="Học sinh" className="divide-y divide-border">
+        <ol ref={list} tabIndex={-1} aria-label="Học sinh" className="divide-y divide-border">
           {sheet.students.map((student) => (
             <Row
               key={student.id}
@@ -406,16 +489,29 @@ function Sheet({
                 (!!student.year?.exception || student.year?.level === "fail")
               }
               busy={save.isPending}
-              problem={problems[student.id]}
+              problem={shut(student, edits) ?? problems[student.id]}
               stale={stale(student)}
               onChange={(part, text) => change(student, part, text)}
-              onDiscard={(parts) => discard(student.id, parts)}
-              onKeepMine={() => keepMine(student)}
+              onDiscard={(parts) => {
+                discard(student.id, parts);
+                focusRow(student.id);
+              }}
+              onKeepMine={() => {
+                keepMine(student);
+                focusRow(student.id);
+              }}
               onExcept={() => setExcepting(student)}
             />
           ))}
         </ol>
         <FormError message={failure} />
+        {gone.length > 0 && (
+          <div ref={goneNote} tabIndex={-1}>
+            <FormError
+              message={`Không còn trong lớp nên chưa lưu được: ${gone.join(", ")}. Những gì đã nhập cho các học sinh đó đã bỏ.`}
+            />
+          </div>
+        )}
         {editable && sheet.students.length > 0 && (
           <div className="flex items-center gap-4">
             <Button type="submit" disabled={save.isPending || dirty === 0}>
@@ -635,13 +731,13 @@ function Row({
             )}
             {(stale.includes("level") || stale.includes("comment")) && rating && (
               <p className="wrap-anywhere">
-                Người khác vừa lưu: {conductLabel(rating.level)} · {rating.rated_by_name},{" "}
+                Đã có xếp loại mới hơn: {conductLabel(rating.level)} · {rating.rated_by_name},{" "}
                 {stamp(rating.rated_at)}
                 {rating.comment && `. Nhận xét: ${rating.comment}`}
               </p>
             )}
             {stale.includes("first") && (
-              <p>Người khác vừa lưu học kỳ I: {conductLabel(first?.level)}</p>
+              <p>Đã có xếp loại học kỳ I mới hơn: {conductLabel(first?.level)}</p>
             )}
             {stale.length > 0 && (
               <div className="flex flex-wrap gap-x-4">
@@ -712,7 +808,7 @@ function ExceptionDialog({
         body: { school_class: classId, ...body },
       });
       if (data) return data;
-      throw conductFailure(response.status, error);
+      throw conductFailure(response.status, error, false);
     },
     onSuccess: () => close(),
     onSettled: () => queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY }),

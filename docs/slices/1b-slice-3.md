@@ -51,7 +51,7 @@ The version is the one in force on the school year's first day for the class's L
 
 ## API (under `/api/setup/`)
 
-- `GET conduct/?term=&school_class=` (`conduct.rate` on the class, `read=True`): `locked`, `can_rate`, `can_except`, `last_term`, and per student enrolled in the class during the term (name order): `id`, `name`, `left_on`, `rateable`, `rating` (id, level, comment, rated_by_name, rated_at, or null), `first_semester` (level, carried, `can_carry`; null outside semester 2) and `year` (null outside semester 2 and for a student not rateable in the class; level, state, reason, exception with its reason, who and when). Fixed number of queries.
+- `GET conduct/?school_class=&term=` (`conduct.rate` on the class, `read=True`): `class_name`, `terms` (id and name of the class's school year, in date order), `term` (the one answered; without one asked, the latest started, else the first; null, with no students, when the year has none), `locked`, `can_rate`, `can_except`, `last_term`, and per student enrolled in the class during the term (name order): `id`, `name`, `left_on`, `rateable`, `rating` (id, level, comment, rated_by_name, rated_at, or null), `first_semester` (level, carried, `can_carry`; null outside semester 2) and `year` (null outside semester 2 and for a student not rateable in the class; level, state, reason, exception with its reason, who and when). Fixed number of queries.
 - `PUT conduct/` `{term, school_class, ratings: [{student, level, comment, expected, carried_term?}]}` (`conduct.rate` on the class, write), all or nothing, unchanged rows not written; per-row errors `{student, code}`: `conflict` (the current row is not `expected`), `not_in_class`, `not_arrived`. 400 `{"status": ["semester_locked"]}`.
 - `GET conduct/history/?term=&school_class=&student=`: every row, oldest first.
 - `POST conduct/exceptions/` `{school_class, student, level, reason}` (`conduct.exception` on the class). 400 `{"student": ["year_not_failed"]}`, `{"status": ["semester_open"]}`, `{"reason": ["required"]}`.
@@ -74,7 +74,10 @@ As built (where the text above was silent or could not be followed):
 
 As built (Part B):
 
-- A teacher may not read `setup/terms/` or `setup/classes/` (`school.configure`), and the sheet carries neither. Their class name and term picker come from `gradebooks/?school_class=`, so only a term with an opened gradebook can be picked (and semester 1 entered as the previous School's only when it has one); a class with no gradebook says so. The board reads the setup lists. `GET conduct/` answering `class_name` and `terms` would replace this.
+- The class name and the term picker are the sheet's (`class_name`, `terms`), for teacher and board alike: a teacher may not read `setup/terms/` or `setup/classes/`. The page opens without a term and keeps the one the server picked on every refetch.
+- The teacher home shows the conduct link only where the homeroom class's sheet answers: `me/` carries no Level kind, so the link asks `GET conduct/`, which refuses a class that is not Lower or Upper Secondary.
+- A save is held, and the first such row focused, while a row is stale or holds typing the sheet no longer takes (not rateable, or no longer an arrival); such a row offers only **Bỏ thay đổi**. Typing for a student no longer listed is dropped, with a form message naming them.
+- A confirmed save leaves the draft even after the page or term was left, for conduct and gradebook cells alike (`lib/drafts.ts`).
 - The exception action is also offered on a year an exception already changed, to correct or undo it.
 - Unsaved ratings are kept as a draft in the browser, as gradebook cells are; the sign-out prompt counts both as "ô".
 

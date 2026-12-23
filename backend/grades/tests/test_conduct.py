@@ -521,7 +521,9 @@ def stored(school):
 
 def test_the_sheet_lists_the_terms_students(w, sheet, rows):
     body = sheet().json()
-    assert {k: body[k] for k in body if k != "students"} == {
+    assert {k: body[k] for k in body if k not in ("students", "terms")} == {
+        "class_name": "7A",
+        "term": w["hk1"].pk,
         "locked": False,
         "can_rate": True,
         "can_except": False,
@@ -700,6 +702,51 @@ def test_the_board_enters_an_exception_after_a_failed_year(
     assert put(row("an", "good", expected=current), term="hk2").status_code == 200
     year = rows("hk2")["An"]["year"]
     assert (year["level"], year["exception"]) == ("good", None)
+
+
+def test_the_sheet_names_the_class_and_its_years_terms_for_whoever_reads_it(w, board_member, sheet):
+    listed = [{"id": w[term].pk, "name": w[term].name} for term in ("hk1", "hk2")]
+    assert sheet("hk2").json()["terms"] == listed
+    read = sheet(who=BOARD).json()
+    assert (read["class_name"], read["terms"]) == ("7A", listed)
+
+
+def test_without_a_term_the_sheet_is_of_the_latest_started_one(
+    schools, w, semester_two, call, client_of
+):
+    def asked():
+        response = call(client_of(HOMEROOM), "get", f"conduct/?school_class={w['7A'].pk}")
+        assert response.status_code == 200, response.content
+        return response.json()["term"]
+
+    assert asked() == w["hk2"].pk
+    with school_scope(schools[0].pk):  # neither has started: the first
+        Term.objects.filter(pk=w["hk2"].pk).update(starts_on=TODAY + 3 * DAY)
+        Term.objects.filter(pk=w["hk1"].pk).update(starts_on=TODAY + DAY, ends_on=TODAY + 2 * DAY)
+    assert asked() == w["hk1"].pk
+
+
+def test_a_year_without_terms_has_an_empty_sheet(schools, w, board_member, call, client_of):
+    a = schools[0]
+    with school_scope(a.pk):
+        later = SchoolYear.objects.create(
+            school=a,
+            name="next",
+            starts_on=w["year"].ends_on + DAY,
+            ends_on=w["year"].ends_on + 300 * DAY,
+        )
+        klass = SchoolClass.objects.create(
+            school=a, school_year=later, grade=w["7A"].grade, name="8A"
+        )
+    response = call(client_of(BOARD), "get", f"conduct/?school_class={klass.pk}")
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert (body["class_name"], body["term"], body["terms"], body["students"]) == (
+        "8A",
+        None,
+        [],
+        [],
+    )
 
 
 def test_only_the_classs_homeroom_teacher_rates_and_only_the_board_excepts(

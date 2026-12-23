@@ -924,6 +924,39 @@ test("an earlier draft is offered, restored with the entry it was typed against,
   expect(await screen.findByText("Hiện có: 9")).toBeInTheDocument();
 });
 
+test.each([
+  ["the page was left", false],
+  ["the grid was opened again", true],
+])("a save confirmed after %s takes the cell out of the draft", async (_name, back) => {
+  const key = draftKey(ME.account.id, 7);
+  vi.stubGlobal("confirm", () => true);
+  let finish!: (reply: Reply) => void;
+  const held = new Promise<Reply>((resolve) => {
+    finish = resolve;
+  });
+  const { history } = await renderApp(
+    "/gradebook/7",
+    gradebookApi([], () => held),
+  );
+  fireEvent.change(await cell("An, TX1"), { target: { value: "7" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  await screen.findByText("Đang lưu…");
+  history.push("/notices");
+  await waitFor(() =>
+    expect(screen.queryByRole("textbox", { name: "An, TX1" })).not.toBeInTheDocument(),
+  );
+  if (back) {
+    history.push("/gradebook/7");
+    await screen.findByRole("region", { name: "Bản nháp chưa lưu" });
+  }
+  finish({ status: 200, body: { cells: [{ column: 1, student: 11, entry: 100 }] } });
+  await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+  if (!back) return;
+  expect(screen.queryByRole("region", { name: "Bản nháp chưa lưu" })).not.toBeInTheDocument();
+  fireEvent.change(await cell("Bảo, TX1"), { target: { value: "8" } });
+  expect(Object.keys(readDraft(key) ?? {})).toEqual(["1:12"]);
+});
+
 test("Bỏ deletes the draft", async () => {
   const key = draftKey(ME.account.id, 7);
   localStorage.setItem(key, draftOf({ [AN_TX1]: { text: "7", expected: null } }));

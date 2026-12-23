@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { conductQuery } from "@/api/grades";
 import { childrenQuery } from "@/api/portal";
 import { meQuery } from "@/api/queries";
 import { myPeriodsQuery } from "@/api/timetable";
@@ -35,6 +36,21 @@ function useNow() {
     return () => clearInterval(timer);
   }, []);
   return now;
+}
+
+/** Only Lower and Upper Secondary classes rate conduct, and the sheet refuses the others. */
+function ConductLink({ classId }: { classId: number }) {
+  const sheet = useQuery({ ...conductQuery(classId), retry: false });
+  if (!sheet.data) return null;
+  return (
+    <Link
+      to="/classes/$classId/conduct"
+      params={{ classId: String(classId) }}
+      className="underline underline-offset-4"
+    >
+      Rèn luyện lớp chủ nhiệm
+    </Link>
+  );
 }
 
 function Screen() {
@@ -124,13 +140,7 @@ function Screen() {
               >
                 Chuyên cần lớp chủ nhiệm
               </Link>
-              <Link
-                to="/classes/$classId/conduct"
-                params={{ classId: String(role.school_class) }}
-                className="underline underline-offset-4"
-              >
-                Rèn luyện lớp chủ nhiệm
-              </Link>
+              {role.school_class != null && <ConductLink classId={role.school_class} />}
             </p>
           ))}
         </div>

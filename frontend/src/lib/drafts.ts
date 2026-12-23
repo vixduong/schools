@@ -1,7 +1,10 @@
-/** Unsaved gradebook cells and conduct ratings kept in this browser, so a crash or an expired session loses nothing.
- * One entry per member and gradebook (an Account has one Membership per School, and the host is the
- * School). A cell leaves the draft when the server confirms it; a draft untouched for a week is
- * dropped; an explicit sign-out removes the member's drafts (school computers are shared). */
+import { type Dispatch, type SetStateAction, useEffect } from "react";
+
+/** Unsaved gradebook cells and conduct ratings kept in this browser, so a crash or an expired
+ * session loses nothing. One entry per member and gradebook, or class and term (an Account has one
+ * Membership per School, and the host is the School). A part leaves the draft when the server
+ * confirms it, also after its screen has gone; a draft untouched for a week is dropped; an
+ * explicit sign-out removes the member's drafts (school computers are shared). */
 export type DraftEdit = { text: string; expected: number | null }; // typed text; the entry last seen
 
 const PREFIX = "gradebook-draft";
@@ -46,6 +49,45 @@ export function writeDraft(key: string, edits: Record<string, DraftEdit>) {
   } catch {
     // nothing to do: the draft is a safety net
   }
+}
+
+type Draft = Record<string, DraftEdit>;
+
+/** `draft` without what `sent` saved; a part typed differently since stays. */
+const without = (draft: Draft, sent: Draft): Draft =>
+  Object.fromEntries(Object.entries(draft).filter(([part, e]) => sent[part]?.text !== e.text));
+
+const screens = new Set<(key: string, sent: Draft) => void>();
+
+/** The server confirmed `sent`: take it out of the stored draft and tell the screen now open on
+ * it, which need not be the one that sent it. */
+export function confirmDraft(key: string, sent: Draft) {
+  const stored = readDraft(key);
+  if (stored) writeDraft(key, without(stored, sent));
+  for (const screen of screens) screen(key, sent);
+}
+
+/** For the screen of draft `key`: drop what a save confirmed. An offered draft is older than the
+ * save, so all of its sent parts go; a typed one only while it still says what was sent. */
+export function useConfirmedDraft(
+  key: string,
+  setEdits: Dispatch<SetStateAction<Draft>>,
+  setPending: Dispatch<SetStateAction<Draft | null>>,
+) {
+  useEffect(() => {
+    const screen = (confirmed: string, sent: Draft) => {
+      if (confirmed !== key) return;
+      setEdits((current) => without(current, sent));
+      setPending((current) => {
+        const left = Object.entries(current ?? {}).filter(([part]) => !(part in sent));
+        return left.length ? Object.fromEntries(left) : null;
+      });
+    };
+    screens.add(screen);
+    return () => {
+      screens.delete(screen);
+    };
+  }, [key, setEdits, setPending]);
 }
 
 function draftKeysOf(account: number): string[] {
