@@ -284,6 +284,16 @@ test("a locked class offers nothing to a member who may not unlock it", async ()
   expect(screen.queryByRole("button", { name: /khóa lớp 7A/i })).not.toBeInTheDocument();
 });
 
+test("a Primary class has no conduct or results link", async () => {
+  await openLocks({
+    me: member("semester.lock", "conduct.rate"),
+    entry: ENTRY({ class_name: "4A", unrated: null }),
+  });
+  await screen.findByRole("button", { name: "Lớp 4A" });
+  expect(screen.queryByRole("link", { name: "Rèn luyện lớp 4A" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Kết quả lớp 4A" })).not.toBeInTheDocument();
+});
+
 test("a year with no secondary class says so", async () => {
   await openLocks({ entry: null });
   expect(await screen.findByText(/Chưa có lớp Trung học nào/)).toBeInTheDocument();

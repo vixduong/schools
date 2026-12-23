@@ -5,7 +5,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { createFileRoute, Link, useBlocker } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import {
@@ -19,6 +19,7 @@ import {
 } from "@/api/grades";
 import { meQuery } from "@/api/queries";
 import { Field, FormError, fieldError, formMessage } from "@/components/auth-page";
+import { ConflictChoice, DraftBanner, GoneNote } from "@/components/draft-controls";
 import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,8 +48,8 @@ import {
   confirmDraft,
   type DraftEdit,
   readDraft,
-  useConfirmedDraft,
-  writeDraft,
+  useDraftedEdits,
+  useGoneStudents,
 } from "@/lib/drafts";
 import { stamp } from "@/lib/grades";
 import { cn } from "@/lib/utils";
@@ -221,78 +222,41 @@ function Sheet({
   const editable = sheet.can_rate && !sheet.locked;
   const draftId = conductDraftKey(me.account.id, classId, term.id);
 
-  const [edits, setEdits] = useState<Edits>({});
   const [problems, setProblems] = useState<Record<number, Problem>>({});
   const [excepting, setExcepting] = useState<ConductStudent | null>(null);
   const [refused, setRefused] = useState<number[] | null>(null);
-  const [gone, setGone] = useState<string[]>([]);
   const rows = useRef(new Map<number, HTMLLIElement>());
-  const latest = useRef(edits);
-  latest.current = edits;
   const list = useRef<HTMLOListElement>(null);
   const goneNote = useRef<HTMLDivElement>(null);
-  const names = useRef(new Map<number, string>()); // of every student the sheet has listed
-  for (const s of sheet.students) names.current.set(s.id, s.name);
 
-  // The stored draft, offered (never applied) until the person chooses: only the parts that can
-  // still be changed.
-  function storedDraft() {
-    const open = new Set(
-      sheet.students.flatMap((s) => [
-        ...(s.rateable ? [keyOf(s.id, "level"), keyOf(s.id, "comment")] : []),
-        ...(s.first_semester?.can_carry ? [keyOf(s.id, "first")] : []),
-      ]),
-    );
-    const usable = Object.entries(readDraft(draftId) ?? {}).filter(([key]) => open.has(key));
-    return usable.length ? Object.fromEntries(usable) : null;
-  }
-  const [pending, setPending] = useState<Edits | null>(() => (editable ? storedDraft() : null));
-  const [wasEditable, setWasEditable] = useState(editable);
-  if (editable !== wasEditable) {
-    setWasEditable(editable);
-    if (editable) setPending(storedDraft());
-  }
+  const { edits, setEdits, pending, setPending } = useDraftedEdits({
+    draftId,
+    editable,
+    openParts: () =>
+      new Set(
+        sheet.students.flatMap((s) => [
+          ...(s.rateable ? [keyOf(s.id, "level"), keyOf(s.id, "comment")] : []),
+          ...(s.first_semester?.can_carry ? [keyOf(s.id, "first")] : []),
+        ]),
+      ),
+    leaveMessage: (typed) =>
+      `Còn ${studentsIn(typed).size} học sinh chưa lưu. Những gì đã nhập còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?`,
+  });
+  const latest = useRef(edits);
+  latest.current = edits;
+  const [gone, setGone] = useGoneStudents({
+    students: sheet.students,
+    edits,
+    setEdits,
+    editable,
+  });
 
-  // Locked meanwhile: nothing typed can be saved and the leave prompt must not hold it; the
-  // stored draft stays.
   useEffect(() => {
     if (editable) return;
-    setEdits((current) => (Object.keys(current).length ? {} : current));
     setProblems((current) => (Object.keys(current).length ? {} : current));
   }, [editable]);
 
-  useConfirmedDraft(draftId, setEdits, setPending);
-
-  // A student a refetch took off the sheet: what was typed for them can no longer be sent.
-  useEffect(() => {
-    if (!editable) return;
-    const here = new Set(sheet.students.map((s) => s.id));
-    const missing = [...studentsIn(edits)].filter((id) => !here.has(id));
-    if (!missing.length) return;
-    setEdits((current) =>
-      Object.fromEntries(Object.entries(current).filter(([key]) => here.has(studentOf(key)))),
-    );
-    setGone(missing.map((id) => names.current.get(id) ?? ""));
-  }, [sheet, edits, editable]);
-
-  // Nothing is written on the mount or as the sheet turns writable: the edits are empty then.
-  const couldWrite = useRef(false);
-  useEffect(() => {
-    if (editable && couldWrite.current) writeDraft(draftId, { ...pending, ...edits });
-    couldWrite.current = editable;
-  }, [edits, pending, editable, draftId]);
-
   const dirty = studentsIn(edits).size;
-  useBlocker({
-    // A session that ends goes to /login and keeps the draft; leaving otherwise asks first.
-    shouldBlockFn: ({ next }) =>
-      next.pathname !== "/login" &&
-      !window.confirm(
-        `Còn ${dirty} học sinh chưa lưu. Những gì đã nhập còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?`,
-      ),
-    enableBeforeUnload: dirty > 0,
-    disabled: dirty === 0,
-  });
 
   function change(student: ConductStudent, part: Part, text: string) {
     const key = keyOf(student.id, part);
@@ -449,37 +413,24 @@ function Sheet({
         <p className="italic text-ink-3">Bạn chỉ xem được bảng này.</p>
       )}
       {editable && pending && (
-        <section
-          aria-label="Bản nháp chưa lưu"
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm italic text-ink-3"
+        <DraftBanner
+          label="Bản nháp chưa lưu"
+          disabled={save.isPending}
+          onRestore={() => {
+            setEdits((current) => ({ ...pending, ...current }));
+            setPending(null);
+            const restored = studentsIn(pending);
+            const first = sheet.students.find((s) => restored.has(s.id));
+            if (first) focusRow(first.id);
+            else list.current?.focus();
+          }}
+          onDrop={() => {
+            setPending(null);
+            list.current?.focus();
+          }}
         >
-          <span>Còn {studentsIn(pending).size} học sinh chưa lưu từ lần trước</span>
-          {/* Not while saving: a success clears the edits, which would take these with it. */}
-          <Button
-            variant="quiet"
-            disabled={save.isPending}
-            onClick={() => {
-              setEdits((current) => ({ ...pending, ...current }));
-              setPending(null);
-              const restored = studentsIn(pending);
-              const first = sheet.students.find((s) => restored.has(s.id));
-              if (first) focusRow(first.id);
-              else list.current?.focus();
-            }}
-          >
-            Khôi phục
-          </Button>
-          <Button
-            variant="quiet"
-            disabled={save.isPending}
-            onClick={() => {
-              setPending(null);
-              list.current?.focus();
-            }}
-          >
-            Bỏ
-          </Button>
-        </section>
+          Còn {studentsIn(pending).size} học sinh chưa lưu từ lần trước
+        </DraftBanner>
       )}
       {sheet.students.length === 0 && (
         <p className="italic text-ink-3">Lớp chưa có học sinh nào trong học kỳ này.</p>
@@ -525,13 +476,7 @@ function Sheet({
           ))}
         </ol>
         <FormError message={failure} />
-        {gone.length > 0 && (
-          <div ref={goneNote} tabIndex={-1}>
-            <FormError
-              message={`Không còn trong lớp nên chưa lưu được: ${gone.join(", ")}. Những gì đã nhập cho các học sinh đó đã bỏ.`}
-            />
-          </div>
-        )}
+        <GoneNote ref={goneNote} names={gone} />
         {editable && sheet.students.length > 0 && (
           <div className="flex items-center gap-4">
             <Button type="submit" disabled={save.isPending || dirty === 0}>
@@ -760,26 +705,13 @@ function Row({
               <p>Đã có xếp loại học kỳ I mới hơn: {conductLabel(first?.level)}</p>
             )}
             {stale.length > 0 && (
-              <div className="flex flex-wrap gap-x-4">
-                <Button
-                  type="button"
-                  variant="quiet"
-                  disabled={busy}
-                  aria-label={`Giữ của tôi, ${name}`}
-                  onClick={onKeepMine}
-                >
-                  Giữ của tôi
-                </Button>
-                <Button
-                  type="button"
-                  variant="quiet"
-                  disabled={busy}
-                  aria-label={`Dùng mức đang có, ${name}`}
-                  onClick={() => onDiscard(stale)}
-                >
-                  Dùng mức đang có
-                </Button>
-              </div>
+              <ConflictChoice
+                name={name}
+                takeLabel="Dùng mức đang có"
+                disabled={busy}
+                onKeep={onKeepMine}
+                onTake={() => onDiscard(stale)}
+              />
             )}
           </div>
         )}

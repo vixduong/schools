@@ -23,6 +23,7 @@ export type SemesterLock = components["schemas"]["SemesterLock"];
 export type SemesterSubject = components["schemas"]["SemesterSubject"];
 export type SemesterAction = components["schemas"]["SemesterLockActionEnum"];
 
+export type CommentRowError = components["schemas"]["CommentError"];
 export type ConductSheet = components["schemas"]["ConductSheet"];
 export type ConductStudent = components["schemas"]["ConductStudent"];
 export type ConductLevel = components["schemas"]["ConductLevelEnum"];
@@ -101,7 +102,8 @@ export const subjectLoadsQuery = (schoolYear: number) =>
       ),
   });
 
-/** Every secondary class of the term's year. Under `GRADEBOOK_KEY`: a gradebook step moves a
+/** Every class of the term's year that has gradebooks: secondary, and Primary once a Primary
+ * profile is in force. Under `GRADEBOOK_KEY`: a gradebook step moves a
  * class's count, and a lock moves what its gradebooks offer. */
 export const semesterLocksQuery = (term: number) =>
   queryOptions({

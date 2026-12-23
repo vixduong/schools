@@ -98,7 +98,9 @@ function Locks() {
       )}
       {terms.data?.length === 0 && <p className="italic text-ink-3">Chưa có học kỳ nào.</p>}
       {classes.data?.length === 0 && (
-        <p className="italic text-ink-3">Chưa có lớp Trung học nào trong năm học này.</p>
+        <p className="italic text-ink-3">
+          Chưa có lớp Trung học nào hay lớp Tiểu học nào trong năm học này.
+        </p>
       )}
       {term && !!classes.data?.length && (
         <table className="w-full max-w-4xl text-sm">
@@ -264,7 +266,8 @@ function ClassRows({
             <Chevron aria-hidden="true" className="size-4 shrink-0" />
             Lớp {entry.class_name}
           </Button>
-          {conduct && (
+          {/* `unrated` is null for a Primary class, which has no conduct sheet and no results. */}
+          {conduct && entry.unrated !== null && (
             <div className="flex flex-wrap gap-x-4 pl-6">
               <Link
                 to="/classes/$classId/conduct"

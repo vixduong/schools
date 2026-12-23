@@ -18,6 +18,7 @@ import {
 } from "@/api/grades";
 import { meQuery } from "@/api/queries";
 import { FormError, formMessage } from "@/components/auth-page";
+import { GradebookComments } from "@/components/gradebook-comments";
 import { ReturnNote, StepActions, StepList } from "@/components/gradebook-steps";
 import { TransferDialog } from "@/components/transfer-dialog";
 import { viDate } from "@/lib/attendance";
@@ -42,14 +43,16 @@ import {
 import {
   type Average,
   CELL_ERROR,
+  choicesOf,
   columnLabel,
   describeAverage,
   formatScore,
   INCOMPLETE,
+  isLevel,
+  LEVELS,
   NOT_A_NUMBER,
   type Parsed,
   parseScore,
-  RESULTS,
   resultLabel,
   stamp,
 } from "@/lib/grades";
@@ -62,6 +65,8 @@ const SEMESTER_LOCKED =
   "Học kỳ đã khóa nên chưa lưu được. Các ô bạn nhập còn trong bản nháp trên máy này.";
 
 type Edit = DraftEdit;
+/** What a cell is picked from; null where a score is typed (`choicesOf`). */
+type Choices = ReturnType<typeof choicesOf>;
 type Problem = {
   code: CellError["code"] | "invalid" | "incomplete";
   current?: CurrentEntry | null;
@@ -69,11 +74,14 @@ type Problem = {
 
 const keyOf = (column: number, student: number) => `${column}:${student}`;
 
-/** A cell's saved text: "7,5" for a scored subject, "pass" or "fail" for a comment-only one. */
-function savedText(cell: GradebookCell | undefined, commentOnly: boolean): string {
+/** A cell's saved text: "7,5" for a score, else the picked result ("pass", "done", …). */
+function savedText(cell: GradebookCell | undefined, choices: Choices): string {
   if (!cell) return "";
-  return commentOnly ? (cell.result ?? "") : formatScore(cell.value);
+  return choices ? (cell.result ?? "") : formatScore(cell.value);
 }
+
+const resultOf = (choices: NonNullable<Choices>, text: string) =>
+  choices.find((c) => c.value === text)?.value ?? null;
 
 /** The server refused the save cell by cell. */
 class CellsRefused extends Error {
@@ -102,10 +110,10 @@ class Incomplete extends Error {
   }
 }
 
-function cellInput(key: string, edit: Edit, parsed: Parsed, commentOnly: boolean): CellInput {
+function cellInput(key: string, edit: Edit, parsed: Parsed, choices: Choices): CellInput {
   const [column, student] = key.split(":").map(Number) as [number, number];
-  if (commentOnly) {
-    const result = RESULTS.find((r) => r.value === edit.text)?.value ?? null;
+  if (choices) {
+    const result = resultOf(choices, edit.text);
     return { column, student, value: null, result, expected: edit.expected };
   }
   return {
@@ -117,10 +125,24 @@ function cellInput(key: string, edit: Edit, parsed: Parsed, commentOnly: boolean
 }
 
 /** Typed cells are kept in `edits` until the server confirms them; a failed save never clears them. */
+/** A Primary book's columns, grouped by when the student is assessed. */
+const CHECKPOINTS: [string, GradebookColumn["kind"][]][] = [
+  ["Giữa kỳ", ["mid_level", "mid_test"]],
+  ["Cuối kỳ", ["end_level", "end_test"]],
+];
+
 export function GradebookGrid({ book }: { book: GradebookDetail }) {
   const queryClient = useQueryClient();
   const { data: me } = useSuspenseQuery(meQuery);
+  const primary = book.form === "primary";
+  // A Primary book has no average: this words a secondary book's two average columns.
   const commentOnly = book.assessment === "comment_only";
+  const choices = useMemo(
+    () => new Map(book.columns.map((c) => [c.id, choicesOf(book, c.kind)])),
+    [book],
+  );
+  const choicesAt = (key: string) => choices.get(Number(key.split(":")[0])) ?? null;
+  const [commentsBusy, setCommentsBusy] = useState(false);
   const canEnter = book.can_enter;
   // Only a draft takes entries; a submitted or approved one locks its cells, as a semester lock does.
   const editable = canEnter && book.status === "draft" && !book.semester_locked;
@@ -214,7 +236,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
 
   function change(key: string, text: string) {
     setEdits((current) => {
-      if (text === savedText(saved.get(key), commentOnly)) {
+      if (text === savedText(saved.get(key), choicesAt(key))) {
         const { [key]: _gone, ...rest } = current;
         return rest;
       }
@@ -240,7 +262,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
   const save = useMutation({
     mutationFn: async (sent: Record<string, Edit>) => {
       const cells = Object.entries(sent).map(([key, edit]) =>
-        cellInput(key, edit, parseScore(edit.text), commentOnly),
+        cellInput(key, edit, parseScore(edit.text), choicesAt(key)),
       );
       const { data, response, error } = await api.PUT("/api/setup/gradebooks/{id}/cells/", {
         params: { path: { id: book.id } },
@@ -256,7 +278,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
     onSuccess: (data, sent) => {
       // Show the saved cells at once; the refetch below is the server's word.
       queryClient.setQueryData(gradebookQuery(book.id).queryKey, (old) =>
-        old ? applySaved(old, sent, data.cells, commentOnly) : old,
+        old ? applySaved(old, sent, data.cells) : old,
       );
       setEdits((current) => {
         const next = { ...current };
@@ -305,7 +327,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
     if (!editable || save.isPending || dirty === 0) return;
     // Text that is no score is caught here: NaN would reach the server as null, a clearing.
     const invalid = Object.entries(edits).filter(
-      ([, edit]) => !commentOnly && parseScore(edit.text).kind === "invalid",
+      ([key, edit]) => !choicesAt(key) && parseScore(edit.text).kind === "invalid",
     );
     if (invalid.length) {
       setProblems((current) => ({
@@ -386,6 +408,30 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
 
   const conflicts = Object.entries(problems).filter(([, p]) => p.code === "conflict");
 
+  /** A column's head: its name, and its release or the button for it. */
+  const columnHead = (column: GradebookColumn, name: string) => (
+    <th key={column.id} scope="col" className="px-2 py-2 text-center align-bottom">
+      <span className="font-semibold">{name}</span>
+      {column.released_at ? (
+        <span className="block text-xs font-normal italic text-ink-3">đã công bố</span>
+      ) : (
+        canEnter &&
+        !book.semester_locked && (
+          <Button
+            variant="quiet"
+            className="h-auto text-xs font-normal"
+            disabled={dirty > 0 || save.isPending}
+            title={dirty > 0 ? "Lưu các ô đã nhập trước khi công bố" : undefined}
+            aria-label={`Công bố cột ${columnLabel(column)}`}
+            onClick={() => setReleasing(column)}
+          >
+            Công bố cột
+          </Button>
+        )
+      )}
+    </th>
+  );
+
   return (
     <div className="grid gap-4">
       {editable && pending && (
@@ -415,49 +461,53 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
             <tr className="border-b border-border">
               <th
                 scope="col"
+                rowSpan={primary ? 2 : undefined}
                 className="sticky left-0 z-10 bg-background px-2 py-2 text-left font-semibold"
               >
                 Học sinh
               </th>
-              {book.columns.map((column) => (
-                <th key={column.id} scope="col" className="px-2 py-2 text-center align-bottom">
-                  <span className="font-semibold">{columnLabel(column)}</span>
-                  {column.released_at ? (
-                    <span className="block text-xs font-normal italic text-ink-3">đã công bố</span>
-                  ) : (
-                    canEnter &&
-                    !book.semester_locked && (
-                      <Button
-                        variant="quiet"
-                        className="h-auto text-xs font-normal"
-                        disabled={dirty > 0 || save.isPending}
-                        title={dirty > 0 ? "Lưu các ô đã nhập trước khi công bố" : undefined}
-                        aria-label={`Công bố cột ${columnLabel(column)}`}
-                        onClick={() => setReleasing(column)}
-                      >
-                        Công bố cột
-                      </Button>
-                    )
-                  )}
+              {primary
+                ? CHECKPOINTS.map(([name, kinds]) => (
+                    <th
+                      key={name}
+                      scope="colgroup"
+                      colSpan={book.columns.filter((c) => kinds.includes(c.kind)).length}
+                      className="border-l border-border px-2 pt-2 text-center font-semibold"
+                    >
+                      {name}
+                    </th>
+                  ))
+                : book.columns.map((column) => columnHead(column, columnLabel(column)))}
+              {!primary && (
+                <th
+                  scope="col"
+                  className="border-l border-border px-2 py-2 text-center align-bottom font-semibold"
+                >
+                  {averageHead}
                 </th>
-              ))}
-              <th
-                scope="col"
-                className="border-l border-border px-2 py-2 text-center align-bottom font-semibold"
-              >
-                {averageHead}
-              </th>
+              )}
               {hasYear && (
                 <th scope="col" className="px-2 py-2 text-center align-bottom font-semibold">
                   Cả năm
                 </th>
               )}
               {hasArrivals && (
-                <th scope="col" className="border-l border-border px-2 py-2 text-left align-bottom">
+                <th
+                  scope="col"
+                  rowSpan={primary ? 2 : undefined}
+                  className="border-l border-border px-2 py-2 text-left align-bottom"
+                >
                   Từ trường cũ
                 </th>
               )}
             </tr>
+            {primary && (
+              <tr className="border-b border-border">
+                {book.columns.map((column) =>
+                  columnHead(column, isLevel(column.kind) ? "Mức" : "Điểm"),
+                )}
+              </tr>
+            )}
           </thead>
           <tbody>
             {book.students.map((student, row) => (
@@ -467,7 +517,12 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
               >
                 <th
                   scope="row"
-                  className="sticky left-0 z-[5] bg-background px-2 py-1 text-left font-normal whitespace-nowrap"
+                  // On a phone a Primary book's long name wraps: pinned at full width it would
+                  // cover the cells.
+                  className={cn(
+                    "sticky left-0 z-[5] bg-background px-2 py-1 text-left font-normal whitespace-nowrap",
+                    primary && "max-sm:max-w-36 max-sm:min-w-28 max-sm:whitespace-normal",
+                  )}
                 >
                   {student.name}
                   {!student.in_class && (
@@ -477,7 +532,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                   )}
                   {student.arrival && (
                     <>
-                      <span className="block w-fit rounded-full border border-foreground px-2 text-xs sm:ml-2 sm:inline">
+                      <span className="block w-fit rounded-full border border-foreground px-2 text-xs whitespace-nowrap sm:ml-2 sm:inline">
                         Chuyển đến {viDate(student.arrival.arrived_on, false)}
                       </span>
                       {student.arrival.source_school && (
@@ -499,7 +554,8 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                   const key = keyOf(column.id, student.id);
                   const cell = saved.get(key);
                   const edit = edits[key];
-                  const text = edit?.text ?? savedText(cell, commentOnly);
+                  const picks = choices.get(column.id) ?? null;
+                  const text = edit?.text ?? savedText(cell, picks);
                   const problem = problems[key];
                   const live = editable && student.in_class;
                   const label = `${student.name}, ${columnLabel(column)}`;
@@ -509,7 +565,8 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                         {live ? (
                           <CellField
                             name={label}
-                            commentOnly={commentOnly}
+                            choices={picks}
+                            whole={primary}
                             text={text}
                             locked={save.isPending}
                             invalid={!!problem}
@@ -524,7 +581,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                           // silently, and the person can drop it.
                           <>
                             <span className="inline-block min-w-12 px-2 italic tabular-nums">
-                              {textOf(edit.text, commentOnly)}
+                              {textOf(edit.text, picks)}
                             </span>
                             <Button
                               variant="quiet"
@@ -537,9 +594,11 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                             </Button>
                           </>
                         ) : (
-                          <span className="inline-block min-w-12 px-2 tabular-nums">
-                            {commentOnly ? resultLabel(cell?.result) : formatScore(cell?.value)}
-                          </span>
+                          <ReadCell
+                            label={label}
+                            text={picks ? resultLabel(cell?.result) : formatScore(cell?.value)}
+                            level={isLevel(column.kind) ? levelName(cell?.result) : undefined}
+                          />
                         )}
                         {cell && (
                           <HistoryButton
@@ -558,13 +617,14 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                       {problem && (
                         <p id={`err-${key}`} className="text-xs text-destructive">
                           {problem.code === "invalid" && NOT_A_NUMBER}
-                          {problem.code === "incomplete" && INCOMPLETE}
+                          {problem.code === "incomplete" &&
+                            (isLevel(column.kind) ? "Chưa có mức" : INCOMPLETE)}
                           {problem.code !== "invalid" &&
                             problem.code !== "incomplete" &&
                             CELL_ERROR[problem.code]}
                           {problem.code === "conflict" && problem.current && (
                             <span className="block tabular-nums">
-                              Hiện có: {currentText(problem.current, commentOnly)}
+                              Hiện có: {currentText(problem.current, picks)}
                             </span>
                           )}
                         </p>
@@ -592,10 +652,10 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                     {student.arrival && (
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span aria-hidden className="tabular-nums">
-                          {carriedText(student, commentOnly)}
+                          {carriedText(student, book)}
                         </span>
                         <span className="sr-only">
-                          {`Kết quả mang sang của ${student.name}: ${carriedText(student, commentOnly)}`}
+                          {`Kết quả mang sang của ${student.name}: ${carriedText(student, book)}`}
                         </span>
                         {student.can_carry && (
                           <Button
@@ -630,12 +690,12 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                 <span className="text-destructive">
                   {names.get(student)}, {labels.get(column)}: có người vừa lưu{" "}
                   <span className="tabular-nums">
-                    {current ? currentText(current, commentOnly) : "ô trống"}
+                    {current ? currentText(current, choicesAt(key)) : "ô trống"}
                   </span>
                   {current && ` (${current.entered_by_name}, ${stamp(current.entered_at)})`}. Bạn đã
                   nhập{" "}
                   <span className="tabular-nums">
-                    {mine ? textOf(mine.text, commentOnly) : "ô trống"}
+                    {mine ? textOf(mine.text, choicesAt(key)) : "ô trống"}
                   </span>
                   .
                 </span>
@@ -681,10 +741,15 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
             </p>
           </>
         )}
-        <StepActions book={book} busy={dirty > 0 || save.isPending} onIncomplete={markIncomplete} />
+        <StepActions
+          book={book}
+          busy={dirty > 0 || save.isPending || commentsBusy}
+          onIncomplete={markIncomplete}
+        />
       </div>
       {!canEnter && <p className="italic text-ink-3">Bạn chỉ xem được sổ điểm này.</p>}
       {canEnter && !editable && <p className="italic text-ink-3">Các ô đang khóa.</p>}
+      {primary && <GradebookComments book={book} onBusy={setCommentsBusy} />}
       <StepList steps={book.steps} />
       <ReleaseDialog book={book} column={releasing} onClose={() => setReleasing(null)} />
       {carryingStudent && (
@@ -699,19 +764,39 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
   );
 }
 
-function textOf(text: string, commentOnly: boolean): string {
-  if (commentOnly) return resultLabel(text) || "ô trống";
+function textOf(text: string, choices: Choices): string {
+  if (choices) return resultLabel(text) || "ô trống";
   return text.trim() === "" ? "ô trống" : text.trim();
 }
 
-function currentText(current: CurrentEntry, commentOnly: boolean): string {
-  const text = commentOnly ? resultLabel(current.result) : formatScore(current.value);
+function currentText(current: CurrentEntry, choices: Choices): string {
+  const text = choices ? resultLabel(current.result) : formatScore(current.value);
   return text || "ô trống";
+}
+
+const levelName = (result: string | null | undefined) =>
+  LEVELS.find((l) => l.value === result)?.name;
+
+/** A cell that takes no entry. A level's full name is read with its cell. */
+function ReadCell({ label, text, level }: { label: string; text: string; level?: string }) {
+  return (
+    <span className="inline-block min-w-12 px-2 tabular-nums" title={level}>
+      {level ? (
+        <>
+          <span aria-hidden>{text}</span>
+          <span className="sr-only">{`${label}: ${level}`}</span>
+        </>
+      ) : (
+        text
+      )}
+    </span>
+  );
 }
 
 function CellField({
   name,
-  commentOnly,
+  choices,
+  whole,
   text,
   locked,
   invalid,
@@ -722,7 +807,8 @@ function CellField({
   onKeyDown,
 }: {
   name: string;
-  commentOnly: boolean;
+  choices: Choices;
+  whole: boolean; // a Primary test takes a whole number
   text: string;
   locked: boolean; // a save is in flight: what was sent must not change under it
   invalid: boolean;
@@ -743,11 +829,26 @@ function CellField({
     "focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     "aria-invalid:border-destructive aria-invalid:bg-[var(--color-error-wash)] aria-invalid:text-destructive",
   );
-  if (commentOnly) {
+  if (choices) {
+    const level = levelName(text);
+    const levels = choices === LEVELS;
     return (
       <select
         {...shared}
-        className={cn(frame, "w-24")}
+        aria-label={level ? `${name}: ${level}` : name}
+        title={level}
+        onKeyDown={(event) => {
+          // T, H or C typed in either case. A select's own type-ahead is not relied on, and a
+          // shortcut (Cmd+C, Alt+H) is no letter.
+          const typed =
+            levels && !event.ctrlKey && !event.metaKey && !event.altKey
+              ? LEVELS.find((l) => l.label === event.key.toUpperCase())
+              : undefined;
+          if (!typed) return onKeyDown(event);
+          event.preventDefault();
+          onChange(typed.value);
+        }}
+        className={cn(frame, levels ? "w-16" : "w-24")}
         value={text}
         disabled={locked}
         ref={(el) => {
@@ -757,7 +858,7 @@ function CellField({
         onChange={(event) => onChange(event.target.value)}
       >
         <option value="" />
-        {RESULTS.map((r) => (
+        {choices.map((r) => (
           <option key={r.value} value={r.value}>
             {r.label}
           </option>
@@ -769,7 +870,7 @@ function CellField({
     <input
       {...shared}
       className={cn(frame, "w-14")}
-      inputMode="decimal"
+      inputMode={whole ? "numeric" : "decimal"}
       autoComplete="off"
       value={text}
       readOnly={locked}
@@ -932,7 +1033,7 @@ function ReleaseDialog({
         </DialogHeader>
         {error instanceof Incomplete ? (
           <FormError
-            message={`Còn ${error.names.length} học sinh chưa có điểm cột ${label}: ${error.names.join(", ")}.`}
+            message={`Còn ${error.names.length} học sinh chưa có ${column && isLevel(column.kind) ? "mức ở" : "điểm"} cột ${label}: ${error.names.join(", ")}.`}
           />
         ) : (
           <FormError message={error?.message} />
@@ -955,7 +1056,6 @@ function applySaved(
   old: GradebookDetail,
   sent: Record<string, Edit>,
   saved: { column: number; student: number; entry: number | null }[],
-  commentOnly: boolean,
 ): GradebookDetail {
   const byStudent = new Map<number, typeof saved>();
   for (const cell of saved)
@@ -970,11 +1070,13 @@ function applySaved(
       cells = cells.filter((c) => c.column !== column);
       if (entry === null || !edit) continue;
       const parsed = parseScore(edit.text);
+      const kind = old.columns.find((c) => c.id === column)?.kind ?? "";
+      const choices = choicesOf(old, kind);
       cells.push({
         column,
         entry,
-        value: !commentOnly && parsed.kind === "value" ? parsed.value : null,
-        result: commentOnly ? (RESULTS.find((r) => r.value === edit.text)?.value ?? null) : null,
+        value: !choices && parsed.kind === "value" ? parsed.value : null,
+        result: choices ? resultOf(choices, edit.text) : null,
         changed_after_release: before?.changed_after_release ?? false,
       });
     }
@@ -984,14 +1086,17 @@ function applySaved(
 }
 
 /** A student's carried results for the Từ trường cũ cell, without the previous semester average. */
-function carriedText(student: GradebookRow, commentOnly: boolean) {
+function carriedText(student: GradebookRow, book: GradebookDetail) {
   return (
     student.carried
       .filter(
         (c): c is typeof c & Pick<GradebookColumn, "kind"> =>
           c.kind !== "previous_semester_average",
       )
-      .map((c) => `${columnLabel(c)} ${commentOnly ? resultLabel(c.result) : formatScore(c.value)}`)
+      .map(
+        (c) =>
+          `${columnLabel(c)} ${choicesOf(book, c.kind) ? resultLabel(c.result) : formatScore(c.value)}`,
+      )
       .join(" · ") || "–"
   );
 }

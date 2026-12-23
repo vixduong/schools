@@ -21,10 +21,10 @@ import { Input } from "@/components/ui/input";
 import {
   carriedFailure,
   carriedLabel,
+  choicesOf,
   formatScore,
   MAX_DOCUMENT_MB,
   parseScore,
-  RESULTS,
 } from "@/lib/grades";
 import { FormFailure } from "@/lib/messages";
 
@@ -52,12 +52,12 @@ export function TransferDialog({
     !commentOnly && year && year.reason !== "terms"
       ? [...book.columns, { kind: "previous_semester_average", index: 1 }]
       : book.columns;
-  const textOf = (c: Carried | undefined) =>
-    commentOnly ? (c?.result ?? "") : formatScore(c?.value);
+  const textOf = (c: Carried | undefined, kind: string) =>
+    choicesOf(book, kind) ? (c?.result ?? "") : formatScore(c?.value);
   const [source, setSource] = useState(student.arrival?.source_school ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(fields.map((c) => [keyOf(c), textOf(current.get(keyOf(c)))])),
+    Object.fromEntries(fields.map((c) => [keyOf(c), textOf(current.get(keyOf(c)), c.kind)])),
   );
   // A record the dialog itself made counts at once: a retry after the results were refused must
   // not send the file again.
@@ -97,14 +97,15 @@ export function TransferDialog({
       for (const column of fields) {
         const key = keyOf(column);
         const text = texts[key] ?? "";
-        const before = textOf(current.get(key));
+        const before = textOf(current.get(key), column.kind);
         if (text === before) continue;
-        if (commentOnly) {
+        const choices = choicesOf(book, column.kind);
+        if (choices) {
           results.push({
             kind: column.kind,
             index: column.index,
             value: null,
-            result: RESULTS.find((r) => r.value === text)?.value ?? null,
+            result: choices.find((c) => c.value === text)?.value ?? null,
           });
           continue;
         }
@@ -192,12 +193,13 @@ export function TransferDialog({
               {fields.map((column) => {
                 const key = keyOf(column);
                 const id = `carried-${key}`;
+                const choices = choicesOf(book, column.kind);
                 return (
                   <div key={key} className="grid gap-1">
                     <label htmlFor={id} className="text-xs font-semibold">
                       {carriedLabel(column)}
                     </label>
-                    {commentOnly ? (
+                    {choices ? (
                       <select
                         id={id}
                         className="h-8 w-24 rounded-md border border-input bg-transparent px-1"
@@ -205,7 +207,7 @@ export function TransferDialog({
                         onChange={(event) => setTexts({ ...texts, [key]: event.target.value })}
                       >
                         <option value="" />
-                        {RESULTS.map((r) => (
+                        {choices.map((r) => (
                           <option key={r.value} value={r.value}>
                             {r.label}
                           </option>

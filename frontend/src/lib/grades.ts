@@ -8,10 +8,19 @@ import type {
 } from "@/api/grades";
 import { FormFailure, refusal } from "@/lib/messages";
 
-/** TX1…TXn for the regular columns, GK for mid-term, CK for end-term. */
+const COLUMN_NAMES: Record<Exclude<GradebookColumn["kind"], "regular">, string> = {
+  mid_term: "GK",
+  end_term: "CK",
+  mid_level: "Mức giữa kỳ",
+  mid_test: "Điểm giữa kỳ",
+  end_level: "Mức cuối kỳ",
+  end_test: "Điểm cuối kỳ",
+};
+
+/** TX1…TXn for the regular columns, GK for mid-term, CK for end-term; a Primary book's columns
+ * are its two checkpoints' level and test. */
 export function columnLabel(column: Pick<GradebookColumn, "kind" | "index">): string {
-  if (column.kind === "regular") return `TX${column.index}`;
-  return column.kind === "mid_term" ? "GK" : "CK";
+  return column.kind === "regular" ? `TX${column.index}` : COLUMN_NAMES[column.kind];
 }
 
 /** A score as people write it in Vietnamese: 7,5. */
@@ -36,8 +45,27 @@ export const RESULTS = [
   { value: "fail", label: "Chưa đạt" },
 ] as const;
 
+/** Primary's Achievement Levels, as written in a cell (Circular 27/2020). */
+export const LEVELS = [
+  { value: "well_done", label: "T", name: "Hoàn thành tốt" },
+  { value: "done", label: "H", name: "Hoàn thành" },
+  { value: "not_done", label: "C", name: "Chưa hoàn thành" },
+] as const;
+
 export function resultLabel(result: string | null | undefined): string {
-  return RESULTS.find((r) => r.value === result)?.label ?? "";
+  return [...RESULTS, ...LEVELS].find((r) => r.value === result)?.label ?? "";
+}
+
+export const isLevel = (kind: string) => kind === "mid_level" || kind === "end_level";
+
+/** What a cell of this kind is picked from, or null where a score is typed. A Primary book's
+ * columns decide by themselves: its subject's `assessment` is not read. */
+export function choicesOf(
+  book: Pick<GradebookDetail, "form" | "assessment">,
+  kind: string,
+): typeof RESULTS | typeof LEVELS | null {
+  if (isLevel(kind)) return LEVELS;
+  return book.form !== "primary" && book.assessment === "comment_only" ? RESULTS : null;
 }
 
 export type Average = NonNullable<GradebookRow["averages"]>["semester"];
@@ -164,6 +192,8 @@ const CARRIED_RESULT: Record<string, string> = {
   too_many_decimals: "Điểm chỉ có một chữ số thập phân.",
   wrong_form: "Ô này không nhận kiểu điểm đó.",
   unknown_column: "Sổ không có cột này.",
+  not_a_level: CELL_ERROR.not_a_level,
+  not_a_test_score: CELL_ERROR.not_a_test_score,
 };
 
 /** The refusal of the transfer record or of the carried results, in Vietnamese: a message per
@@ -198,6 +228,19 @@ export function carriedFailure(status: number, body: unknown): Error {
       fields[`${item.kind}:${item.index}`] = CARRIED_RESULT[item.code] ?? generic;
   if (Object.keys(fields).length) return new FormFailure(undefined, fields);
   return new FormFailure(refused?.constraint?.length ? RULE : generic, {});
+}
+
+/** A refused save of comments that names no student. */
+export function commentFailure(status: number, body: unknown): Error {
+  const generic = "Không lưu được nhận xét. Tải lại trang rồi lưu lại; những gì bạn nhập vẫn còn.";
+  if (status !== 400) return refusal(status, body, generic);
+  const refused = (body as { gradebook?: string[] } | undefined)?.gradebook;
+  const kept = "Những gì đã nhập còn trong bản nháp trên máy này.";
+  if (refused?.includes("semester_locked"))
+    return new FormFailure(`Học kỳ đã khóa nên chưa lưu được. ${kept}`, {});
+  if (refused?.includes("not_draft"))
+    return new FormFailure(`Sổ đã nộp nên chưa lưu được. ${kept}`, {});
+  return new FormFailure(generic, {});
 }
 
 export const SEMESTER_STATE: Record<SemesterSubject["state"], string> = {

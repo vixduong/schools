@@ -12,6 +12,8 @@ export const Route = createFileRoute("/_app/gradebook/")({ component: Screen });
 const NO_SETUP: Record<string, string> = {
   no_subject_load:
     "Trường chưa nhập số tiết một năm của môn này ở khối này. Nhờ quản trị trường nhập ở Số tiết các môn.",
+  no_primary_code:
+    "Môn học chưa được gắn với môn tiểu học nên chưa mở được sổ. Nhờ quản trị trường chọn trong Môn học.",
   no_profile_version: "Chưa có quy định đánh giá áp dụng cho lớp này. Hãy liên hệ nhà trường.",
   semester_locked: "Học kỳ này của lớp đã khóa nên không mở được sổ mới.",
 };
@@ -32,7 +34,7 @@ function Screen() {
         </p>
       )}
       {mine.data?.length === 0 && (
-        <p className="italic text-ink-3">Bạn chưa dạy môn nào ở lớp Trung học trong năm học này.</p>
+        <p className="italic text-ink-3">Bạn chưa dạy môn nào trong năm học này.</p>
       )}
       <ul className="grid max-w-2xl divide-y divide-border">
         {mine.data?.map((pair) => (

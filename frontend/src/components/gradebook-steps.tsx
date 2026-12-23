@@ -216,6 +216,12 @@ export function StepActions({
   }
 
   const ask = asking ? ASK[asking] : undefined;
+  // A Primary book: submitting needs no comment (Circular 27/2020 sets no minimum), but says who
+  // has none, since none can be added afterwards.
+  const uncommented =
+    asking === "submit" && book.form === "primary"
+      ? book.students.filter((s) => s.in_class && !s.comment?.text).length
+      : 0;
   const fieldId = "step-text";
   const refused = missing ? ask?.field?.missing : fieldError(step.error, "text");
   const failure = formMessage(step.error);
@@ -229,7 +235,11 @@ export function StepActions({
           key={b.action}
           variant={b.variant}
           disabled={step.isPending || (b.action === "submit" && busy)}
-          title={b.action === "submit" && busy ? "Lưu các ô đã nhập trước khi nộp sổ" : undefined}
+          title={
+            b.action === "submit" && busy
+              ? `Lưu các ô${book.form === "primary" ? " và nhận xét" : ""} đã nhập trước khi nộp sổ`
+              : undefined
+          }
           onClick={() => (ASK[b.action] ? setAsking(b.action) : send(b.action))}
         >
           {b.label}
@@ -249,6 +259,9 @@ export function StepActions({
             <DialogTitle>{ask?.title}</DialogTitle>
             <DialogDescription>{ask?.description}</DialogDescription>
           </DialogHeader>
+          {uncommented > 0 && (
+            <p className="text-sm font-semibold">Còn {uncommented} học sinh chưa có nhận xét.</p>
+          )}
           {ask?.field && (
             <Field id={fieldId} label={ask.field.label} error={refused}>
               <Input

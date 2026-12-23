@@ -86,3 +86,12 @@ Qualities and competencies (slice 2); the annual rating (slice 3); the report ca
 - A Guardian would have seen the released columns of a Primary book: `children/<id>/scores/` now leaves Primary books out.
 - Preschool: the database allows no Grade under a Preschool Level (`grade_number_fits_level`), so its test makes one with that trigger off.
 - The nullable `averages` and `unrated` and the new cell errors needed small type changes in `frontend/` (no Primary screen).
+
+## Deviations (Part B)
+
+- The grid's route is the existing `/gradebook/<id>`; there is no `/gradebooks/<id>` page.
+- The app had no subject setup screen: `/setup/subjects` ("Môn học") lists the active subjects and sets the code only, beside Số tiết các môn (`school.configure`, read only for the principal board).
+- Nhận xét is a section of the gradebook page, not a tab: a hidden tab would unmount typed cells. Unsaved comments hold Nộp sổ back as unsaved cells do.
+- The draft lifecycle of the conduct page moved to `useDraftedEdits` (`lib/drafts.ts`) and `components/draft-controls.tsx`, shared with the comments. The grid keeps its own.
+- On a phone a long student name wraps in a Primary grid, so the pinned column does not cover the cells. A secondary grid is unchanged and has that problem.
+- The empty texts of `/gradebook` and `/semester-locks` no longer speak of secondary classes only.

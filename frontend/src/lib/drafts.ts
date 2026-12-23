@@ -1,4 +1,5 @@
-import { type Dispatch, type SetStateAction, useEffect } from "react";
+import { useBlocker } from "@tanstack/react-router";
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 
 /** Unsaved gradebook cells and conduct ratings kept in this browser, so a crash or an expired
  * session loses nothing. One entry per member and gradebook, or class and term (an Account has one
@@ -15,6 +16,10 @@ export const draftKey = (account: number, gradebook: number) => `${prefixOf(acco
 /** A class's unsaved conduct ratings of a term, counted and cleared with the gradebook drafts. */
 export const conductDraftKey = (account: number, schoolClass: number, term: number) =>
   `${prefixOf(account)}conduct-${schoolClass}-${term}`;
+
+/** A gradebook's unsaved comments, apart from its cells: one must not overwrite the other. */
+export const commentDraftKey = (account: number, gradebook: number) =>
+  `${prefixOf(account)}comments-${gradebook}`;
 
 /** The saved edits, or null when there is none, it is older than a week, or it is unreadable. */
 export function readDraft(key: string): Record<string, DraftEdit> | null {
@@ -88,6 +93,95 @@ export function useConfirmedDraft(
       screens.delete(screen);
     };
   }, [key, setEdits, setPending]);
+}
+
+/** What is typed on one screen and not yet saved, kept as draft `draftId`. The stored draft is
+ * offered (`pending`), never applied, and only the parts in `openParts`, those that can still be
+ * changed. A screen that is not `editable` holds nothing typed; its stored draft stays. Leaving
+ * with typed parts asks first, with `leaveMessage`. */
+export function useDraftedEdits({
+  draftId,
+  editable,
+  openParts,
+  leaveMessage,
+}: {
+  draftId: string;
+  editable: boolean;
+  openParts: () => Set<string>;
+  leaveMessage: (edits: Draft) => string;
+}) {
+  const [edits, setEdits] = useState<Draft>({});
+
+  function storedDraft() {
+    const open = openParts();
+    const usable = Object.entries(readDraft(draftId) ?? {}).filter(([part]) => open.has(part));
+    return usable.length ? Object.fromEntries(usable) : null;
+  }
+  const [pending, setPending] = useState<Draft | null>(() => (editable ? storedDraft() : null));
+  // A screen that turns writable while open (unlocked, returned) offers the draft again. Set
+  // during the render, so the effect below never sees it writable without it.
+  const [wasEditable, setWasEditable] = useState(editable);
+  if (editable !== wasEditable) {
+    setWasEditable(editable);
+    if (editable) setPending(storedDraft());
+  }
+
+  // Locked meanwhile: nothing typed can be saved and the leave prompt must not hold it.
+  useEffect(() => {
+    if (!editable) setEdits((current) => (Object.keys(current).length ? {} : current));
+  }, [editable]);
+
+  useConfirmedDraft(draftId, setEdits, setPending);
+
+  // Nothing is written on the mount or as the screen turns writable: the edits are empty then,
+  // and writing would renew an old draft's age or delete it.
+  const couldWrite = useRef(false);
+  useEffect(() => {
+    if (editable && couldWrite.current) writeDraft(draftId, { ...pending, ...edits });
+    couldWrite.current = editable;
+  }, [edits, pending, editable, draftId]);
+
+  const dirty = Object.keys(edits).length > 0;
+  useBlocker({
+    // A session that ends goes to /login and keeps the draft; leaving otherwise asks first.
+    shouldBlockFn: ({ next }) => next.pathname !== "/login" && !window.confirm(leaveMessage(edits)),
+    enableBeforeUnload: dirty,
+    disabled: !dirty,
+  });
+
+  return { edits, setEdits, pending, setPending };
+}
+
+/** Typed parts of a student a refetch took off the list can no longer be sent: they are dropped,
+ * and the students named. A part's key starts with the student's id. */
+export function useGoneStudents({
+  students,
+  edits,
+  setEdits,
+  editable,
+}: {
+  students: { id: number; name: string }[];
+  edits: Draft;
+  setEdits: Dispatch<SetStateAction<Draft>>;
+  editable: boolean;
+}) {
+  const [gone, setGone] = useState<string[]>([]);
+  const names = useRef(new Map<number, string>()); // of every student listed so far
+  for (const s of students) names.current.set(s.id, s.name);
+
+  useEffect(() => {
+    if (!editable) return;
+    const here = new Set(students.map((s) => s.id));
+    const studentOf = (part: string) => Number(part.split(":")[0]);
+    const missing = [...new Set(Object.keys(edits).map(studentOf))].filter((id) => !here.has(id));
+    if (!missing.length) return;
+    setEdits((current) =>
+      Object.fromEntries(Object.entries(current).filter(([part]) => here.has(studentOf(part)))),
+    );
+    setGone(missing.map((id) => names.current.get(id) ?? ""));
+  }, [students, edits, editable, setEdits]);
+
+  return [gone, setGone] as const;
 }
 
 function draftKeysOf(account: number): string[] {

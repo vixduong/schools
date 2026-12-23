@@ -1,4 +1,20 @@
-import { parseScore } from "@/lib/grades";
+import { columnLabel, parseScore, resultLabel } from "@/lib/grades";
+
+test.each([
+  ["regular", "TX1"],
+  ["mid_term", "GK"],
+  ["end_term", "CK"],
+  ["mid_level", "Mức giữa kỳ"],
+  ["mid_test", "Điểm giữa kỳ"],
+  ["end_level", "Mức cuối kỳ"],
+  ["end_test", "Điểm cuối kỳ"],
+] as const)("a %s column is named %s", (kind, label) => {
+  expect(columnLabel({ kind, index: 1 })).toBe(label);
+});
+
+test("an achievement level is written T, H or C", () => {
+  expect(["well_done", "done", "not_done"].map(resultLabel)).toEqual(["T", "H", "C"]);
+});
 
 test.each([
   ["10", { kind: "value", value: 10 }],
