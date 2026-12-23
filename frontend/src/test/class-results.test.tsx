@@ -120,7 +120,7 @@ test("the server's default term opens, with each student's semester ratings", as
   expect(screen.getByRole("heading", { level: 1, name: "Kết quả lớp 7A" })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Học kỳ" })).toHaveDisplayValue("HK II");
   expect(asked(calls)).toEqual(["term=2&school_class=5"]);
-  expect(value(an, "HK II", "Học tập")).toHaveTextContent("Tốt");
+  expect(value(an, "HK II", "Học tập")).toHaveTextContent(/^Tốt$/);
   expect(value(an, "HK II", "Rèn luyện")).toHaveTextContent("Khá");
   expect(within(an).queryByRole("group", { name: "Cả năm" })).not.toBeInTheDocument();
   expect(screen.getByText("Học kỳ chưa khóa nên kết quả còn có thể thay đổi.")).toBeInTheDocument();
@@ -156,7 +156,7 @@ test("subjects without a teacher are listed once for the class", async () => {
   });
   await row("An");
   expect(
-    screen.getByText("Không tính vào kết quả vì không có giáo viên dạy: Tin học, Công nghệ."),
+    screen.getByText("Không tính vào kết quả HK II vì không có giáo viên dạy: Tin học, Công nghệ."),
   ).toBeInTheDocument();
 });
 
@@ -191,7 +191,7 @@ test("chưa đủ dữ liệu names the subjects by cause", async () => {
     "Sổ chưa được duyệt: Toán, Ngữ văn",
     "Chưa mở sổ: Tiếng Anh",
     "Chưa nhập số tiết: Vật lí",
-    "Còn thiếu điểm: Hóa học",
+    "Còn thiếu điểm hoặc TB học kỳ trước: Hóa học",
     "Điểm nằm ở hai sổ do đổi lớp: Sinh học",
     "Quy định thiếu cách tính điểm trung bình: Địa lí",
     "Chỉ học một học kỳ: Lịch sử",
@@ -221,10 +221,145 @@ test("a rating that cannot be given says why, and a lifted one says so", async (
     "Chưa xếp loại được: quy định đánh giá thiếu cách xếp loại",
   );
   expect(await learning("Chi")).toHaveTextContent(
-    "Chưa xếp loại được: năm học không đủ hai học kỳ",
+    /^Chưa xếp loại được: năm học không có đúng hai học kỳ$/,
   );
   expect(await learning("Dũng")).toHaveTextContent("Khá");
   expect(await learning("Dũng")).toHaveTextContent("đã điều chỉnh lên một mức (Điều 9.3)");
+});
+
+/** The list items of `element`, as text. */
+const items = (element: HTMLElement) =>
+  within(element)
+    .queryAllByRole("listitem")
+    .map((li) => li.textContent);
+const rated = (id: number, name: string, semester: unknown[], year: unknown[]) =>
+  STUDENT(id, name, {
+    semester: { learning: LEARNING(null, { missing: semester }), conduct: "good" },
+    year: YEAR({
+      learning: LEARNING(null, { missing: year }),
+      promotion: { result: null, reasons: [] },
+    }),
+  });
+const classNote = (title: string) =>
+  screen.queryByRole("group", { name: `${title}, cả lớp chưa đủ dữ liệu:` });
+
+test("what keeps every student's rating open is said once for the class", async () => {
+  const semester = [lacking(1, "Toán", "not_approved"), lacking(2, "Ngữ văn", "not_approved")];
+  const year = [lacking(1, "Toán", "not_approved"), lacking(8, "Lịch sử", "one_semester")];
+  await open({
+    results: shows(
+      RESULTS({
+        is_last_term: true,
+        students: [
+          rated(
+            1,
+            "An",
+            [...semester, lacking(4, "Vật lí", "missing"), lacking(5, "Hóa học", "missing")],
+            year,
+          ),
+          rated(2, "Bình", [...semester, lacking(4, "Vật lí", "not_approved")], year),
+          STUDENT(3, "Khôi", {
+            left_on: "2027-02-01",
+            semester: { learning: LEARNING(null, { state: "left" }), conduct: null },
+          }),
+        ],
+      }),
+    ),
+  });
+  const an = await row("An");
+  const binh = await row("Bình");
+  expect(items(classNote("HK II") as HTMLElement)).toEqual(["Sổ chưa được duyệt: Toán, Ngữ văn"]);
+  expect(items(classNote("Cả năm") as HTMLElement)).toEqual([
+    "Sổ chưa được duyệt: Toán",
+    "Chỉ học một học kỳ: Lịch sử",
+  ]);
+  expect(items(value(an, "HK II", "Học tập"))).toEqual([
+    "Còn thiếu điểm hoặc TB học kỳ trước: Vật lí, Hóa học",
+  ]);
+  expect(items(value(binh, "HK II", "Học tập"))).toEqual(["Sổ chưa được duyệt: Vật lí"]);
+  for (const student of [an, binh]) {
+    const learning = value(student, "Cả năm", "Học tập");
+    expect(learning).toHaveTextContent(/^Chưa đủ dữ liệu$/);
+    expect(within(learning).queryByRole("list")).not.toBeInTheDocument();
+  }
+});
+
+test("a cause one student does not have stays with each student", async () => {
+  const missing = [lacking(1, "Toán", "not_approved")];
+  await open({
+    results: shows(
+      RESULTS({
+        students: [
+          STUDENT(1, "An", { semester: { learning: LEARNING(null, { missing }), conduct: null } }),
+          STUDENT(2, "Bình", {
+            semester: { learning: LEARNING(null, { missing }), conduct: null },
+          }),
+          STUDENT(3, "Chi"),
+        ],
+      }),
+    ),
+  });
+  const an = await row("An");
+  expect(classNote("HK II")).not.toBeInTheDocument();
+  expect(items(value(an, "HK II", "Học tập"))).toEqual(["Sổ chưa được duyệt: Toán"]);
+});
+
+test("a code the screen does not know reads Không rõ", async () => {
+  await open({
+    results: shows(
+      RESULTS({
+        is_last_term: true,
+        subjects: [subject(1, "Toán", "zzz")],
+        students: [
+          STUDENT(1, "An", {
+            semester: { learning: LEARNING("zzz"), conduct: "zzz" },
+            year: YEAR({
+              learning: LEARNING("zzz"),
+              conduct: { level: null, state: "missing", reason: "zzz", excepted: false },
+              promotion: { result: "zzz", reasons: ["zzz"] },
+              award: "zzz",
+            }),
+          }),
+          STUDENT(2, "Bình", {
+            semester: {
+              learning: LEARNING(null, { missing: [lacking(1, "Toán", "zzz")] }),
+              conduct: "good",
+            },
+            year: YEAR({
+              conduct: { level: "zzz", state: "final", reason: null, excepted: false },
+            }),
+          }),
+          STUDENT(3, "Chi", {
+            semester: {
+              learning: LEARNING(null, { state: "unavailable", reason: "zzz" }),
+              conduct: "good",
+            },
+          }),
+        ],
+      }),
+    ),
+  });
+  const an = await row("An");
+  for (const [group, term] of [
+    ["HK II", "Học tập"],
+    ["HK II", "Rèn luyện"],
+    ["Cả năm", "Học tập"],
+    ["Cả năm", "Danh hiệu"],
+  ] as const)
+    expect(value(an, group, term)).toHaveTextContent(/^Không rõ$/);
+  expect(value(an, "Cả năm", "Rèn luyện")).toHaveTextContent(/^Chưa có \(Không rõ\)$/);
+  const result = value(an, "Cả năm", "Kết quả");
+  expect(result).toHaveTextContent(/^Không rõKhông rõ$/);
+  expect(items(result)).toEqual(["Không rõ"]);
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  expect(within(an).getByRole("cell", { name: "—Không rõ" })).toBeInTheDocument();
+
+  const binh = await row("Bình");
+  expect(items(value(binh, "HK II", "Học tập"))).toEqual(["Không rõ: Toán"]);
+  expect(value(binh, "Cả năm", "Rèn luyện")).toHaveTextContent(/^Không rõ$/);
+  expect(value(await row("Chi"), "HK II", "Học tập")).toHaveTextContent(
+    /^Chưa xếp loại được: Không rõ$/,
+  );
 });
 
 test("the last term shows the year: conduct, absences, result and award", async () => {
@@ -288,8 +423,8 @@ test("the last term shows the year: conduct, absences, result and award", async 
     ),
   });
   const of = async (name: string, term: string) => value(await row(name), "Cả năm", term);
-  expect(await of("An", "Học tập")).toHaveTextContent("Tốt");
-  expect(await of("An", "Rèn luyện")).toHaveTextContent("Tốt");
+  expect(await of("An", "Học tập")).toHaveTextContent(/^Tốt$/);
+  expect(await of("An", "Rèn luyện")).toHaveTextContent(/^Tốt$/);
   expect(await of("An", "Số buổi nghỉ")).toHaveTextContent(/^0$/);
   expect(await of("An", "Kết quả")).toHaveTextContent("Được lên lớp");
   expect(await of("An", "Danh hiệu")).toHaveTextContent("Học sinh Xuất sắc");
@@ -317,7 +452,7 @@ test("the last term shows the year: conduct, absences, result and award", async 
   const unknown = await row("Giang");
   expect(await of("Giang", "Học tập")).toHaveTextContent("Chỉ học một học kỳ: Toán");
   expect(await of("Giang", "Rèn luyện")).toHaveTextContent("Chưa có (thiếu học kỳ I)");
-  expect(await of("Giang", "Kết quả")).toHaveTextContent("Chưa xét được");
+  expect(await of("Giang", "Kết quả")).toHaveTextContent(/^Chưa xét được$/);
   expect(within(unknown).queryByText("Danh hiệu")).not.toBeInTheDocument();
   expect(unknown).not.toHaveTextContent("Chờ xét lại");
 
@@ -402,6 +537,32 @@ test("a row opens the student's averages per subject", async () => {
   ]);
   fireEvent.click(toggle);
   expect(within(an).queryByRole("table")).not.toBeInTheDocument();
+});
+
+test("a year that is not two terms has no year column", async () => {
+  const year = AVERAGE({ state: "unavailable", reason: "terms" });
+  await open({
+    results: shows(
+      RESULTS({
+        is_last_term: true,
+        students: [
+          STUDENT(1, "An", {
+            averages: [
+              { subject: 1, semester: AVERAGE({ value: 9 }), year },
+              { subject: 2, semester: AVERAGE({ result: "pass" }), year },
+            ],
+          }),
+        ],
+      }),
+    ),
+  });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  expect(
+    within(an)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent),
+  ).toEqual(["Môn", "HK II"]);
 });
 
 test("before the last term a row opens the semester's averages alone", async () => {

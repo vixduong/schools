@@ -54,7 +54,7 @@ Migration `schools/0013` (in place, idempotent, reversible, as `0012`): `schema`
 
 ## Screen (Part B)
 
-`/classes/$classId/results`, **Kết quả lớp 7A**: term picker; one row per student: Học tập, Rèn luyện, and in the last term Cả năm (học tập, rèn luyện), Số buổi nghỉ, Kết quả (Được lên lớp, Hoàn thành chương trình, **Chờ xét lại** with its reasons in words), Danh hiệu. A row opens the student's averages per subject. "Chưa đủ dữ liệu" names the subjects (a `no_load` one with its cause); `few_scored` has no subject to name and is said in words. The `not_taught` subjects are listed once for the class. A lifted level says "đã điều chỉnh lên một mức (Điều 9.3)". Until the semester is locked a line says the results may still change. Linked from the conduct page, the teacher home and `/semester-locks`.
+`/classes/$classId/results`, **Kết quả lớp 7A**: term picker; one row per student: Học tập, Rèn luyện, and in the last term Cả năm (học tập, rèn luyện), Số buổi nghỉ, Kết quả (Được lên lớp, Hoàn thành chương trình, **Chờ xét lại** with its reasons in words), Danh hiệu. A row opens the student's averages per subject. "Chưa đủ dữ liệu" names the subjects (a `no_load` one with its cause); `few_scored` has no subject to name and is said in words. The `not_taught` subjects are listed once for the class, in a note naming the term (the year can still wait for one). A cause and subject that every student of the class has is said once above the list, apart for the semester and the year; each row then shows "Chưa đủ dữ liệu" and what is that student's own. A code the screen does not know reads "Không rõ". A lifted level says "đã điều chỉnh lên một mức (Điều 9.3)". Until the semester is locked a line says the results may still change. Linked from the conduct page, the teacher home and `/semester-locks`.
 
 ## Fixture (`backend/grades/tests/fixtures/ratings_cases.json`)
 
@@ -116,4 +116,5 @@ Re-assessment and held-back students (O3); a rating per subject group or a rank 
 - The results endpoint names no class or terms, so the screen reads them from `GET /api/setup/conduct/` without a term (the conduct screen's query), which the same members may read.
 - The students are a list with labelled values, not a table, so that every state reads on a phone; the averages per subject are a table under the row opened by the name. A student who left shows the date and has nothing to open.
 - "Chưa đủ dữ liệu" groups the subjects under each cause.
+- "Every student" is every one who did not leave, matched on cause and subject together; a class with one such student keeps the causes in its row.
 - Danh hiệu shows only once there is a promotion result ("Không có" for none). The absence reason names no number of sessions, which is in the rules.

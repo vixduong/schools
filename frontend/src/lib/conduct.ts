@@ -11,8 +11,16 @@ export const CONDUCT_LEVELS: { value: ConductLevel; label: string }[] = [
 
 export const NOT_RATED = "Chưa xếp loại";
 
+const LEVEL_LABEL = Object.fromEntries(CONDUCT_LEVELS.map((l) => [l.value, l.label]));
+
+/** The wording of a code from the server. One this build does not know is said to be unknown,
+ * never left blank. */
+export function labelOf(labels: Partial<Record<string, string>>, code: string): string {
+  return labels[code] ?? "Không rõ";
+}
+
 export function conductLabel(level: string | null | undefined): string {
-  return CONDUCT_LEVELS.find((l) => l.value === level)?.label ?? NOT_RATED;
+  return level ? labelOf(LEVEL_LABEL, level) : NOT_RATED;
 }
 
 export const YEAR_WHY: Record<
@@ -21,7 +29,7 @@ export const YEAR_WHY: Record<
 > = {
   no_first: "thiếu học kỳ I",
   no_second: "thiếu học kỳ II",
-  terms: "năm học không đủ hai học kỳ",
+  terms: "năm học không có đúng hai học kỳ",
   rules: "quy định đánh giá thiếu cách xếp loại cả năm",
 };
 

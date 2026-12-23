@@ -7,6 +7,7 @@ import {
   type ClassResults,
   classResultsQuery,
   type LearningRating,
+  type ResultCause,
   type StudentResults,
   type YearResult,
 } from "@/api/results";
@@ -15,9 +16,18 @@ import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { viDate } from "@/lib/attendance";
-import { conductLabel, YEAR_WHY } from "@/lib/conduct";
+import { conductLabel, labelOf, YEAR_WHY } from "@/lib/conduct";
 import { describeAverage, SEMESTER_STATE } from "@/lib/grades";
-import { AWARD, byCause, CAUSE, PENDING_REASON, PROMOTION } from "@/lib/results";
+import {
+  AWARD,
+  byCause,
+  CAUSE,
+  ownCauses,
+  PENDING_REASON,
+  PROMOTION,
+  sharedCauses,
+  UNRATED_WHY,
+} from "@/lib/results";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/classes/$classId/results")({
@@ -85,7 +95,15 @@ function Screen() {
   );
 }
 
+/** Per part, the causes every student of the class has. */
+type Shared = { semester: ResultCause[]; year: ResultCause[] };
+
 function Results({ termName, results }: { termName: string; results: ClassResults }) {
+  const inClass = results.students.filter((s) => s.left_on === null);
+  const shared: Shared = {
+    semester: sharedCauses(inClass.map((s) => s.semester.learning.missing)),
+    year: sharedCauses(inClass.flatMap((s) => (s.year ? [s.year.learning.missing] : []))),
+  };
   return (
     <div className="grid max-w-4xl gap-4">
       {!results.locked && (
@@ -93,20 +111,63 @@ function Results({ termName, results }: { termName: string; results: ClassResult
       )}
       {results.not_taught.length > 0 && (
         <p className="text-sm text-ink-3">
-          Không tính vào kết quả vì không có giáo viên dạy:{" "}
+          Không tính vào kết quả {termName} vì không có giáo viên dạy:{" "}
           {results.not_taught.map((s) => s.subject_name).join(", ")}.
         </p>
       )}
+      <ClassCauses id="class-semester" title={termName} missing={shared.semester} />
+      <ClassCauses id="class-year" title="Cả năm" missing={shared.year} />
       {results.students.length === 0 ? (
         <p className="italic text-ink-3">Lớp chưa có học sinh trong học kỳ này.</p>
       ) : (
         <ul aria-label="Học sinh" className="grid divide-y divide-border border-y border-border">
           {results.students.map((student) => (
-            <Row key={student.id} student={student} termName={termName} results={results} />
+            <Row
+              key={student.id}
+              student={student}
+              termName={termName}
+              results={results}
+              shared={shared}
+            />
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+/** What keeps the rating open for the whole class, said here instead of under every name. */
+function ClassCauses({
+  id,
+  title,
+  missing,
+}: {
+  id: string;
+  title: string;
+  missing: ResultCause[];
+}) {
+  if (missing.length === 0) return null;
+  return (
+    <div role="group" aria-labelledby={id} className="grid gap-1 text-sm">
+      <p id={id} className="font-semibold">
+        {title}, cả lớp chưa đủ dữ liệu:
+      </p>
+      <Causes missing={missing} />
+    </div>
+  );
+}
+
+/** The subjects at fault, a line per cause. */
+function Causes({ missing }: { missing: ResultCause[] }) {
+  if (missing.length === 0) return null;
+  return (
+    <ul className="grid gap-0.5">
+      {byCause(missing).map(({ cause, names }) => (
+        <li key={cause}>
+          <span className="text-ink-3">{labelOf(CAUSE, cause)}:</span> {names}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -116,10 +177,12 @@ function Row({
   student,
   termName,
   results,
+  shared,
 }: {
   student: StudentResults;
   termName: string;
   results: ClassResults;
+  shared: Shared;
 }) {
   const [open, setOpen] = useState(false);
   const { name, semester, year } = student;
@@ -155,7 +218,7 @@ function Row({
         >
           <Group id={`semester-${student.id}`} title={termName}>
             <Value term="Học tập">
-              <Learning rating={semester.learning} />
+              <Learning rating={semester.learning} shared={shared.semester} />
             </Value>
             <Value term="Rèn luyện">
               <span className={cn(semester.conduct && "font-semibold")}>
@@ -165,7 +228,7 @@ function Row({
           </Group>
           {year && (
             <Group id={`year-${student.id}`} title="Cả năm">
-              <Year year={year} arrived={student.arrived_on !== null} />
+              <Year year={year} arrived={student.arrived_on !== null} shared={shared.year} />
             </Group>
           )}
         </div>
@@ -195,7 +258,7 @@ function Value({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
-function Learning({ rating }: { rating: LearningRating }) {
+function Learning({ rating, shared }: { rating: LearningRating; shared: ResultCause[] }) {
   if (rating.state === "final")
     return (
       <>
@@ -206,31 +269,31 @@ function Learning({ rating }: { rating: LearningRating }) {
       </>
     );
   if (rating.state === "unavailable")
-    return rating.reason === "terms"
-      ? "Chưa xếp loại được: năm học không đủ hai học kỳ"
-      : "Chưa xếp loại được: quy định đánh giá thiếu cách xếp loại";
+    return `Chưa xếp loại được: ${labelOf(UNRATED_WHY, rating.reason ?? "")}`;
   if (rating.reason === "few_scored")
     return "Chưa đủ dữ liệu: lớp chưa đủ số môn chấm điểm để xếp loại";
   return (
     <>
       <span className="font-semibold">Chưa đủ dữ liệu</span>
-      <ul className="grid gap-0.5">
-        {byCause(rating.missing).map(({ cause, names }) => (
-          <li key={cause}>
-            <span className="text-ink-3">{CAUSE[cause]}:</span> {names}
-          </li>
-        ))}
-      </ul>
+      <Causes missing={ownCauses(rating.missing, shared)} />
     </>
   );
 }
 
-function Year({ year, arrived }: { year: YearResult; arrived: boolean }) {
+function Year({
+  year,
+  arrived,
+  shared,
+}: {
+  year: YearResult;
+  arrived: boolean;
+  shared: ResultCause[];
+}) {
   const { learning, conduct, absent_sessions: absent, promotion, award } = year;
   return (
     <>
       <Value term="Học tập">
-        <Learning rating={learning} />
+        <Learning rating={learning} shared={shared} />
       </Value>
       <Value term="Rèn luyện">
         {conduct.level ? (
@@ -239,7 +302,7 @@ function Year({ year, arrived }: { year: YearResult; arrived: boolean }) {
             {conduct.excepted && " (sau rèn luyện hè)"}
           </>
         ) : (
-          `Chưa có${conduct.reason ? ` (${YEAR_WHY[conduct.reason]})` : ""}`
+          `Chưa có${conduct.reason ? ` (${labelOf(YEAR_WHY, conduct.reason)})` : ""}`
         )}
       </Value>
       <Value term="Số buổi nghỉ">
@@ -257,13 +320,13 @@ function Year({ year, arrived }: { year: YearResult; arrived: boolean }) {
           "Chưa xét được"
         ) : (
           <span className={cn(promotion.result !== "unavailable" && "font-semibold")}>
-            {PROMOTION[promotion.result]}
+            {labelOf(PROMOTION, promotion.result)}
           </span>
         )}
         {promotion.reasons.length > 0 && (
           <ul className="list-disc pl-5">
             {promotion.reasons.map((reason) => (
-              <li key={reason}>{PENDING_REASON[reason]}</li>
+              <li key={reason}>{labelOf(PENDING_REASON, reason)}</li>
             ))}
           </ul>
         )}
@@ -272,7 +335,9 @@ function Year({ year, arrived }: { year: YearResult; arrived: boolean }) {
       {promotion.result !== null && (
         <Value term="Danh hiệu">
           {award ? (
-            <span className={cn(award !== "unavailable" && "font-semibold")}>{AWARD[award]}</span>
+            <span className={cn(award !== "unavailable" && "font-semibold")}>
+              {labelOf(AWARD, award)}
+            </span>
           ) : (
             "Không có"
           )}
@@ -331,7 +396,7 @@ function Averages({
               <td className="py-1.5 pr-3">
                 <AverageValue average={averages?.semester ?? null} />
                 {!averages?.semester && (
-                  <span className="block text-ink-3">{SEMESTER_STATE[subject.state]}</span>
+                  <span className="block text-ink-3">{labelOf(SEMESTER_STATE, subject.state)}</span>
                 )}
               </td>
               {hasYear && (
@@ -353,8 +418,10 @@ function AverageValue({ average }: { average: Average }) {
   const shown = describeAverage(average, average.result !== null);
   return (
     <>
-      <span className="tabular-nums">{shown.text}</span>
-      {shown.provisional && <span className="text-ink-3 italic"> tạm</span>}
+      <span className="whitespace-nowrap">
+        <span className="tabular-nums">{shown.text}</span>
+        {shown.provisional && <span className="text-ink-3 italic"> tạm</span>}
+      </span>
       {shown.why && !shown.alert && <span className="block text-ink-3">{shown.why}</span>}
     </>
   );

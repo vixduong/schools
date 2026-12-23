@@ -1,15 +1,39 @@
 import type { ResultCause, YearResult } from "@/api/results";
+import { YEAR_WHY } from "@/lib/conduct";
 
 /** Why a subject keeps a rating open. */
 export const CAUSE: Record<ResultCause["cause"], string> = {
   not_approved: "Sổ chưa được duyệt",
   not_opened: "Chưa mở sổ",
   no_load: "Chưa nhập số tiết",
-  missing: "Còn thiếu điểm",
+  missing: "Còn thiếu điểm hoặc TB học kỳ trước",
   split: "Điểm nằm ở hai sổ do đổi lớp",
   unavailable: "Quy định thiếu cách tính điểm trung bình",
   one_semester: "Chỉ học một học kỳ",
 };
+
+/** Why a learning rating cannot be given at all. */
+export const UNRATED_WHY = {
+  terms: YEAR_WHY.terms,
+  rules: "quy định đánh giá thiếu cách xếp loại",
+};
+
+const causeKey = ({ cause, subject }: ResultCause) => `${cause}:${subject}`;
+
+/** The causes, each with its subject, that every one of `ratings` has: said once for the class.
+ * None with fewer than two ratings, where nothing repeats. */
+export function sharedCauses(ratings: ResultCause[][]): ResultCause[] {
+  const [first = [], ...rest] = ratings;
+  if (rest.length === 0) return [];
+  const others = rest.map((missing) => new Set(missing.map(causeKey)));
+  return first.filter((entry) => others.every((keys) => keys.has(causeKey(entry))));
+}
+
+/** What is one student's own: `missing` without what is said for the class. */
+export function ownCauses(missing: ResultCause[], shared: ResultCause[]) {
+  const said = new Set(shared.map(causeKey));
+  return missing.filter((entry) => !said.has(causeKey(entry)));
+}
 
 /** The subjects at fault, one line per cause, in the order the causes first appear. */
 export function byCause(missing: ResultCause[]) {
