@@ -24,16 +24,16 @@ Order follows dependencies. Slice 1 changes the threat model (rich content writt
 ## Decisions (defaults, for the owner to review)
 
 - **Q1**: question kinds are those of the graduation exam since 2025 (Decision 764/QĐ-BGDĐT 2024: four options with one right; true or false with four statements; short answer) and written answers. Read from secondary sources, not the decision's annex.
-- **Q2**: a true-or-false question gives 10, 25, 50 or 100 percent of its points for one to four right statements. This scale is from general knowledge and the sources found did not confirm it: check before a School uses it.
+- **Q2**: a true-or-false question gives 10, 25, 50 or 100 percent of its points for one to four right statements. This scale is from general knowledge and the sources found did not confirm it: it is checked against the decision's annex before slice 3, which grades by it.
 - **Q3**: difficulty is Biết, Hiểu, Vận dụng (Official Letter 7991/BGDĐT-GDTrH, by secondary sources). The app does not enforce a test's matrix or shares.
 - **Q4**: a question is seen by the teachers of its subject group (the subject's teachers when it has no group), edited by its author; others copy it. The principal board reads.
 - **Q5**: chapter is free text with suggestions from the group's own questions; no curriculum catalogue.
-- **Q6**: a short answer is right when it equals one of the accepted answers after trimming, case folding and reading "," as "."; numbers compare by value.
+- **Q6**: a short answer is right when it equals one of the accepted answers after trimming, ignoring case unless the author says case counts ("Co" is not "CO"), and reading "," as "."; numbers compare by value.
 - **Q7**: with several attempts the best one counts.
 - **Q8**: a test's result is on a scale of 10, to one decimal, rounded half up once at the end, as a gradebook score is entered.
 - **Q9**: Guardians see a released result, not the questions. Students see the questions with the right answers only if the teacher chooses.
 - **Q10**: a periodic test is the mid-term or end-of-term one. The group leader or the principal board approves; the author never approves their own, though they lead the group: then the principal board does.
-- **Q11**: a formula has no SVG snapshot, unlike ADR 0005 says: KaTeX gives HTML and MathML, and the LaTeX is the source and is enough to render it again. The other subject blocks (phase 4) keep theirs.
+- **Q11**: a formula has no SVG snapshot, unlike ADR 0005 says: KaTeX gives HTML and MathML, and the LaTeX is the source and is enough to render it again. Slice 1 amends the ADR. The other subject blocks (phase 4) keep theirs.
 
 ## Not in phase 3
 

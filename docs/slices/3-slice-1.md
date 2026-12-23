@@ -1,0 +1,70 @@
+# Phase 3, slice 1: Content schema and question bank
+
+Slice 1 of `docs/phase-3.md` (design notes and decisions Q1 to Q11 there). Standing rules: `backend/CODING_STANDARDS.md`, `frontend/CODING_STANDARDS.md`, `docs/slices/README.md`, `docs/roles.md`; ADR 0005, amended here (Q11).
+
+Two parts, each committed on its own: **Part A, backend**, then **Part B, frontend**. Part A gets a review with a security focus before Part B starts: from here on one person's rich content is shown to another.
+
+Done when a Chemistry teacher writes a question with `\ce{}`, an image and four options, a colleague of the group finds it and copies it, a teacher of another group does not see it, and markup or an unknown node sent straight to the API is refused.
+
+## Terms (`GLOSSARY.md`)
+
+- **Question**: one item of the bank, of one subject and Grade, with a history of versions.
+- **Question version**: the content, options and answer of a question at one saving; never changes. The latest is the one shown.
+- **Subject group's bank**: the questions a subject group's teachers share.
+
+## Content schema (new app `content`)
+
+`content/schema.py`, pure: `validate(document) -> Document` raises on anything not listed. A document is `{"v": 1, "type": "doc", "content": [...]}`.
+
+- Nodes: `paragraph`, `text`, `hardBreak`, `bulletList`, `orderedList`, `listItem`, `table` with its rows and cells (no merged cells), `mathInline` and `mathBlock` (`latex`, at most 2,000 characters), `image` (`id`, `alt` not blank). Marks: `bold`, `italic`, `underline`, `subscript`, `superscript`. No link, no heading, no style, no HTML node. An attribute not listed is refused, not dropped.
+- Limits: depth 12, 2,000 nodes, 100 kB, 20 images. No NUL character. LaTeX commands that fetch, define or attach (`\href`, `\url`, `\includegraphics`, `\html*`, `\def`, `\newcommand` and the like) are refused by name; the browser renders with `trust: false` as well.
+- `plain_text(document)`: the text with LaTeX, for search. `image_ids(document)`.
+
+**`ContentImage`** (tenant): `file`, `content_type`, `sha256`, `width`, `height`, `uploaded_by`, `uploaded_at`. PNG, JPEG or WebP by its first bytes, at most 5 MB and 20 megapixels, re-encoded by Pillow so that metadata (a phone's location) and anything appended is gone; no SVG. Append-only.
+- Who may read one: its uploader, and whoever may read a question version (later a test or an attempt) that uses it. Which versions use it is a table, `QuestionVersionImage`, written with the version.
+- **Saving checks every referenced image**: the author may already read it, else 400 `{"content": ["image_not_found"]}`, the same words as for an id that does not exist. Otherwise pasting an id would open another group's image.
+- Served by `GET /api/content/images/<id>/` with the type we stored, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline` with a name of ours, private caching.
+
+## Model (new app `online_tests`)
+
+- **`Question`** (tenant): `subject` (active, of the School), `grade_number` (6 to 12: check), `author` (Membership), `created_at`, `archived_at`, `copied_from` (a question version, or null). `subject`, `grade_number` and `author` never change (trigger `question_frozen`); a wrong one is archived and copied.
+- **`QuestionVersion`** (tenant, append-only): `question`, `number` (1, 2, …; unique per question), `kind` (`single_choice`, `true_false`, `short_answer`, `written`), `chapter` (at most 200), `difficulty` (`know`, `understand`, `apply`), `content`, `options` (list of `{id, content}`), `answer`, `solution`, `search_text`, `made_by`, `made_at`.
+  - `single_choice`: 2 to 6 options, one id in `answer`. `true_false`: exactly 4 statements, `answer` a boolean per id. `short_answer`: 1 to 10 accepted answers of at most 100 characters, and `match_case` (Q6). `written`: no options; `answer` empty.
+  - Option ids are random (8 characters, made by the server at each saving), so neither an id nor the stored order says which is right. An answer names an id of its own options (check in the view and in a trigger, `questionversion_answer_fits`).
+  - `answer` and `solution` (a worked solution, a document or null) are never inside `content`. One serializer for staff, `QuestionSerializer`; a test lists the fields of every serializer that a student's endpoint may use later, so that adding `answer` or `solution` fails.
+  - `kind` may change between versions.
+- Audited: `Question` (all), `QuestionVersion` with `content`, `options`, `answer`, `solution`, `search_text` hidden. RLS on all; composite keys.
+
+## Permissions
+
+New action `question.author`: ✔ subject teacher, own subject (any class); ✘ for the group leader unless they teach. New action `question.view`: 👁 principal board; 👁 group leader, own group; 👁 subject teacher, the subjects of the groups they teach in. In `docs/roles.md`: **Write questions for the bank**, **See the question bank**. The School admin, homeroom teacher, students and Guardians see none.
+
+- Only the author saves a new version or archives (view, 403 for others who may read). Whoever may read and author in the subject may copy.
+- A subject with no group: its own teachers only (Q4). The right to edit ends with the assignment; the questions stay in the bank.
+- A Primary teacher has no bank yet: the subject must be taught in a secondary class by that person, or in a group with one.
+
+## API (`/api/online-tests/`)
+
+- `GET questions/?subject=&grade=&kind=&difficulty=&chapter=&q=&mine=&archived=`: page of 50, newest first, content without answers in the list; a fixed number of queries. `q` searches `search_text` without accents and case.
+- `GET questions/<id>/`: latest version with answer and solution, `can`; `?version=` for an earlier one. `POST questions/`; `POST questions/<id>/versions/` {…, expected}: `changed_meanwhile` when `expected` is not the latest number. `POST questions/<id>/archive/`, `/restore/`. `POST questions/<id>/copy/` {subject, grade_number}.
+- `GET chapters/?subject=&grade=`: the chapters used in that bank. `POST /api/content/images/`.
+- A question the member may not read is 404.
+
+## Screen (Part B)
+
+- Nav **Ngân hàng câu hỏi** for `question.view`: `/questions` with filters in the URL (Môn, Khối, Chương, Mức độ, Dạng, Của tôi), results as a plain list with the rendered question.
+- `/questions/new`, `/questions/$questionId`: the editor. Toolbar: chữ đậm, nghiêng, gạch chân, chỉ số trên, chỉ số dưới, danh sách, bảng, **Công thức**, **Hình ảnh**. A formula opens a field for LaTeX with a live preview and short examples (phân số, căn, `\ce{H2SO4}`); an error is said in words and never breaks the page. An image asks for its description.
+- Options as rows, each with its small editor and the choice of the right one; true or false per statement; accepted answers as rows; **Lời giải** folded.
+- Unsaved work: a leave prompt and a draft on the device (`lib/drafts.ts`); a save refused as `changed_meanwhile` keeps what was typed.
+- `components/content/`: one `ContentView` that renders the JSON from the allow-list, and one `ContentEditor`. The editor and KaTeX load with their routes, not with the app: the first page's bundle does not grow (say the size before and after).
+- New dependencies: `@tiptap/react` with the extensions used, `katex` (mhchem from `katex/contrib/mhchem`). MIT each; versions and APIs from their docs. MathLive is left out until a teacher asks.
+
+## Checks
+
+1. `make check` green; new tests seen failing first.
+2. Backend: every refused node, attribute, mark, limit and command, by API and for a version written directly where a trigger holds it; hostile documents (deep nesting, a string where a list belongs, huge numbers, duplicate keys); an image that is really HTML or SVG, a decompression bomb, one with GPS data; another group's image id; every role and School B; author gone; versions race; answers nowhere in the list; audit without content; RLS; query counts.
+3. Frontend: rendering of each node; a document with an unknown node shows a plain message; a formula with `\href{javascript:…}` renders no link; keyboard use of the toolbar and labels; screenshots at 375, 768 and desktop, light and dark, viewed, with Vietnamese inside a formula.
+
+## Not in this slice
+
+Tests, attempts and grading (slices 2 to 4); drag to resize, merged table cells, links; subject blocks of phase 4; import from Word; deleting an unused image; sharing a question with another group; approval of questions.

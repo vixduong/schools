@@ -19,10 +19,12 @@ Not on the card: mid-term values, semester 1, who entered what.
 
 ## Making (`snapshot.py`)
 
-- `make` takes a Primary class. The values come from `primary_results` for the class and year; no second calculation. A student whose year is not `final` is returned with `rating` or `rules` as the reason; `first_semester_open` and `card_in_other_class` as today.
-- Trigger `reportcard_class_is_secondary` (the name stays) becomes: a Preschool class is refused, and `snapshot->>'form'` is `primary` exactly for a Primary class.
+- `make` takes a Primary class. The levels, tests, rating, completion, award and absences come from `primary_results` for the class and year; no second calculation. It gives neither comments nor what is carried, so it is extended (its present answer to the screens does not change): the last term's `GradebookComment` per subject, the two comments of the end-of-term `TraitRating`, and `carried` per level and score, known where `subject_cells` merges the carried cells. A student whose year is not `final` is returned with `rating` or `rules` as the reason; `first_semester_open` and `card_in_other_class` as today.
+- Trigger `reportcard_class_is_secondary` (the name stays) becomes: a Preschool class is refused, and `snapshot->>'form'` is `primary` exactly for a Primary class. A secondary snapshot has no `form`, so the comparison is `IS [NOT] DISTINCT FROM`, never `=`.
 - Locks, semesters, one live card, revoke and re-issue, attendance and term-date holds: the same triggers; a test proves each on a Primary class.
 - **New hold:** no `PrimaryAward` row for a student with a live card of that year (trigger `primaryaward_report_card_open`, on the pattern of `conductexception_report_card_open`, the same lock order; the award view answers with the constraint). The way out is the same: revoke, correct, make again.
+- **Before the hold bites.** "Học sinh Tiêu biểu" can be entered only after the last lock, which is also when cards can be made. A student rated Hoàn thành tốt with no award entry of the year, given or not, is therefore returned by the first `make` as `undecided_awards` (id, name) and **no card of the class is made**; the same request with `awards_checked: true` makes them all. The screen asks: "3 học sinh Hoàn thành tốt chưa được xét danh hiệu Tiêu biểu".
+- **A student who came from Primary to a secondary class inside the year** (semester 1 in Grade 5 and semester 2 in Grade 6 is not expected, but nothing forbids it): `class_snapshots` calls the secondary `class_results` on the Primary class of semester 1, and the secondary `one_semester` cause reads that class's subjects. Both skip a class of another form: semester 1's learning is null, as for a semester spent in no class here. A test for each direction.
 
 ## Signing
 
