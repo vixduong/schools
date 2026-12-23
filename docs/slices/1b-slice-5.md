@@ -12,9 +12,9 @@ Done when a School admin defines a scheme and sees no result of it, the principa
 
 ## Model (app `grades`)
 
-- **`RatingScheme`** (tenant): `name` (≤ 100), `period` (`semester`, `year`), `levels` (JSON), `is_active`, `created_by`, `created_at`. One active scheme per name (partial unique `ratingscheme_active_name_key`).
+- **`RatingScheme`** (tenant): `name` (≤ 100), `period` (`semester`, `year`), `levels` (JSON), `is_active`, `created_by`, `created_at`. One active scheme per name, compared as below (partial unique `ratingscheme_active_name_key`).
 - `levels`: 1 to 10, best first, each `{name, every_scored_at_least, scored_at_least: {subjects, score} | null, comment_subjects_not_passed_max, conduct_min}`, null for no condition, at least one condition per level. The shape of the profile's `learning_ratings`, so `ratings.py` evaluates both with one function; no lift. A student who meets no level has none.
-- **A scheme's content never changes**: the app role gets column-level `UPDATE (is_active)` and no DELETE; a change is "stop using it and create a new one", so a result shown last month stays explainable. Trigger `ratingscheme_levels_valid` checks the shape for every writer (scores 0 to 10 with one decimal, subjects 1 to 30, conduct one of the four levels, non-blank unique names).
+- **A scheme's content never changes**: the app role gets column-level `UPDATE (is_active)` and no DELETE; a change is "stop using it and create a new one", so a result shown last month stays explainable. Trigger `ratingscheme_levels_valid` checks the shape for every writer (scores 0 to 10 with one decimal, subjects 1 to 30, conduct one of the four levels, non-blank level names; trigger `ratingscheme_names_distinct` keeps them unique).
 - **Audit**: INSERT and UPDATE, nothing hidden (a scheme is configuration, no student data).
 
 ## Permissions
@@ -33,6 +33,8 @@ Row after "Configure School": none new for defining (`school.configure`: School 
 - A year scheme uses the year's conduct as shown to the School, so after a conduct exception (that year still earns no Official award). In an earlier term no year scheme is listed; a student whose `year` is null has no entry for one.
 - Without `internal_ratings.view`, `schemes` and `internal` are absent.
 - Limits the model section does not give: a level name has at most 100 characters and is unique in its scheme, `comment_subjects_not_passed_max` is 0 to 30, a scheme name is not blank (`ratingscheme_name_not_blank`).
+- Names that look the same are the same name, for level names within a scheme and for the names of active schemes: compared with whitespace collapsed and case ignored (`same_name`, `schools/imports.py`; in the database `ratingscheme_name_key`, migration 0012). The name is stored as typed. Composed and decomposed accents still count as different.
+- Migration 0012 fails and changes nothing while a School has two active schemes whose names now compare equal (stop using one, then migrate). A stored scheme whose level names now repeat stays as it is.
 - PATCH follows the other setup rows: `name`, `period` or `levels` sent with its stored value is accepted.
 - Refused levels answer 400 `{"levels": {"<position from 0>": {"<field>": [...]}}}`; a level with no condition is `non_field_errors: ["no_condition"]`, a repeated name `name: ["duplicate"]`.
 
