@@ -1,4 +1,4 @@
-/** Unsaved gradebook cells kept in this browser, so a crash or an expired session loses nothing.
+/** Unsaved gradebook cells and conduct ratings kept in this browser, so a crash or an expired session loses nothing.
  * One entry per member and gradebook (an Account has one Membership per School, and the host is the
  * School). A cell leaves the draft when the server confirms it; a draft untouched for a week is
  * dropped; an explicit sign-out removes the member's drafts (school computers are shared). */
@@ -9,6 +9,9 @@ export const DRAFT_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
 const prefixOf = (account: number) => `${PREFIX}:${location.host}:${account}:`;
 export const draftKey = (account: number, gradebook: number) => `${prefixOf(account)}${gradebook}`;
+/** A class's unsaved conduct ratings of a term, counted and cleared with the gradebook drafts. */
+export const conductDraftKey = (account: number, schoolClass: number, term: number) =>
+  `${prefixOf(account)}conduct-${schoolClass}-${term}`;
 
 /** The saved edits, or null when there is none, it is older than a week, or it is unreadable. */
 export function readDraft(key: string): Record<string, DraftEdit> | null {

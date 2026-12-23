@@ -1061,7 +1061,7 @@ test("signing out removes this person's drafts and keeps another person's", asyn
   });
   fireEvent.click(await screen.findByRole("button", { name: "Đăng xuất" }));
   await waitFor(() => expect(history.location.pathname).toBe("/login"));
-  expect(String(confirm.mock.calls[0]?.[0])).toContain("Còn 2 ô điểm chưa lưu");
+  expect(String(confirm.mock.calls[0]?.[0])).toContain("Còn 2 ô chưa lưu");
   expect(localStorage.getItem(mine)).toBeNull();
   expect(localStorage.getItem(draftKey(ME.account.id, 9))).toBeNull();
   expect(localStorage.getItem(other)).not.toBeNull();

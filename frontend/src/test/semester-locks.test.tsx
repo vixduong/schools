@@ -61,6 +61,8 @@ function ENTRY(over: Record<string, unknown> = {}) {
       SUBJECT(7, "Sử", "draft", 10),
     ],
     can: ["lock"],
+    closed: false,
+    unrated: 0,
     ...over,
   };
 }
@@ -320,4 +322,34 @@ test("without the action there is no nav link and no list is asked for", async (
   expect(await screen.findByText("Bạn không có quyền khóa học kỳ.")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Khóa học kỳ" })).not.toBeInTheDocument();
   expect(listed(calls)).toEqual([]);
+});
+
+test("a term closed by a later term's lock says so and offers no Khóa", async () => {
+  await openLocks({ entry: ENTRY({ closed: true, can: [] }) });
+  const row = (await screen.findByRole("button", { name: "Lớp 7A" })).closest("tr") as HTMLElement;
+  expect(row).toHaveTextContent("Đã khóa theo học kỳ sau");
+  expect(row).not.toHaveTextContent("Chưa khóa");
+  expect(screen.queryByRole("button", { name: "Khóa lớp 7A" })).not.toBeInTheDocument();
+});
+
+test("the lock dialog warns of students without a conduct rating", async () => {
+  await openLocks({ entry: ENTRY({ unrated: 3 }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Khóa lớp 7A" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("Còn 3 học sinh chưa xếp loại rèn luyện");
+  expect(within(dialog).getByRole("button", { name: "Khóa học kỳ" })).toBeEnabled();
+});
+
+test("no warning when everyone is rated", async () => {
+  await openLocks();
+  fireEvent.click(await screen.findByRole("button", { name: "Khóa lớp 7A" }));
+  expect(await screen.findByRole("dialog")).not.toHaveTextContent("rèn luyện");
+});
+
+test("each class leads to its conduct sheet of the term for a member who may read it", async () => {
+  await openLocks({ me: member("semester.lock", "conduct.rate") });
+  expect(await screen.findByRole("link", { name: "Rèn luyện lớp 7A" })).toHaveAttribute(
+    "href",
+    "/classes/5/conduct?term=2",
+  );
 });

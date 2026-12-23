@@ -72,6 +72,12 @@ As built (where the text above was silent or could not be followed):
 - Locked: read only, "Học kỳ đã khóa". Principal board: read only, and in semester 2 a **Xếp loại lại sau rèn luyện hè** action on a Chưa đạt year, with level and reason.
 - Entry points: the teacher home beside "Chuyên cần lớp chủ nhiệm"; for the board, each class on `/semester-locks`. The lock dialog says "Còn 3 học sinh chưa xếp loại rèn luyện" when `unrated` > 0.
 
+As built (Part B):
+
+- A teacher may not read `setup/terms/` or `setup/classes/` (`school.configure`), and the sheet carries neither. Their class name and term picker come from `gradebooks/?school_class=`, so only a term with an opened gradebook can be picked (and semester 1 entered as the previous School's only when it has one); a class with no gradebook says so. The board reads the setup lists. `GET conduct/` answering `class_name` and `terms` would replace this.
+- The exception action is also offered on a year an exception already changed, to correct or undo it.
+- Unsaved ratings are kept as a draft in the browser, as gradebook cells are; the sign-out prompt counts both as "ô".
+
 ## Checks
 
 1. `make check` green; new tests seen failing first.

@@ -116,13 +116,20 @@ function Screen() {
             </ol>
           )}
           {homerooms.map((role) => (
-            <p key={role.id} className="mt-6">
+            <p key={role.id} className="mt-6 flex flex-wrap gap-x-6 gap-y-2">
               <Link
                 to="/classes/$classId/attendance"
                 params={{ classId: String(role.school_class) }}
                 className="underline underline-offset-4"
               >
                 Chuyên cần lớp chủ nhiệm
+              </Link>
+              <Link
+                to="/classes/$classId/conduct"
+                params={{ classId: String(role.school_class) }}
+                className="underline underline-offset-4"
+              >
+                Rèn luyện lớp chủ nhiệm
               </Link>
             </p>
           ))}

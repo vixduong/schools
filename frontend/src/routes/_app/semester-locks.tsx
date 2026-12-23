@@ -47,6 +47,8 @@ function Screen() {
 }
 
 function Locks() {
+  const { data: me } = useSuspenseQuery(meQuery);
+  const conduct = reach(me, "conduct.rate") !== undefined;
   const terms = useQuery(termsQuery);
   const years = useQuery(yearsQuery);
   const [picked, setPicked] = useState<number>();
@@ -117,7 +119,12 @@ function Locks() {
             </tr>
           </thead>
           {classes.data.map((entry) => (
-            <ClassRows key={`${term.id}-${entry.school_class}`} term={term} entry={entry} />
+            <ClassRows
+              key={`${term.id}-${entry.school_class}`}
+              term={term}
+              entry={entry}
+              conduct={conduct}
+            />
           ))}
         </table>
       )}
@@ -150,7 +157,15 @@ const ASK: Record<SemesterAction, { description: string; confirm: string }> = {
 };
 
 /** One class: its row, its subjects when opened, and the dialog of the step the server offers. */
-function ClassRows({ term, entry }: { term: Term; entry: SemesterLock }) {
+function ClassRows({
+  term,
+  entry,
+  conduct,
+}: {
+  term: Term;
+  entry: SemesterLock;
+  conduct: boolean; // the member may read the class's conduct sheet
+}) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState<SemesterAction | null>(null);
@@ -217,7 +232,13 @@ function ClassRows({ term, entry }: { term: Term; entry: SemesterLock }) {
     : "Chưa có môn nào cần duyệt";
   const state = (
     <>
-      {entry.locked ? <span className="font-semibold">Đã khóa</span> : "Chưa khóa"}
+      {entry.locked ? (
+        <span className="font-semibold">Đã khóa</span>
+      ) : entry.closed ? (
+        <span className="font-semibold">Đã khóa theo học kỳ sau</span>
+      ) : (
+        "Chưa khóa"
+      )}
       {locked && (
         <span className="text-ink-3">
           {" "}
@@ -243,6 +264,17 @@ function ClassRows({ term, entry }: { term: Term; entry: SemesterLock }) {
             <Chevron aria-hidden="true" className="size-4 shrink-0" />
             Lớp {entry.class_name}
           </Button>
+          {conduct && (
+            <Link
+              to="/classes/$classId/conduct"
+              params={{ classId: String(entry.school_class) }}
+              search={{ term: term.id }}
+              aria-label={`Rèn luyện lớp ${entry.class_name}`}
+              className="block w-fit pl-6 underline underline-offset-4"
+            >
+              Rèn luyện
+            </Link>
+          )}
           {/* On a phone the two middle columns sit under the name, so the table reads as a list. */}
           <div className="grid gap-0.5 pl-6 sm:hidden">
             <p className="tabular-nums">{count}</p>
@@ -359,6 +391,11 @@ function ClassRows({ term, entry }: { term: Term; entry: SemesterLock }) {
                 ))}
               </ul>
             </div>
+          )}
+          {asking === "lock" && entry.unrated > 0 && (
+            <p className="text-sm font-semibold">
+              Còn {entry.unrated} học sinh chưa xếp loại rèn luyện.
+            </p>
           )}
           <FormError message={failure} />
           <DialogFooter>

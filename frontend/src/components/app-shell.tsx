@@ -23,13 +23,11 @@ export function AppShell() {
   // Only a confirmed sign-out leaves the screen: on a shared computer a failed one must not look
   // like success while the session is still live.
   async function signOut() {
-    // Signing out removes this person's unsaved gradebook cells from the browser: ask first.
+    // Signing out removes this person's unsaved cells from the browser: ask first.
     const waiting = countDrafts(me.account.id);
     if (
       waiting > 0 &&
-      !window.confirm(
-        `Còn ${waiting} ô điểm chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?`,
-      )
+      !window.confirm(`Còn ${waiting} ô chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?`)
     )
       return;
     const { response } = await api.POST("/api/auth/logout/").catch(() => ({ response: null }));
