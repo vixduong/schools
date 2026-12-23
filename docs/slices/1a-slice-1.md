@@ -29,7 +29,7 @@ A clash is answered 400 `{"constraint": [<name>], "clash": {weekday, bell_period
 
 ## Screens
 
-- **`/timetable`** (School admin, principal board read only): pick the year and a class; a grid with bell periods as rows (morning, then afternoon) and Thứ 2 to Thứ 7 as columns; each cell picks a subject, then a teacher (only those with a subject-teacher Role Assignment for that subject × class), then a room; "Áp dụng từ ngày" and Lưu. A clash shows as one red-ink message naming the other entry. The bell schedule is a small table above the grid (session, number, start, end). Navigation link only for members who may read it.
+- **`/timetable`** (School admin, principal board read only): pick the year and a class; a grid with bell periods as rows (morning, then afternoon) and Thứ 2 to Thứ 7 as columns; the week reads as text, and pressing a period opens its form: a subject (one nobody teaches in the class is named, not offered), then a teacher (only those with a subject-teacher Role Assignment for that subject × class), then a room; "Áp dụng từ ngày" and Lưu. A clash shows as one red-ink message naming the other entry, and its period is marked. Phones show one day at a time. The bell schedule is a folded table below the grid (session, number, start, end), open while it has no periods. Navigation link only for members who may read it.
 - **`/` (teacher home)**: the left column "Hôm nay" lists today's periods (time, class, subject, room), with the current period on the `--color-select` wash; an empty state when none. The attendance result and the "Điểm danh" action arrive in slice 2; "Cần cô xử lý" arrives in slice 3.
 
 ## Not in this slice

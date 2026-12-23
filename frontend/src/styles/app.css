@@ -5,7 +5,8 @@
 
 @custom-variant dark (&:is([data-mode="dark"] *));
 
-:root {
+/* Again on a dark part of a light page (the timetable's board), or it would inherit light values. */
+:root, [data-mode="dark"] {
   --background: var(--color-paper); --foreground: var(--color-ink);
   --card: var(--color-paper-2); --card-foreground: var(--color-ink);
   --popover: var(--color-paper-2); --popover-foreground: var(--color-ink);
@@ -89,6 +90,18 @@
   z-index: -1;
   mask: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.7) 55%, #000);
 }
+
+/* The timetable's blackboard: a wooden frame, and six sticks of chalk to tell subjects apart. */
+.board {
+  padding: 10px;
+  background: oklch(60% 0.095 60);
+  box-shadow: 6px 8px 0 var(--shade);
+  --nib: url("../art/swipe.webp");
+  --chalk-0: oklch(95% 0.015 95); --chalk-1: oklch(89% 0.12 95); --chalk-2: oklch(84% 0.085 10);
+  --chalk-3: oklch(86% 0.075 230); --chalk-4: oklch(88% 0.1 145); --chalk-5: oklch(84% 0.095 60);
+}
+
+.board > * { outline: 1.5px solid oklch(27% 0.03 50); }
 
 /* The sign-in form is a page of an exercise book: ruled, with its red margin. */
 .auth-card {

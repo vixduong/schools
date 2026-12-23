@@ -48,6 +48,10 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
 
   const [pickedYear, setPickedYear] = useState<number>();
   const [pickedClass, setPickedClass] = useState<number>();
+  const [unsaved, setUnsaved] = useState(0);
+  /** Another class or year opens another week: ask before dropping periods not saved yet. */
+  const mayLeave = () =>
+    unsaved === 0 || window.confirm(`${unsaved} tiết đã đổi chưa được lưu và sẽ mất. Vẫn chuyển?`);
   const today = new Date().toLocaleDateString("sv"); // yyyy-mm-dd, local
   const year =
     pickedYear ??
@@ -63,8 +67,9 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
     enabled: schoolClass !== undefined,
   });
 
-  const loading = [years, classes, subjects, rooms, assignments, people].some((q) => q.isPending);
-  const failed = [years, classes, subjects, rooms, assignments, people].some((q) => q.isError);
+  const all = [years, classes, subjects, rooms, assignments, people, periods, entries];
+  const loading = all.some((q) => q.isLoading);
+  const failed = all.some((q) => q.isError);
 
   return (
     <section className="grid gap-8">
@@ -72,7 +77,7 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
         title="Thời khóa biểu"
         lead={
           canEdit
-            ? "Xếp một tuần cho mỗi lớp rồi áp dụng từ một ngày; tuần cũ vẫn được giữ."
+            ? "Chạm vào một tiết để sửa. Tuần mới áp dụng từ ngày bạn chọn, tuần cũ vẫn được giữ."
             : "Thời khóa biểu của các lớp, chỉ để xem."
         }
         art="timetable"
@@ -89,25 +94,12 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
       {year !== undefined && (
         <>
           <div className="flex flex-wrap gap-4">
-            <Field id="school-year" label="Năm học">
-              <NativeSelect
-                id="school-year"
-                value={year}
-                onChange={(e) => setPickedYear(Number(e.target.value))}
-              >
-                {years.data?.map((y) => (
-                  <option key={y.id} value={y.id}>
-                    {y.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
             <Field id="school-class" label="Lớp">
               <NativeSelect
                 id="school-class"
                 value={schoolClass ?? ""}
                 disabled={yearClasses.length === 0}
-                onChange={(e) => setPickedClass(Number(e.target.value))}
+                onChange={(e) => mayLeave() && setPickedClass(Number(e.target.value))}
               >
                 {yearClasses.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -116,10 +108,20 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
                 ))}
               </NativeSelect>
             </Field>
+            <Field id="school-year" label="Năm học">
+              <NativeSelect
+                id="school-year"
+                value={year}
+                onChange={(e) => mayLeave() && setPickedYear(Number(e.target.value))}
+              >
+                {years.data?.map((y) => (
+                  <option key={y.id} value={y.id}>
+                    {y.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
           </div>
-          {periods.data && (
-            <BellSchedule periods={periods.data} schoolYear={year} canEdit={canEdit} />
-          )}
           {yearClasses.length === 0 && classes.data && (
             <p className="italic text-ink-3">Năm học này chưa có lớp nào.</p>
           )}
@@ -142,8 +144,12 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
                 people={people.data}
                 classNames={new Map(classes.data?.map((c) => [c.id, c.name]))}
                 canEdit={canEdit}
+                onUnsaved={setUnsaved}
               />
             )}
+          {periods.data && (
+            <BellSchedule key={year} periods={periods.data} schoolYear={year} canEdit={canEdit} />
+          )}
         </>
       )}
     </section>

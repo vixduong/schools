@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { ChevronDown } from "lucide-react";
+import { useRef, useState } from "react";
 import { api } from "@/api/client";
 import { type BellPeriod, bellPeriodsQuery } from "@/api/timetable";
 import {
@@ -15,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { FormFailure, refusal } from "@/lib/messages";
 import { hhmm, inSchoolOrder, periodName, SESSIONS } from "@/lib/timetable";
+import { cn } from "@/lib/utils";
 
 const GENERIC = "Không lưu được giờ học. Kiểm tra giờ bắt đầu và giờ kết thúc rồi thử lại.";
 
@@ -40,11 +42,14 @@ function TimesForm({
   period,
   schoolYear,
   canEdit,
+  labelled = true,
 }: {
   id: string;
   period?: BellPeriod;
   schoolYear: number;
   canEdit: boolean;
+  /** Whether the field labels show; under the first row they are read out only. */
+  labelled?: boolean;
 }) {
   const queryClient = useQueryClient();
   const form = useRef<HTMLFormElement>(null);
@@ -72,7 +77,10 @@ function TimesForm({
     <form
       ref={form}
       aria-label={period ? periodName(period) : "Thêm tiết"}
-      className="grid items-start gap-2 max-w-3xl sm:grid-cols-[10rem_1fr_1fr_auto]"
+      className={cn(
+        "grid items-end gap-2 sm:grid-cols-[10rem_1fr_1fr_7rem]",
+        !labelled && "sm:[&_label]:sr-only",
+      )}
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -85,7 +93,7 @@ function TimesForm({
       }}
     >
       {period ? (
-        <span className="self-center font-semibold">{periodName(period)}</span>
+        <span className="font-semibold sm:py-1.5">{periodName(period)}</span>
       ) : (
         <div className="flex gap-2">
           <NativeSelect name="session" aria-label="Buổi">
@@ -131,14 +139,17 @@ function TimesForm({
           {period ? "Lưu giờ" : "Thêm tiết"}
         </Button>
       )}
-      <div className="sm:col-span-4">
-        <FormError message={formMessage(save.error)} />
-      </div>
+      {save.error && (
+        <div className="sm:col-span-4">
+          <FormError message={formMessage(save.error)} />
+        </div>
+      )}
     </form>
   );
 }
 
-/** The bell schedule of a school year, above the grid: one row per period, times editable. */
+/** The bell schedule of a school year, under the week: set once a year, so it stays folded once
+ * there are periods. */
 export function BellSchedule({
   periods,
   schoolYear,
@@ -148,27 +159,45 @@ export function BellSchedule({
   schoolYear: number;
   canEdit: boolean;
 }) {
+  const [startsOpen] = useState(periods.length === 0);
+  const ordered = inSchoolOrder(periods);
+  const [first, last] = [ordered[0], ordered.at(-1)];
   return (
-    <section aria-labelledby="bell-schedule" className="grid gap-3">
-      <h2 id="bell-schedule" className="font-serif text-2xl font-bold">
-        Giờ học
-      </h2>
-      {periods.length === 0 && (
-        <p className="italic text-ink-3">
-          Chưa có tiết nào trong năm học này.
-          {canEdit ? " Thêm các tiết dưới đây rồi xếp thời khóa biểu." : ""}
-        </p>
-      )}
-      {inSchoolOrder(periods).map((period) => (
-        <TimesForm
-          key={`${period.id}-${period.starts_at}-${period.ends_at}`}
-          id={`bell-${period.id}`}
-          period={period}
-          schoolYear={schoolYear}
-          canEdit={canEdit}
-        />
-      ))}
-      {canEdit && <TimesForm id="bell-new" schoolYear={schoolYear} canEdit />}
-    </section>
+    <details open={startsOpen} className="group max-w-3xl">
+      <summary className="flex w-fit cursor-pointer flex-wrap items-baseline gap-x-4 rounded-md">
+        <h2 className="font-serif text-2xl font-bold underline decoration-1 underline-offset-8">
+          Giờ học
+        </h2>
+        <ChevronDown size={18} aria-hidden="true" className="self-center group-open:rotate-180" />
+        {first && last && (
+          <span className="text-sm tabular-nums text-ink-3">
+            {ordered.length} tiết, từ {hhmm(first.starts_at)} đến {hhmm(last.ends_at)}
+          </span>
+        )}
+      </summary>
+      <div className="grid gap-3 pt-5">
+        {!first && (
+          <p className="italic text-ink-3">
+            Chưa có tiết nào trong năm học này.
+            {canEdit ? " Thêm các tiết dưới đây rồi xếp thời khóa biểu." : ""}
+          </p>
+        )}
+        {ordered.map((period, i) => (
+          <TimesForm
+            key={`${period.id}-${period.starts_at}-${period.ends_at}`}
+            id={`bell-${period.id}`}
+            period={period}
+            schoolYear={schoolYear}
+            canEdit={canEdit}
+            labelled={i === 0}
+          />
+        ))}
+        {canEdit && (
+          <div className="border-t border-border pt-4">
+            <TimesForm id="bell-new" schoolYear={schoolYear} canEdit />
+          </div>
+        )}
+      </div>
+    </details>
   );
 }

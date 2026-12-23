@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { type BellPeriod, classTimetableQuery, type TimetableEntry } from "@/api/timetable";
@@ -11,20 +11,24 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
+import {
+  type Cell,
+  chalkOf,
+  type Person,
+  type Room,
+  type Subject,
+  TimetableSlot,
+} from "@/components/timetable-slot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { viDate } from "@/lib/attendance";
 import { FormFailure, refusal } from "@/lib/messages";
-import { hhmm, inSchoolOrder, periodName, WEEKDAYS } from "@/lib/timetable";
+import { hhmm, inSchoolOrder, periodName, SESSIONS, WEEKDAYS } from "@/lib/timetable";
+import { cn } from "@/lib/utils";
 
-type Subject = components["schemas"]["Subject"];
-type Room = components["schemas"]["Room"];
 type Assignment = components["schemas"]["RoleAssignmentSetup"];
-type Person = components["schemas"]["Membership"];
-
-/** One cell of the draft: ids as the `<select>`s hold them ("" for none). */
-type Cell = { subject: string; teacher: string; room: string };
-const EMPTY: Cell = { subject: "", teacher: "", room: "" };
+type Week = Record<string, Cell>;
+const BREAK_MINUTES = 15; // a gap this long between two periods is the recess
 const keyOf = (weekday: number, bellPeriod: number) => `${weekday}-${bellPeriod}`;
 
 const GENERIC = "Không lưu được thời khóa biểu. Kiểm tra mạng rồi thử lại.";
@@ -80,9 +84,14 @@ function tomorrow() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** The week of one class: bell periods as rows, Thứ 2 to Thứ 7 as columns; each cell picks a
- * subject, then a teacher who teaches it in this class, then a room. `entries` are the ones in
- * force today; the grid is applied from "Áp dụng từ ngày". */
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const sameCell = (a?: Cell, b?: Cell) =>
+  a?.subject === b?.subject && a?.teacher === b?.teacher && a?.room === b?.room;
+
+/** The week of one class on the blackboard: bell periods as rows, Thứ 2 to Thứ 7 as columns (one
+ * day at a time on a phone). It reads as text; pressing a period opens its subject, a teacher who
+ * teaches it in this class, and a room. `entries` are the ones in force today; the week is applied
+ * from "Áp dụng từ ngày". `onUnsaved` hears how many periods differ from the last saved week. */
 export function TimetableGrid({
   schoolClass,
   className,
@@ -94,6 +103,7 @@ export function TimetableGrid({
   people,
   classNames,
   canEdit,
+  onUnsaved,
 }: {
   schoolClass: number;
   className: string;
@@ -105,10 +115,11 @@ export function TimetableGrid({
   people: Person[];
   classNames: Map<number, string>;
   canEdit: boolean;
+  onUnsaved: (periods: number) => void;
 }) {
   const queryClient = useQueryClient();
   const form = useRef<HTMLFormElement>(null);
-  const [draft, setDraft] = useState<Record<string, Cell>>(() =>
+  const [saved, setSaved] = useState<Week>(() =>
     Object.fromEntries(
       entries.map((e) => [
         keyOf(e.weekday, e.bell_period),
@@ -120,8 +131,22 @@ export function TimetableGrid({
       ]),
     ),
   );
-  const [incomplete, setIncomplete] = useState(false);
+  const [draft, setDraft] = useState(saved);
+  const [refused, setRefused] = useState<string[]>([]);
   const [from, setFrom] = useState(tomorrow);
+  const today = new Date().getDay() || 7;
+  const [day, setDay] = useState(today === 7 ? 1 : today); // the one a phone shows
+
+  const changed = new Set(
+    Object.keys({ ...saved, ...draft }).filter((key) => !sameCell(saved[key], draft[key])),
+  );
+  useEffect(() => {
+    onUnsaved(changed.size);
+    return () => onUnsaved(0);
+  }, [onUnsaved, changed.size]);
+  const counts = new Map<string, number>();
+  for (const { subject } of Object.values(draft))
+    counts.set(subject, (counts.get(subject) ?? 0) + 1);
 
   const personName = (id: number) => people.find((p) => p.id === id)?.display_name ?? `#${id}`;
   const names = (kind: "class" | "subject" | "teacher" | "room" | "slot", id: number) => {
@@ -160,14 +185,20 @@ export function TimetableGrid({
     return people.filter((p) => p.status === "active" && ids.has(p.id));
   };
 
+  /** Mark the periods a save was refused for, and show the first one's day on a phone. */
+  function refuse(keys: string[]) {
+    setRefused(keys);
+    const [weekday] = keys[0]?.split("-") ?? [];
+    if (weekday) setDay(Number(weekday));
+  }
+
   const save = useMutation({
-    mutationFn: async (validFrom: string) => {
-      const slots = Object.entries(draft).filter(([, cell]) => cell.subject || cell.teacher);
-      if (slots.some(([, cell]) => !cell.subject || !cell.teacher)) {
-        setIncomplete(true);
-        throw new FormFailure("Chọn cả môn và giáo viên cho mỗi ô đã điền.", {});
-      }
-      setIncomplete(false);
+    mutationFn: async ({ validFrom, week }: { validFrom: string; week: Week }) => {
+      const slots = Object.entries(week);
+      const unassigned = slots.filter(([, cell]) => !cell.teacher).map(([key]) => key);
+      refuse(unassigned);
+      if (unassigned.length)
+        throw new FormFailure("Chọn giáo viên cho các tiết được đánh dấu rồi lưu lại.", {});
       const { response, error } = await api.POST("/api/setup/classes/{id}/timetable/", {
         params: { path: { id: schoolClass } },
         body: {
@@ -184,24 +215,54 @@ export function TimetableGrid({
           }),
         },
       });
-      if (!response.ok) throw replaceFailure(response.status, error, names);
+      if (!response.ok) {
+        const clash = (error as { clash?: Clash } | undefined)?.clash;
+        if (clash) refuse([keyOf(clash.weekday, clash.bell_period)]);
+        throw replaceFailure(response.status, error, names);
+      }
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: classTimetableQuery(schoolClass).queryKey }),
+    onSuccess: (_, { week }) => {
+      setSaved(week);
+      return queryClient.invalidateQueries({ queryKey: classTimetableQuery(schoolClass).queryKey });
+    },
   });
   useFocusRefused(form, save.error);
 
-  function change(key: string, patch: Partial<Cell>) {
-    setDraft((d) => ({ ...d, [key]: { ...(d[key] ?? EMPTY), ...patch } }));
+  function change(key: string, cell: Cell | undefined) {
+    setRefused((keys) => keys.filter((k) => k !== key));
+    setDraft((week) => {
+      const next = { ...week };
+      if (cell) next[key] = cell;
+      else delete next[key];
+      return next;
+    });
+  }
+
+  /** A subject put in a period brings its teacher when there is only one, and an empty period
+   * takes the room the class sits in most. */
+  function pick(key: string, subject: string) {
+    const [teacher, another] = teachersOf(subject);
+    const sits = (id: number) =>
+      Object.values(draft).filter((cell) => cell.room === String(id)).length;
+    const usual = rooms
+      .filter((r) => r.is_active && sits(r.id) > 0)
+      .sort((a, b) => sits(b.id) - sits(a.id))[0];
+    change(key, {
+      subject,
+      teacher: teacher && !another ? String(teacher.id) : "",
+      room: draft[key]?.room ?? (usual ? String(usual.id) : ""),
+    });
   }
 
   if (periods.length === 0)
     return (
       <p className="italic text-ink-3">
-        Chưa có tiết nào để xếp. Thêm các tiết ở bảng giờ học phía trên.
+        Chưa có tiết nào để xếp.{canEdit ? " Thêm các tiết ở phần Giờ học bên dưới." : ""}
       </p>
     );
 
+  const ordered = inSchoolOrder(periods);
+  const total = Object.keys(draft).length;
   return (
     <form
       ref={form}
@@ -209,126 +270,189 @@ export function TimetableGrid({
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate(from);
+        save.mutate({ validFrom: from, week: draft });
       }}
     >
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[60rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-border text-left">
-              <th scope="col" className="w-24 p-2 font-semibold">
-                Tiết
-              </th>
-              {WEEKDAYS.map((day) => (
-                <th key={day.number} scope="col" className="p-2 font-semibold">
-                  {day.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {inSchoolOrder(periods).map((period) => (
-              <tr key={period.id} className="border-b border-border align-top">
-                <th scope="row" className="p-2 text-left font-normal">
-                  <span className="font-semibold">{periodName(period)}</span>
-                  <br />
-                  <span className="tabular-nums text-ink-3">
-                    {hhmm(period.starts_at)}–{hhmm(period.ends_at)}
-                  </span>
-                </th>
-                {WEEKDAYS.map((day) => {
-                  const key = keyOf(day.number, period.id);
-                  const cell = draft[key] ?? EMPTY;
-                  const label = `${day.label}, ${periodName(period)}`;
-                  const teachers = cell.subject ? teachersOf(cell.subject) : [];
-                  return (
-                    <td key={day.number} className="p-1">
-                      <div className="grid gap-1">
-                        <NativeSelect
-                          aria-label={`Môn, ${label}`}
-                          value={cell.subject}
-                          disabled={!canEdit}
-                          aria-invalid={
-                            incomplete && !cell.subject && cell.teacher ? true : undefined
-                          }
-                          onChange={(e) => change(key, { subject: e.target.value, teacher: "" })}
-                        >
-                          <option value="">Môn</option>
-                          {subjects
-                            .filter((s) => s.is_active || String(s.id) === cell.subject)
-                            .map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name}
-                              </option>
-                            ))}
-                        </NativeSelect>
-                        <NativeSelect
-                          aria-label={`Giáo viên, ${label}`}
-                          value={cell.teacher}
-                          disabled={!canEdit || !cell.subject}
-                          aria-invalid={
-                            incomplete && cell.subject && !cell.teacher ? true : undefined
-                          }
-                          onChange={(e) => change(key, { teacher: e.target.value })}
-                        >
-                          <option value="">Giáo viên</option>
-                          {teachers.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.display_name}
-                            </option>
-                          ))}
-                          {cell.teacher && !teachers.some((p) => String(p.id) === cell.teacher) && (
-                            <option value={cell.teacher}>{personName(Number(cell.teacher))}</option>
-                          )}
-                        </NativeSelect>
-                        <NativeSelect
-                          aria-label={`Phòng, ${label}`}
-                          value={cell.room}
-                          disabled={!canEdit}
-                          onChange={(e) => change(key, { room: e.target.value })}
-                        >
-                          <option value="">Phòng</option>
-                          {rooms
-                            .filter((r) => r.is_active || String(r.id) === cell.room)
-                            .map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.name}
-                              </option>
-                            ))}
-                        </NativeSelect>
-                      </div>
-                    </td>
-                  );
-                })}
-              </tr>
+      <div className="board sketch">
+        <div
+          data-mode="dark"
+          className="grid gap-3 bg-background px-3 py-4 text-foreground sm:px-5 sm:py-5"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6">
+            <h2 id="week" className="font-serif text-3xl font-bold">
+              Lớp {className}
+            </h2>
+            <p className="text-sm tabular-nums text-ink-3">
+              {total ? `${total} tiết một tuần` : "Chưa xếp tiết nào"}
+            </p>
+          </div>
+          <fieldset className="grid grid-cols-6 gap-1 md:hidden">
+            <legend className="sr-only">Ngày</legend>
+            {WEEKDAYS.map((d) => (
+              <button
+                key={d.number}
+                type="button"
+                aria-label={d.label}
+                aria-pressed={d.number === day}
+                className="h-11 rounded-[var(--radius-hand)] border-[1.5px] border-input text-sm font-semibold aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                onClick={() => setDay(d.number)}
+              >
+                T{d.number + 1}
+              </button>
             ))}
-          </tbody>
-        </table>
+          </fieldset>
+          <table aria-labelledby="week" className="h-px w-full table-fixed border-collapse text-sm">
+            <thead>
+              <tr className="text-left">
+                <th scope="col" className="w-24 p-2 font-semibold">
+                  Tiết
+                </th>
+                {WEEKDAYS.map((d) => (
+                  <th
+                    key={d.number}
+                    scope="col"
+                    aria-current={d.number === today ? "date" : undefined}
+                    className={cn("px-3.5 py-2 font-semibold", d.number !== day && "max-md:hidden")}
+                  >
+                    <span className={cn(d.number === today && "pen-under pb-1.5 text-primary")}>
+                      {d.label}
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            {SESSIONS.map((session) => {
+              const rows = ordered.filter((p) => p.session === session.value);
+              if (!rows.length) return null;
+              return (
+                <tbody key={session.value}>
+                  <tr>
+                    <th
+                      scope="rowgroup"
+                      colSpan={2}
+                      className="px-2 pt-4 pb-1 text-left font-serif text-xl font-bold"
+                    >
+                      Buổi {session.label.toLowerCase()}
+                    </th>
+                  </tr>
+                  {rows.map((period, i) => {
+                    const before = rows[i - 1];
+                    const gap = before ? minutes(period.starts_at) - minutes(before.ends_at) : 0;
+                    const hours = `${hhmm(period.starts_at)}–${hhmm(period.ends_at)}`;
+                    return (
+                      <Fragment key={period.id}>
+                        {gap >= BREAK_MINUTES && (
+                          <tr aria-hidden="true" className="border-t border-border">
+                            <td colSpan={2} className="px-2 py-1 text-xs text-ink-3 italic">
+                              Ra chơi {gap} phút
+                            </td>
+                          </tr>
+                        )}
+                        <tr className="border-t border-border align-top">
+                          <th scope="row" className="px-2 py-3 text-left font-normal">
+                            <span className="font-semibold">Tiết {period.number}</span>
+                            <span className="block text-xs whitespace-nowrap tabular-nums text-ink-3">
+                              {hours}
+                            </span>
+                          </th>
+                          {WEEKDAYS.map((d) => {
+                            const key = keyOf(d.number, period.id);
+                            const cell = draft[key];
+                            return (
+                              <td
+                                key={d.number}
+                                className={cn("h-full p-1", d.number !== day && "max-md:hidden")}
+                              >
+                                <TimetableSlot
+                                  label={`${d.label}, ${periodName(period)}`}
+                                  hours={hours}
+                                  cell={cell}
+                                  names={{
+                                    subject: cell ? names("subject", Number(cell.subject)) : "",
+                                    teacher: cell?.teacher ? personName(Number(cell.teacher)) : "",
+                                    room: cell?.room ? names("room", Number(cell.room)) : "",
+                                  }}
+                                  changed={changed.has(key)}
+                                  refused={refused.includes(key)}
+                                  subjects={subjects}
+                                  teachersOf={teachersOf}
+                                  rooms={rooms}
+                                  counts={counts}
+                                  canEdit={canEdit}
+                                  onPick={(subject) => pick(key, subject)}
+                                  onChange={(next) => change(key, next)}
+                                />
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              );
+            })}
+          </table>
+          {total > 0 && (
+            <ul
+              aria-label="Số tiết mỗi môn trong tuần"
+              className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border pt-3 text-sm"
+            >
+              {subjects
+                .filter((s) => counts.has(String(s.id)))
+                .map((s) => (
+                  <li key={s.id} className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-5 rounded-full"
+                      style={{ background: chalkOf(s.id) }}
+                    />
+                    {s.name}
+                    <span className="tabular-nums text-ink-3">{counts.get(String(s.id))} tiết</span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </div>
       </div>
       {canEdit && (
-        <div className="grid max-w-sm gap-4">
-          <Field
-            id="valid_from"
-            label="Áp dụng từ ngày"
-            error={fieldError(save.error, "valid_from")}
-          >
-            <Input
-              id="valid_from"
-              name="valid_from"
-              type="date"
-              lang="vi"
-              required
-              min={tomorrow()}
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              {...invalidProps(save.error, "valid_from")}
-            />
-          </Field>
+        <div
+          className={cn(
+            "grid gap-3 py-3",
+            (changed.size > 0 || save.error) &&
+              "sticky bottom-0 z-[var(--z-raised)] -mx-2 border-t-[1.5px] px-2 border-foreground bg-background",
+          )}
+        >
           <FormError message={formMessage(save.error)} />
-          {save.isSuccess && <p role="status">Đã lưu thời khóa biểu.</p>}
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending ? "Đang lưu…" : "Lưu"}
-          </Button>
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+            <Field
+              id="valid_from"
+              label="Áp dụng từ ngày"
+              error={fieldError(save.error, "valid_from")}
+            >
+              <Input
+                id="valid_from"
+                name="valid_from"
+                type="date"
+                lang="vi"
+                required
+                min={tomorrow()}
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+                {...invalidProps(save.error, "valid_from")}
+              />
+            </Field>
+            <Button type="submit" disabled={save.isPending}>
+              {save.isPending ? "Đang lưu…" : "Lưu"}
+            </Button>
+            <p role="status" className="py-1.5 text-sm text-ink-3">
+              {changed.size > 0
+                ? `${changed.size} tiết đã đổi, chưa lưu.`
+                : save.isSuccess
+                  ? `Đã lưu thời khóa biểu, áp dụng từ ${viDate(save.variables.validFrom)}.`
+                  : "Chưa có thay đổi."}
+            </p>
+          </div>
         </div>
       )}
     </form>
