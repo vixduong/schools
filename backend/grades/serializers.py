@@ -36,9 +36,9 @@ class ScoreValueField(serializers.JSONField):
 
 
 class CellInputSerializer(serializers.Serializer):
-    """One cell to save: a scored subject's `value`, a comment-only subject's `result`, neither
-    to clear it. `expected` is the id of the cell's current entry as the client last saw it (null
-    for an empty cell)."""
+    """One cell to save: a scored subject's `value`, a comment-only subject's `result`, at Primary
+    a test's `value` or a level's `result`, neither to clear it. `expected` is the id of the cell's
+    current entry as the client last saw it (null for an empty cell)."""
 
     column = serializers.IntegerField()
     student = serializers.IntegerField()
@@ -85,7 +85,15 @@ class CellErrorSerializer(serializers.Serializer):
     column = serializers.IntegerField()
     student = serializers.IntegerField()
     code = serializers.ChoiceField(
-        choices=["conflict", "out_of_range", "too_many_decimals", "wrong_form", "not_enrolled"]
+        choices=[
+            "conflict",
+            "out_of_range",
+            "too_many_decimals",
+            "wrong_form",
+            "not_enrolled",
+            "not_a_level",
+            "not_a_test_score",
+        ]
     )
     current = CurrentEntrySerializer(allow_null=True)
 
@@ -210,10 +218,19 @@ class AverageSerializer(serializers.Serializer):
 
 
 class RowAveragesSerializer(serializers.Serializer):
-    """`year` is null outside a semester 2 gradebook."""
+    """`year` is null outside a semester 2 gradebook; a Primary row has no averages at all."""
 
     semester = AverageSerializer()
     year = AverageSerializer(allow_null=True)
+
+
+class StudentCommentSerializer(serializers.Serializer):
+    """A student's current comment in a Primary gradebook; a blank `text` is a cleared one."""
+
+    id = serializers.IntegerField()
+    text = serializers.CharField(allow_blank=True)
+    by_name = serializers.CharField()
+    at = serializers.DateTimeField()
 
 
 class RowSerializer(serializers.Serializer):
@@ -225,7 +242,8 @@ class RowSerializer(serializers.Serializer):
     arrival = ArrivalSerializer(allow_null=True)
     carried = CarriedSerializer(many=True)
     cells = CellSerializer(many=True)
-    averages = RowAveragesSerializer()
+    averages = RowAveragesSerializer(allow_null=True)
+    comment = StudentCommentSerializer(allow_null=True)
 
 
 class StepSerializer(serializers.Serializer):
@@ -239,11 +257,14 @@ class StepSerializer(serializers.Serializer):
 
 
 class GradebookDetailSerializer(GradebookSerializer):
-    """The grid: header, columns, and a row per student enrolled in the class during the term;
-    the workflow's `steps`, the `return_comment` of a draft whose latest step is a return,
-    `can`, the steps this member may take now, and `semester_locked`, whether a semester lock
-    closes this term for the class (no reopen)."""
+    """The grid: header, `form` (whose rules it follows), columns, and a row per student enrolled in
+    the class during the term; the workflow's `steps`, the `return_comment` of a draft whose latest
+    step is a return, `can`, the steps this member may take now, and `semester_locked`, whether a
+    semester lock closes this term for the class (no reopen)."""
 
+    form = serializers.ChoiceField(
+        choices=["primary", "secondary"], source="profile_version.form", read_only=True
+    )
     profile_source = serializers.CharField()
     can_enter = serializers.BooleanField()
     steps = StepSerializer(many=True)
@@ -256,6 +277,7 @@ class GradebookDetailSerializer(GradebookSerializer):
     class Meta(GradebookSerializer.Meta):
         fields = [
             *GradebookSerializer.Meta.fields,
+            "form",
             "profile_source",
             "can_enter",
             "steps",
@@ -266,6 +288,47 @@ class GradebookDetailSerializer(GradebookSerializer):
             "students",
         ]
         read_only_fields = fields
+
+
+MAX_COMMENTS_PER_SAVE = 200
+
+
+class CommentInputSerializer(serializers.Serializer):
+    """One comment to save; blank clears it. `expected` is the id of the student's current comment
+    as the client last saw it (null without one)."""
+
+    student = serializers.IntegerField()
+    text = serializers.CharField(max_length=1000, allow_blank=True)
+    expected = serializers.IntegerField(allow_null=True)
+
+
+class SaveCommentsSerializer(serializers.Serializer):
+    """`PUT gradebooks/{id}/comments/`."""
+
+    comments = CommentInputSerializer(
+        many=True, allow_empty=False, max_length=MAX_COMMENTS_PER_SAVE
+    )
+
+    def validate(self, attrs):
+        students = [row["student"] for row in attrs["comments"]]
+        if len(set(students)) != len(students):
+            raise serializers.ValidationError({"comments": ["duplicate"]})
+        return attrs
+
+
+class CommentErrorSerializer(serializers.Serializer):
+    student = serializers.IntegerField()
+    code = serializers.ChoiceField(choices=["changed_meanwhile", "not_enrolled"])
+
+
+class CommentsRefusedSerializer(serializers.Serializer):
+    """The 400 of a save of comments: `comments` (each failing row, nothing saved; or
+    `duplicate`), `gradebook` (`not_primary`, `not_draft`, `semester_locked`), a field error of the
+    body, or `constraint`."""
+
+    comments = CommentErrorSerializer(many=True, required=False)
+    gradebook = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
 
 
 class StudentNameSerializer(serializers.Serializer):
@@ -383,8 +446,8 @@ class TransferInputSerializer(serializers.Serializer):
 
 
 class CarriedInputSerializer(serializers.Serializer):
-    """One carried result to save: a scored subject's `value`, a comment-only subject's `result`,
-    neither to clear it."""
+    """One carried result to save, with what a cell of its kind takes; neither `value` nor `result`
+    clears it."""
 
     kind = serializers.ChoiceField(choices=CarriedResult.Kind.choices)
     index = serializers.IntegerField(min_value=1)
@@ -408,7 +471,14 @@ class CarriedErrorSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=CarriedResult.Kind.choices)
     index = serializers.IntegerField()
     code = serializers.ChoiceField(
-        choices=["out_of_range", "too_many_decimals", "wrong_form", "unknown_column"]
+        choices=[
+            "out_of_range",
+            "too_many_decimals",
+            "wrong_form",
+            "not_a_level",
+            "not_a_test_score",
+            "unknown_column",
+        ]
     )
 
 
@@ -466,7 +536,8 @@ class SemesterLockSerializer(serializers.Serializer):
     """A class in a term: `locked` by its own latest step, `closed` by that or a later term's,
     and `can`, the step this member may take from there (no lock of a closed term; not whether
     the gradebooks are ready). `unrated`: how many students of the
-    class who can be rated have no conduct rating in the term (it does not block a lock)."""
+    class who can be rated have no conduct rating in the term (it does not block a lock); null for a
+    Primary class, where conduct is not rated."""
 
     school_class = serializers.IntegerField()
     class_name = serializers.CharField()
@@ -477,7 +548,7 @@ class SemesterLockSerializer(serializers.Serializer):
     can = serializers.ListField(
         child=serializers.ChoiceField(choices=SemesterLockStep.Action.choices)
     )
-    unrated = serializers.IntegerField()
+    unrated = serializers.IntegerField(allow_null=True)
 
 
 class CardElsewhereSerializer(serializers.Serializer):

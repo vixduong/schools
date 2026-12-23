@@ -94,7 +94,14 @@ SubjectGroupSerializer = setup_serializer(SubjectGroup, "name")
 
 
 SubjectSerializer = setup_serializer(
-    Subject, "name", "code", "subject_group", "ministry_code", "assessment", "is_active"
+    Subject,
+    "name",
+    "code",
+    "subject_group",
+    "ministry_code",
+    "assessment",
+    "primary_code",
+    "is_active",
 )
 RoomSerializer = setup_serializer(Room, "name", "is_active")
 

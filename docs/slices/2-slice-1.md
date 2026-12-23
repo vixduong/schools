@@ -72,3 +72,16 @@ Existing functions are replaced by a new migration, never edited; every secondar
 ## Not in this slice
 
 Qualities and competencies (slice 2); the annual rating (slice 3); the report card (slice 4); Guardians (slice 5); comments in a secondary gradebook; assigning all subjects of a class to one teacher at once; regular (day-to-day) comments; difficulty tags; "Miễn".
+
+## Deviations (Part A)
+
+- The cell save stays at its existing route, `PUT gradebooks/<id>/cells/`; there is no `scores/` route.
+- `gradebook_secondary_level` also requires the profile version to be of the class's Level, so the version alone says which rules a book follows, and the existing test that refuses a Primary class under a Circular 22 version stays true.
+- A Primary class is listed in `gradebooks/mine/` and `semester-locks/`, and can be locked, only when a Primary profile is in force on its school year's first day. The migration seeds one, so this holds for every year from 2024-2025. Three existing tests expect Primary classes to be absent or refused (`test_mine_lists_the_teachers_pairs_this_year_with_each_terms_gradebook`, `test_a_lock_is_for_a_secondary_class_of_the_terms_year_in_this_school`, `test_a_primary_class_or_a_term_of_another_year_is_refused`). They pass unedited only because their fixture seeds the Circular 22 versions alone: with the Primary profile, as in production, a Primary class is listed and can be locked. Their names no longer describe production.
+- `unrated` is null for a Primary class. A save of comments to a secondary book answers 400 `not_primary`.
+- The column trigger checks the profile's tests for the subject's code and Grade, and index 1, not only the Level's kinds.
+- `carriedresult_fits_level` is a trigger of its own: a carried result has no gradebook, so its Level is that of the class the student arrived in.
+- The internal schemes have no endpoint for one class: they are read in `class-results/`, which refuses.
+- A Guardian would have seen the released columns of a Primary book: `children/<id>/scores/` now leaves Primary books out.
+- Preschool: the database allows no Grade under a Preschool Level (`grade_number_fits_level`), so its test makes one with that trigger off.
+- The nullable `averages` and `unrated` and the new cell errors needed small type changes in `frontend/` (no Primary screen).

@@ -21,7 +21,7 @@ from schools.views import database_rules
 from . import serializers
 from .conduct_views import rateable_enrollments
 from .models import ConductRating, SemesterLockStep, SemesterSubjectState
-from .views import SECONDARY
+from .views import SECONDARY, with_gradebooks
 
 LOCK, UNLOCK = SemesterLockStep.Action.LOCK, SemesterLockStep.Action.UNLOCK
 # The states a lock waits for (`semesterlockstep_gradebooks_approved`).
@@ -120,14 +120,16 @@ def entries(request, term, classes):
                 "can": [next_step]
                 if offered and can(actor, f"semester.{next_step}", klass)
                 else [],
-                "unrated": unrated.get(klass.pk, 0),
+                "unrated": unrated.get(klass.pk, 0)
+                if klass.grade.level.kind in SECONDARY
+                else None,
             }
         )
     return serializers.SemesterLockSerializer(data, many=True).data
 
 
 class SemesterLocksView(GenericAPIView):
-    """Every Lower or Upper Secondary class of the term's year, by name."""
+    """Every class of the term's year that has gradebooks, by name."""
 
     permission_classes = [HasMembership, Can("semester.lock")]
     serializer_class = serializers.SemesterLockSerializer
@@ -141,9 +143,9 @@ class SemesterLocksView(GenericAPIView):
         query.is_valid(raise_exception=True)
         term = query.validated_data["term"]
         classes = list(
-            SchoolClass.objects.filter(
-                school_year=term.school_year_id, grade__level__kind__in=SECONDARY
-            ).order_by("name", "id")
+            SchoolClass.objects.filter(with_gradebooks(), school_year=term.school_year_id)
+            .select_related("grade__level")
+            .order_by("name", "id")
         )
         return Response(entries(request, term, classes))
 
@@ -181,7 +183,7 @@ class SemesterStepView(GenericAPIView):
 
     def post(self, request):
         term, klass = self.asked(request)["term"], self.asked(request)["school_class"]
-        if klass.grade.level.kind not in SECONDARY:
+        if not SchoolClass.objects.filter(with_gradebooks(), pk=klass.pk).exists():
             raise ValidationError({"school_class": ["not_secondary"]})
         if term.school_year_id != klass.school_year_id:
             raise ValidationError({"term": ["not_in_class_year"]})

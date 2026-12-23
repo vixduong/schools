@@ -39,6 +39,7 @@ from .models import (
     CarriedResult,
     Gradebook,
     GradebookColumn,
+    GradebookComment,
     GradebookStep,
     ScoreEntry,
     TransferIn,
@@ -49,6 +50,31 @@ from .serializers import MAX_DOCUMENT_BYTES
 
 SECONDARY = (Level.Kind.LOWER_SECONDARY, Level.Kind.UPPER_SECONDARY)
 SCALE_MAX = Decimal(10)
+# Primary: what a level column takes, and the lowest test score (a whole one, Circular 27/2020).
+LEVEL_KINDS = (GradebookColumn.Kind.MID_LEVEL, GradebookColumn.Kind.END_LEVEL)
+TEST_KINDS = (GradebookColumn.Kind.MID_TEST, GradebookColumn.Kind.END_TEST)
+ACHIEVEMENT_LEVELS = (
+    ScoreEntry.Result.WELL_DONE,
+    ScoreEntry.Result.DONE,
+    ScoreEntry.Result.NOT_DONE,
+)
+TEST_MIN = 1
+
+
+def with_gradebooks():
+    """The classes that have gradebooks: Lower and Upper Secondary, and Primary once a Primary
+    profile is in force on the school year's first day (no book opens without one)."""
+    starts_on = models.OuterRef("school_year__starts_on")
+    profiles = AssessmentProfileVersion.objects.filter(
+        models.Q(effective_to__isnull=True) | models.Q(effective_to__gte=starts_on),
+        level_kind=Level.Kind.PRIMARY,
+        effective_from__lte=starts_on,
+    )
+    return models.Q(grade__level__kind__in=SECONDARY) | models.Q(
+        models.Exists(profiles), grade__level__kind=Level.Kind.PRIMARY
+    )
+
+
 ONE_DECIMAL = Decimal("0.1")
 
 # The five steps: (matrix action on the gradebook's subject x class, the status it starts from).
@@ -202,6 +228,27 @@ def regular_columns(rules, subject, periods_per_year):
     raise AssertionError("the last band has no limit")
 
 
+def column_counts(version, subject, load, grade):
+    """{kind: how many columns} the profile gives the subject in the Grade."""
+    rules, kinds = version.rules, GradebookColumn.Kind
+    if version.form == "primary":
+
+        def tests(checkpoint):
+            return int(grade.number in rules["tests"][checkpoint].get(subject.primary_code, []))
+
+        return {
+            kinds.MID_LEVEL: 1,
+            kinds.MID_TEST: tests("mid_term"),
+            kinds.END_LEVEL: 1,
+            kinds.END_TEST: tests("end_term"),
+        }
+    return {
+        kinds.REGULAR: regular_columns(rules, subject, load.periods_per_year),
+        kinds.MID_TERM: rules["periodic"]["mid_term"],
+        kinds.END_TERM: rules["periodic"]["end_term"],
+    }
+
+
 class GradebooksView(GradebookMixin, GenericAPIView):
     """GET: the gradebooks the member may see (`scores.view`), by `?term=&school_class=&subject=`.
     POST: open one, or return the existing one (200); the subject teacher of the pair only."""
@@ -293,9 +340,9 @@ class GradebooksView(GradebookMixin, GenericAPIView):
         profile version is the class's Level kind's in force on the school year's first day."""
         year = klass.school_year
         with database_rules():
-            # The load and the subject's form decide the columns and are frozen once a gradebook
-            # exists: holding them FOR NO KEY UPDATE makes two openings, and an edit of either,
-            # take turns. The subject is read again under the lock.
+            # The load and the subject's form (at Primary its code) decide the columns and are
+            # frozen once a gradebook exists: holding them FOR NO KEY UPDATE makes two openings, and
+            # an edit of either, take turns. The subject is read again under the lock.
             load = (
                 SubjectLoad.objects.select_for_update(no_key=True)
                 .filter(school_year=year, grade=klass.grade, subject=subject)
@@ -320,14 +367,7 @@ class GradebooksView(GradebookMixin, GenericAPIView):
                 profile_version=version,
                 opened_by=request.membership,
             )
-            rules = version.rules
-            counts = {
-                GradebookColumn.Kind.REGULAR: regular_columns(
-                    rules, subject, load.periods_per_year
-                ),
-                GradebookColumn.Kind.MID_TERM: rules["periodic"]["mid_term"],
-                GradebookColumn.Kind.END_TERM: rules["periodic"]["end_term"],
-            }
+            counts = column_counts(version, subject, load, klass.grade)
             GradebookColumn.objects.bulk_create(
                 GradebookColumn(school=request.school, gradebook=gradebook, kind=kind, index=index)
                 for kind, count in counts.items()
@@ -406,19 +446,43 @@ def detail(request, gradebook):
         for pk, row in transfers.items()
         if row["left_on"] is not None and row["left_on"] < gradebook.term.ends_on
     }
-    averages = roster_averages(gradebook, [pk for pk, _ in students], left)
+    averages, comments = {}, {}  # no comment in a secondary book, no average in a Primary one
+    if gradebook.profile_version.form == "primary":
+        comments = {
+            student: {
+                "id": comment.pk,
+                "text": comment.text,
+                "by_name": comment.by.account.display_name,
+                "at": comment.at,
+            }
+            for student, comment in current_comments(gradebook).items()
+        }
+    else:
+        averages = roster_averages(gradebook, [pk for pk, _ in students], left)
     gradebook.students = [
         {
             "id": pk,
             "name": name,
             "in_class": pk in in_class,
             "cells": cells.get(pk, []),
-            "averages": averages[pk],
+            "averages": averages.get(pk),
+            "comment": comments.get(pk),
             **transfers[pk],
         }
         for pk, name in students
     ]
     return serializers.GradebookDetailSerializer(gradebook).data
+
+
+def current_comments(gradebook):
+    """{student id: the latest comment, a blank one too (its id is what a save expects)}."""
+    rows = (
+        GradebookComment.objects.filter(gradebook=gradebook)
+        .select_related("by__account")
+        .order_by("student_id", "-id")
+        .distinct("student_id")
+    )
+    return {row.student_id: row for row in rows}
 
 
 def arrival_enrollments(gradebook, student_ids=None):
@@ -618,12 +682,27 @@ class ReopenView(GradebookStepView):
     text_serializer = serializers.ReopenSerializer
 
 
-def judge(cell, assessment):
-    """(code, value): what is wrong with a cell's form or value (None when nothing), and the value
-    as a one-decimal Decimal (None for a cleared cell or a result). The API never rounds."""
+def judge(cell, kind, assessment):
+    """(code, value): what is wrong with a cell's form or value for its column's kind (None when
+    nothing), and the value as a one-decimal Decimal (None for a cleared cell or a result). The
+    rules of `scoreentry_fits_kind`, by column kind first. The API never rounds."""
     value, result = cell["value"], cell["result"]
+    if kind in LEVEL_KINDS:
+        fits = value is None and (result is None or result in ACHIEVEMENT_LEVELS)
+        return (None if fits else "not_a_level"), None
+    if kind in TEST_KINDS:
+        code, number = judge_score(value, result)
+        if code or (number is not None and (number < TEST_MIN or number % 1)):
+            return "not_a_test_score", None
+        return None, number
     if assessment == Subject.Assessment.COMMENT_ONLY:
-        return ("wrong_form" if value is not None else None), None
+        fits = value is None and result not in ACHIEVEMENT_LEVELS
+        return (None if fits else "wrong_form"), None
+    return judge_score(value, result)
+
+
+def judge_score(value, result):
+    """`judge` for a cell that takes a score from 0 to 10 with one decimal."""
     if result is not None:
         return "wrong_form", None
     if value is None:
@@ -654,13 +733,13 @@ def describe(entry):
     }
 
 
-def check_cell(cell, assessment, in_class, now):
+def check_cell(cell, kind, assessment, in_class, now):
     """(code, value) for one cell against its `now` (current entry): the code of what is wrong
     (None when nothing) and the value to save. A student who left, then a bad form or value,
     then a stale `expected` (someone else saved the cell meanwhile)."""
     if cell["student"] not in in_class:
         return "not_enrolled", None
-    code, value = judge(cell, assessment)
+    code, value = judge(cell, kind, assessment)
     if code is None and (now.pk if now else None) != cell["expected"]:
         return "conflict", None
     return code, value
@@ -685,7 +764,7 @@ class GradebookCellsView(GradebookMixin, GenericAPIView):
         body.is_valid(raise_exception=True)
         given = body.validated_data["cells"]
         # A gradebook never gains or loses a column, so they are read before the lock.
-        columns = set(gradebook.gradebookcolumn_set.values_list("pk", flat=True))
+        columns = dict(gradebook.gradebookcolumn_set.values_list("pk", "kind"))
         if any(cell["column"] not in columns for cell in given):
             raise ValidationError({"request": ["unknown_column"]})
         with database_rules():
@@ -699,7 +778,9 @@ class GradebookCellsView(GradebookMixin, GenericAPIView):
             checked, errors = [], []
             for cell in given:
                 now = current.get((cell["column"], cell["student"]))
-                code, value = check_cell(cell, gradebook.subject.assessment, in_class, now)
+                code, value = check_cell(
+                    cell, columns[cell["column"]], gradebook.subject.assessment, in_class, now
+                )
                 if code is None:
                     checked.append((cell, value, now))
                 else:
@@ -744,6 +825,53 @@ class GradebookCellsView(GradebookMixin, GenericAPIView):
             for cell, _, now in checked
             for key in [(cell["column"], cell["student"])]
         ]
+
+
+class GradebookCommentsView(GradebookMixin, GenericAPIView):
+    """Save the comments of a Primary gradebook's students, all or nothing: a row is appended for
+    every text that differs from the current one, and a blank one clears it."""
+
+    permission_classes = [HasMembership, CanUseGradebook]
+    serializer_class = serializers.SaveCommentsSerializer
+
+    @extend_schema(
+        request=serializers.SaveCommentsSerializer,
+        responses={
+            200: serializers.GradebookDetailSerializer,
+            400: serializers.CommentsRefusedSerializer,
+        },
+    )
+    def put(self, request, pk):
+        gradebook = self.get_gradebook()
+        body = self.get_serializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        if gradebook.profile_version.form != "primary":
+            raise ValidationError({"gradebook": ["not_primary"]})
+        with database_rules():
+            today, _ = self.lock(gradebook)
+            _, in_class = roster(gradebook, today)
+            current = current_comments(gradebook)
+            errors, rows = [], []
+            for given in body.validated_data["comments"]:
+                student, now = given["student"], current.get(given["student"])
+                if student not in in_class:
+                    errors.append({"student": student, "code": "not_enrolled"})
+                elif (now.pk if now else None) != given["expected"]:
+                    errors.append({"student": student, "code": "changed_meanwhile"})
+                elif given["text"] != (now.text if now else ""):
+                    rows.append(
+                        GradebookComment(
+                            school=request.school,
+                            gradebook=gradebook,
+                            student_id=student,
+                            text=given["text"],
+                            by=request.membership,
+                        )
+                    )
+            if errors:
+                return Response({"comments": errors}, status=status.HTTP_400_BAD_REQUEST)
+            GradebookComment.objects.bulk_create(rows)
+        return Response(detail(request, gradebook))
 
 
 class ColumnReleaseView(GradebookMixin, GenericAPIView):
@@ -836,7 +964,7 @@ class GradebookHistoryView(GradebookMixin, GenericAPIView):
 class MyGradebooksView(GenericAPIView):
     """The signed-in teacher's teaching pairs of this school year with each term's gradebook (or
     none yet): the teacher home's board and the `/gradebook` picker. Empty for anyone who teaches
-    nothing in a Lower or Upper Secondary class."""
+    nothing in a class that has gradebooks."""
 
     permission_classes = [HasMembership, Can("scores.view")]
     serializer_class = serializers.MyPairSerializer
@@ -846,10 +974,10 @@ class MyGradebooksView(GenericAPIView):
         pairs = Actor.of(request).teaching_pairs
         today = timezone.localdate()
         classes = SchoolClass.objects.select_related("school_year", "grade__level").filter(
+            with_gradebooks(),
             pk__in={klass for _, klass in pairs},
             school_year__starts_on__lte=today,
             school_year__ends_on__gte=today,
-            grade__level__kind__in=SECONDARY,
         )
         subjects = Subject.objects.in_bulk({subject for subject, _ in pairs})
         terms = {}
@@ -1037,8 +1165,12 @@ class CarriedView(TransferMixin, GenericAPIView):
         columns = {(c.kind, c.index) for c in gradebook.gradebookcolumn_set.all()}
         term, student_ = gradebook.term, self.get_student()
         # The one carried result that is no column: a scored subject's first-semester average, in
-        # a term after another of its year (`carriedresult_previous_average_fits`).
-        if gradebook.subject.assessment == Subject.Assessment.SCORED and term_position(term)[1]:
+        # a term after another of its year (`carriedresult_previous_average_fits`); none at Primary.
+        if (
+            gradebook.profile_version.form != "primary"
+            and gradebook.subject.assessment == Subject.Assessment.SCORED
+            and term_position(term)[1]
+        ):
             columns.add((CarriedResult.Kind.PREVIOUS_SEMESTER_AVERAGE, 1))
         with database_rules():
             # Every gradebook of the term and subject for a class the student was in, in id order
@@ -1068,7 +1200,7 @@ class CarriedView(TransferMixin, GenericAPIView):
                 if key not in columns:
                     code, value = "unknown_column", None
                 else:
-                    code, value = judge(given, gradebook.subject.assessment)
+                    code, value = judge(given, key[0], gradebook.subject.assessment)
                 if code is not None:
                     errors.append({"kind": key[0], "index": key[1], "code": code})
                     continue

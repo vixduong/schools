@@ -173,7 +173,7 @@
         "/api/portal/children/{id}/scores/": {
             "get": {
                 "operationId": "portal_children_scores_retrieve",
-                "description": "The child's released scores in `?term=`: one gradebook per class they were enrolled in\nduring the term (a class change or a leave included) that has a released column, with the\nchild's current entry of each released column. Unreleased columns are absent.",
+                "description": "The child's released scores in `?term=`: one gradebook per class they were enrolled in\nduring the term (a class change or a leave included) that has a released column, with the\nchild's current entry of each released column. Unreleased columns are absent, and so are Primary\ngradebooks for now.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1996,6 +1996,72 @@
                 }
             }
         },
+        "/api/setup/gradebooks/{id}/comments/": {
+            "put": {
+                "operationId": "setup_gradebooks_comments_update",
+                "description": "Save the comments of a Primary gradebook's students, all or nothing: a row is appended for\nevery text that differs from the current one, and a blank one clears it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveComments"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveComments"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveComments"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GradebookDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CommentsRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/gradebooks/{id}/history/": {
             "get": {
                 "operationId": "setup_gradebooks_history_list",
@@ -2461,7 +2527,7 @@
         "/api/setup/gradebooks/mine/": {
             "get": {
                 "operationId": "setup_gradebooks_mine_list",
-                "description": "The signed-in teacher's teaching pairs of this school year with each term's gradebook (or\nnone yet): the teacher home's board and the `/gradebook` picker. Empty for anyone who teaches\nnothing in a Lower or Upper Secondary class.",
+                "description": "The signed-in teacher's teaching pairs of this school year with each term's gradebook (or\nnone yet): the teacher home's board and the `/gradebook` picker. Empty for anyone who teaches\nnothing in a class that has gradebooks.",
                 "tags": [
                     "setup"
                 ],
@@ -5122,7 +5188,7 @@
         "/api/setup/semester-locks/": {
             "get": {
                 "operationId": "setup_semester_locks_list",
-                "description": "Every Lower or Upper Secondary class of the term's year, by name.",
+                "description": "Every class of the term's year that has gradebooks, by name.",
                 "parameters": [
                     {
                         "in": "query",
@@ -7512,14 +7578,16 @@
                     "out_of_range",
                     "too_many_decimals",
                     "wrong_form",
+                    "not_a_level",
+                    "not_a_test_score",
                     "unknown_column"
                 ],
                 "type": "string",
-                "description": "* `out_of_range` - out_of_range\n* `too_many_decimals` - too_many_decimals\n* `wrong_form` - wrong_form\n* `unknown_column` - unknown_column"
+                "description": "* `out_of_range` - out_of_range\n* `too_many_decimals` - too_many_decimals\n* `wrong_form` - wrong_form\n* `not_a_level` - not_a_level\n* `not_a_test_score` - not_a_test_score\n* `unknown_column` - unknown_column"
             },
             "CarriedInput": {
                 "type": "object",
-                "description": "One carried result to save: a scored subject's `value`, a comment-only subject's `result`,\nneither to clear it.",
+                "description": "One carried result to save, with what a cell of its kind takes; neither `value` nor `result`\nclears it.",
                 "properties": {
                     "kind": {
                         "$ref": "#/components/schemas/CarriedKindEnum"
@@ -7554,10 +7622,14 @@
                     "regular",
                     "mid_term",
                     "end_term",
+                    "mid_level",
+                    "mid_test",
+                    "end_level",
+                    "end_test",
                     "previous_semester_average"
                 ],
                 "type": "string",
-                "description": "* `regular` - Regular\n* `mid_term` - Mid Term\n* `end_term` - End Term\n* `previous_semester_average` - Previous Semester Average"
+                "description": "* `regular` - Regular\n* `mid_term` - Mid Term\n* `end_term` - End Term\n* `mid_level` - Mid Level\n* `mid_test` - Mid Test\n* `end_level` - End Level\n* `end_test` - End Test\n* `previous_semester_average` - Previous Semester Average"
             },
             "CauseEnum": {
                 "enum": [
@@ -7648,14 +7720,16 @@
                     "out_of_range",
                     "too_many_decimals",
                     "wrong_form",
-                    "not_enrolled"
+                    "not_enrolled",
+                    "not_a_level",
+                    "not_a_test_score"
                 ],
                 "type": "string",
-                "description": "* `conflict` - conflict\n* `out_of_range` - out_of_range\n* `too_many_decimals` - too_many_decimals\n* `wrong_form` - wrong_form\n* `not_enrolled` - not_enrolled"
+                "description": "* `conflict` - conflict\n* `out_of_range` - out_of_range\n* `too_many_decimals` - too_many_decimals\n* `wrong_form` - wrong_form\n* `not_enrolled` - not_enrolled\n* `not_a_level` - not_a_level\n* `not_a_test_score` - not_a_test_score"
             },
             "CellInput": {
                 "type": "object",
-                "description": "One cell to save: a scored subject's `value`, a comment-only subject's `result`, neither\nto clear it. `expected` is the id of the cell's current entry as the client last saw it (null\nfor an empty cell).",
+                "description": "One cell to save: a scored subject's `value`, a comment-only subject's `result`, at Primary\na test's `value` or a level's `result`, neither to clear it. `expected` is the id of the cell's\ncurrent entry as the client last saw it (null for an empty cell).",
                 "properties": {
                     "column": {
                         "type": "integer"
@@ -7940,10 +8014,83 @@
                 "enum": [
                     "regular",
                     "mid_term",
-                    "end_term"
+                    "end_term",
+                    "mid_level",
+                    "mid_test",
+                    "end_level",
+                    "end_test"
                 ],
                 "type": "string",
-                "description": "* `regular` - Regular\n* `mid_term` - Mid Term\n* `end_term` - End Term"
+                "description": "* `regular` - Regular\n* `mid_term` - Mid Term\n* `end_term` - End Term\n* `mid_level` - Mid Level\n* `mid_test` - Mid Test\n* `end_level` - End Level\n* `end_test` - End Test"
+            },
+            "CommentError": {
+                "type": "object",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/CommentErrorCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "student"
+                ]
+            },
+            "CommentErrorCodeEnum": {
+                "enum": [
+                    "changed_meanwhile",
+                    "not_enrolled"
+                ],
+                "type": "string",
+                "description": "* `changed_meanwhile` - changed_meanwhile\n* `not_enrolled` - not_enrolled"
+            },
+            "CommentInput": {
+                "type": "object",
+                "description": "One comment to save; blank clears it. `expected` is the id of the student's current comment\nas the client last saw it (null without one).",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "expected": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "expected",
+                    "student",
+                    "text"
+                ]
+            },
+            "CommentsRefused": {
+                "type": "object",
+                "description": "The 400 of a save of comments: `comments` (each failing row, nothing saved; or\n`duplicate`), `gradebook` (`not_primary`, `not_draft`, `semester_locked`), a field error of the\nbody, or `constraint`.",
+                "properties": {
+                    "comments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CommentError"
+                        }
+                    },
+                    "gradebook": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
             },
             "ConductError": {
                 "type": "object",
@@ -8564,6 +8711,14 @@
                     "level"
                 ]
             },
+            "FormEnum": {
+                "enum": [
+                    "primary",
+                    "secondary"
+                ],
+                "type": "string",
+                "description": "* `primary` - primary\n* `secondary` - secondary"
+            },
             "FrozenAverage": {
                 "type": "object",
                 "description": "A final average: `value`, a string with one decimal, of a scored subject, `result` of a\ncomment-only one. `carried`: a result of the previous School was used.",
@@ -8848,7 +9003,7 @@
             },
             "GradebookDetail": {
                 "type": "object",
-                "description": "The grid: header, columns, and a row per student enrolled in the class during the term;\nthe workflow's `steps`, the `return_comment` of a draft whose latest step is a return,\n`can`, the steps this member may take now, and `semester_locked`, whether a semester lock\ncloses this term for the class (no reopen).",
+                "description": "The grid: header, `form` (whose rules it follows), columns, and a row per student enrolled in\nthe class during the term; the workflow's `steps`, the `return_comment` of a draft whose latest\nstep is a return, `can`, the steps this member may take now, and `semester_locked`, whether a\nsemester lock closes this term for the class (no reopen).",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -8900,6 +9055,14 @@
                         "format": "date-time",
                         "readOnly": true
                     },
+                    "form": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FormEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "profile_source": {
                         "type": "string"
                     },
@@ -8944,6 +9107,7 @@
                     "can_enter",
                     "class_name",
                     "columns",
+                    "form",
                     "id",
                     "opened_at",
                     "profile_source",
@@ -10515,6 +10679,17 @@
                     "assessment": {
                         "$ref": "#/components/schemas/AssessmentEnum"
                     },
+                    "primary_code": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PrimaryCodeEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
                     "is_active": {
                         "type": "boolean"
                     }
@@ -10590,6 +10765,25 @@
                 ],
                 "type": "string",
                 "description": "* `semester` - Semester\n* `year` - Year"
+            },
+            "PrimaryCodeEnum": {
+                "enum": [
+                    "vietnamese",
+                    "maths",
+                    "foreign_language_1",
+                    "history_geography",
+                    "science",
+                    "informatics_technology",
+                    "ethics",
+                    "nature_society",
+                    "physical_education",
+                    "music",
+                    "fine_arts",
+                    "experiential",
+                    "ethnic_language"
+                ],
+                "type": "string",
+                "description": "* `vietnamese` - Vietnamese\n* `maths` - Maths\n* `foreign_language_1` - Foreign Language 1\n* `history_geography` - History Geography\n* `science` - Science\n* `informatics_technology` - Informatics Technology\n* `ethics` - Ethics\n* `nature_society` - Nature Society\n* `physical_education` - Physical Education\n* `music` - Music\n* `fine_arts` - Fine Arts\n* `experiential` - Experiential\n* `ethnic_language` - Ethnic Language"
             },
             "Promotion": {
                 "type": "object",
@@ -10936,10 +11130,13 @@
             "ResultEnum": {
                 "enum": [
                     "pass",
-                    "fail"
+                    "fail",
+                    "well_done",
+                    "done",
+                    "not_done"
                 ],
                 "type": "string",
-                "description": "* `pass` - Pass\n* `fail` - Fail"
+                "description": "* `pass` - Pass\n* `fail` - Fail\n* `well_done` - Well Done\n* `done` - Done\n* `not_done` - Not Done"
             },
             "ResultScheme": {
                 "type": "object",
@@ -11280,7 +11477,20 @@
                         }
                     },
                     "averages": {
-                        "$ref": "#/components/schemas/RowAverages"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RowAverages"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "comment": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StudentComment"
+                            }
+                        ],
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -11289,6 +11499,7 @@
                     "can_carry",
                     "carried",
                     "cells",
+                    "comment",
                     "id",
                     "in_class",
                     "left_on",
@@ -11297,7 +11508,7 @@
             },
             "RowAverages": {
                 "type": "object",
-                "description": "`year` is null outside a semester 2 gradebook.",
+                "description": "`year` is null outside a semester 2 gradebook; a Primary row has no averages at all.",
                 "properties": {
                     "semester": {
                         "$ref": "#/components/schemas/Average"
@@ -11342,6 +11553,21 @@
                 },
                 "required": [
                     "cells"
+                ]
+            },
+            "SaveComments": {
+                "type": "object",
+                "description": "`PUT gradebooks/{id}/comments/`.",
+                "properties": {
+                    "comments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CommentInput"
+                        }
+                    }
+                },
+                "required": [
+                    "comments"
                 ]
             },
             "SaveConduct": {
@@ -11560,7 +11786,7 @@
             },
             "SemesterLock": {
                 "type": "object",
-                "description": "A class in a term: `locked` by its own latest step, `closed` by that or a later term's,\nand `can`, the step this member may take from there (no lock of a closed term; not whether\nthe gradebooks are ready). `unrated`: how many students of the\nclass who can be rated have no conduct rating in the term (it does not block a lock).",
+                "description": "A class in a term: `locked` by its own latest step, `closed` by that or a later term's,\nand `can`, the step this member may take from there (no lock of a closed term; not whether\nthe gradebooks are ready). `unrated`: how many students of the\nclass who can be rated have no conduct rating in the term (it does not block a lock); null for a\nPrimary class, where conduct is not rated.",
                 "properties": {
                     "school_class": {
                         "type": "integer"
@@ -11593,7 +11819,8 @@
                         }
                     },
                     "unrated": {
-                        "type": "integer"
+                        "type": "integer",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -12235,6 +12462,31 @@
                     "status"
                 ]
             },
+            "StudentComment": {
+                "type": "object",
+                "description": "A student's current comment in a Primary gradebook; a blank `text` is a cleared one.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "text": {
+                        "type": "string"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "at",
+                    "by_name",
+                    "id",
+                    "text"
+                ]
+            },
             "StudentList": {
                 "type": "object",
                 "description": "The list hides all but the last 3 digits of `national_id`; the full value is only on\nretrieve of one student.",
@@ -12437,6 +12689,17 @@
                     },
                     "assessment": {
                         "$ref": "#/components/schemas/AssessmentEnum"
+                    },
+                    "primary_code": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PrimaryCodeEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
                     },
                     "is_active": {
                         "type": "boolean"

@@ -233,6 +233,61 @@ def test_duplicate_subject_code_is_a_field_error(admin):
     assert "code" in str(again.json()) or "non_field_errors" in again.json()
 
 
+PRIMARY_CODES = """vietnamese maths foreign_language_1 history_geography science
+    informatics_technology ethics nature_society physical_education music fine_arts experiential
+    ethnic_language""".split()
+
+
+def test_a_subject_has_one_primary_code_per_school_while_it_is_active(admin, admin_b):
+    admin_of_b = sign_in(Client(), B, admin_b.email)
+
+    def subject(client, host, code, **fields):
+        return post(client, host, "subjects", {"name": code, "code": code, **fields})
+
+    created = subject(admin, A, "TV", primary_code="vietnamese")
+    assert (created.status_code, created.json().get("primary_code")) == (201, "vietnamese")
+    # Without one a subject has levels only; any number of them may have none.
+    for code in ("X1", "X2"):
+        plain = subject(admin, A, code)
+        assert (plain.status_code, plain.json()["primary_code"]) == (201, None)
+    unknown = subject(admin, A, "X3", primary_code="dancing")
+    assert (unknown.status_code, list(unknown.json())) == (400, ["primary_code"])
+    taken = {"constraint": ["subject_active_primary_code_key"]}
+    again = subject(admin, A, "TV2", primary_code="vietnamese")
+    assert (again.status_code, again.json()) == (400, taken)
+    assert subject(admin_of_b, B, "TV", primary_code="vietnamese").status_code == 201
+    # An inactive subject gives its code up, and cannot come back while another one has it.
+    old = created.json()["id"]
+    assert patch(admin, A, "subjects", old, {"is_active": False}).status_code == 200
+    assert subject(admin, A, "TV2", primary_code="vietnamese").status_code == 201
+    back = patch(admin, A, "subjects", old, {"is_active": True})
+    assert (back.status_code, back.json()) == (400, taken)
+    # A row sent without the code keeps it; null takes it off.
+    assert patch(admin, A, "subjects", old, {"name": "Tiếng Việt"}).json()["primary_code"] == (
+        "vietnamese"
+    )
+    whole = admin.put(
+        url("subjects", old),
+        {"name": "TV", "code": "TV"},
+        content_type="application/json",
+        HTTP_HOST=A,
+    ).json()
+    assert (whole["primary_code"], whole["is_active"]) == ("vietnamese", False)
+    assert patch(admin, A, "subjects", old, {"primary_code": None}).json()["primary_code"] is None
+
+
+def test_the_database_knows_the_primary_codes(schools):
+    a, _ = schools
+    with school_scope(a.pk):
+        for code in PRIMARY_CODES:
+            Subject.objects.create(school=a, name=code, code=code, primary_code=code)
+    with (
+        pytest.raises(IntegrityError, match="subject_primary_code_is_known"),
+        school_scope(a.pk),
+    ):
+        Subject.objects.create(school=a, name="x", code="x", primary_code="dancing")
+
+
 def test_role_ends_and_resumes_through_the_api(admin, alice, schools):
     a, _ = schools
     with school_scope(a.pk):

@@ -403,7 +403,7 @@ function ClassRows({
               </ul>
             </div>
           )}
-          {asking === "lock" && entry.unrated > 0 && (
+          {asking === "lock" && (entry.unrated ?? 0) > 0 && (
             <p className="text-sm font-semibold">
               Còn {entry.unrated} học sinh chưa xếp loại rèn luyện.
             </p>

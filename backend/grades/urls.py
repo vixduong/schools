@@ -7,6 +7,11 @@ urlpatterns = [
     path("gradebooks/mine/", views.MyGradebooksView.as_view(), name="my-gradebooks"),
     path("gradebooks/<int:pk>/", views.GradebookView.as_view(), name="gradebook"),
     path("gradebooks/<int:pk>/cells/", views.GradebookCellsView.as_view(), name="gradebook-cells"),
+    path(
+        "gradebooks/<int:pk>/comments/",
+        views.GradebookCommentsView.as_view(),
+        name="gradebook-comments",
+    ),
     *(
         path(f"gradebooks/<int:pk>/{name}/", view.as_view(), name=f"gradebook-{name}")
         for name, view in (

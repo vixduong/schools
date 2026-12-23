@@ -13,7 +13,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
 from grades.models import COLUMN_ORDER, Gradebook, GradebookColumn, ScoreEntry
-from grades.views import latest_per_cell
+from grades.views import SECONDARY, latest_per_cell
 from permissions.actor import Actor
 from permissions.engine import can
 from permissions.matrix import Scope
@@ -157,7 +157,8 @@ def term_param(request):
 class ChildScoresView(GenericAPIView):
     """The child's released scores in `?term=`: one gradebook per class they were enrolled in
     during the term (a class change or a leave included) that has a released column, with the
-    child's current entry of each released column. Unreleased columns are absent."""
+    child's current entry of each released column. Unreleased columns are absent, and so are Primary
+    gradebooks for now."""
 
     permission_classes = [HasMembership]
     serializer_class = serializers.ChildScoresSerializer
@@ -176,7 +177,11 @@ class ChildScoresView(GenericAPIView):
             student=child,
             valid_from__lte=term.ends_on,
         ).values("school_class_id")
-        books = Gradebook.objects.filter(term=term, school_class_id__in=classes)
+        books = Gradebook.objects.filter(
+            term=term,
+            school_class_id__in=classes,
+            school_class__grade__level__kind__in=SECONDARY,  # Primary: docs/phase-2.md, slice 5
+        )
         columns = (
             GradebookColumn.objects.filter(gradebook__in=books, released_at__isnull=False)
             .select_related("gradebook__subject", "gradebook__school_class")

@@ -47,7 +47,7 @@ export function TransferDialog({
   const current = new Map<string, Carried>(student.carried.map((c) => [keyOf(c), c]));
   // A year average exists only in a semester 2 book of a two-term year; a scored one needs the
   // first semester's figure from the previous School.
-  const year = student.averages.year;
+  const year = student.averages?.year;
   const fields: Pick<Carried, "kind" | "index">[] =
     !commentOnly && year && year.reason !== "terms"
       ? [...book.columns, { kind: "previous_semester_average", index: 1 }]

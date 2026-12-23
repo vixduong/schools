@@ -139,7 +139,8 @@ export interface paths {
         /**
          * @description The child's released scores in `?term=`: one gradebook per class they were enrolled in
          *     during the term (a class change or a leave included) that has a released column, with the
-         *     child's current entry of each released column. Unreleased columns are absent.
+         *     child's current entry of each released column. Unreleased columns are absent, and so are Primary
+         *     gradebooks for now.
          */
         get: operations["portal_children_scores_retrieve"];
         put?: never;
@@ -696,6 +697,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/gradebooks/{id}/comments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Save the comments of a Primary gradebook's students, all or nothing: a row is appended for
+         *     every text that differs from the current one, and a blank one clears it.
+         */
+        put: operations["setup_gradebooks_comments_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/gradebooks/{id}/history/": {
         parameters: {
             query?: never;
@@ -876,7 +897,7 @@ export interface paths {
         /**
          * @description The signed-in teacher's teaching pairs of this school year with each term's gradebook (or
          *     none yet): the teacher home's board and the `/gradebook` picker. Empty for anyone who teaches
-         *     nothing in a Lower or Upper Secondary class.
+         *     nothing in a class that has gradebooks.
          */
         get: operations["setup_gradebooks_mine_list"];
         put?: never;
@@ -1867,7 +1888,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Every Lower or Upper Secondary class of the term's year, by name. */
+        /** @description Every class of the term's year that has gradebooks, by name. */
         get: operations["setup_semester_locks_list"];
         put?: never;
         post?: never;
@@ -2642,13 +2663,15 @@ export interface components {
          * @description * `out_of_range` - out_of_range
          *     * `too_many_decimals` - too_many_decimals
          *     * `wrong_form` - wrong_form
+         *     * `not_a_level` - not_a_level
+         *     * `not_a_test_score` - not_a_test_score
          *     * `unknown_column` - unknown_column
          * @enum {string}
          */
-        CarriedErrorCodeEnum: "out_of_range" | "too_many_decimals" | "wrong_form" | "unknown_column";
+        CarriedErrorCodeEnum: "out_of_range" | "too_many_decimals" | "wrong_form" | "not_a_level" | "not_a_test_score" | "unknown_column";
         /**
-         * @description One carried result to save: a scored subject's `value`, a comment-only subject's `result`,
-         *     neither to clear it.
+         * @description One carried result to save, with what a cell of its kind takes; neither `value` nor `result`
+         *     clears it.
          */
         CarriedInput: {
             kind: components["schemas"]["CarriedKindEnum"];
@@ -2660,10 +2683,14 @@ export interface components {
          * @description * `regular` - Regular
          *     * `mid_term` - Mid Term
          *     * `end_term` - End Term
+         *     * `mid_level` - Mid Level
+         *     * `mid_test` - Mid Test
+         *     * `end_level` - End Level
+         *     * `end_test` - End Test
          *     * `previous_semester_average` - Previous Semester Average
          * @enum {string}
          */
-        CarriedKindEnum: "regular" | "mid_term" | "end_term" | "previous_semester_average";
+        CarriedKindEnum: "regular" | "mid_term" | "end_term" | "mid_level" | "mid_test" | "end_level" | "end_test" | "previous_semester_average";
         /**
          * @description * `not_approved` - not_approved
          *     * `not_opened` - not_opened
@@ -2699,13 +2726,15 @@ export interface components {
          *     * `too_many_decimals` - too_many_decimals
          *     * `wrong_form` - wrong_form
          *     * `not_enrolled` - not_enrolled
+         *     * `not_a_level` - not_a_level
+         *     * `not_a_test_score` - not_a_test_score
          * @enum {string}
          */
-        CellErrorCodeEnum: "conflict" | "out_of_range" | "too_many_decimals" | "wrong_form" | "not_enrolled";
+        CellErrorCodeEnum: "conflict" | "out_of_range" | "too_many_decimals" | "wrong_form" | "not_enrolled" | "not_a_level" | "not_a_test_score";
         /**
-         * @description One cell to save: a scored subject's `value`, a comment-only subject's `result`, neither
-         *     to clear it. `expected` is the id of the cell's current entry as the client last saw it (null
-         *     for an empty cell).
+         * @description One cell to save: a scored subject's `value`, a comment-only subject's `result`, at Primary
+         *     a test's `value` or a level's `result`, neither to clear it. `expected` is the id of the cell's
+         *     current entry as the client last saw it (null for an empty cell).
          */
         CellInput: {
             column: number;
@@ -2788,9 +2817,42 @@ export interface components {
          * @description * `regular` - Regular
          *     * `mid_term` - Mid Term
          *     * `end_term` - End Term
+         *     * `mid_level` - Mid Level
+         *     * `mid_test` - Mid Test
+         *     * `end_level` - End Level
+         *     * `end_test` - End Test
          * @enum {string}
          */
-        ColumnKindEnum: "regular" | "mid_term" | "end_term";
+        ColumnKindEnum: "regular" | "mid_term" | "end_term" | "mid_level" | "mid_test" | "end_level" | "end_test";
+        CommentError: {
+            student: number;
+            code: components["schemas"]["CommentErrorCodeEnum"];
+        };
+        /**
+         * @description * `changed_meanwhile` - changed_meanwhile
+         *     * `not_enrolled` - not_enrolled
+         * @enum {string}
+         */
+        CommentErrorCodeEnum: "changed_meanwhile" | "not_enrolled";
+        /**
+         * @description One comment to save; blank clears it. `expected` is the id of the student's current comment
+         *     as the client last saw it (null without one).
+         */
+        CommentInput: {
+            student: number;
+            text: string;
+            expected: number | null;
+        };
+        /**
+         * @description The 400 of a save of comments: `comments` (each failing row, nothing saved; or
+         *     `duplicate`), `gradebook` (`not_primary`, `not_draft`, `semester_locked`), a field error of the
+         *     body, or `constraint`.
+         */
+        CommentsRefused: {
+            comments?: components["schemas"]["CommentError"][];
+            gradebook?: string[];
+            constraint?: string[];
+        };
         ConductError: {
             student: number;
             code: components["schemas"]["ConductErrorCodeEnum"];
@@ -3003,6 +3065,12 @@ export interface components {
             can_carry: boolean;
         };
         /**
+         * @description * `primary` - primary
+         *     * `secondary` - secondary
+         * @enum {string}
+         */
+        FormEnum: "primary" | "secondary";
+        /**
          * @description A final average: `value`, a string with one decimal, of a scored subject, `result` of a
          *     comment-only one. `carried`: a result of the previous School was used.
          */
@@ -3083,10 +3151,10 @@ export interface components {
             number: number;
         };
         /**
-         * @description The grid: header, columns, and a row per student enrolled in the class during the term;
-         *     the workflow's `steps`, the `return_comment` of a draft whose latest step is a return,
-         *     `can`, the steps this member may take now, and `semester_locked`, whether a semester lock
-         *     closes this term for the class (no reopen).
+         * @description The grid: header, `form` (whose rules it follows), columns, and a row per student enrolled in
+         *     the class during the term; the workflow's `steps`, the `return_comment` of a draft whose latest
+         *     step is a return, `can`, the steps this member may take now, and `semester_locked`, whether a
+         *     semester lock closes this term for the class (no reopen).
          */
         GradebookDetail: {
             readonly id: number;
@@ -3101,6 +3169,7 @@ export interface components {
             readonly status: components["schemas"]["GradebookStatusEnum"];
             /** Format: date-time */
             readonly opened_at: string;
+            readonly form: components["schemas"]["FormEnum"];
             profile_source: string;
             can_enter: boolean;
             steps: components["schemas"]["Step"][];
@@ -3706,6 +3775,7 @@ export interface components {
             subject_group?: number | null;
             ministry_code?: string | null;
             assessment?: components["schemas"]["AssessmentEnum"];
+            primary_code?: (components["schemas"]["PrimaryCodeEnum"] | components["schemas"]["NullEnum"]) | null;
             is_active?: boolean;
         };
         /**
@@ -3749,6 +3819,23 @@ export interface components {
          * @enum {string}
          */
         PeriodEnum: "semester" | "year";
+        /**
+         * @description * `vietnamese` - Vietnamese
+         *     * `maths` - Maths
+         *     * `foreign_language_1` - Foreign Language 1
+         *     * `history_geography` - History Geography
+         *     * `science` - Science
+         *     * `informatics_technology` - Informatics Technology
+         *     * `ethics` - Ethics
+         *     * `nature_society` - Nature Society
+         *     * `physical_education` - Physical Education
+         *     * `music` - Music
+         *     * `fine_arts` - Fine Arts
+         *     * `experiential` - Experiential
+         *     * `ethnic_language` - Ethnic Language
+         * @enum {string}
+         */
+        PrimaryCodeEnum: "vietnamese" | "maths" | "foreign_language_1" | "history_geography" | "science" | "informatics_technology" | "ethics" | "nature_society" | "physical_education" | "music" | "fine_arts" | "experiential" | "ethnic_language";
         /**
          * @description `result` is null until the year's learning and conduct are both final. `pending` ("chờ xét
          *     lại", never "held back") has every failing reason.
@@ -3897,9 +3984,12 @@ export interface components {
         /**
          * @description * `pass` - Pass
          *     * `fail` - Fail
+         *     * `well_done` - Well Done
+         *     * `done` - Done
+         *     * `not_done` - Not Done
          * @enum {string}
          */
-        ResultEnum: "pass" | "fail";
+        ResultEnum: "pass" | "fail" | "well_done" | "done" | "not_done";
         ResultScheme: {
             id: number;
             name: string;
@@ -4016,9 +4106,10 @@ export interface components {
             arrival: components["schemas"]["Arrival"] | null;
             carried: components["schemas"]["Carried"][];
             cells: components["schemas"]["Cell"][];
-            averages: components["schemas"]["RowAverages"];
+            averages: components["schemas"]["RowAverages"] | null;
+            comment: components["schemas"]["StudentComment"] | null;
         };
-        /** @description `year` is null outside a semester 2 gradebook. */
+        /** @description `year` is null outside a semester 2 gradebook; a Primary row has no averages at all. */
         RowAverages: {
             semester: components["schemas"]["Average"];
             year: components["schemas"]["Average"] | null;
@@ -4028,6 +4119,10 @@ export interface components {
         };
         SaveCells: {
             cells: components["schemas"]["CellInput"][];
+        };
+        /** @description `PUT gradebooks/{id}/comments/`. */
+        SaveComments: {
+            comments: components["schemas"]["CommentInput"][];
         };
         /** @description `PUT conduct/`. */
         SaveConduct: {
@@ -4102,7 +4197,8 @@ export interface components {
          * @description A class in a term: `locked` by its own latest step, `closed` by that or a later term's,
          *     and `can`, the step this member may take from there (no lock of a closed term; not whether
          *     the gradebooks are ready). `unrated`: how many students of the
-         *     class who can be rated have no conduct rating in the term (it does not block a lock).
+         *     class who can be rated have no conduct rating in the term (it does not block a lock); null for a
+         *     Primary class, where conduct is not rated.
          */
         SemesterLock: {
             school_class: number;
@@ -4112,7 +4208,7 @@ export interface components {
             steps: components["schemas"]["SemesterLockStep"][];
             subjects: components["schemas"]["SemesterSubject"][];
             can: components["schemas"]["SemesterLockActionEnum"][];
-            unrated: number;
+            unrated: number | null;
         };
         /**
          * @description * `lock` - Lock
@@ -4330,6 +4426,14 @@ export interface components {
             readonly status: components["schemas"]["StudentStatusEnum"];
             readonly scheduled_change: components["schemas"]["ScheduledChange"] | null;
         };
+        /** @description A student's current comment in a Primary gradebook; a blank `text` is a cleared one. */
+        StudentComment: {
+            id: number;
+            text: string;
+            by_name: string;
+            /** Format: date-time */
+            at: string;
+        };
         /**
          * @description The list hides all but the last 3 digits of `national_id`; the full value is only on
          *     retrieve of one student.
@@ -4401,6 +4505,7 @@ export interface components {
             subject_group?: number | null;
             ministry_code?: string | null;
             assessment?: components["schemas"]["AssessmentEnum"];
+            primary_code?: (components["schemas"]["PrimaryCodeEnum"] | components["schemas"]["NullEnum"]) | null;
             is_active?: boolean;
         };
         /** @description Both null without a gradebook; `year` also outside the second of two terms. */
@@ -5658,6 +5763,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseRefused"];
+                };
+            };
+        };
+    };
+    setup_gradebooks_comments_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveComments"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaveComments"];
+                "multipart/form-data": components["schemas"]["SaveComments"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradebookDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentsRefused"];
                 };
             };
         };

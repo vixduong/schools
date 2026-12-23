@@ -143,9 +143,30 @@ class SubjectGroup(TenantModel):
 
 
 class Subject(TenantModel):
+    """`primary_code`: which subject of the Primary curriculum this is, whatever the School calls
+    it. The Primary assessment profile gives a test per code and Grade; a subject without one has
+    levels only. One active subject per code, and the code is frozen once a Primary gradebook of
+    the subject exists (trigger `subject_primary_code_frozen_by_gradebooks`, in the grades
+    migration). `assessment` is not read at Primary."""
+
     class Assessment(models.TextChoices):
         SCORED = "scored"
         COMMENT_ONLY = "comment_only"
+
+    class PrimaryCode(models.TextChoices):
+        VIETNAMESE = "vietnamese"
+        MATHS = "maths"
+        FOREIGN_LANGUAGE_1 = "foreign_language_1"
+        HISTORY_GEOGRAPHY = "history_geography"
+        SCIENCE = "science"
+        INFORMATICS_TECHNOLOGY = "informatics_technology"
+        ETHICS = "ethics"
+        NATURE_SOCIETY = "nature_society"
+        PHYSICAL_EDUCATION = "physical_education"
+        MUSIC = "music"
+        FINE_ARTS = "fine_arts"
+        EXPERIENTIAL = "experiential"
+        ETHNIC_LANGUAGE = "ethnic_language"
 
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=30)
@@ -154,12 +175,42 @@ class Subject(TenantModel):
     )
     ministry_code = models.CharField(max_length=30, null=True, blank=True)  # noqa: DJ001
     assessment = models.CharField(max_length=20, choices=Assessment, default=Assessment.SCORED)
+    primary_code = models.CharField(max_length=30, choices=PrimaryCode, null=True)  # noqa: DJ001
     is_active = models.BooleanField(default=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["school", "code"], name="subject_code_key"),
             models.UniqueConstraint(fields=["school", "id"], name="subject_school_id_key"),
+            # As expressions, not `fields`: DRF would default both columns, and a PUT without
+            # them would clear the code and bring an inactive subject back.
+            models.UniqueConstraint(
+                "school",
+                "primary_code",
+                condition=Q(is_active=True),
+                name="subject_active_primary_code_key",
+            ),
+            models.CheckConstraint(
+                condition=Q(primary_code__isnull=True)
+                | Q(
+                    primary_code__in=[
+                        "vietnamese",
+                        "maths",
+                        "foreign_language_1",
+                        "history_geography",
+                        "science",
+                        "informatics_technology",
+                        "ethics",
+                        "nature_society",
+                        "physical_education",
+                        "music",
+                        "fine_arts",
+                        "experiential",
+                        "ethnic_language",
+                    ]
+                ),
+                name="subject_primary_code_is_known",
+            ),
         ]
 
     def __str__(self):
@@ -511,6 +562,18 @@ class AssessmentProfileVersion(models.Model):
              "levels": ["good", "fair", "pass", "fail"],
              "year": {"<semester 2>": {"<semester 1>": "<year>"}}}}   # all 16 pairs
 
+    `rules` shape for Primary (Circular 27/2020), whose values are in schools.0014:
+
+        {"schema": 1,
+         "form": "primary",                  # a version without a `form` is secondary
+         "verified": "ocr",
+         "effective_from_assumed": true,
+         "achievement_levels": [{"code": "well_done", "short": "T", "name": "<text>"}, ...],
+         "test_scale": {"min": 1, "max": 10, "decimals": 0},
+         "tests": {"mid_term": {"<Subject.primary_code>": [<Grades with a test>]},
+                   "end_term": {...}},       # a code not listed has levels only
+         "not_modelled": ["<what this shape does not capture yet>"]}
+
     Other Level kinds define their own shape under their own `schema` number."""
 
     level_kind = models.CharField(max_length=20, choices=Level.Kind)
@@ -537,6 +600,10 @@ class AssessmentProfileVersion(models.Model):
 
     def __str__(self):
         return f"{self.level_kind} from {self.effective_from}"
+
+    @property
+    def form(self):
+        return self.rules.get("form", "secondary")
 
     @classmethod
     def in_force_for(cls, school_class):

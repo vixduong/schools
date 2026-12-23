@@ -40,6 +40,7 @@ import {
   writeDraft,
 } from "@/lib/drafts";
 import {
+  type Average,
   CELL_ERROR,
   columnLabel,
   describeAverage,
@@ -134,7 +135,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
   const hasArrivals = book.students.some((s) => s.arrival);
   // The server sends a year average only in a semester 2 book; a year without exactly two terms
   // ("terms", the same for every row) gets no column.
-  const hasYear = book.students.some((s) => s.averages.year && s.averages.year.reason !== "terms");
+  const hasYear = book.students.some((s) => s.averages?.year && s.averages.year.reason !== "terms");
   const averageHead = commentOnly ? "Kết quả" : "ĐTB";
   const carryingStudent = book.students.find((s) => s.id === carrying);
   const [refusedFirst, setRefusedFirst] = useState<string | null>(null);
@@ -571,13 +572,15 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                     </td>
                   );
                 })}
-                <AverageCell
-                  label={`${student.name}, ${averageHead}`}
-                  average={student.averages.semester}
-                  commentOnly={commentOnly}
-                  className="border-l border-border"
-                />
-                {hasYear && student.averages.year && (
+                {student.averages && (
+                  <AverageCell
+                    label={`${student.name}, ${averageHead}`}
+                    average={student.averages.semester}
+                    commentOnly={commentOnly}
+                    className="border-l border-border"
+                  />
+                )}
+                {hasYear && student.averages?.year && (
                   <AverageCell
                     label={`${student.name}, Cả năm`}
                     average={student.averages.year}
@@ -1000,7 +1003,7 @@ function AverageCell({
   className,
 }: {
   label: string;
-  average: GradebookRow["averages"]["semester"];
+  average: Average;
   commentOnly: boolean;
   className?: string;
 }) {

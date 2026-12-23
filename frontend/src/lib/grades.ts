@@ -40,7 +40,7 @@ export function resultLabel(result: string | null | undefined): string {
   return RESULTS.find((r) => r.value === result)?.label ?? "";
 }
 
-type Average = GradebookRow["averages"]["semester"];
+export type Average = NonNullable<GradebookRow["averages"]>["semester"];
 
 export const NO_PREVIOUS_AVERAGE = "Chưa có TB học kỳ trước";
 
@@ -89,6 +89,8 @@ export const CELL_ERROR: Record<CellError["code"], string> = {
   too_many_decimals: "Điểm chỉ có một chữ số thập phân.",
   wrong_form: "Ô này không nhận kiểu điểm đó.",
   not_enrolled: "Học sinh không còn trong lớp.",
+  not_a_level: "Ô này chỉ nhận mức T, H hoặc C.",
+  not_a_test_score: "Điểm kiểm tra là số nguyên từ 1 đến 10.",
 };
 
 export const INCOMPLETE = "Chưa có điểm";

@@ -17,6 +17,9 @@ seed_migration = importlib.import_module(
 start_migration = importlib.import_module("schools.migrations.0007_secondary_profile_from_2024")
 conduct_migration = importlib.import_module("schools.migrations.0012_secondary_profile_conduct")
 ratings_migration = importlib.import_module("schools.migrations.0013_secondary_profile_ratings")
+primary_migration = importlib.import_module(
+    "schools.migrations.0014_primary_profile_and_subject_codes"
+)
 KINDS = ("lower_secondary", "upper_secondary")
 
 
@@ -128,6 +131,43 @@ def test_the_conduct_table_is_added_once_and_can_be_reverted(seeded):
     assert all("conduct" not in rules and "rounding" in rules for rules in rows())
     conduct_migration.apply(apps, None)
     assert rows() == applied
+
+
+def test_primary_is_seeded_from_circular_27_2020(seeded):
+    for _ in range(2):  # once, however often it runs
+        primary_migration.seed(apps, None)
+    versions = AssessmentProfileVersion.objects.filter(level_kind="primary")
+    assert [(v.effective_from, v.effective_to) for v in versions] == [(D(2024, 9, 5), None)]
+    (primary,) = versions
+    assert primary.source == "Circular 27/2020/TT-BGDĐT, amended by 89/2026"
+    rules = primary.rules
+    assert (rules["schema"], rules["form"], primary.form) == (1, "primary", "primary")
+    assert (rules["verified"], rules["effective_from_assumed"]) == ("ocr", True)
+    assert [(a["code"], a["short"], a["name"]) for a in rules["achievement_levels"]] == [
+        ("well_done", "T", "Hoàn thành tốt"),
+        ("done", "H", "Hoàn thành"),
+        ("not_done", "C", "Chưa hoàn thành"),
+    ]
+    assert rules["test_scale"] == {"min": 1, "max": 10, "decimals": 0}
+    # Art. 7.1.b: every Grade a subject has a test in, at each checkpoint.
+    assert rules["tests"] == {
+        "mid_term": {"vietnamese": [4, 5], "maths": [4, 5]},
+        "end_term": {
+            "vietnamese": [1, 2, 3, 4, 5],
+            "maths": [1, 2, 3, 4, 5],
+            "foreign_language_1": [3, 4, 5],
+            "history_geography": [4, 5],
+            "science": [4, 5],
+            "informatics_technology": [3, 4, 5],
+        },
+    }
+    assert len(rules["not_modelled"]) == 3
+    # The versions without a `form` are secondary, and none of them changed.
+    others = AssessmentProfileVersion.objects.exclude(level_kind="primary")
+    assert [(v.level_kind, v.form) for v in others.order_by("level_kind")] == [
+        (kind, "secondary") for kind in KINDS
+    ]
+    assert all("form" not in v.rules for v in others)
 
 
 def test_a_school_year_before_the_first_version_finds_none(seeded):

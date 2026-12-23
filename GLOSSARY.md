@@ -131,8 +131,12 @@ The rules for how students in one Level are assessed: numeric scores with weight
 _Avoid_: Grading scheme, grading config
 
 **Achievement Level**:
-The rating a Primary subject receives at each checkpoint: Hoàn thành tốt, Hoàn thành or Chưa hoàn thành. Primary also records integer test scores; the two sit side by side and are never averaged.
+The rating a Primary subject receives at each Checkpoint: Hoàn thành tốt (T), Hoàn thành (H) or Chưa hoàn thành (C). The periodic tests of some subjects also have a whole score from 1 to 10; the two sit side by side and are never averaged. The year's rating is a separate four-step level.
 _Avoid_: Mark, rank, grade
+
+**Checkpoint**:
+One of the four times a Primary student is assessed: the middle and the end of each term.
+_Avoid_: Exam, period (a lesson slot), milestone
 
 **Assessment Profile Version**:
 One dated edition of an Assessment Profile, tied to the regulation in force from its effective date; a school year is assessed under the version in force for it.

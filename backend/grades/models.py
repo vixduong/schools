@@ -6,14 +6,15 @@ from schools.models import AssessmentProfileVersion, TenantModel
 
 
 class Gradebook(TenantModel):
-    """One subject's scores for one class in one term (Circular 22/2021, Lower and Upper
-    Secondary). Opened once per (term, subject, class) with its columns, under the assessment
-    profile version in force on the school year's first day; nothing but `status` changes
-    afterwards (trigger `gradebook_only_status_changes`). The status follows the gradebook's steps
-    (`GradebookStep`, triggers `gradebookstep_applies` and `gradebook_lifecycle`): a bare write of
-    it is refused.
+    """One subject's scores for one class in one term: Lower and Upper Secondary (Circular 22/2021)
+    and Primary (Circular 27/2020: levels and tests, no average). Opened once per
+    (term, subject, class) with its columns, under the assessment profile version in force on the
+    school year's first day; nothing but `status` changes afterwards (trigger
+    `gradebook_only_status_changes`). The status follows the gradebook's steps (`GradebookStep`,
+    triggers `gradebookstep_applies` and `gradebook_lifecycle`): a bare write of it is refused.
     The term and the class belong to `school_year` (composite foreign keys); the class's Level is
-    Lower or Upper Secondary (trigger `gradebook_secondary_level`). Opening is audited."""
+    Primary, Lower or Upper Secondary and the version is of that Level (trigger
+    `gradebook_secondary_level`). Opening is audited."""
 
     class Status(models.TextChoices):
         DRAFT = "draft"
@@ -58,7 +59,9 @@ class Gradebook(TenantModel):
 
 
 class GradebookColumn(TenantModel):
-    """A column of a gradebook: regular assessments 1..n, then the mid-term and end-term tests.
+    """A column of a gradebook: regular assessments 1..n, then the mid-term and end-term tests; at
+    Primary a level at the middle and the end of the term, and at either the test the profile gives
+    the subject in the Grade (trigger `gradebookcolumn_fits_level`, index 1).
     Created with the gradebook and never added or removed (trigger
     `gradebookcolumn_only_at_opening`, no DELETE grant). The subject teacher releases a column
     once (`released_at`/`released_by`, trigger `gradebookcolumn_release_once`); the release is
@@ -68,6 +71,10 @@ class GradebookColumn(TenantModel):
         REGULAR = "regular"
         MID_TERM = "mid_term"
         END_TERM = "end_term"
+        MID_LEVEL = "mid_level"
+        MID_TEST = "mid_test"
+        END_LEVEL = "end_level"
+        END_TEST = "end_test"
 
     gradebook = models.ForeignKey(Gradebook, on_delete=models.PROTECT, db_constraint=False)
     kind = models.CharField(max_length=10, choices=Kind)
@@ -90,7 +97,17 @@ class GradebookColumn(TenantModel):
                 name="gradebookcolumn_once_per_kind_index",
             ),
             models.CheckConstraint(
-                condition=Q(kind__in=["regular", "mid_term", "end_term"]),
+                condition=Q(
+                    kind__in=[
+                        "regular",
+                        "mid_term",
+                        "end_term",
+                        "mid_level",
+                        "mid_test",
+                        "end_level",
+                        "end_test",
+                    ]
+                ),
                 name="gradebookcolumn_kind_is_known",
             ),
             models.CheckConstraint(condition=Q(index__gte=1), name="gradebookcolumn_index_from_1"),
@@ -105,7 +122,7 @@ class GradebookColumn(TenantModel):
         return f"{self.kind} {self.index}"
 
 
-# Columns in sheet order: the enum's order (regular, mid-term, end-term), then the index. The one
+# Columns in sheet order: the enum's order, then the index. The one
 # source for every DB ordering; `average_data.required` sorts by the same enum.
 COLUMN_ORDER = (
     models.Case(*[models.When(kind=kind, then=i) for i, kind in enumerate(GradebookColumn.Kind)]),
@@ -117,7 +134,9 @@ class ScoreEntry(TenantModel):
     """One entry in a cell's history (a student in a column). Append-only: the app role has INSERT
     and SELECT only. The cell's current score is its latest entry (by `entered_at`, then id); an
     entry with neither `value` nor `result` clears the cell. A scored subject's entries carry
-    `value`, a comment-only subject's `result` (trigger `scoreentry_fits_subject`); the student
+    `value`, a comment-only subject's `result`, `pass` or `fail`; at Primary the column decides: a
+    level column one of the three Achievement Levels, a test a whole `value` from 1 to 10 (trigger
+    `scoreentry_fits_subject`); the student
     is in the class today (`scoreentry_student_in_class`) and the gradebook is a draft
     (`scoreentry_gradebook_open`). Not copied into the audit log: the School admin reads that
     log and sees no scores (docs/roles.md, Least data)."""
@@ -125,6 +144,9 @@ class ScoreEntry(TenantModel):
     class Result(models.TextChoices):
         PASS = "pass"
         FAIL = "fail"
+        WELL_DONE = "well_done"  # Hoàn thành tốt
+        DONE = "done"  # Hoàn thành
+        NOT_DONE = "not_done"  # Chưa hoàn thành
 
     column = models.ForeignKey(GradebookColumn, on_delete=models.PROTECT, db_constraint=False)
     student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
@@ -143,7 +165,8 @@ class ScoreEntry(TenantModel):
                 name="scoreentry_value_in_scale",
             ),
             models.CheckConstraint(
-                condition=Q(result__isnull=True) | Q(result__in=["pass", "fail"]),
+                condition=Q(result__isnull=True)
+                | Q(result__in=["pass", "fail", "well_done", "done", "not_done"]),
                 name="scoreentry_result_is_known",
             ),
         ]
@@ -151,6 +174,36 @@ class ScoreEntry(TenantModel):
 
     def __str__(self):
         return f"{self.column_id}/{self.student_id}: {self.value or self.result}"
+
+
+class GradebookComment(TenantModel):
+    """One comment on a student in a Primary gradebook. Append-only: the app role has INSERT and
+    SELECT only. The latest row by id is current and a blank one clears it. Written only in a
+    Primary book (`gradebookcomment_primary_level`) that is a draft
+    (`gradebookcomment_gradebook_open`), in an open semester (`gradebookcomment_semester_open`), for
+    a student in the class today (`gradebookcomment_student_in_class`), as a score entry. Not copied
+    into the audit log, as `ScoreEntry`."""
+
+    gradebook = models.ForeignKey(Gradebook, on_delete=models.PROTECT, db_constraint=False)
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    text = models.CharField(max_length=1000, blank=True)
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(db_default=Func(function="now", output_field=models.DateTimeField()))
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="gradebookcomment_school_id_key"),
+        ]
+        indexes = [
+            models.Index(
+                fields=["school", "gradebook", "student", "id"], name="gradebookcomment_current"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.gradebook_id}/{self.student_id}"
 
 
 class GradebookStep(TenantModel):
@@ -467,19 +520,24 @@ class CarriedResult(TenantModel):
     brings from the previous School (a student x term x subject x kind x index; the term is the
     one of the arrival). Append-only: INSERT and SELECT only; the latest row of a cell, by id, is
     its current score, and a row with neither `value` nor `result` clears it. Kept apart from
-    `ScoreEntry`: no score of this School is replaced by one. A scored subject's rows carry
-    `value`, a comment-only subject's `result` (trigger `carriedresult_fits_subject`); the student
+    `ScoreEntry`: no score of this School is replaced by one. A row carries what a score entry of
+    its kind does (trigger `carriedresult_fits_subject`), and its kind is one of the Level of the
+    class the student arrived in (`carriedresult_fits_level`); the student
     arrived in the term (`carriedresult_student_arrived_in_term`) and no gradebook of the term and
     subject for the student's class is submitted or approved (`carriedresult_gradebook_open`).
     `previous_semester_average` (index 1, `value`) is the first-semester average of a student who
     arrived in a later term; it fills no column, and only a scored subject in a term with an earlier
-    term of its school year takes one (`carriedresult_previous_average_fits`).
+    term of its school year takes one (`carriedresult_previous_average_fits`), never at Primary.
     Not copied into the audit log, as `ScoreEntry`."""
 
     class Kind(models.TextChoices):
         REGULAR = "regular"
         MID_TERM = "mid_term"
         END_TERM = "end_term"
+        MID_LEVEL = "mid_level"
+        MID_TEST = "mid_test"
+        END_LEVEL = "end_level"
+        END_TEST = "end_test"
         PREVIOUS_SEMESTER_AVERAGE = "previous_semester_average"
 
     student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
@@ -504,12 +562,22 @@ class CarriedResult(TenantModel):
                 name="carriedresult_value_in_scale",
             ),
             models.CheckConstraint(
-                condition=Q(result__isnull=True) | Q(result__in=["pass", "fail"]),
+                condition=Q(result__isnull=True)
+                | Q(result__in=["pass", "fail", "well_done", "done", "not_done"]),
                 name="carriedresult_result_is_known",
             ),
             models.CheckConstraint(
                 condition=Q(
-                    kind__in=["regular", "mid_term", "end_term", "previous_semester_average"]
+                    kind__in=[
+                        "regular",
+                        "mid_term",
+                        "end_term",
+                        "mid_level",
+                        "mid_test",
+                        "end_level",
+                        "end_test",
+                        "previous_semester_average",
+                    ]
                 ),
                 name="carriedresult_kind_is_known",
             ),
