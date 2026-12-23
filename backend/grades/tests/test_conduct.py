@@ -723,6 +723,12 @@ def test_only_the_classs_homeroom_teacher_rates_and_only_the_board_excepts(
     assert stored(a) == []
 
 
+def test_a_method_a_view_lacks_is_not_allowed(board_member, call, client_of):
+    client = client_of(BOARD)
+    assert call(client, "get", "conduct/exceptions/").status_code == 405
+    assert call(client, "post", "conduct/history/", {}).status_code == 405
+
+
 def test_conduct_is_of_a_secondary_class_and_a_term_of_its_year(
     schools, w, board_member, sheet, call, client_of
 ):

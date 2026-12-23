@@ -5,7 +5,7 @@ rule (grades migration 0009); the year's rating is calculated (`conduct.py`)."""
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import MethodNotAllowed, ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
@@ -197,10 +197,11 @@ class AskedMixin:
 
     def asked(self, request):
         if not hasattr(self, "given"):
-            if request.method in SAFE_METHODS:
-                data = self.query(data=request.query_params)
-            else:
-                data = self.body(data=request.data)
+            reading = request.method in SAFE_METHODS
+            serializer = self.query if reading else self.body
+            if serializer is None:  # the permission runs before DRF's own 405
+                raise MethodNotAllowed(request.method)
+            data = serializer(data=request.query_params if reading else request.data)
             data.is_valid(raise_exception=True)
             self.given = data.validated_data
         return self.given
