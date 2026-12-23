@@ -9,10 +9,12 @@ import rest from "@/art/rest.webp";
 import { ReturnedTickets, ReviewTickets } from "@/components/gradebook-inbox";
 import { LeaveTickets } from "@/components/leave-inbox";
 import { PageHead } from "@/components/page-head";
+import { SignTicket } from "@/components/sign-ticket";
 import { TeacherBoard } from "@/components/teacher-board";
 import { Button } from "@/components/ui/button";
 import { resultLabel } from "@/lib/attendance";
 import { reach } from "@/lib/capabilities";
+import { signsCards } from "@/lib/report-cards";
 import { hhmm, isCurrent } from "@/lib/timetable";
 import { cn } from "@/lib/utils";
 
@@ -162,6 +164,7 @@ function Screen() {
             {decidesLeave && <LeaveTickets />}
             {entersScores && <ReturnedTickets />}
             {reviewsGradebooks && <ReviewTickets />}
+            {signsCards(me.data) && <SignTicket />}
           </aside>
         )}
         {entersScores && <TeacherBoard />}

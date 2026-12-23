@@ -67,6 +67,11 @@ export function conductFailure(status: number, body: unknown, drafted = true): E
     return new FormFailure(undefined, {
       reason: refused.reason.includes("too_long") ? "Lý do tối đa 500 ký tự." : "Cần ghi lý do.",
     });
+  if (refused?.constraint?.includes("conductexception_report_card_open"))
+    return new FormFailure(
+      "Học sinh này đang có học bạ của năm học. Thu hồi học bạ đó trước, rồi xếp loại lại.",
+      {},
+    );
   const rule = `Không lưu được vì một quy định của hệ thống. Hãy liên hệ nhà trường${kept}.`;
   return new FormFailure(refused?.constraint?.length ? rule : generic, {});
 }

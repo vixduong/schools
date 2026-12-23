@@ -258,6 +258,8 @@ const SEMESTER_REFUSED: Record<string, string> = {
   earlier_term_open:
     "Học kỳ trước của năm học còn sổ đã có điểm mà chưa khóa. Khóa học kỳ đó trước.",
   later_term_locked: "Học kỳ sau đang khóa. Mở khóa học kỳ đó trước.",
+  report_cards_live:
+    "Lớp đang có học bạ của năm học này. Thu hồi các học bạ đó trước, rồi mở khóa.",
   no_gradebook: "Lớp chưa có sổ điểm nào được duyệt trong học kỳ này nên chưa khóa được.",
 };
 
@@ -271,7 +273,12 @@ export function semesterFailure(status: number, body: unknown): Error {
   }
   if (status !== 400) return refusal(status, body, generic);
   const refused = body as
-    | { status?: string[]; reason?: string[]; constraint?: string[] }
+    | {
+        status?: string[];
+        reason?: string[];
+        constraint?: string[];
+        students?: { name: string; card_class: string }[];
+      }
     | undefined;
   if (refused?.constraint?.length)
     return new FormFailure(
@@ -282,5 +289,12 @@ export function semesterFailure(status: number, body: unknown): Error {
     return new FormFailure(undefined, {
       reason: refused.reason.includes("too_long") ? TOO_LONG : "Cần ghi lý do mở khóa.",
     });
+  if (refused?.students?.length) {
+    const held = refused.students.map((s) => `${s.name} (lớp ${s.card_class})`).join(", ");
+    return new FormFailure(
+      `Điểm của học kỳ này đang nằm trong học bạ lập ở lớp khác: ${held}. Thu hồi các học bạ đó trước, rồi mở khóa.`,
+      {},
+    );
+  }
   return new FormFailure(SEMESTER_REFUSED[refused?.status?.[0] ?? ""] ?? generic, {});
 }

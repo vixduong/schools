@@ -1,0 +1,514 @@
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { api } from "@/api/client";
+import { meQuery } from "@/api/queries";
+import {
+  type CardDetail,
+  type ClassCards,
+  classCardsQuery,
+  type ReportCard,
+  reportCardQuery,
+  toSignQuery,
+} from "@/api/report-cards";
+import { Field, FormError, fieldError, formMessage } from "@/components/auth-page";
+import { PageHead } from "@/components/page-head";
+import { ReportCardContent } from "@/components/report-card-content";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { reach } from "@/lib/capabilities";
+import { labelOf } from "@/lib/conduct";
+import { stamp } from "@/lib/grades";
+import {
+  CARD_EVENT,
+  CARD_STATUS,
+  cardFailure,
+  NO_PROVIDER,
+  notMadeWhy,
+  STEP_NAME,
+  STEPS,
+  signsCards,
+} from "@/lib/report-cards";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_app/classes/$classId/report-cards")({ component: Screen });
+
+function Screen() {
+  const classId = Number(Route.useParams().classId);
+  const { data: me } = useSuspenseQuery(meQuery);
+  const list = useQuery(classCardsQuery(classId));
+  const toSign = useQuery({ ...toSignQuery, enabled: signsCards(me) });
+  const mine = toSign.data?.some((group) => group.school_class === classId);
+  const live = list.data?.cards.filter((card) => card.status !== "revoked") ?? [];
+
+  return (
+    <section className="grid gap-6">
+      <PageHead
+        title={`Học bạ${list.data ? ` lớp ${list.data.class_name}` : ""}`}
+        lead="Học bạ số của từng học sinh trong năm học và các chữ ký."
+        art="gradebook"
+      />
+      {list.isError && (
+        <p role="alert" className="text-destructive">
+          Không tải được học bạ của lớp. Kiểm tra mạng rồi tải lại trang; nếu vẫn lỗi, bạn có thể
+          không có quyền xem lớp này.
+        </p>
+      )}
+      {list.isPending && <p className="italic text-ink-3">Đang tải…</p>}
+      {toSign.data === null && <p className="font-semibold">{NO_PROVIDER}</p>}
+      <p className="flex flex-wrap gap-x-6 gap-y-2">
+        <Link
+          to="/classes/$classId/results"
+          params={{ classId: String(classId) }}
+          className="underline underline-offset-4"
+        >
+          Kết quả lớp
+        </Link>
+        {mine && (
+          <Link to="/sign" className="font-semibold underline underline-offset-4">
+            Ký học bạ
+          </Link>
+        )}
+      </p>
+      {list.data && (
+        <div key={classId} className="grid max-w-5xl gap-6">
+          {list.data.can.includes("revoke") && (
+            <Make
+              classId={classId}
+              list={list.data}
+              canLock={reach(me, "semester.lock") !== undefined}
+            />
+          )}
+          {live.length > 0 && <Chain cards={live} />}
+          {list.data.cards.length === 0 ? (
+            <p className="italic text-ink-3">Lớp chưa có học bạ nào.</p>
+          ) : (
+            <ul
+              aria-label="Học bạ của học sinh"
+              className="grid divide-y divide-border border-y border-border"
+            >
+              {list.data.cards.map((card) => (
+                <Row
+                  key={card.id}
+                  classId={classId}
+                  card={card}
+                  canRevoke={list.data.can.includes("revoke")}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The four signature steps with what is signed, over the cards not revoked. */
+function Chain({ cards }: { cards: ReportCard[] }) {
+  const subjects = new Map<number, { name: string; signed: boolean }>();
+  for (const card of cards)
+    for (const { subject, subject_name: name, signed } of card.subjects)
+      subjects.set(subject, { name, signed: signed && (subjects.get(subject)?.signed ?? true) });
+  const open = [...subjects.values()].filter((s) => !s.signed).map((s) => s.name);
+  const stepsDone = (card: ReportCard) => {
+    const at = STEPS.findIndex((s) => s.status === card.status);
+    return at === -1 ? STEPS.length : at; // past them all: issued
+  };
+  const current = Math.min(...cards.map(stepsDone));
+
+  return (
+    <ol aria-label="Các bước ký" className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      {STEPS.map(({ step, label }, i) => (
+        <li
+          key={step}
+          aria-current={i === current ? "step" : undefined}
+          className={cn(
+            "grid content-start gap-0.5 border-t-[1.5px] pt-2",
+            i === current ? "border-foreground" : "border-border",
+          )}
+        >
+          <p className="font-semibold">
+            {i + 1}. {label}
+          </p>
+          <p className="tabular-nums">
+            {step === "subject"
+              ? `${subjects.size - open.length}/${subjects.size} môn đã ký`
+              : `${cards.filter((c) => stepsDone(c) > i).length}/${cards.length} học bạ đã ký`}
+          </p>
+          {step === "subject" && open.length > 0 && open.length < subjects.size && (
+            <p className="text-ink-3">Chưa ký: {open.join(", ")}</p>
+          )}
+          {i === current && <p className="italic text-ink-3">Đang chờ bước này</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Making the class's cards, or why it cannot be done yet; then who has none, and why. */
+function Make({ classId, list, canLock }: { classId: number; list: ClassCards; canLock: boolean }) {
+  const queryClient = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+
+  const make = useMutation({
+    mutationFn: async () => {
+      const before = new Set(list.cards.map((card) => card.id));
+      const { data, response, error } = await api.POST("/api/setup/report-cards/make/", {
+        body: { school_class: classId },
+      });
+      if (!data) throw cardFailure(response.status, error);
+      const { not_made, ...cards } = data;
+      return { cards, not_made, made: cards.cards.filter((card) => !before.has(card.id)).length };
+    },
+    onSuccess: ({ cards }) => {
+      queryClient.setQueryData(classCardsQuery(classId).queryKey, cards);
+      setAsking(false);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["report-cards"] }),
+  });
+
+  return (
+    <div className="grid justify-items-start gap-3">
+      {list.can.includes("make") ? (
+        <Button ref={button} onClick={() => setAsking(true)}>
+          Lập học bạ
+        </Button>
+      ) : list.locked ? (
+        <p className="italic text-ink-3">
+          Học kỳ cuối đã khóa. Lập được học bạ từ ngày cuối của học kỳ đó.
+        </p>
+      ) : (
+        <p className="italic text-ink-3">
+          Khóa học kỳ cuối của năm học cho lớp này rồi mới lập được học bạ.{" "}
+          {canLock && (
+            <Link to="/semester-locks" className="underline underline-offset-4">
+              Khóa học kỳ
+            </Link>
+          )}
+        </p>
+      )}
+      <p role="status" className="font-semibold empty:hidden">
+        {make.data &&
+          (make.data.made > 0
+            ? `Đã lập ${make.data.made} học bạ.`
+            : "Không có học bạ nào được lập thêm.")}
+      </p>
+      {!!make.data?.not_made.length && (
+        <div className="grid gap-1 text-sm">
+          <p id="not-made" className="font-semibold">
+            Chưa lập được học bạ
+          </p>
+          <ul aria-labelledby="not-made" className="grid gap-0.5">
+            {make.data.not_made.map((student) => (
+              <li key={student.id}>
+                {student.name}: <span className="text-ink-3">{notMadeWhy(student)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {/* A request in flight cannot be called back, so nothing offers to. */}
+      <Dialog
+        open={asking}
+        onOpenChange={(to) => {
+          if (to || make.isPending) return;
+          make.reset();
+          setAsking(false);
+        }}
+      >
+        <DialogContent
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          showCloseButton={!make.isPending}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            button.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Lập học bạ lớp {list.class_name}?</DialogTitle>
+            <DialogDescription>
+              Mỗi học sinh đã đủ kết quả cả năm và chưa có học bạ được lập một học bạ. Khi học bạ
+              còn hiệu lực, học kỳ của lớp không mở khóa được và các buổi nghỉ của học sinh không
+              đổi được. Muốn sửa phải thu hồi học bạ, sửa, rồi lập lại.
+            </DialogDescription>
+          </DialogHeader>
+          <FormError message={formMessage(make.error)} />
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              disabled={make.isPending}
+              onClick={() => {
+                make.reset();
+                setAsking(false);
+              }}
+            >
+              Hủy
+            </Button>
+            <Button disabled={make.isPending} onClick={() => make.mutate()}>
+              Lập học bạ
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/** One card: its state, and on opening the name, what it says. */
+function Row({
+  classId,
+  card,
+  canRevoke,
+}: {
+  classId: number;
+  card: ReportCard;
+  canRevoke: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
+  return (
+    <li className="grid gap-3 py-3">
+      <div className="grid gap-x-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline">
+        <h2 className="font-sans font-semibold">
+          <Button
+            ref={toggle}
+            variant="ghost"
+            className="h-auto max-w-full justify-start px-0 py-0 text-left font-semibold whitespace-normal has-[>svg]:px-0"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            <Chevron aria-hidden="true" className="size-4 shrink-0" />
+            <span className="min-w-0 wrap-anywhere">{card.student_name}</span>
+          </Button>
+        </h2>
+        <div className="pl-6 text-sm sm:text-right">
+          <p className={cn(card.status === "revoked" ? "text-destructive" : "text-foreground")}>
+            {labelOf(CARD_STATUS, card.status)}
+            {card.status === "signing_subjects" && (
+              <span className="tabular-nums text-ink-3">
+                {" "}
+                · {card.subjects.filter((s) => s.signed).length}/{card.subjects.length} môn đã ký
+              </span>
+            )}
+          </p>
+          {card.replaces !== null && <p className="italic text-ink-3">Thay học bạ đã thu hồi</p>}
+        </div>
+      </div>
+      {open && (
+        <Opened
+          classId={classId}
+          card={card}
+          canRevoke={canRevoke && card.status !== "revoked"}
+          returnFocus={() => toggle.current?.focus()}
+        />
+      )}
+    </li>
+  );
+}
+
+function Opened({
+  classId,
+  card,
+  canRevoke,
+  returnFocus,
+}: {
+  classId: number;
+  card: ReportCard;
+  canRevoke: boolean;
+  returnFocus: () => void;
+}) {
+  const detail = useQuery(reportCardQuery(card.id));
+  return (
+    <div className="grid gap-5 pl-6">
+      {detail.isPending && <p className="italic text-ink-3">Đang mở học bạ…</p>}
+      {detail.isError && (
+        <p role="alert" className="text-destructive">
+          Không mở được học bạ này. Kiểm tra mạng rồi tải lại trang.
+        </p>
+      )}
+      {detail.data && (
+        <>
+          <ReportCardContent card={detail.data} />
+          <Signatures card={detail.data} />
+          {detail.data.events && <History events={detail.data.events} />}
+        </>
+      )}
+      {detail.data && canRevoke && (
+        <Revoke classId={classId} card={card} returnFocus={returnFocus} />
+      )}
+    </div>
+  );
+}
+
+function Signatures({ card }: { card: CardDetail }) {
+  const id = `signatures-${card.id}`;
+  return (
+    <div className="grid gap-1 text-sm">
+      <p id={id} className="font-semibold text-ink-3">
+        Chữ ký
+      </p>
+      {card.signatures.length === 0 ? (
+        <p className="italic text-ink-3">Chưa có chữ ký nào.</p>
+      ) : (
+        <ul aria-labelledby={id} className="grid gap-0.5">
+          {card.signatures.map((s) => (
+            <li key={`${s.step}-${s.subject}`}>
+              <span className="font-semibold">
+                {[labelOf(STEP_NAME, s.step), s.subject_name].filter(Boolean).join(", ")}
+              </span>
+              <span className="text-ink-3">
+                {" "}
+                · {s.signer_name}, <span className="whitespace-nowrap">{stamp(s.signed_at)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The card's log, folded: every read is a line of it. */
+function History({ events }: { events: NonNullable<CardDetail["events"]> }) {
+  return (
+    <details className="group text-sm">
+      <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-md font-semibold text-ink-3 underline underline-offset-4">
+        Lịch sử ({events.length})
+        <ChevronDownIcon aria-hidden="true" className="size-4 group-open:rotate-180" />
+      </summary>
+      <ol aria-label="Lịch sử" className="grid gap-0.5 pt-2">
+        {events.map((event) => {
+          const said = [event.reason, event.purpose, event.recipient].filter(Boolean);
+          return (
+            <li key={event.id}>
+              <span className="font-semibold">{labelOf(CARD_EVENT, event.kind)}</span>
+              <span className="text-ink-3">
+                {" "}
+                · {event.by_name}, <span className="whitespace-nowrap">{stamp(event.at)}</span>
+              </span>
+              {said.length > 0 && <span className="block wrap-anywhere">{said.join(" · ")}</span>}
+            </li>
+          );
+        })}
+      </ol>
+    </details>
+  );
+}
+
+function Revoke({
+  classId,
+  card,
+  returnFocus,
+}: {
+  classId: number;
+  card: ReportCard;
+  returnFocus: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  const [missing, setMissing] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+
+  const revoke = useMutation({
+    mutationFn: async () => {
+      const { data, response, error } = await api.POST("/api/setup/report-cards/{id}/revoke/", {
+        params: { path: { id: card.id } },
+        body: { reason: reason.trim() },
+      });
+      if (!data) throw cardFailure(response.status, error);
+      return data;
+    },
+    onSuccess: async (data) => {
+      close();
+      // The dialog's focus goes back before this button leaves with the card's old state.
+      returnFocus();
+      queryClient.setQueryData(classCardsQuery(classId).queryKey, (list) =>
+        list ? { ...list, cards: list.cards.map((c) => (c.id === data.id ? data : c)) } : list,
+      );
+      await queryClient.invalidateQueries({ queryKey: reportCardQuery(card.id).queryKey });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["report-cards"] }),
+  });
+
+  function close() {
+    revoke.reset();
+    setAsking(false);
+    setReason("");
+    setMissing(false);
+  }
+
+  const id = `revoke-reason-${card.id}`;
+  const refused = missing ? "Cần ghi lý do thu hồi." : fieldError(revoke.error, "reason");
+  return (
+    <>
+      <Button
+        variant="destructive"
+        className="justify-self-start"
+        aria-label={`Thu hồi học bạ của ${card.student_name}`}
+        onClick={() => setAsking(true)}
+      >
+        Thu hồi
+      </Button>
+      <Dialog open={asking} onOpenChange={(to) => !to && !revoke.isPending && close()}>
+        <DialogContent
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          showCloseButton={!revoke.isPending}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            returnFocus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Thu hồi học bạ của {card.student_name}?</DialogTitle>
+            <DialogDescription>
+              Học bạ đã thu hồi vẫn xem được nhưng không dùng nữa và không khôi phục được. Lần lập
+              học bạ sau sẽ lập học bạ mới cho học sinh này, và phải ký lại từ đầu.
+            </DialogDescription>
+          </DialogHeader>
+          <Field id={id} label="Lý do thu hồi" error={refused}>
+            <Input
+              id={id}
+              ref={field}
+              maxLength={500}
+              value={reason}
+              onChange={(event) => {
+                setReason(event.target.value);
+                setMissing(false);
+              }}
+              {...(refused ? { "aria-invalid": true, "aria-describedby": `${id}-error` } : {})}
+            />
+          </Field>
+          <FormError message={formMessage(revoke.error)} />
+          <DialogFooter>
+            <Button variant="secondary" disabled={revoke.isPending} onClick={close}>
+              Hủy
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={revoke.isPending}
+              onClick={() => {
+                if (reason.trim()) return revoke.mutate();
+                setMissing(true);
+                field.current?.focus();
+              }}
+            >
+              Thu hồi
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

@@ -19,6 +19,12 @@ const LEAVE_NOTE = "Có đơn xin nghỉ";
 const GENERIC =
   "Không lưu được điểm danh. Danh sách lớp có thể đã thay đổi: tải lại trang rồi điểm danh lại.";
 
+/** A report card counts the student's absences, so they stay as they are while it is live. */
+function heldByCards(sheet: Sheet, held: number[]) {
+  const names = sheet.students.filter((s) => held.includes(s.id)).map((s) => s.name);
+  return `Chưa lưu được cả bảng: ${names.join(", ")} đang có học bạ của năm học nên không đổi được có mặt hay vắng. Muốn sửa, nhờ ban giám hiệu thu hồi học bạ, sửa điểm danh rồi lập lại.`;
+}
+
 function Screen() {
   const { entryId, on } = Route.useParams();
   const sheet = useQuery(sheetQuery(Number(entryId), on));
@@ -76,6 +82,10 @@ function SheetForm({ sheet }: { sheet: Sheet }) {
           })),
         },
       });
+      const held = (error as { students?: { report_card?: number[] } } | undefined)?.students
+        ?.report_card;
+      if (response.status === 400 && held?.length)
+        throw new FormFailure(heldByCards(sheet, held), {});
       // A rule only the database holds (`constraint`) is no invitation problem: say the generic.
       if (!data && response.status === 400 && error && "constraint" in error)
         throw new FormFailure(GENERIC, {});

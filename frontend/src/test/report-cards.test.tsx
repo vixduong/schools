@@ -1,0 +1,619 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { type Reply, renderApp } from "./render-app";
+import { CARD, DETAIL, member } from "./report-card-fixtures";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const BOARD = member(
+  "report_card.manage",
+  "report_card.view:read",
+  "semester.lock",
+  "conduct.rate:read",
+);
+const HOMEROOM = member("report_card.view:read", "report_card.sign_class");
+
+const LIST = (over: Record<string, unknown> = {}) => ({
+  class_name: "7A",
+  locked: true,
+  can: ["make", "revoke"],
+  cards: [CARD(1, "An"), CARD(2, "Bình")],
+  ...over,
+});
+
+/** `/classes/5/report-cards` for `me`. A write is kept and answered by `reply`, which may move
+ * `server`; `toSign` answers the signing list. */
+async function openCards({
+  me = BOARD,
+  list = LIST(),
+  details = {},
+  reply = () => ({ status: 200, body: {} }),
+  toSign = { status: 200, body: [] },
+}: {
+  me?: ReturnType<typeof member>;
+  list?: Record<string, unknown>;
+  details?: Record<number, Record<string, unknown>>;
+  reply?: (server: { list: Record<string, unknown> }) => Reply | Promise<Reply>;
+  toSign?: Reply;
+} = {}) {
+  const writes: Request[] = [];
+  const server = { list };
+  const app = await renderApp("/classes/5/report-cards", async (r) => {
+    const { pathname, search } = new URL(r.url);
+    if (pathname === "/api/auth/me/") return { status: 200, body: me };
+    if (pathname === "/api/setup/report-cards/to-sign/") return toSign;
+    if (!pathname.startsWith("/api/setup/report-cards/")) return undefined;
+    if (r.method === "POST") {
+      writes.push(r.clone());
+      return reply(server);
+    }
+    if (pathname === "/api/setup/report-cards/")
+      return search === "?school_class=5" ? { status: 200, body: server.list } : { status: 404 };
+    const id = Number(pathname.split("/").at(-2));
+    const card = (server.list.cards as ReturnType<typeof CARD>[]).find((c) => c.id === id);
+    return card && { status: 200, body: DETAIL(card, details[id]) };
+  });
+  return { ...app, writes };
+}
+
+const asked = (calls: Request[], path: string) =>
+  calls.filter((r) => new URL(r.url).pathname === `/api/setup/report-cards/${path}`).length;
+const row = async (name: string) =>
+  (await screen.findByRole("heading", { level: 2, name })).closest("li") as HTMLElement;
+const items = (element: HTMLElement) =>
+  within(element)
+    .getAllByRole("listitem")
+    .map((li) => li.textContent);
+
+test("the chain counts the live cards per step, and names the subjects not signed", async () => {
+  const signed = [
+    { subject: 1, subject_name: "Toán", signed: true },
+    { subject: 2, subject_name: "Thể dục", signed: true },
+  ];
+  await openCards({
+    list: LIST({
+      cards: [
+        CARD(1, "An"),
+        CARD(2, "Bình", { status: "signing_principal", subjects: signed }),
+        CARD(3, "Chi", { status: "issued", subjects: signed }),
+        CARD(4, "Chi", {
+          status: "revoked",
+          subjects: signed.map((s) => ({ ...s, signed: false })),
+        }),
+      ],
+    }),
+  });
+  expect(await screen.findByRole("heading", { name: "Học bạ lớp 7A" })).toBeInTheDocument();
+  const chain = screen.getByRole("list", { name: "Các bước ký" });
+  const [subjects, homeroom, principal, school] = within(chain).getAllByRole("listitem");
+  // Toán is signed on every live card, Thể dục not on An's; the revoked card does not count.
+  expect(subjects).toHaveTextContent("Giáo viên bộ môn");
+  expect(subjects).toHaveTextContent("1/2 môn đã ký");
+  expect(subjects).toHaveTextContent("Chưa ký: Thể dục");
+  expect(subjects).toHaveAttribute("aria-current", "step");
+  expect(homeroom).toHaveTextContent("Giáo viên chủ nhiệm");
+  expect(homeroom).toHaveTextContent("2/3 học bạ đã ký");
+  expect(principal).toHaveTextContent("Hiệu trưởng hoặc người được ủy quyền");
+  expect(principal).toHaveTextContent("1/3 học bạ đã ký");
+  expect(school).toHaveTextContent("Chữ ký số của trường");
+  expect(school).toHaveTextContent("1/3 học bạ đã ký");
+  for (const step of [homeroom, principal, school])
+    expect(step).not.toHaveAttribute("aria-current");
+});
+
+test("each student reads the state of their card", async () => {
+  const states = {
+    signing_subjects: "Chờ giáo viên bộ môn ký",
+    signing_homeroom: "Chờ giáo viên chủ nhiệm ký",
+    signing_principal: "Chờ hiệu trưởng ký",
+    signing_school: "Chờ chữ ký số của trường",
+    issued: "Đã phát hành",
+    revoked: "Đã thu hồi",
+  };
+  await openCards({
+    list: LIST({
+      cards: Object.keys(states).map((status, i) =>
+        CARD(i + 1, `Bạn ${i + 1}`, { status, replaces: status === "issued" ? 9 : null }),
+      ),
+    }),
+  });
+  for (const [i, words] of Object.values(states).entries())
+    expect(await row(`Bạn ${i + 1}`)).toHaveTextContent(words);
+  expect(await row("Bạn 1")).toHaveTextContent("1/2 môn đã ký");
+  expect(await row("Bạn 2")).not.toHaveTextContent("môn đã ký");
+  expect(await row("Bạn 5")).toHaveTextContent("Thay học bạ đã thu hồi");
+});
+
+test("a card is read only when opened, and shows every value of the snapshot", async () => {
+  const { calls } = await openCards({ me: HOMEROOM, list: LIST({ can: [] }) });
+  const an = await row("An");
+  expect(asked(calls, "1/")).toBe(0); // every read is an entry of the card's log
+  const toggle = within(an).getByRole("button", { name: "An" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  const table = await within(an).findByRole("table", { name: "Kết quả các môn của An" });
+  expect(
+    within(table)
+      .getAllByRole("row")
+      .map((r) => [...r.children].map((cell) => cell.textContent)),
+  ).toEqual([
+    ["Môn", "HK I", "HK II", "Cả năm"],
+    ["ToánCô Lan", "6,5từ trường cũ", "8,0", "7,8"],
+    ["Thể dụcChưa ghi giáo viên", "—", "Đạt", "Chưa đạt"],
+  ]);
+  const found = (name: string) =>
+    Object.fromEntries(
+      within(within(an).getByRole("group", { name }))
+        .getAllByRole("term")
+        .map((term) => [term.textContent, term.nextElementSibling?.textContent]),
+    );
+  expect(found("Học sinh")).toEqual({
+    "Họ và tên": "An",
+    "Ngày sinh": "09/03/2014",
+    "Giới tính": "Nữ",
+    "Mã học sinh": "0123456789",
+    "Số định danh": "Chưa có",
+  });
+  expect(found("Học bạ")).toEqual({
+    Số: "00000000-0000-4000-8000-000000000001",
+    Trường: "THCS Mẫu",
+    "Năm học": "2026-2027",
+    Lớp: "7A",
+    "Chủ nhiệm": "Thầy Nam, Cô Mai",
+    "Quy định": "Thông tư 22/2021/TT-BGDĐT (bản 3)",
+  });
+  expect(found("Học kỳ I")).toEqual({
+    "Học tập": "Không học học kỳ này ở trường",
+    "Rèn luyện": "Đạt (từ trường cũ)",
+    "Nhận xét": "Cần cố gắng",
+  });
+  expect(found("Học kỳ II")).toEqual({
+    "Học tập": "Kháđã điều chỉnh lên một mức (Điều 9.3)",
+    "Rèn luyện": "Tốt",
+    "Nhận xét": "Tiến bộ rõ",
+  });
+  expect(found("Cả năm")).toEqual({
+    "Học tập": "Khá",
+    "Rèn luyện": "Tốt",
+    "Số buổi nghỉ": "4",
+    "Kết quả": "Được lên lớp",
+    "Danh hiệu": "Học sinh Giỏi",
+  });
+  expect(an).toHaveTextContent("Chưa có chữ ký nào.");
+  expect(within(an).queryByText(/Lịch sử/)).not.toBeInTheDocument(); // no `events` for them
+  expect(asked(calls, "1/")).toBe(1);
+  window.dispatchEvent(new Event("visibilitychange"));
+  fireEvent.focus(window);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(asked(calls, "1/")).toBe(1); // coming back to the tab is no read
+});
+
+test("an opened card lists its signatures and its history with the reason", async () => {
+  const event = (id: number, kind: string, over = {}) => ({
+    id,
+    kind,
+    by_name: "Thầy Hiệu",
+    at: "2027-06-01T03:00:00Z",
+    reason: "",
+    purpose: "",
+    recipient: "",
+    ...over,
+  });
+  await openCards({
+    list: LIST({ cards: [CARD(1, "An", { status: "revoked" })] }),
+    details: {
+      1: {
+        signatures: [
+          {
+            step: "subject",
+            subject: 1,
+            subject_name: "Toán",
+            signer_name: "Cô Lan",
+            signed_at: "2027-06-01T03:00:00Z",
+          },
+          {
+            step: "homeroom",
+            subject: null,
+            subject_name: null,
+            signer_name: "Thầy Nam",
+            signed_at: "2027-06-02T03:00:00Z",
+          },
+        ],
+        events: [
+          event(1, "made"),
+          event(2, "issued"),
+          event(3, "viewed"),
+          event(4, "copy_issued", { purpose: "Chuyển trường", recipient: "Phụ huynh" }),
+          event(5, "revoked", { reason: "Sai điểm Toán" }),
+        ],
+      },
+    },
+  });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  const signatures = await within(an).findByRole("list", { name: "Chữ ký" });
+  expect(items(signatures)).toEqual([
+    expect.stringMatching(/^Giáo viên bộ môn, Toán · Cô Lan, .*01\/06\/2027$/),
+    expect.stringMatching(/^Giáo viên chủ nhiệm · Thầy Nam, .*02\/06\/2027$/),
+  ]);
+  fireEvent.click(within(an).getByText("Lịch sử (5)"));
+  expect(items(within(an).getByRole("list", { name: "Lịch sử" }))).toEqual([
+    expect.stringMatching(/^Lập · Thầy Hiệu/),
+    expect.stringMatching(/^Phát hành · Thầy Hiệu/),
+    expect.stringMatching(/^Xem · Thầy Hiệu/),
+    expect.stringMatching(/^Cấp bản sao · .*Chuyển trường · Phụ huynh$/),
+    expect.stringMatching(/^Thu hồi · .*Sai điểm Toán$/),
+  ]);
+  // A revoked card cannot be revoked again.
+  expect(within(an).queryByRole("button", { name: /Thu hồi/ })).not.toBeInTheDocument();
+});
+
+test("a card that does not load says so in its row", async () => {
+  await openCards({ details: {} });
+  const list = await row("An");
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 500 }));
+  fireEvent.click(within(list).getByRole("button", { name: "An" }));
+  expect(await within(list).findByRole("alert", {}, { timeout: 10_000 })).toHaveTextContent(
+    "Không mở được học bạ",
+  );
+}, 15_000);
+
+test("Lập học bạ asks first, then says how many were made and who has none, and why", async () => {
+  const left = (id: number, name: string, reason: string, over = {}) => ({
+    id,
+    name,
+    reason,
+    learning: {},
+    conduct: {},
+    ...over,
+  });
+  const { writes } = await openCards({
+    list: LIST({ cards: [CARD(1, "An")] }),
+    reply: (server) => {
+      server.list = LIST();
+      return {
+        status: 200,
+        body: {
+          ...server.list,
+          not_made: [
+            left(3, "Chi", "learning"),
+            left(4, "Dũng", "conduct"),
+            left(5, "Em", "rules"),
+            left(6, "Giang", "first_semester_open"),
+            left(7, "Hà", "card_in_other_class", { card_class: "7B" }),
+          ],
+        },
+      };
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Lập học bạ" }));
+  const dialog = await screen.findByRole("dialog", { name: "Lập học bạ lớp 7A?" });
+  expect(dialog).toHaveTextContent("không mở khóa được");
+  expect(writes).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lập học bạ" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(new URL(writes[0]?.url ?? "").pathname).toBe("/api/setup/report-cards/make/");
+  expect(await writes[0]?.json()).toEqual({ school_class: 5 });
+  expect(screen.getByRole("status")).toHaveTextContent("Đã lập 1 học bạ.");
+  expect(items(screen.getByRole("list", { name: "Chưa lập được học bạ" }))).toEqual([
+    "Chi: Chưa có kết quả học tập cả năm",
+    "Dũng: Chưa có kết quả rèn luyện cả năm",
+    "Em: Quy định đánh giá chưa đủ để xét lên lớp hoặc danh hiệu",
+    "Giang: Học kỳ I chưa khóa ở lớp học sinh học khi đó",
+    "Hà: Đang có học bạ ở lớp 7B; thu hồi học bạ đó trước",
+  ]);
+  expect(await row("Bình")).toBeInTheDocument();
+});
+
+test.each([
+  [{ status: ["term_running"] }, /ngày cuối của học kỳ/],
+  [{ status: ["semester_open"] }, /chưa khóa/],
+  [{ constraint: ["reportcard_term_over"] }, /quy định của hệ thống/],
+])("a make refused with %j says it in words", async (body, words) => {
+  await openCards({ reply: () => ({ status: 400, body }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Lập học bạ" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lập học bạ" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(words);
+});
+
+test("before the lock the board is told what to do, with the way there", async () => {
+  await openCards({ list: LIST({ locked: false, can: ["revoke"], cards: [] }) });
+  expect(await screen.findByText(/Khóa học kỳ cuối của năm học/)).toBeInTheDocument();
+  expect(screen.getByText("Lớp chưa có học bạ nào.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Lập học bạ" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Các bước ký" })).not.toBeInTheDocument();
+});
+
+test("a locked class before the term's last day says from when", async () => {
+  await openCards({ list: LIST({ can: ["revoke"], cards: [] }) });
+  expect(await screen.findByText(/từ ngày cuối của học kỳ/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Lập học bạ" })).not.toBeInTheDocument();
+});
+
+test("Thu hồi needs a reason, sends it, and gives the focus back to the student", async () => {
+  const { writes, calls } = await openCards({
+    reply: (server) => {
+      const card = CARD(1, "An", { status: "revoked" });
+      server.list = LIST({ cards: [card, CARD(2, "Bình")] });
+      return { status: 200, body: card };
+    },
+  });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  const revoke = await within(an).findByRole("button", { name: "Thu hồi học bạ của An" });
+  expect(revoke.className).toContain("border-destructive");
+  fireEvent.click(revoke);
+  const dialog = await screen.findByRole("dialog", { name: "Thu hồi học bạ của An?" });
+  const confirm = within(dialog).getByRole("button", { name: "Thu hồi" });
+  fireEvent.click(confirm);
+  const field = within(dialog).getByRole("textbox", { name: "Lý do thu hồi" });
+  expect(field).toHaveFocus();
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(within(dialog).getByText("Cần ghi lý do thu hồi.")).toBeInTheDocument();
+  expect(writes).toHaveLength(0);
+  fireEvent.change(field, { target: { value: " Sai điểm " } });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(new URL(writes[0]?.url ?? "").pathname).toBe("/api/setup/report-cards/1/revoke/");
+  expect(await writes[0]?.json()).toEqual({ reason: "Sai điểm" });
+  await waitFor(() => expect(an).toHaveTextContent("Đã thu hồi"));
+  await waitFor(() => expect(within(an).getByRole("button", { name: "An" })).toHaveFocus());
+  await waitFor(() => expect(asked(calls, "1/")).toBe(2)); // its history has the reason now
+});
+
+test.each([
+  [{ status: ["wrong_state"] }, /đã thu hồi trước đó/],
+  [{ reason: ["too_long"] }, /tối đa 500 ký tự/],
+])("a revoke refused with %j says it in words", async (body, words) => {
+  await openCards({ reply: () => ({ status: 400, body }) });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  fireEvent.click(await within(an).findByRole("button", { name: "Thu hồi học bạ của An" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Sai" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Thu hồi" }));
+  expect(await within(dialog).findByText(words)).toBeInTheDocument();
+});
+
+test("the homeroom teacher reads only", async () => {
+  await openCards({ me: HOMEROOM, list: LIST({ can: [] }) });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  await within(an).findByRole("table");
+  expect(screen.queryByRole("button", { name: /Lập học bạ|Thu hồi/ })).not.toBeInTheDocument();
+});
+
+test("without a provider a signer reads that, and the rest still works", async () => {
+  await openCards({
+    me: HOMEROOM,
+    list: LIST({ can: [] }),
+    toSign: { status: 409, body: { status: ["no_provider"] } },
+  });
+  expect(
+    await screen.findByText("Trường chưa kết nối dịch vụ ký số nên chưa ký được."),
+  ).toBeInTheDocument();
+  expect(await row("An")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a signer with cards of the class to sign is led to them", async () => {
+  await openCards({
+    me: HOMEROOM,
+    list: LIST({ can: [] }),
+    toSign: {
+      status: 200,
+      body: [
+        {
+          school_class: 5,
+          class_name: "7A",
+          step: "homeroom",
+          subject: null,
+          subject_name: null,
+          waiting: null,
+          cards: [],
+        },
+      ],
+    },
+  });
+  expect(await screen.findByRole("link", { name: "Ký học bạ" })).toHaveAttribute("href", "/sign");
+});
+
+test("a member who signs nothing does not ask for the signing list", async () => {
+  const { calls } = await openCards();
+  await row("An");
+  expect(asked(calls, "to-sign/")).toBe(0);
+});
+
+test("a list that does not load says so", async () => {
+  await renderApp("/classes/5/report-cards", (r) => {
+    const { pathname } = new URL(r.url);
+    if (pathname === "/api/auth/me/") return { status: 200, body: BOARD };
+    if (pathname === "/api/setup/report-cards/") return { status: 500 };
+  });
+  expect(await screen.findByRole("alert", {}, { timeout: 10_000 })).toHaveTextContent(
+    "Không tải được học bạ của lớp",
+  );
+}, 15_000);
+
+const RESULTS_PAGE = (me: ReturnType<typeof member>) => (r: Request) => {
+  const { pathname } = new URL(r.url);
+  if (pathname === "/api/auth/me/") return { status: 200, body: me };
+  if (pathname === "/api/setup/conduct/")
+    return { status: 200, body: { class_name: "7A", term: 2, terms: [{ id: 2, name: "HK II" }] } };
+  if (pathname === "/api/setup/class-results/")
+    return {
+      status: 200,
+      body: { locked: true, is_last_term: true, subjects: [], not_taught: [], students: [] },
+    };
+};
+
+test("the class results lead to the report cards for a member who may see them", async () => {
+  await renderApp("/classes/5/results", RESULTS_PAGE(HOMEROOM));
+  expect(await screen.findByRole("link", { name: "Học bạ lớp" })).toHaveAttribute(
+    "href",
+    "/classes/5/report-cards",
+  );
+});
+
+test("the class results do not name report cards to a member who may not see them", async () => {
+  await renderApp("/classes/5/results", RESULTS_PAGE(member("conduct.rate:read")));
+  await screen.findByText("Lớp chưa có học sinh trong học kỳ này.");
+  expect(screen.queryByRole("link", { name: "Học bạ lớp" })).not.toBeInTheDocument();
+});
+
+// --- the refusals other screens get because a card holds the year -------------------------------
+
+const LOCKS_PAGE =
+  (entry: Record<string, unknown>, refusal?: Record<string, unknown>) => (r: Request) => {
+    const { pathname } = new URL(r.url);
+    if (pathname === "/api/auth/me/") return { status: 200, body: BOARD };
+    if (pathname === "/api/setup/terms/")
+      return {
+        status: 200,
+        body: [
+          { id: 2, school_year: 1, name: "HK II", starts_on: "2000-01-01", ends_on: "2099-12-31" },
+        ],
+      };
+    if (pathname === "/api/setup/school-years/") return { status: 200, body: [] };
+    if (r.method === "POST") return { status: 400, body: refusal };
+    if (pathname === "/api/setup/semester-locks/")
+      return {
+        status: 200,
+        body: [
+          {
+            school_class: 5,
+            class_name: "7A",
+            locked: true,
+            closed: false,
+            can: ["unlock"],
+            unrated: 0,
+            subjects: [],
+            steps: [],
+            ...entry,
+          },
+        ],
+      };
+  };
+
+test.each([
+  [
+    { status: ["report_cards_live"] },
+    "Lớp đang có học bạ của năm học này. Thu hồi các học bạ đó trước, rồi mở khóa.",
+  ],
+  [
+    {
+      status: ["card_in_other_class"],
+      students: [
+        { id: 1, name: "An", card_class: "7B" },
+        { id: 2, name: "Bình", card_class: "7C" },
+      ],
+    },
+    "Điểm của học kỳ này đang nằm trong học bạ lập ở lớp khác: An (lớp 7B), Bình (lớp 7C). Thu hồi các học bạ đó trước, rồi mở khóa.",
+  ],
+])("an unlock refused with %j says to revoke first", async (refusal, words) => {
+  await renderApp("/semester-locks", LOCKS_PAGE({}, refusal));
+  fireEvent.click(await screen.findByRole("button", { name: "Mở khóa lớp 7A" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Sai điểm" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Mở khóa" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(words);
+});
+
+test("each secondary class of the lock list leads to its report cards", async () => {
+  await renderApp("/semester-locks", LOCKS_PAGE({}));
+  expect(await screen.findByRole("link", { name: "Học bạ lớp 7A" })).toHaveAttribute(
+    "href",
+    "/classes/5/report-cards",
+  );
+});
+
+test("a Primary class has no report cards link", async () => {
+  await renderApp("/semester-locks", LOCKS_PAGE({ class_name: "4A", unrated: null }));
+  await screen.findByRole("button", { name: "Lớp 4A" });
+  expect(screen.queryByRole("link", { name: "Học bạ lớp 4A" })).not.toBeInTheDocument();
+});
+
+test("an exception of a student with a live card says to revoke it first", async () => {
+  await renderApp("/classes/5/conduct", (r) => {
+    const { pathname } = new URL(r.url);
+    if (pathname === "/api/auth/me/")
+      return { status: 200, body: member("conduct.rate:read", "conduct.exception") };
+    if (pathname === "/api/setup/conduct/exceptions/")
+      return { status: 400, body: { constraint: ["conductexception_report_card_open"] } };
+    if (pathname === "/api/setup/conduct/")
+      return {
+        status: 200,
+        body: {
+          locked: true,
+          can_rate: false,
+          can_except: true,
+          last_term: true,
+          class_name: "7A",
+          term: 2,
+          terms: [{ id: 2, name: "HK II" }],
+          students: [
+            {
+              id: 1,
+              name: "An",
+              left_on: null,
+              rateable: false,
+              rating: null,
+              first_semester: null,
+              year: { level: "fail", state: "final", reason: null, exception: null },
+            },
+          ],
+        },
+      };
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Xếp loại lại sau rèn luyện hè, An" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "pass" } });
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Đã rèn luyện" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu xếp loại" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Học sinh này đang có học bạ của năm học. Thu hồi học bạ đó trước, rồi xếp loại lại.",
+  );
+});
+
+test("an attendance sheet held by report cards names the students", async () => {
+  const mark = { status: "absent_excused", note: "" };
+  await renderApp("/attendance/1/2027-05-20", (r) => {
+    const { pathname } = new URL(r.url);
+    if (pathname === "/api/auth/me/") return { status: 200, body: member() };
+    if (pathname !== "/api/setup/attendance/1/2027-05-20/") return undefined;
+    if (r.method === "PUT")
+      return {
+        status: 400,
+        body: {
+          constraint: ["attendancemark_report_card_open"],
+          students: { report_card: [12, 13] },
+        },
+      };
+    return {
+      status: 200,
+      body: {
+        entry: 1,
+        on: "2027-05-20",
+        session: "morning",
+        number: 1,
+        starts_at: "07:00:00",
+        ends_at: "07:45:00",
+        class_name: "7A",
+        subject_name: "Toán",
+        room_name: null,
+        can_take: true,
+        students: [
+          { id: 11, name: "An", mark },
+          { id: 12, name: "Bảo", mark },
+          { id: 13, name: "Chi", mark },
+        ],
+      },
+    };
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Lưu" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Chưa lưu được cả bảng: Bảo, Chi đang có học bạ của năm học nên không đổi được có mặt hay vắng.",
+  );
+});

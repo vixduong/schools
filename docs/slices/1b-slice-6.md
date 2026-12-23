@@ -118,3 +118,14 @@ The real adapter (the pilot School names its provider); certificate checks and e
 - **Credentials.** One per person and one for the School, for the provider in use when it was entered; with another provider it counts as none. An account changed is logged as `signer_credential.changed`, since the row's own entry hides it. `provider_ref` and a signature's hash are hidden from the audit log too: the marks behind a hash are few enough to be guessed.
 - **The loader** takes a class only from the packages the settings module itself lists (`SIGNING_PROVIDER_PACKAGES`, not read from the environment); `config/test_settings.py` alone adds the tests'. `report_cards.providers` does not exist until there is a real adapter.
 - **The list** has `subjects` per card, each with `signed`: what is missing, and the counts of the screen.
+
+## Deviations (Part C)
+
+- **`/sign` lets the signer choose cards.** Nothing is chosen at the start. A subject teacher sees each student's part of the subject in a table; the later signers open a card (or "Mở tất cả") before its box can be ticked. One class and step is one request; there is no "all classes".
+- **The card's number** is in what a subject teacher signs but not on their screen: `to-sign` does not give it. The later signers see it on the opened card.
+- **What became of a request** is shown while the page stays open. If it ends while the signer is away, they find only the list as it is then.
+- **The signers' accounts** are entered at the top of `/sign`, which has no entry in the header.
+- **"Lập học bạ" asks first**, and the students who got no card are listed with the reasons right after making, not later: the API gives them only then.
+- **No provider** is said to members who may sign. Others get 403 from `to-sign`, so their pages say nothing of it.
+- **`term_report_cards_live`** has no words yet: there is no screen that edits terms.
+- **The link in `/semester-locks`** sits with those to the conduct sheet and the results and shows when they do.

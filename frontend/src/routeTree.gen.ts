@@ -16,6 +16,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppGuardianRouteImport } from './routes/_app/guardian'
 import { Route as AppNoticesRouteImport } from './routes/_app/notices'
 import { Route as AppSemesterLocksRouteImport } from './routes/_app/semester-locks'
+import { Route as AppSignRouteImport } from './routes/_app/sign'
 import { Route as AppTimetableRouteImport } from './routes/_app/timetable'
 import { Route as AppGradebookIndexRouteImport } from './routes/_app/gradebook.index'
 import { Route as AppGradebookGradebookIdRouteImport } from './routes/_app/gradebook.$gradebookId'
@@ -27,6 +28,7 @@ import { Route as AppStudentsStudentIdRouteImport } from './routes/_app/students
 import { Route as AppAttendanceEntryIdOnRouteImport } from './routes/_app/attendance.$entryId.$on'
 import { Route as AppClassesClassIdAttendanceRouteImport } from './routes/_app/classes.$classId.attendance'
 import { Route as AppClassesClassIdConductRouteImport } from './routes/_app/classes.$classId.conduct'
+import { Route as AppClassesClassIdReportCardsRouteImport } from './routes/_app/classes.$classId.report-cards'
 import { Route as AppClassesClassIdResultsRouteImport } from './routes/_app/classes.$classId.results'
 
 const AppRoute = AppRouteImport.update({
@@ -61,6 +63,11 @@ const AppNoticesRoute = AppNoticesRouteImport.update({
 const AppSemesterLocksRoute = AppSemesterLocksRouteImport.update({
   id: '/semester-locks',
   path: '/semester-locks',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSignRoute = AppSignRouteImport.update({
+  id: '/sign',
+  path: '/sign',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTimetableRoute = AppTimetableRouteImport.update({
@@ -120,6 +127,12 @@ const AppClassesClassIdConductRoute =
     path: '/classes/$classId/conduct',
     getParentRoute: () => AppRoute,
   } as any)
+const AppClassesClassIdReportCardsRoute =
+  AppClassesClassIdReportCardsRouteImport.update({
+    id: '/classes/$classId/report-cards',
+    path: '/classes/$classId/report-cards',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppClassesClassIdResultsRoute =
   AppClassesClassIdResultsRouteImport.update({
     id: '/classes/$classId/results',
@@ -134,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/guardian': typeof AppGuardianRoute
   '/notices': typeof AppNoticesRoute
   '/semester-locks': typeof AppSemesterLocksRoute
+  '/sign': typeof AppSignRoute
   '/timetable': typeof AppTimetableRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
@@ -145,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
   '/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
+  '/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
 }
 export interface FileRoutesByTo {
@@ -153,6 +168,7 @@ export interface FileRoutesByTo {
   '/guardian': typeof AppGuardianRoute
   '/notices': typeof AppNoticesRoute
   '/semester-locks': typeof AppSemesterLocksRoute
+  '/sign': typeof AppSignRoute
   '/timetable': typeof AppTimetableRoute
   '/': typeof AppIndexRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
@@ -165,6 +181,7 @@ export interface FileRoutesByTo {
   '/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
   '/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
+  '/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
 }
 export interface FileRoutesById {
@@ -175,6 +192,7 @@ export interface FileRoutesById {
   '/_app/guardian': typeof AppGuardianRoute
   '/_app/notices': typeof AppNoticesRoute
   '/_app/semester-locks': typeof AppSemesterLocksRoute
+  '/_app/sign': typeof AppSignRoute
   '/_app/timetable': typeof AppTimetableRoute
   '/_app/': typeof AppIndexRoute
   '/_app/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
@@ -187,6 +205,7 @@ export interface FileRoutesById {
   '/_app/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/_app/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
   '/_app/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
+  '/_app/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/_app/classes/$classId/results': typeof AppClassesClassIdResultsRoute
 }
 export interface FileRouteTypes {
@@ -198,6 +217,7 @@ export interface FileRouteTypes {
     | '/guardian'
     | '/notices'
     | '/semester-locks'
+    | '/sign'
     | '/timetable'
     | '/gradebook/$gradebookId'
     | '/setup/rating-schemes'
@@ -209,6 +229,7 @@ export interface FileRouteTypes {
     | '/attendance/$entryId/$on'
     | '/classes/$classId/attendance'
     | '/classes/$classId/conduct'
+    | '/classes/$classId/report-cards'
     | '/classes/$classId/results'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -217,6 +238,7 @@ export interface FileRouteTypes {
     | '/guardian'
     | '/notices'
     | '/semester-locks'
+    | '/sign'
     | '/timetable'
     | '/'
     | '/gradebook/$gradebookId'
@@ -229,6 +251,7 @@ export interface FileRouteTypes {
     | '/attendance/$entryId/$on'
     | '/classes/$classId/attendance'
     | '/classes/$classId/conduct'
+    | '/classes/$classId/report-cards'
     | '/classes/$classId/results'
   id:
     | '__root__'
@@ -238,6 +261,7 @@ export interface FileRouteTypes {
     | '/_app/guardian'
     | '/_app/notices'
     | '/_app/semester-locks'
+    | '/_app/sign'
     | '/_app/timetable'
     | '/_app/'
     | '/_app/gradebook/$gradebookId'
@@ -250,6 +274,7 @@ export interface FileRouteTypes {
     | '/_app/attendance/$entryId/$on'
     | '/_app/classes/$classId/attendance'
     | '/_app/classes/$classId/conduct'
+    | '/_app/classes/$classId/report-cards'
     | '/_app/classes/$classId/results'
   fileRoutesById: FileRoutesById
 }
@@ -308,6 +333,13 @@ declare module '@tanstack/react-router' {
       path: '/semester-locks'
       fullPath: '/semester-locks'
       preLoaderRoute: typeof AppSemesterLocksRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sign': {
+      id: '/_app/sign'
+      path: '/sign'
+      fullPath: '/sign'
+      preLoaderRoute: typeof AppSignRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/timetable': {
@@ -387,6 +419,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppClassesClassIdConductRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/classes/$classId/report-cards': {
+      id: '/_app/classes/$classId/report-cards'
+      path: '/classes/$classId/report-cards'
+      fullPath: '/classes/$classId/report-cards'
+      preLoaderRoute: typeof AppClassesClassIdReportCardsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/classes/$classId/results': {
       id: '/_app/classes/$classId/results'
       path: '/classes/$classId/results'
@@ -401,6 +440,7 @@ interface AppRouteChildren {
   AppGuardianRoute: typeof AppGuardianRoute
   AppNoticesRoute: typeof AppNoticesRoute
   AppSemesterLocksRoute: typeof AppSemesterLocksRoute
+  AppSignRoute: typeof AppSignRoute
   AppTimetableRoute: typeof AppTimetableRoute
   AppIndexRoute: typeof AppIndexRoute
   AppGradebookGradebookIdRoute: typeof AppGradebookGradebookIdRoute
@@ -413,6 +453,7 @@ interface AppRouteChildren {
   AppAttendanceEntryIdOnRoute: typeof AppAttendanceEntryIdOnRoute
   AppClassesClassIdAttendanceRoute: typeof AppClassesClassIdAttendanceRoute
   AppClassesClassIdConductRoute: typeof AppClassesClassIdConductRoute
+  AppClassesClassIdReportCardsRoute: typeof AppClassesClassIdReportCardsRoute
   AppClassesClassIdResultsRoute: typeof AppClassesClassIdResultsRoute
 }
 
@@ -420,6 +461,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppGuardianRoute: AppGuardianRoute,
   AppNoticesRoute: AppNoticesRoute,
   AppSemesterLocksRoute: AppSemesterLocksRoute,
+  AppSignRoute: AppSignRoute,
   AppTimetableRoute: AppTimetableRoute,
   AppIndexRoute: AppIndexRoute,
   AppGradebookGradebookIdRoute: AppGradebookGradebookIdRoute,
@@ -432,6 +474,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAttendanceEntryIdOnRoute: AppAttendanceEntryIdOnRoute,
   AppClassesClassIdAttendanceRoute: AppClassesClassIdAttendanceRoute,
   AppClassesClassIdConductRoute: AppClassesClassIdConductRoute,
+  AppClassesClassIdReportCardsRoute: AppClassesClassIdReportCardsRoute,
   AppClassesClassIdResultsRoute: AppClassesClassIdResultsRoute,
 }
 

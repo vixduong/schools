@@ -49,6 +49,7 @@ function Screen() {
 function Locks() {
   const { data: me } = useSuspenseQuery(meQuery);
   const conduct = reach(me, "conduct.rate") !== undefined;
+  const reportCards = reach(me, "report_card.view") !== undefined;
   const terms = useQuery(termsQuery);
   const years = useQuery(yearsQuery);
   const [picked, setPicked] = useState<number>();
@@ -126,6 +127,7 @@ function Locks() {
               term={term}
               entry={entry}
               conduct={conduct}
+              reportCards={reportCards}
             />
           ))}
         </table>
@@ -163,10 +165,12 @@ function ClassRows({
   term,
   entry,
   conduct,
+  reportCards,
 }: {
   term: Term;
   entry: SemesterLock;
   conduct: boolean; // the member may read the class's conduct sheet and results
+  reportCards: boolean; // and its report cards: only members who read the conduct sheet do
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -287,6 +291,16 @@ function ClassRows({
               >
                 Kết quả
               </Link>
+              {reportCards && (
+                <Link
+                  to="/classes/$classId/report-cards"
+                  params={{ classId: String(entry.school_class) }}
+                  aria-label={`Học bạ lớp ${entry.class_name}`}
+                  className="underline underline-offset-4"
+                >
+                  Học bạ
+                </Link>
+              )}
             </div>
           )}
           {/* On a phone the two middle columns sit under the name, so the table reads as a list. */}
