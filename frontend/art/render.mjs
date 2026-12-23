@@ -1,4 +1,6 @@
-// Draws the pictures and writes them to src/art/ (committed; public/icon-*.png are cut from art/icon.webp): node art/render.mjs [name ...]
+// Draws the pictures and writes them to src/art/ (committed): node art/render.mjs [name ...]
+// The app icons are cut from art/icon.webp: ffmpeg -i art/icon.webp -vf scale=N:N public/<name>.png
+// (icon-192, icon-512, icon-maskable-512, and apple-touch-icon at 180).
 // Needs a local Chrome (CHROME=/path to override); nothing is downloaded.
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

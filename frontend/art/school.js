@@ -48,6 +48,24 @@ function sky(g) {
     g.fillStyle = bloom;
     g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
+  // Flat washes laid over each other, each with the darker rim it dried with.
+  for (const [x, y, rx, ry, c] of [
+    [250, 60, 420, 70, "#f0a08a"],
+    [820, 30, 380, 48, "#f3ab8c"],
+    [1330, 70, 400, 80, "#ef9d86"],
+    [420, 190, 380, 46, "#f8c07c"],
+    [1240, 200, 330, 50, "#f6b57a"],
+    [760, 330, 520, 40, "#ffd98a"],
+  ])
+    wash(g, ellipse(x, y, rx, ry), {
+      color: c,
+      a: 0.34,
+      loose: 26,
+      edge: 0.42,
+      vary: 0.5,
+      tooth: 0.5,
+      blend: "source-over",
+    });
   for (const [r, stops] of [
     [560, ["#fff0a0cc", "#ffe07a66", "#ffd06a00"]],
     [170, ["#fffbe0ff", "#fff2a8cc", "#ffe98a00"]],
@@ -57,11 +75,9 @@ function sky(g) {
     g.fillStyle = glow;
     g.fillRect(0, 0, 1600, 900);
   }
-  g.filter = "blur(2px)";
-  g.fillStyle = "#fffdf0";
-  g.beginPath();
-  g.arc(...SUN, 30, 0, 7);
-  g.fill();
+  g.filter = "blur(7px)";
+  for (let i = 0; i < 9; i++)
+    dab(g, SUN[0] + rnd(-13, 13), SUN[1] + rnd(-9, 9), rnd(12, 24), "#fffdf0", 0.6, 0.9);
   g.filter = "none";
 }
 
@@ -116,7 +132,7 @@ function farLand(g) {
       tint: ["#f4c27a"],
       blend: "source-over",
     });
-    ink(g, pts, { w: 1.7, color: "#a8592f", dry: 0.3, wobble: 3, alpha: 0.75 });
+    ink(g, pts, { w: 2.2, color: "#8f4a28", dry: 0.3, wobble: 3, alpha: 0.85 });
   };
   ridge(
     [
@@ -172,7 +188,7 @@ function farLand(g) {
         [x, y],
         [x + rnd(8, 22), y + rnd(3, 9)],
       ],
-      { w: 1, color: "#b8683c", dry: 0.25, alpha: 0.4 },
+      { w: 1.3, color: "#9c5530", dry: 0.25, alpha: 0.6 },
     );
   }
   // Rice fields catching the light.
@@ -299,7 +315,22 @@ function ground(g) {
         [x + 10 * k, y + 2 * k],
         [x + rnd(16, 60) * k, y],
       ],
-      { w: 0.8 + 1.4 * k, color: "#b87a42", dry: 0.35, alpha: 0.55 },
+      { w: 1 + 1.7 * k, color: "#9a5f34", dry: 0.35, alpha: 0.7 },
+    );
+  }
+  // Pebbles and scuffs.
+  for (let i = 0; i < 90; i++) {
+    const y = 455 + 440 * rnd() ** 1.2;
+    const k = 0.3 + (y - 380) / 520;
+    const x = rnd(0, 1600);
+    ink(
+      g,
+      [
+        [x - 4 * k, y],
+        [x, y - 3.4 * k],
+        [x + 4 * k, y],
+      ],
+      { w: 1.5 * k, color: SEPIA, dry: 0, alpha: 0.7 },
     );
   }
 }
@@ -333,6 +364,26 @@ function gate(g) {
         ],
         { w: 1, color: SEPIA, dry: 0.4, alpha: 0.6 },
       );
+    // Coping, cracks in the plaster, grass at the foot.
+    for (let x = x0 + 6; x < x1; x += rnd(7, 19)) {
+      const y = rnd(414, 434);
+      ink(
+        g,
+        [
+          [x, y],
+          [x + rnd(3, 9), y + rnd(-2, 3)],
+        ],
+        { w: 1.3, color: SEPIA, dry: 0.1, alpha: 0.75 },
+      );
+      ink(
+        g,
+        [
+          [x, 444],
+          [x + rnd(-4, 4), 444 - rnd(5, 12)],
+        ],
+        { w: 1.4, color: "#6f5a2a", dry: 0, alpha: 0.85 },
+      );
+    }
   };
   wall(-20, 842);
   wall(968, 1210);
@@ -580,12 +631,14 @@ function building(g) {
   for (let i = 0; i <= 46; i++) {
     const t = (i / 46) ** 1.45;
     for (let r = 0; r < 6; r++) {
-      const s = Math.min(1, t + (r % 2) * 0.008);
-      const [a, b] = [along(eave[0], eave[1], s), along(top[0], top[1], s)];
-      ink(g, [along(a, b, r / 6), along(a, b, (r + 0.9) / 6)], {
-        w: 1.3,
+      if (rnd() < 0.22) continue;
+      const at = (s) => along(along(eave[0], eave[1], s), along(top[0], top[1], s), r / 6);
+      const [a, b] = [at(t), at(Math.min(1, ((i + 0.85) / 46) ** 1.45))];
+      const sag = 3 + 7 * t;
+      ink(g, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + sag], b], {
+        w: 1.2 + 0.7 * t,
         color: "#7d3a22",
-        dry: 0.22,
+        dry: 0.1,
         alpha: 0.85,
       });
     }
@@ -742,8 +795,9 @@ function trunk(g) {
     w: 3,
     line: DARK,
     tint: ["#d89a55", "#6a4636", "#b9824c"],
-    shift: [-3, 0],
-    vary: 0.6,
+    shift: [-6, 0],
+    vary: 0.75,
+    edge: 0.6,
     loose: 2,
   };
   const limb = (pts, w0, w1, w = 2.6) => {
@@ -1121,6 +1175,16 @@ function pole(g) {
 }
 
 const shadows = (g) => {
+  wash(
+    g,
+    [
+      [1022, 574],
+      [1032, 574],
+      [1172, 772],
+      [1160, 774],
+    ],
+    { color: "#a9747a", a: 0.6, sharp: true, edge: 0.1 },
+  );
   for (const [x, y, h, w] of [
     [1030, 578, 210, 24],
     [1115, 792, 230, 92],

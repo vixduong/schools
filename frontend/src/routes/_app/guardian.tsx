@@ -82,11 +82,15 @@ function Screen() {
             lead={child.left ? "Đã rời trường" : child.class_name ? `Lớp ${child.class_name}` : ""}
             art="guardian"
           />
-          <div className="gap-16 lg:columns-2 [&>section]:mt-0 [&>section]:break-inside-avoid [&>section]:pt-8">
-            <Today child={child} />
-            <Scores child={child} />
-            <Leave child={child} />
-            <Notices />
+          <div className="grid gap-x-16 lg:grid-cols-2 [&_section]:mt-0 [&_section]:pt-8">
+            <div>
+              <Today child={child} />
+              <Scores child={child} />
+            </div>
+            <div>
+              <Leave child={child} />
+              <Notices />
+            </div>
           </div>
         </>
       )}

@@ -20,7 +20,7 @@ export function AuthPage({ lead, children }: { lead: string; children: ReactNode
         </p>
       </div>
       {/* After the form in the document, so the form is first in tab order. */}
-      <SchoolScene className="relative order-first h-[max(15rem,38dvh)] w-full lg:fixed lg:inset-0 lg:h-auto" />
+      <SchoolScene className="relative order-first h-[max(11rem,38svh)] w-full lg:fixed lg:inset-0 lg:h-auto" />
     </main>
   );
 }

@@ -11,16 +11,17 @@ How the app looks and why (redesign of 2026-12-23). The look comes from what the
 
 ## Rules
 
-- Hand-drawn lines go on frames, screen heads and empty states. Tables, inputs, focus rings and numbers stay plain, so dense screens stay readable.
+- Hand-drawn lines go on frames, screen heads and empty states. Fields and buttons only get uneven corners; tables, focus rings and numbers stay plain, so dense screens stay readable.
 - Titles are set in Charm (thick and thin strokes, full Vietnamese), everything else in Be Vietnam Pro. Charm is never used under 24px.
 - Tokens are in `frontend/src/styles/tokens.css`; the dark values are there twice (chosen, and followed from the system): change both.
 - `sketch` (a drawn frame), `pen-under` (a pen stroke below) and `o-ly` (the ruling) are utilities in `app.css`. A new screen starts with `PageHead`.
+- The header scrolls away on phones, where it takes four rows, and sticks from `sm` up.
 
 ## The pictures
 
 Drawn by code: `frontend/art/` holds a small brush kit on Canvas 2D (`ink`, `wash`, `shape`, `leaves`), the people, the schoolyard and the small drawings. `node art/render.mjs [name ...]` (in `frontend/`, needs a local Chrome) writes them to `src/art/`, which is committed. A layer can be replaced by a painted file of the same name and size.
 
-The scene behind `/login` and `/activate` is those layers stacked by `SchoolScene` and moved in `scene.css`: transform, opacity and frame strips only, no WebGL. At rest it is a finished still, which is what reduced motion shows; "Dừng hình" stops it for everyone else. It replaces the Three.js scene of the `login-scene` branches, which was never merged.
+The scene behind `/login` and `/activate` is those layers stacked by `SchoolScene` and moved in `scene.css`: transform, opacity and frame strips only, no WebGL. Light falls in three broad, soft-edged bands, never thin beams. At rest it is a finished still, which is what reduced motion shows; "Dừng hình" stops it for everyone else. It replaces the Three.js scene of the `login-scene` branches, which was never merged.
 
 ## The reference
 
@@ -28,6 +29,7 @@ Look: loose ink and watercolour on white paper, low evening sun. Taken from a sh
 
 - Ink swells, thins and breaks. Near things have a near-black line, far things a thin sepia one.
 - Washes stop short of the line and leave a sliver of paper on the lit side.
+- Flowers come in flat sprays at the top and outer edge of the crown, never dots spread evenly.
 - Leaves are blots and short pen ticks, never an outlined ball.
 - Shadows are long, violet-brown, and all run from one sun.
 - One saturated red in a pale ochre and green picture: here the scarf, the flag and the phượng flowers.

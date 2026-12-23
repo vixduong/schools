@@ -138,7 +138,9 @@ function SheetForm({ sheet }: { sheet: Sheet }) {
                       key={option.value}
                       className={cn(
                         "px-3 py-1.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring",
-                        checked ? "bg-primary text-primary-foreground" : "hover:bg-secondary",
+                        checked
+                          ? "bg-primary text-primary-foreground has-[:focus-visible]:ring-primary-foreground"
+                          : "hover:bg-secondary",
                         sheet.can_take ? "cursor-pointer" : "cursor-not-allowed",
                       )}
                     >

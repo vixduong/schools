@@ -336,5 +336,34 @@ export function leaves(g, cx, cy, rx, ry, options = {}) {
       },
     );
   }
-  if (flowers) lay(area * 1.5 * dense, flowers, 0.85, 0.62, 0.7);
+  // Flowers come in flat sprays on the top and the outer edge, with plain green between them.
+  if (!flowers) return;
+  const sprays = Math.max(2, Math.round(rx / 30));
+  for (let i = 0; i < sprays; i++) {
+    const q = -Math.PI * ((i + rnd(0.2, 0.8)) / sprays);
+    const [x, y] = [cx + Math.cos(q) * rx * 0.8, cy + Math.sin(q) * ry * rnd(0.45, 0.95)];
+    for (let j = 0; j < 26; j++) {
+      const u = rnd(-1, 1);
+      dab(
+        g,
+        x + u * size * 2.9,
+        y + rnd(-1, 1) * size * 0.95 * (1 - u * u) + u * u * size * 0.8,
+        size * rnd(0.2, 0.8),
+        pick(flowers),
+        rnd(0.6, 0.95),
+      );
+    }
+  }
+}
+
+/** The paper itself: a tile of fine tooth laid over a whole picture. */
+export function paper(g, size) {
+  g.fillStyle = "#6b3f22";
+  for (let i = 0; i < size * 14; i++) {
+    g.globalAlpha = rnd(0.1, 0.5);
+    g.beginPath();
+    g.ellipse(rnd(2, size - 2), rnd(2, size - 2), rnd(0.4, 1.3), rnd(0.3, 0.7), rnd(3), 0, 7);
+    g.fill();
+  }
+  g.globalAlpha = 1;
 }

@@ -1,5 +1,5 @@
 // The small drawings that head each screen: one school object per job, 260 x 190 units.
-import { dab, ink, pick, rnd, shape, wash } from "./brush.js";
+import { dab, ink, paper, pick, rnd, shape, wash } from "./brush.js";
 import { boy, father, girl } from "./people.js";
 import { drum } from "./school.js";
 
@@ -337,88 +337,6 @@ function notices(g) {
       { w: 1.7, color: DARK, dry: 0.12 },
     );
   dab(g, 130, 116, 4, "#d8402c", 1, 1);
-}
-
-function leave(g) {
-  light(g);
-  shade(g, 128, 166, 92, 8);
-  shape(
-    g,
-    [
-      [48, 78],
-      [196, 68],
-      [204, 154],
-      [56, 164],
-    ],
-    { sharp: true, fill: "#f3c98a", a: 0.85, w: 2.5, line: DARK },
-  );
-  shape(
-    g,
-    [
-      [66, 26],
-      [184, 20],
-      [188, 104],
-      [128, 122],
-      [70, 110],
-    ],
-    { sharp: true, fill: "#fff3cf", a: 0.35, w: 2.2, line: DARK },
-  );
-  ink(
-    g,
-    [
-      [98, 38],
-      [126, 35],
-      [152, 35],
-    ],
-    { w: 2.8, color: "#4a4a86", dry: 0.05 },
-  );
-  for (const y of [54, 66, 78, 90])
-    ink(
-      g,
-      [
-        [82, y + 1],
-        [126, y - 1],
-        [172 - (y === 90 ? 40 : 0), y - 2],
-      ],
-      { w: 1.6, color: "#4a4a86", dry: 0.14 },
-    );
-  shape(
-    g,
-    [
-      [56, 164],
-      [126, 116],
-      [204, 154],
-    ],
-    { sharp: true, fill: "#f7d9a0", a: 0.8, w: 2.4, line: DARK },
-  );
-  ink(
-    g,
-    [
-      [48, 78],
-      [126, 124],
-      [196, 68],
-    ],
-    { w: 2.2, color: DARK, sharp: true, dry: 0.05 },
-  );
-  shape(
-    g,
-    [
-      [206, 146],
-      [228, 66],
-      [238, 69],
-      [216, 149],
-    ],
-    { sharp: true, fill: "#5a5a9a", a: 1, w: 2.2, line: DARK },
-  );
-  shape(
-    g,
-    [
-      [206, 146],
-      [216, 149],
-      [208, 162],
-    ],
-    { sharp: true, fill: "#e9b040", w: 1.8, line: DARK },
-  );
 }
 
 function timetable(g) {
@@ -851,6 +769,7 @@ export const EXTRAS = {
   stroke: { box: [0, 0, 600, 11], draw: stroke },
   swipe: { box: [0, 0, 80, 10], draw: swipe },
   plane: { box: [0, 0, 68, 46], draw: plane },
+  paper: { box: [0, 0, 160, 160], draw: (g) => paper(g, 160) },
 };
 
 export const SPOTS = Object.fromEntries(
@@ -859,7 +778,6 @@ export const SPOTS = Object.fromEntries(
     attendance,
     gradebook,
     notices,
-    leave,
     timetable,
     subjects,
     guardian,

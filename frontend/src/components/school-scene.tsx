@@ -66,7 +66,7 @@ export function SchoolScene({ className }: { className?: string }) {
         type="button"
         aria-pressed={still}
         onClick={() => setStill(!still)}
-        className="absolute right-3 max-lg:top-3 lg:bottom-3 rounded-[var(--radius-hand)] bg-card px-3 py-1.5 text-sm text-foreground hover:bg-secondary motion-reduce:hidden"
+        className="absolute right-3 max-lg:top-3 lg:bottom-3 rounded-[var(--radius-hand)] bg-card px-3 py-1.5 text-sm text-foreground not-aria-pressed:hover:bg-secondary focus-visible:-outline-offset-4 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:focus-visible:outline-primary-foreground motion-reduce:hidden"
       >
         Dừng hình
       </button>

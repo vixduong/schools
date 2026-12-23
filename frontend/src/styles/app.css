@@ -91,7 +91,7 @@
 
 /* The sign-in form is a page of an exercise book: ruled, with its red margin. */
 .auth-card {
-  box-shadow: 8px 10px 0 oklch(45% 0.09 35 / 0.3);
+  box-shadow: -8px 10px 0 oklch(45% 0.09 35 / 0.3); /* away from the sun */
 }
 .auth-card::before {
   content: "";

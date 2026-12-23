@@ -16,6 +16,7 @@
     "src/routeTree.gen.ts",
     "src/api/openapi.json",
     "src/api/schema.d.ts",
+    "src/art/scene.json",
     "src/styles"
   ]
 }

@@ -11,15 +11,21 @@
 [data-mode="dark"] .scene-stage { filter: brightness(0.86); }
 @media (prefers-color-scheme: dark) { :root:not([data-mode]) .scene-stage { filter: brightness(0.86); } }
 
+/* Above the form on small screens the picture ends as a wash does, not at a cut. */
+@media (width < 64rem) { .scene { mask: linear-gradient(#000 calc(100% - 3rem), transparent); } }
+
+/* Paper tooth over every layer; it stays put while the paint moves. */
+.scene::after { content: ""; position: absolute; inset: 0; background: url("../art/paper.webp") 0 0 / 160px; opacity: 0.32; pointer-events: none; }
+
 /* Afternoon light: the sun breathes, its rays turn a little. */
 .scene-glow, .scene-rays { position: absolute; left: 56.56%; top: 32.4%; translate: -50% -50%; border-radius: 50%; pointer-events: none; }
 .scene-glow { width: 62%; aspect-ratio: 1; background: radial-gradient(closest-side, rgb(255 246 200 / 0.75), rgb(255 226 140 / 0.3) 45%, transparent); opacity: 0.6; }
 .scene-rays {
   width: 170%; aspect-ratio: 1; opacity: 0.85;
-  /* Shafts between the crown, the gate and the eaves: light, and the shade that makes it show. */
-  --lit: rgb(255 247 198 / 0.5); --dim: rgb(150 70 50 / 0.15);
-  background: conic-gradient(from 100deg, rgb(150 70 50 / 0) 0deg, var(--dim) 2deg, var(--lit) 4.5deg 7.5deg, var(--dim) 10deg, var(--dim) 12deg, var(--lit) 14.5deg 18.5deg, var(--dim) 21deg, var(--dim) 26deg, var(--lit) 28.5deg 34.5deg, var(--dim) 37deg, var(--dim) 40deg, var(--lit) 42.5deg 43.5deg, var(--dim) 46deg, var(--dim) 53deg, var(--lit) 55.5deg 64.5deg, var(--dim) 67deg, var(--dim) 73deg, var(--lit) 75.5deg 78.5deg, var(--dim) 81deg, var(--dim) 87deg, var(--lit) 89.5deg 99.5deg, var(--dim) 102deg, var(--dim) 107deg, var(--lit) 109.5deg 111.5deg, var(--dim) 114deg, var(--dim) 120deg, var(--lit) 122.5deg 132.5deg, var(--dim) 135deg, var(--dim) 142deg, var(--lit) 144.5deg 148.5deg, var(--dim) 151deg, rgb(150 70 50 / 0) 160deg);
-  mask: radial-gradient(closest-side, transparent 6%, #000 20%, rgb(0 0 0 / 0.75) 60%, transparent 98%);
+  /* Three broad falls of light with no edge to them, gone before they reach the foreground. */
+  --lit: rgb(255 247 200 / 0.62); --none: rgb(255 246 196 / 0);
+  background: conic-gradient(from 100deg, var(--none) 0deg, var(--lit) 14deg, var(--none) 30deg 38deg, var(--lit) 60deg, var(--none) 84deg 96deg, var(--lit) 116deg, var(--none) 140deg);
+  mask: radial-gradient(closest-side, transparent 5%, #000 16%, rgb(0 0 0 / 0.7) 42%, transparent 78%);
 }
 
 .scene-petal { position: absolute; top: -3%; width: 0.62%; aspect-ratio: 1.5; border-radius: 70% 20% 65% 30%; background: #e4502f; opacity: 0; }
