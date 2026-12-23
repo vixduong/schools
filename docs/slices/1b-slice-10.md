@@ -1,0 +1,43 @@
+# Phase 1b, slice 10: Guardian and student views for the term's end
+
+Slice 10 of `docs/phase-1b.md`. Standing rules as slice 6; `docs/roles.md` ("While the student is at the School", "After leaving"). Builds on slices 2 to 4, 7 and on 1a slice 8 (the portal). Slice 9 (Ministry export) waits for ticket 12 and is not needed here.
+
+Two parts, each committed on its own: **Part A, backend**, then **Part B, frontend**.
+
+Done when a Guardian sees the averages, ratings and conduct of a locked semester and downloads their child's issued report card, nothing of it before, and nobody sees another student's.
+
+## What is shown, and when
+
+| Item | From when |
+|---|---|
+| Semester averages, learning rating, conduct level and comment | the semester is locked for the class the student ended it in |
+| Year averages, year ratings, absent sessions, promotion ("Được lên lớp", "Hoàn thành chương trình", "Chờ xét lại"), award | the year's last term is locked for that class |
+| The report card, as PDF | the card is `issued` and its file is built; a revoked card disappears, its successor shows when issued |
+
+- An unlock hides them again: the lock is read each time, nothing is copied.
+- "Chưa đủ dữ liệu" shows as "Nhà trường đang hoàn tất kết quả", without naming subjects or teachers.
+- Never shown: internal schemes, the lift's reasoning, an exception's reason, another student's anything, rank.
+
+## API
+
+- `GET children/<id>/results/?term=` in `portal`: `{term, term_name, locked, semester, year}`, both null while not locked. The values come from `results_data.py` for this one student; no second calculation.
+- `GET children/<id>/report-cards/`: issued cards (year, class, issued on, has a file); `GET children/<id>/report-cards/<card>/pdf/`: the file with slice 7's headers and one `downloaded` event.
+- Child rule: `get_child` of `portal/views.py` (SELF and LINKED cells only, 404 otherwise). A student who left keeps results and cards as long as scores (until the leaving year ends).
+
+## Permissions
+
+`conduct.rate` 👁 cells of Student and Guardian change to "self, once released" and "linked, once released" (released = locked), as "See scores", so the engine refuses without it. New row **Download an issued report card** (`report_card.download`): 👁 self, once released; 👁 linked, once released (released = issued); staff use "See report cards". `docs/roles.md` and the pinned tests change with it. `conduct.rate` joins the post-leave reads.
+
+## Screen (Part B)
+
+`/guardian`, block **Kết quả học kỳ** under Điểm mới: two ratings in words, the averages per subject as a plain list, conduct with its comment; in the last term **Cả năm** with promotion and award; **Học bạ** with a download per year. Before the lock: "Kết quả học kỳ I sẽ hiện khi nhà trường khóa học kỳ." Phone first: 375 px, no sideways scroll.
+
+## Checks
+
+1. `make check` green; new tests seen failing first.
+2. Backend: before the lock, after it, after an unlock; class change inside a term; arrival; left; another Guardian's child, a teacher who is also a Guardian, an ended link; no field of the "never shown" list in the JSON; card issued, revoked and re-issued; the event of a download; query counts.
+3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed.
+
+## Not in this slice
+
+Notifying families when results appear; re-assessment; asking for a correction (Art. 22.8); earlier years' results other than through report cards.

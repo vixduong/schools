@@ -16,7 +16,7 @@ Done when every fixture row matches, and the class results screen shows each stu
 
 ## Rules as data
 
-Migration `schools/0012` (in place, idempotent, reversible, as `0011`): `schema` 2; each `learning_ratings` entry gains `code` (`good`, `fair`, `pass`, `fail`); and
+Migration `schools/0013` (in place, idempotent, reversible, as `0012`): `schema` 2; each `learning_ratings` entry gains `code` (`good`, `fair`, `pass`, `fail`); and
 
 ```
 "learning_lift": {"references": ["good", "fair"], "min_drop": 2, "raise": 1},

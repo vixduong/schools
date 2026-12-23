@@ -14,7 +14,7 @@ Done when a homeroom teacher rates every student of the class for a semester, an
 
 ## Rules as data
 
-Migration `schools/0011` adds to the two secondary versions in place (pattern of `schools/0007`, reversible, idempotent) and the `AssessmentProfileVersion` docstring describes it:
+Migration `schools/0012` adds to the two secondary versions in place (pattern of `schools/0007`, reversible, idempotent) and the `AssessmentProfileVersion` docstring describes it:
 
 ```
 "conduct": {
@@ -30,7 +30,7 @@ Migration `schools/0011` adds to the two secondary versions in place (pattern of
 
 The version is the one in force on the school year's first day for the class's Level kind: move that query out of `GradebooksView.open` into one function both use.
 
-## Model (app `grades`, migration `0008`)
+## Model (app `grades`, migration `0009`)
 
 - **`ConductRating`** (tenant, append-only: INSERT and SELECT only; the latest row by id per student x term is current): `school_year`, `term`, `school_class`, `student`, `level`, `comment` (≤ 500, may be blank), `carried` (default false), `rated_by`, `rated_at` (`db_default now()`). Check `conductrating_level_is_known`. No clearing: a rating is replaced, never removed. FKs as `SemesterLockStep`.
 - Triggers (BEFORE INSERT, SQLSTATE 23514, the class row `FOR SHARE` first, parents `FOR SHARE`):
