@@ -5,3 +5,5 @@ dist
 .vitest/
 # Hallmark render screenshots (sloplint --render)
 .hallmark/
+# Scratch of the TanStack Router plugin.
+.tanstack/

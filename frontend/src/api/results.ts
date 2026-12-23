@@ -9,6 +9,15 @@ export type StudentResults = components["schemas"]["StudentResults"];
 export type LearningRating = components["schemas"]["LearningRating"];
 export type YearResult = components["schemas"]["YearResult"];
 export type ResultCause = components["schemas"]["ResultCause"];
+export type ResultScheme = components["schemas"]["ResultScheme"];
+export type InternalRating = components["schemas"]["InternalRating"];
+export type RatingScheme = components["schemas"]["RatingScheme"];
+export type RatingLevel = components["schemas"]["RatingLevel"];
+
+export const ratingSchemesQuery = queryOptions({
+  queryKey: ["setup", "rating-schemes"],
+  queryFn: () => ok(api.GET("/api/setup/rating-schemes/"), "rating schemes"),
+});
 
 export const classResultsQuery = (schoolClass: number, term: number) =>
   queryOptions({

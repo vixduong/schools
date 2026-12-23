@@ -686,3 +686,63 @@ test("the conduct sheet links to the class results of its term", async () => {
     "/classes/5/results?term=1",
   );
 });
+
+const SCHEMES = [
+  { id: 7, name: "Học bổng", period: "semester" },
+  { id: 8, name: "Khen thưởng", period: "year" },
+];
+const INTERNAL = (scheme: number, level: string | null, state = "final") => ({
+  scheme,
+  level,
+  state,
+});
+
+test("the School's own results stand apart from the official ones, each scheme by name", async () => {
+  await open({
+    results: shows(
+      RESULTS({
+        is_last_term: true,
+        schemes: SCHEMES,
+        students: [
+          STUDENT(1, "An", {
+            year: YEAR(),
+            internal: [INTERNAL(7, "Khá giỏi"), INTERNAL(8, null)],
+          }),
+          STUDENT(2, "Bình", {
+            internal: [INTERNAL(7, null, "insufficient")],
+          }),
+          STUDENT(3, "Chi", { internal: [INTERNAL(7, null, "unavailable")] }),
+        ],
+      }),
+    ),
+  });
+  const own = async (name: string) =>
+    within(await row(name)).getByRole("group", { name: "Nội bộ (của trường)" });
+  const found = (group: HTMLElement) =>
+    within(group)
+      .getAllByRole("term")
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+  expect(found(await own("An"))).toEqual([
+    ["Học bổngHK II", "Khá giỏi"],
+    ["Khen thưởngCả năm", "Không đạt mức nào"],
+  ]);
+  expect(found(await own("Bình"))).toEqual([["Học bổngHK II", "Chưa đủ dữ liệu"]]);
+  expect(found(await own("Chi"))).toEqual([["Học bổngHK II", "Chưa xét được"]]);
+  // The official groups hold no scheme.
+  const an = await row("An");
+  for (const group of ["HK II", "Cả năm"])
+    expect(within(an).getByRole("group", { name: group })).not.toHaveTextContent("Học bổng");
+});
+
+test.each([
+  ["a member who may not see them", {}],
+  ["a School with no scheme", { schemes: [], students: [STUDENT(1, "An", { internal: [] })] }],
+  [
+    "a student with no result of any",
+    { schemes: SCHEMES, students: [STUDENT(1, "An", { internal: [] })] },
+  ],
+])("no internal group for %s", async (_, over) => {
+  await open({ results: shows(RESULTS(over)) });
+  await row("An");
+  expect(screen.queryByText("Nội bộ (của trường)")).not.toBeInTheDocument();
+});

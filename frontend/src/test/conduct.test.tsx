@@ -867,3 +867,15 @@ test("a refusal of rows an earlier save has since confirmed marks nothing", asyn
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Đã lưu"));
   expect(await row("Bình")).not.toHaveTextContent("Đã có xếp loại mới hơn");
 });
+
+test("a year reason this build does not know is said to be unknown", async () => {
+  await openConduct({
+    sheet: SHEET({
+      last_term: true,
+      students: [
+        STUDENT(1, "An", { first_semester: FIRST(null), year: YEAR(null, { reason: "new_code" }) }),
+      ],
+    }),
+  });
+  expect(await row("An")).toHaveTextContent("Cả năm: chưa có (Không rõ)");
+});

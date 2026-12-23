@@ -37,6 +37,7 @@ import {
   CONDUCT_LEVELS,
   conductFailure,
   conductLabel,
+  labelOf,
   LOCKED_REFUSAL,
   ROW_PROBLEM,
   YEAR_WHY,
@@ -720,7 +721,7 @@ function Row({
                   {year.exception && " (sau rèn luyện hè)"}
                 </>
               ) : (
-                `chưa có${year.reason ? ` (${YEAR_WHY[year.reason]})` : ""}`
+                `chưa có${year.reason ? ` (${labelOf(YEAR_WHY, year.reason)})` : ""}`
               )}
             </p>
             {year.exception && (

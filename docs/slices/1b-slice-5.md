@@ -41,6 +41,12 @@ Row after "Configure School": none new for defining (`school.configure`: School 
 - `/setup/rating-schemes`, nav **Xếp loại nội bộ** (`school.configure`): the schemes with their conditions in words ("Mọi môn từ 7,0; ít nhất 6 môn từ 8,5; rèn luyện từ Khá"); a form to add one, level by level; **Ngừng dùng** asks first. The page says it shows the rules only, and that results are seen by the principal board and homeroom teachers.
 - `/classes/$classId/results`: one column per active scheme after the official ones, under a group heading **Nội bộ (của trường)**.
 
+## Choices made in Part B
+
+- The results page is a list of labelled values, not a table: in place of columns, each student has a group **Nội bộ (của trường)** after the official ones, one labelled value per scheme with its period (the term's name or "Cả năm"). No group when the member may not see them, no scheme is active, or the student has no entry.
+- `final` with no level reads "Không đạt mức nào".
+- The setup list shows stopped schemes too, after those in use; the screen has no way to use one again (the API's `is_active: true` is not offered).
+
 ## Checks
 
 1. `make check` green; new tests seen failing first.

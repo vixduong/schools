@@ -78,6 +78,9 @@ export function AppShell() {
                 <Link to="/setup/subject-loads" className={navLink}>
                   Số tiết các môn
                 </Link>
+                <Link to="/setup/rating-schemes" className={navLink}>
+                  Xếp loại nội bộ
+                </Link>
               </>
             )}
           </nav>

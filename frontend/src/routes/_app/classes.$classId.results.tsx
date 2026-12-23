@@ -6,8 +6,10 @@ import { conductQuery } from "@/api/grades";
 import {
   type ClassResults,
   classResultsQuery,
+  type InternalRating,
   type LearningRating,
   type ResultCause,
+  type ResultScheme,
   type StudentResults,
   type YearResult,
 } from "@/api/results";
@@ -231,6 +233,14 @@ function Row({
               <Year year={year} arrived={student.arrived_on !== null} shared={shared.year} />
             </Group>
           )}
+          {!!student.internal?.length && (
+            <Internal
+              id={`internal-${student.id}`}
+              entries={student.internal}
+              schemes={results.schemes ?? []}
+              termName={termName}
+            />
+          )}
         </div>
       )}
       {open && <Averages student={student} termName={termName} results={results} />}
@@ -238,18 +248,83 @@ function Row({
   );
 }
 
-function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function Group({
+  id,
+  title,
+  className,
+  columns = "grid-cols-[6.5rem_minmax(0,1fr)]",
+  children,
+}: {
+  id: string;
+  title: string;
+  className?: string;
+  columns?: string;
+  children: ReactNode;
+}) {
   return (
-    <div role="group" aria-labelledby={id} className="grid content-start gap-1">
+    <div role="group" aria-labelledby={id} className={cn("grid content-start gap-1", className)}>
       <p id={id} className="font-semibold text-ink-3">
         {title}
       </p>
-      <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1">{children}</dl>
+      <dl className={cn("grid gap-x-3 gap-y-1", columns)}>{children}</dl>
     </div>
   );
 }
 
-function Value({ term, children }: { term: string; children: ReactNode }) {
+const NO_INTERNAL: Record<Exclude<InternalRating["state"], "final">, string> = {
+  insufficient: "Chưa đủ dữ liệu",
+  left: "Đã rời lớp",
+  unavailable: "Chưa xét được",
+};
+
+/** What the School's own schemes give one student, set apart from the official results. */
+function Internal({
+  id,
+  entries,
+  schemes,
+  termName,
+}: {
+  id: string;
+  entries: InternalRating[];
+  schemes: ResultScheme[];
+  termName: string;
+}) {
+  return (
+    <Group
+      id={id}
+      title="Nội bộ (của trường)"
+      className="border-t border-dashed border-border pt-2 sm:col-span-full"
+      columns="grid-cols-2 sm:grid-cols-[14rem_minmax(0,1fr)]"
+    >
+      {entries.map(({ scheme: pk, level, state }) => {
+        const scheme = schemes.find((s) => s.id === pk);
+        return (
+          <Value
+            key={pk}
+            term={
+              <>
+                <span className="block wrap-anywhere">{scheme?.name}</span>
+                <span className="block text-xs">
+                  {scheme?.period === "year" ? "Cả năm" : termName}
+                </span>
+              </>
+            }
+          >
+            {state !== "final" ? (
+              labelOf(NO_INTERNAL, state)
+            ) : level === null ? (
+              "Không đạt mức nào"
+            ) : (
+              <span className="font-semibold wrap-anywhere">{level}</span>
+            )}
+          </Value>
+        );
+      })}
+    </Group>
+  );
+}
+
+function Value({ term, children }: { term: ReactNode; children: ReactNode }) {
   return (
     <>
       <dt className="text-ink-3">{term}</dt>
