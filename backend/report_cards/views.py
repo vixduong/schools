@@ -1,7 +1,9 @@
 """Report cards (docs/slices/1b-slice-6.md, Part A): the principal board makes a class's cards once
 the year is locked and revokes a wrong one; the class's homeroom teacher reads them. The database
-holds every rule (migrations 0001 and 0002); no view writes `status`."""
+holds every rule (migrations 0001 to 0003); no view writes `status`. Signing: `signing_views.py`."""
 
+from django.contrib.postgres.expressions import ArraySubquery
+from django.db.models import OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -19,7 +21,7 @@ from schools.models import Enrollment, SchoolClass, SchoolYear, Term
 from schools.views import database_rules
 
 from . import serializers
-from .models import CardEvent, ReportCard
+from .models import CardEvent, CardSignature, ReportCard
 from .snapshot import class_snapshots, sha256
 
 
@@ -32,6 +34,14 @@ def term_over(terms):
     return bool(terms) and timezone.localdate() >= terms[-1].ends_on
 
 
+def cards_shown():
+    """The cards as `CardSerializer` shows them, with the ids of the subjects signed."""
+    signed = CardSignature.objects.filter(card=OuterRef("pk"), subject__isnull=False)
+    return ReportCard.objects.select_related("student", "school_class").annotate(
+        signed_subjects=ArraySubquery(signed.values("subject_id"))
+    )
+
+
 def class_cards(request, klass, terms):
     """What `ClassCardsSerializer` shows, in a fixed number of queries."""
     manages = can(Actor.of(request), "report_card.manage", klass)
@@ -40,9 +50,8 @@ def class_cards(request, klass, terms):
         "class_name": klass.name,
         "locked": locked,
         "can": [*(["make"] if locked and term_over(terms) else []), "revoke"] if manages else [],
-        "cards": ReportCard.objects.filter(school_class=klass)
-        .select_related("student")
-        .defer("snapshot")
+        "cards": cards_shown()
+        .filter(school_class=klass)
         .order_by("student__full_name", "student_id", "id"),
     }
 
@@ -154,9 +163,7 @@ def card_class(request, view):
 class CardMixin:
     def card(self):
         if not hasattr(self, "found"):
-            self.found = get_object_or_404(
-                ReportCard.objects.select_related("student", "school_class"), pk=self.kwargs["pk"]
-            )
+            self.found = get_object_or_404(cards_shown(), pk=self.kwargs["pk"])
         return self.found
 
 
@@ -172,6 +179,11 @@ class ReportCardView(CardMixin, GenericAPIView):
         card = self.card()
         CardEvent.objects.create(
             school=request.school, card=card, kind=CardEvent.Kind.VIEWED, by=request.membership
+        )
+        card.signatures = (
+            CardSignature.objects.filter(card=card)
+            .select_related("subject", "signer__account")
+            .order_by("id")
         )
         if can(Actor.of(request), "report_card.manage", card.school_class):
             card.events = (

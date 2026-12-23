@@ -169,12 +169,20 @@ SPECTACULAR_SETTINGS = {
         "ReportCardStatusEnum": "report_cards.models.ReportCard.Status",
         "CardEventKindEnum": "report_cards.models.CardEvent.Kind",
         "ReportCardActionEnum": "report_cards.serializers.CARD_ACTIONS",
+        "SignatureStepEnum": "report_cards.models.SignatureStep",
+        "SigningRequestStatusEnum": "report_cards.models.SigningRequest.Status",
     },
 }
 
 # Background work (docs/tech-stack.md "Async work"): the queue is a table, run by
 # `manage.py db_worker` as the app role (DB_ROLE=app, a deploy process; backend/README.md).
 TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}}
+
+# Remote signing of report cards (report_cards/signing.py): the dotted path of the provider's class.
+# Unset, nothing can be signed.
+SIGNING_PROVIDER = os.environ.get("SIGNING_PROVIDER", "")
+# Where that class may live. Never from the environment: only test_settings adds the tests' fake.
+SIGNING_PROVIDER_PACKAGES = ("report_cards.providers.",)
 
 # Email (notices): the provider is a deploy setting. Development prints to the console; Django's
 # test runner forces the in-memory backend whatever EMAIL_BACKEND says.

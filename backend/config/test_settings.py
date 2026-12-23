@@ -4,3 +4,7 @@ from .settings import *  # noqa: F403
 # Isolation tests switch to the app role explicitly (see tenancy/tests/conftest.py).
 DATABASES["default"]["USER"] = OWNER_DB_USER  # noqa: F405
 DATABASES["default"]["PASSWORD"] = OWNER_DB_PASSWORD  # noqa: F405
+
+# The tests' signing provider: no other settings module may load it (report_cards/signing.py).
+SIGNING_PROVIDER = ""
+SIGNING_PROVIDER_PACKAGES += ("report_cards.tests.",)  # noqa: F405

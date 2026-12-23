@@ -9,11 +9,13 @@ from datetime import time
 
 import pytest
 
-from accounts.models import RoleAssignment
+from accounts.models import Membership, RoleAssignment
 from grades.models import ConductException, ConductRating, SemesterLockStep
 from grades.tests.conftest import (
     BOARD,
     DAY,
+    HOMEROOM,
+    SUBJECTS,
     TODAY,
     _as_app_role,
     board_member,
@@ -33,9 +35,19 @@ from grades.tests.conftest import (
     second_conn,
     w,
 )
-from report_cards.models import CardEvent, ReportCard
+from report_cards.models import (
+    CardEvent,
+    CardSignature,
+    ReportCard,
+    SignerCredential,
+    SigningRequest,
+    SigningRequestCard,
+)
+from report_cards.tasks import poll_signing_request
+from report_cards.tests.fake_provider import FakeProvider, signed
 from schools.models import Enrollment, Term
 from tenancy.rls import school_scope
+from testing import make_account, member
 from timetable.models import AttendanceMark, BellPeriod, TimetableEntry
 
 
@@ -205,6 +217,132 @@ def raw_event(schools, r):
 
 
 @pytest.fixture
+def signers(schools, r, principal, board_member):
+    """`r` with the other members who may sign, or may not: alice (homeroom teacher of 7A),
+    principal, and board (principal board without the duty)."""
+    with school_scope(schools[0].pk):
+        for key, email in (("alice", HOMEROOM), ("board", BOARD)):
+            r[key] = Membership.objects.get(account__email=email)
+    return r
+
+
+@pytest.fixture
+def raw_request(schools, signers):
+    """`raw_request("subject", "t1", card, subject="math")`: a request over the cards with these
+    ids, sent unless `ref=""`, straight in the database (inside a `school_scope`)."""
+
+    def insert(step, who, *cards, subject=None, klass="7A", ref="ref-1", **fields):
+        request = SigningRequest.objects.create(
+            school=schools[0],
+            school_year=signers["year"],
+            school_class=signers[klass],
+            step=step,
+            subject=signers[subject] if subject else None,
+            member=signers[who],
+            provider="fake",
+            **fields,
+        )
+        for card in cards:
+            SigningRequestCard.objects.create(
+                school=schools[0], request=request, card_id=card, payload_sha256="0" * 64
+            )
+        if ref:
+            SigningRequest.objects.filter(pk=request.pk).update(provider_ref=ref)
+        return request
+
+    return insert
+
+
+@pytest.fixture
+def raw_signature(schools):
+    """`raw_signature(request, card)`: the signature that request asked for, but as given."""
+
+    def insert(request, card, **fields):
+        given = {
+            "step": request.step,
+            "subject_id": request.subject_id,
+            "signer_id": request.member_id,
+            "provider": request.provider,
+            "payload_sha256": "0" * 64,
+        }
+        return CardSignature.objects.create(
+            school=schools[0],
+            request=request,
+            card_id=card,
+            payload_format="snapshot-json-1",
+            **{**given, "value": "signature", "certificate": "certificate", **fields},
+        )
+
+    return insert
+
+
+@pytest.fixture
+def provider(settings, monkeypatch):
+    """The tests' signing provider, configured and as new."""
+    settings.SIGNING_PROVIDER = "report_cards.tests.fake_provider.FakeProvider"
+    monkeypatch.setattr(FakeProvider, "asked", [])
+    monkeypatch.setattr(FakeProvider, "answer", staticmethod(signed))
+    return FakeProvider
+
+
+@pytest.fixture
+def credentials(schools, signers, provider):
+    """An account name at the provider for t1, t3, alice, the principal and the School."""
+    with school_scope(schools[0].pk):
+        for key in ("t1", "t3", "alice", "principal", None):
+            SignerCredential.objects.create(
+                school=schools[0],
+                membership=signers[key] if key else None,
+                provider="fake",
+                credential_id=f"SECRET-{key or 'school'}",
+            )
+    return signers
+
+
+@pytest.fixture
+def ask(r, call, client_of):
+    """`ask(HOMEROOM, "homeroom")`: POST a signing request over 7A (the response)."""
+
+    def post(who, step, subject=None, klass="7A"):
+        body = {"school_class": r[klass].pk, "step": step}
+        if subject:
+            body["subject"] = r[subject].pk
+        return call(client_of(who), "post", "signing-requests/", body)
+
+    return post
+
+
+@pytest.fixture
+def turns(schools):
+    """`turns(id)`: the worker's first two turns of a request, sending it and reading the answer;
+    its status."""
+
+    def run(pk, times=2):
+        for _ in range(times):
+            poll_signing_request.func(school_id=schools[0].pk, request_id=pk)
+        with school_scope(schools[0].pk):
+            return SigningRequest.objects.get(pk=pk).status
+
+    return run
+
+
+@pytest.fixture
+def sign_all(credentials, ask, turns):
+    """`sign_all("subject", "homeroom")`: those steps of 7A, asked for and signed by who may."""
+    who = {"homeroom": HOMEROOM}
+
+    def run(*steps):
+        for step in steps:
+            for subject in SUBJECTS if step == "subject" else (None,):
+                signer = "t1@example.com" if subject else who.get(step, "principal@example.com")
+                response = ask(signer, step, subject)
+                assert response.status_code == 201, response.content
+                assert turns(response.json()["id"]) == "signed"
+
+    return run
+
+
+@pytest.fixture
 def raw_exception(schools, r):
     def insert(student, level="pass"):
         return ConductException.objects.create(
@@ -239,6 +377,17 @@ def move(schools, r):
             )
 
     return change
+
+
+@pytest.fixture
+def principal(schools, r):
+    """The principal, who signs as such and applies the School's signature."""
+    account = make_account("principal@example.com", display_name="Principal")
+    membership = member(schools[0], account, RoleAssignment.Role.PRINCIPAL_BOARD)
+    with school_scope(schools[0].pk):
+        RoleAssignment.objects.filter(membership=membership).update(title="principal")
+    r["principal"] = membership
+    return "principal@example.com"
 
 
 @pytest.fixture

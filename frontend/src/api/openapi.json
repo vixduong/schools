@@ -4454,6 +4454,45 @@
                 }
             }
         },
+        "/api/setup/report-cards/to-sign/": {
+            "get": {
+                "operationId": "setup_report_cards_to_sign_list",
+                "description": "What this member may sign now, by class, step and subject, with the values to check.",
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ToSign"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/role-assignments/": {
             "get": {
                 "operationId": "setup_role_assignments_list",
@@ -5328,6 +5367,318 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/SemesterRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/signer-credential/": {
+            "get": {
+                "operationId": "setup_signer_credential_retrieve",
+                "description": "This member's own account name at the provider.",
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CurrentCredential"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "setup_signer_credential_update",
+                "description": "This member's own account name at the provider.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignerCredential"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignerCredential"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignerCredential"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SignerCredential"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/signer-credential/school/": {
+            "get": {
+                "operationId": "setup_signer_credential_school_retrieve",
+                "description": "The School's organisational account, used for the last step only.",
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CurrentCredential"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "setup_signer_credential_school_update",
+                "description": "The School's organisational account, used for the last step only.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignerCredential"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignerCredential"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SignerCredential"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SignerCredential"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/signing-requests/": {
+            "post": {
+                "operationId": "setup_signing_requests_create",
+                "description": "Ask to sign one step of a class's cards; the signer then confirms once, on their phone. The\nprovider hears of it after the commit, from the polling task.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AskToSign"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AskToSign"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AskToSign"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRequest"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/signing-requests/{id}/": {
+            "get": {
+                "operationId": "setup_signing_requests_retrieve",
+                "description": "The state of this member's own request.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRequest"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SigningRefused"
                                 }
                             }
                         },
@@ -6946,6 +7297,26 @@
                     "source_school"
                 ]
             },
+            "AskToSign": {
+                "type": "object",
+                "description": "`POST signing-requests/`: every card of the class in `step` that is not signed yet and in no\nwaiting request. `subject` goes with the `subject` step, and only with it.",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "step": {
+                        "$ref": "#/components/schemas/SignatureStepEnum"
+                    },
+                    "subject": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "school_class",
+                    "step"
+                ]
+            },
             "AskedClass": {
                 "type": "object",
                 "properties": {
@@ -7298,7 +7669,7 @@
             },
             "Card": {
                 "type": "object",
-                "description": "A card in a list. `replaces`: the id of the revoked card it corrects.",
+                "description": "A card in a list. `replaces`: the id of the revoked card it corrects. What it still waits\nfor: in `signing_subjects` those of `subjects` not signed, later the step `status` names.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -7333,6 +7704,13 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CardSubject"
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -7342,7 +7720,8 @@
                     "replaces",
                     "status",
                     "student",
-                    "student_name"
+                    "student_name",
+                    "subjects"
                 ]
             },
             "CardDetail": {
@@ -7383,12 +7762,25 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CardSubject"
+                        },
+                        "readOnly": true
+                    },
                     "school_class": {
                         "type": "integer",
                         "readOnly": true
                     },
                     "snapshot": {
                         "$ref": "#/components/schemas/Snapshot"
+                    },
+                    "signatures": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CardSignature"
+                        }
                     },
                     "events": {
                         "type": "array",
@@ -7403,10 +7795,12 @@
                     "number",
                     "replaces",
                     "school_class",
+                    "signatures",
                     "snapshot",
                     "status",
                     "student",
-                    "student_name"
+                    "student_name",
+                    "subjects"
                 ]
             },
             "CardElsewhere": {
@@ -7515,6 +7909,101 @@
                         }
                     }
                 }
+            },
+            "CardSignature": {
+                "type": "object",
+                "description": "Who signed which step, and when it was recorded; never the signature itself.",
+                "properties": {
+                    "step": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SignatureStepEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "subject": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "subject_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "signer_name": {
+                        "type": "string"
+                    },
+                    "signed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "signed_at",
+                    "signer_name",
+                    "step",
+                    "subject",
+                    "subject_name"
+                ]
+            },
+            "CardSubject": {
+                "type": "object",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "signed": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "signed",
+                    "subject",
+                    "subject_name"
+                ]
+            },
+            "CardToSign": {
+                "type": "object",
+                "description": "What to check before signing: `subject_result`, all a subject teacher signs, in the\n`subject` step; `year_result` in the others, whose signer opens the card for the rest.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "student": {
+                        "type": "integer"
+                    },
+                    "student_name": {
+                        "type": "string"
+                    },
+                    "subject_result": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FrozenSubject"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "year_result": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FrozenYear"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "student",
+                    "student_name",
+                    "subject_result",
+                    "year_result"
+                ]
             },
             "Carried": {
                 "type": "object",
@@ -8486,6 +8975,24 @@
                 ],
                 "type": "string",
                 "description": "* `final` - final\n* `missing` - missing\n* `unavailable` - unavailable"
+            },
+            "CurrentCredential": {
+                "type": "object",
+                "description": "The account name at the School's signing provider, never a password, PIN or key; null when\nnone is entered for `provider`.",
+                "properties": {
+                    "provider": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "credential_id": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "credential_id",
+                    "provider"
+                ]
             },
             "CurrentEntry": {
                 "type": "object",
@@ -12275,6 +12782,141 @@
                     "name"
                 ]
             },
+            "SignatureStepEnum": {
+                "enum": [
+                    "subject",
+                    "homeroom",
+                    "principal",
+                    "school"
+                ],
+                "type": "string",
+                "description": "* `subject` - Subject\n* `homeroom` - Homeroom\n* `principal` - Principal\n* `school` - School"
+            },
+            "SignerCredential": {
+                "type": "object",
+                "description": "The account name at the School's signing provider, never a password, PIN or key; null when\nnone is entered for `provider`.",
+                "properties": {
+                    "provider": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "credential_id": {
+                        "type": "string",
+                        "maxLength": 200
+                    }
+                },
+                "required": [
+                    "credential_id",
+                    "provider"
+                ]
+            },
+            "SigningRefused": {
+                "type": "object",
+                "description": "The 400 and 409 of signing: `status` (409 `no_provider`: the School has no signing service;\n`no_credential`: the signer has entered no account name; `wrong_step`: the class's cards wait\nfor an earlier step; `already_waiting`: a request over them has no answer yet;\n`nothing_to_sign`), a field error of the body, or `constraint`.",
+                "properties": {
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "step": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "subject": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "credential_id": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "SigningRequest": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "school_class": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "step": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SignatureStepEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "subject": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SigningRequestStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "finished_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "finished_at",
+                    "id",
+                    "school_class",
+                    "status",
+                    "step",
+                    "subject"
+                ]
+            },
+            "SigningRequestStatusEnum": {
+                "enum": [
+                    "waiting",
+                    "signed",
+                    "refused",
+                    "expired",
+                    "failed"
+                ],
+                "type": "string",
+                "description": "* `waiting` - Waiting\n* `signed` - Signed\n* `refused` - Refused\n* `expired` - Expired\n* `failed` - Failed"
+            },
             "Snapshot": {
                 "type": "object",
                 "description": "What a card says. Written through this serializer once and shown as stored: a later change\nof the shape is for new cards only, so it only adds.",
@@ -12995,6 +13637,48 @@
                 ],
                 "type": "string",
                 "description": "* `principal` - Principal\n* `vice_principal` - Vice Principal"
+            },
+            "ToSign": {
+                "type": "object",
+                "description": "A class, step and subject this member may sign now. `cards` are those to ask for;\n`waiting` is the id of this member's own signing request that has no answer yet, whose cards\nare not among them.",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "step": {
+                        "$ref": "#/components/schemas/SignatureStepEnum"
+                    },
+                    "subject": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "subject_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "waiting": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "cards": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CardToSign"
+                        }
+                    }
+                },
+                "required": [
+                    "cards",
+                    "class_name",
+                    "school_class",
+                    "step",
+                    "subject",
+                    "subject_name",
+                    "waiting"
+                ]
             },
             "TransferInput": {
                 "type": "object",

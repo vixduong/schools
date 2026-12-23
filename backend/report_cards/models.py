@@ -14,13 +14,14 @@ class ReportCard(TenantModel):
     a student in the class that day, once every term is locked in the class whose results it
     holds, and it `replaces` the latest revoked card of the same student and year (trigger
     `reportcard_rules`). Afterwards only `status` changes (column grant, trigger
-    `reportcard_frozen`), and only as the card's events say (`reportcard_lifecycle`); there is no
-    DELETE. While it is not revoked those terms stay locked (`semesterlockstep_report_cards_open`),
-    the student takes no new conduct exception (`conductexception_report_card_open`), their
-    absences up to the day it was made do not change (`attendancemark_report_card_open`) and no
-    term of its year moves (`term_report_cards_live`). The way to correct any of these is to revoke,
-    correct and make again. The snapshot and its hash are hidden from the audit log: the School
-    admin reads it and sees no student results."""
+    `reportcard_frozen`), and only as its signatures and its revocation say
+    (`reportcard_lifecycle`); there is no DELETE. While it is not revoked those terms stay locked
+    (`semesterlockstep_report_cards_open`), the student takes no new conduct exception
+    (`conductexception_report_card_open`), their absences up to the day it was made do not change
+    (`attendancemark_report_card_open`) and no term of its year moves
+    (`term_report_cards_live`). The way to correct any of these is to revoke, correct and make
+    again. The snapshot and its hash are hidden from the audit log: the School admin reads it and
+    sees no student results."""
 
     class Status(models.TextChoices):
         SIGNING_SUBJECTS = "signing_subjects"
@@ -101,8 +102,9 @@ def holding(klass, term):
 class CardEvent(TenantModel):
     """What happened to a report card, by whom and when: the School's log of the card (Circular
     70/2026 Art. 10.2 and 16.3). Append-only: INSERT and SELECT only. The database writes `made`
-    with the card (trigger `reportcard_made`); `revoked` moves the card's status (trigger
-    `cardevent_applies`); `issued` needs an issued card (`cardevent_card_is_issued`). The reason
+    with the card (trigger `reportcard_made`) and `issued` with its last signature
+    (`cardsignature_applies`; only an issued card has one, `cardevent_card_is_issued`); `revoked`
+    moves the card's status (trigger `cardevent_applies`). The reason
     of a revocation, the purpose and the recipient of a copy are hidden from the audit log."""
 
     class Kind(models.TextChoices):
@@ -155,3 +157,190 @@ class CardEvent(TenantModel):
 
     def __str__(self):
         return f"{self.card_id}: {self.kind}"
+
+
+class SignatureStep(models.TextChoices):
+    """The stages of signing a card, in order (GLOSSARY "Signature step")."""
+
+    SUBJECT = "subject"
+    HOMEROOM = "homeroom"
+    PRINCIPAL = "principal"
+    SCHOOL = "school"
+
+
+def _step_is_known(name):
+    return models.CheckConstraint(
+        condition=Q(step__in=["subject", "homeroom", "principal", "school"]), name=name
+    )
+
+
+def _subject_when_needed(name):
+    return models.CheckConstraint(
+        condition=Q(step="subject", subject__isnull=False)
+        | (~Q(step="subject") & Q(subject__isnull=True)),
+        name=name,
+    )
+
+
+class SignerCredential(TenantModel):
+    """The account name of a member at the signing provider, or the School's organisational one
+    (`membership` null). Never a password, PIN or key: the person confirms at the provider. Who
+    may write which is the API's rule: their own, or `report_card.sign_principal` for the School's.
+    `credential_id` is hidden from the audit log."""
+
+    membership = models.ForeignKey(
+        "accounts.Membership", null=True, blank=True, on_delete=models.PROTECT, db_constraint=False
+    )
+    provider = models.CharField(max_length=50)
+    credential_id = models.CharField(max_length=200)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="signercredential_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "membership"],
+                nulls_distinct=False,
+                name="signercredential_one_per_signer",
+            ),
+            models.CheckConstraint(
+                condition=~Q(credential_id__regex=r"^\s*$"), name="signercredential_not_blank"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.provider} ({self.membership_id or 'school'})"
+
+
+class SigningRequest(TenantModel):
+    """One person's request to sign one step of many cards of a class: they confirm once, on the
+    phone, for all of them. Made `waiting` by someone who may sign that step today (trigger
+    `signingrequest_rules`); the polling task sends it, which sets `provider_ref` once, and it
+    leaves `waiting` once, to `signed` only with a signature on every card
+    (`signingrequest_lifecycle`). `provider_ref` is hidden from the audit log."""
+
+    class Status(models.TextChoices):
+        WAITING = "waiting"
+        SIGNED = "signed"
+        REFUSED = "refused"
+        EXPIRED = "expired"
+        FAILED = "failed"
+
+    step = models.CharField(max_length=20, choices=SignatureStep)
+    subject = models.ForeignKey(
+        "schools.Subject", null=True, blank=True, on_delete=models.PROTECT, db_constraint=False
+    )
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False
+    )
+    school_year = models.ForeignKey(
+        "schools.SchoolYear", on_delete=models.PROTECT, db_constraint=False
+    )
+    member = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    provider = models.CharField(max_length=50)
+    provider_ref = models.CharField(max_length=200, blank=True, default="")
+    status = models.CharField(max_length=20, choices=Status, default=Status.WAITING)
+    created_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="signingrequest_school_id_key"),
+            _step_is_known("signingrequest_step_is_known"),
+            _subject_when_needed("signingrequest_subject_when_needed"),
+            models.CheckConstraint(
+                condition=Q(status="waiting", finished_at__isnull=True)
+                | Q(
+                    status__in=["signed", "refused", "expired", "failed"],
+                    finished_at__isnull=False,
+                ),
+                name="signingrequest_finished_when_not_waiting",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["school", "school_class"],
+                condition=Q(status="waiting"),
+                name="signingrequest_waiting",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.step} of class {self.school_class_id} ({self.status})"
+
+
+class SigningRequestCard(TenantModel):
+    """A card of a signing request and the hash sent for it. Insert only, before the request is
+    sent, of a card of the class in the request's step; a card x step x subject is in at most one
+    waiting request (trigger `signingrequestcard_rules`)."""
+
+    request = models.ForeignKey(SigningRequest, on_delete=models.PROTECT, db_constraint=False)
+    card = models.ForeignKey(ReportCard, on_delete=models.PROTECT, db_constraint=False)
+    payload_sha256 = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school", "id"], name="signingrequestcard_school_id_key"
+            ),
+            models.UniqueConstraint(
+                fields=["school", "request", "card"], name="signingrequestcard_once_per_request"
+            ),
+            models.CheckConstraint(
+                condition=Q(payload_sha256__regex=r"^[0-9a-f]{64}$"),
+                name="signingrequestcard_sha256_is_hex",
+            ),
+        ]
+        indexes = [models.Index(fields=["school", "card"], name="signingrequestcard_card")]
+
+    def __str__(self):
+        return f"card {self.card_id} in request {self.request_id}"
+
+
+class CardSignature(TenantModel):
+    """A signature the provider returned for a card. Append-only: INSERT and SELECT only. It is of
+    a waiting request that was sent, with its member, step, subject, provider and the card's hash,
+    on a card in that step, by someone who may sign it today (trigger `cardsignature_rules`, which
+    also sets `signed_at`: when it was recorded). The last missing one of a step moves the card's
+    status, and the School's writes the `issued` event (`cardsignature_applies`). `value`,
+    `certificate` and the hash are hidden from the audit log."""
+
+    card = models.ForeignKey(ReportCard, on_delete=models.PROTECT, db_constraint=False)
+    step = models.CharField(max_length=20, choices=SignatureStep)
+    subject = models.ForeignKey(
+        "schools.Subject", null=True, blank=True, on_delete=models.PROTECT, db_constraint=False
+    )
+    signer = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    request = models.ForeignKey(SigningRequest, on_delete=models.PROTECT, db_constraint=False)
+    payload_sha256 = models.CharField(max_length=64)
+    payload_format = models.CharField(max_length=30)
+    value = models.TextField()
+    certificate = models.TextField()
+    provider = models.CharField(max_length=50)
+    signed_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="cardsignature_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "card", "step", "subject"],
+                nulls_distinct=False,
+                name="cardsignature_once_per_step",
+            ),
+            _step_is_known("cardsignature_step_is_known"),
+            _subject_when_needed("cardsignature_subject_when_needed"),
+            models.CheckConstraint(
+                condition=~Q(value__regex=r"^\s*$") & ~Q(certificate__regex=r"^\s*$"),
+                name="cardsignature_not_blank",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.step} signature of card {self.card_id}"

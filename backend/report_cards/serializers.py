@@ -10,7 +10,14 @@ from grades.serializers import (
 )
 from schools.models import SchoolClass, Student, Subject
 
-from .models import CardEvent, ReportCard
+from .models import (
+    CardEvent,
+    CardSignature,
+    ReportCard,
+    SignatureStep,
+    SignerCredential,
+    SigningRequest,
+)
 
 CARD_ACTIONS = ["make", "revoke"]
 
@@ -108,14 +115,54 @@ class RevokeCardSerializer(ReopenSerializer):
     """`POST report-cards/{id}/revoke/`: the reason is kept in the card's log."""
 
 
+class CardSubjectSerializer(serializers.Serializer):
+    subject = serializers.IntegerField()
+    subject_name = serializers.CharField()
+    signed = serializers.BooleanField()
+
+
 class CardSerializer(serializers.ModelSerializer):
-    """A card in a list. `replaces`: the id of the revoked card it corrects."""
+    """A card in a list. `replaces`: the id of the revoked card it corrects. What it still waits
+    for: in `signing_subjects` those of `subjects` not signed, later the step `status` names."""
 
     student_name = serializers.CharField(source="student.full_name")
+    subjects = serializers.SerializerMethodField()
 
     class Meta:
         model = ReportCard
-        fields = ["id", "number", "student", "student_name", "status", "made_at", "replaces"]
+        fields = [
+            "id",
+            "number",
+            "student",
+            "student_name",
+            "status",
+            "made_at",
+            "replaces",
+            "subjects",
+        ]
+        read_only_fields = fields
+
+    @extend_schema_field(CardSubjectSerializer(many=True))
+    def get_subjects(self, card):
+        return [
+            {
+                "subject": subject["subject"],
+                "subject_name": subject["subject_name"],
+                "signed": subject["subject"] in card.signed_subjects,
+            }
+            for subject in card.snapshot.get("subjects", [])
+        ]
+
+
+class CardSignatureSerializer(serializers.ModelSerializer):
+    """Who signed which step, and when it was recorded; never the signature itself."""
+
+    subject_name = serializers.CharField(source="subject.name", allow_null=True)
+    signer_name = serializers.CharField(source="signer.account.display_name")
+
+    class Meta:
+        model = CardSignature
+        fields = ["step", "subject", "subject_name", "signer_name", "signed_at"]
         read_only_fields = fields
 
 
@@ -132,10 +179,11 @@ class CardDetailSerializer(CardSerializer):
     """`events`, oldest first, are there only for a member who manages report cards."""
 
     snapshot = SnapshotField()
+    signatures = CardSignatureSerializer(many=True)
     events = CardEventSerializer(many=True, required=False)
 
     class Meta(CardSerializer.Meta):
-        fields = [*CardSerializer.Meta.fields, "school_class", "snapshot", "events"]
+        fields = [*CardSerializer.Meta.fields, "school_class", "snapshot", "signatures", "events"]
         read_only_fields = fields
 
 
@@ -179,4 +227,102 @@ class CardRefusedSerializer(serializers.Serializer):
     status = serializers.ListField(child=serializers.CharField(), required=False)
     school_class = serializers.ListField(child=serializers.CharField(), required=False)
     reason = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+# --- signing ----------------------------------------------------------------------------------
+
+
+@extend_schema_field(FrozenSubjectSerializer(allow_null=True))
+class SubjectResultField(serializers.JSONField):
+    """A subject's part of a stored snapshot, as it is."""
+
+
+@extend_schema_field(FrozenYearSerializer(allow_null=True))
+class YearResultField(serializers.JSONField):
+    """The year's part of a stored snapshot, as it is."""
+
+
+class CardToSignSerializer(serializers.Serializer):
+    """What to check before signing: `subject_result`, all a subject teacher signs, in the
+    `subject` step; `year_result` in the others, whose signer opens the card for the rest."""
+
+    id = serializers.IntegerField()
+    student = serializers.IntegerField()
+    student_name = serializers.CharField()
+    subject_result = SubjectResultField()
+    year_result = YearResultField()
+
+
+class ToSignSerializer(serializers.Serializer):
+    """A class, step and subject this member may sign now. `cards` are those to ask for;
+    `waiting` is the id of this member's own signing request that has no answer yet, whose cards
+    are not among them."""
+
+    school_class = serializers.IntegerField()
+    class_name = serializers.CharField()
+    step = serializers.ChoiceField(choices=SignatureStep.choices)
+    subject = serializers.IntegerField(allow_null=True)
+    subject_name = serializers.CharField(allow_null=True)
+    waiting = serializers.IntegerField(allow_null=True)
+    cards = CardToSignSerializer(many=True)
+
+
+class AskToSignSerializer(AskedClassSerializer):
+    """`POST signing-requests/`: every card of the class in `step` that is not signed yet and in no
+    waiting request. `subject` goes with the `subject` step, and only with it."""
+
+    step = serializers.ChoiceField(choices=SignatureStep.choices)
+    subject = serializers.PrimaryKeyRelatedField(
+        queryset=Subject.objects.all(), required=False, allow_null=True
+    )
+
+    def validate(self, attrs):
+        attrs.setdefault("subject", None)
+        if (attrs["step"] == SignatureStep.SUBJECT) != (attrs["subject"] is not None):
+            code = "not_for_step" if attrs["subject"] else "required"
+            raise serializers.ValidationError({"subject": [code]})
+        return attrs
+
+
+class SigningRequestSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SigningRequest
+        fields = [
+            "id",
+            "school_class",
+            "step",
+            "subject",
+            "status",
+            "created_at",
+            "finished_at",
+        ]
+        read_only_fields = fields
+
+
+class SignerCredentialSerializer(serializers.ModelSerializer):
+    """The account name at the School's signing provider, never a password, PIN or key; null when
+    none is entered for `provider`."""
+
+    class Meta:
+        model = SignerCredential
+        fields = ["provider", "credential_id"]
+        read_only_fields = ["provider"]
+
+
+class CurrentCredentialSerializer(SignerCredentialSerializer):
+    credential_id = serializers.CharField(allow_null=True)
+
+
+class SigningRefusedSerializer(serializers.Serializer):
+    """The 400 and 409 of signing: `status` (409 `no_provider`: the School has no signing service;
+    `no_credential`: the signer has entered no account name; `wrong_step`: the class's cards wait
+    for an earlier step; `already_waiting`: a request over them has no answer yet;
+    `nothing_to_sign`), a field error of the body, or `constraint`."""
+
+    status = serializers.ListField(child=serializers.CharField(), required=False)
+    school_class = serializers.ListField(child=serializers.CharField(), required=False)
+    step = serializers.ListField(child=serializers.CharField(), required=False)
+    subject = serializers.ListField(child=serializers.CharField(), required=False)
+    credential_id = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)

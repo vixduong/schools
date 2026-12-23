@@ -126,6 +126,14 @@ _Avoid_: Approval, workflow step (that is a gradebook's)
 The School's remote signing service. The app never records a signature the provider did not return.
 _Avoid_: Certificate, USB token
 
+**Signing request**:
+One person's request to sign one Signature step of many Report cards of a class, confirmed once at the Signing provider. It waits at most ten minutes and ends signed, refused, expired or failed; all its cards are signed, or none.
+_Avoid_: Approval request, signing session
+
+**Signer credential**:
+The account name at the Signing provider of a person who signs, entered by that person, or of the School's organisational signature. Never a password, PIN or key.
+_Avoid_: Certificate, login
+
 **Assessment Profile**:
 The rules for how students in one Level are assessed: numeric scores with weights, achievement levels with comments, or developmental observation. Attached to a Level, never to a School as a whole.
 _Avoid_: Grading scheme, grading config

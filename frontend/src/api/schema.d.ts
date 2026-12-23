@@ -1639,6 +1639,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/report-cards/to-sign/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What this member may sign now, by class, step and subject, with the values to check. */
+        get: operations["setup_report_cards_to_sign_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/role-assignments/": {
         parameters: {
             query?: never;
@@ -1932,6 +1949,79 @@ export interface paths {
          *     which the database accepts or refuses by name. Returns the class's entry.
          */
         post: operations["setup_semester_locks_unlock_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/signer-credential/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description This member's own account name at the provider. */
+        get: operations["setup_signer_credential_retrieve"];
+        /** @description This member's own account name at the provider. */
+        put: operations["setup_signer_credential_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/signer-credential/school/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The School's organisational account, used for the last step only. */
+        get: operations["setup_signer_credential_school_retrieve"];
+        /** @description The School's organisational account, used for the last step only. */
+        put: operations["setup_signer_credential_school_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/signing-requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Ask to sign one step of a class's cards; the signer then confirms once, on their phone. The
+         *     provider hears of it after the commit, from the polling task.
+         */
+        post: operations["setup_signing_requests_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/signing-requests/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The state of this member's own request. */
+        get: operations["setup_signing_requests_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2461,6 +2551,15 @@ export interface components {
             /** Format: date-time */
             recorded_at: string | null;
         };
+        /**
+         * @description `POST signing-requests/`: every card of the class in `step` that is not signed yet and in no
+         *     waiting request. `subject` goes with the `subject` step, and only with it.
+         */
+        AskToSign: {
+            school_class: number;
+            step: components["schemas"]["SignatureStepEnum"];
+            subject?: number | null;
+        };
         AskedClass: {
             school_class: number;
         };
@@ -2582,7 +2681,10 @@ export interface components {
             students?: number[];
             pairs?: components["schemas"]["TeachingPair"][];
         };
-        /** @description A card in a list. `replaces`: the id of the revoked card it corrects. */
+        /**
+         * @description A card in a list. `replaces`: the id of the revoked card it corrects. What it still waits
+         *     for: in `signing_subjects` those of `subjects` not signed, later the step `status` names.
+         */
         Card: {
             readonly id: number;
             /** Format: uuid */
@@ -2593,6 +2695,7 @@ export interface components {
             /** Format: date-time */
             readonly made_at: string;
             readonly replaces: number | null;
+            readonly subjects: components["schemas"]["CardSubject"][];
         };
         /** @description `events`, oldest first, are there only for a member who manages report cards. */
         CardDetail: {
@@ -2605,8 +2708,10 @@ export interface components {
             /** Format: date-time */
             readonly made_at: string;
             readonly replaces: number | null;
+            readonly subjects: components["schemas"]["CardSubject"][];
             readonly school_class: number;
             snapshot: components["schemas"]["Snapshot"];
+            signatures: components["schemas"]["CardSignature"][];
             events?: components["schemas"]["CardEvent"][];
         };
         /** @description A student whose report card, of the class `card_class`, keeps a term of this class locked. */
@@ -2645,6 +2750,31 @@ export interface components {
             school_class?: string[];
             reason?: string[];
             constraint?: string[];
+        };
+        /** @description Who signed which step, and when it was recorded; never the signature itself. */
+        CardSignature: {
+            readonly step: components["schemas"]["SignatureStepEnum"];
+            readonly subject: number | null;
+            subject_name: string | null;
+            signer_name: string;
+            /** Format: date-time */
+            readonly signed_at: string;
+        };
+        CardSubject: {
+            subject: number;
+            subject_name: string;
+            signed: boolean;
+        };
+        /**
+         * @description What to check before signing: `subject_result`, all a subject teacher signs, in the
+         *     `subject` step; `year_result` in the others, whose signer opens the card for the rest.
+         */
+        CardToSign: {
+            id: number;
+            student: number;
+            student_name: string;
+            subject_result: components["schemas"]["FrozenSubject"] | null;
+            year_result: components["schemas"]["FrozenYear"] | null;
         };
         /** @description The current carried result of one kind and index (a cleared one is left out). */
         Carried: {
@@ -2989,6 +3119,14 @@ export interface components {
          * @enum {string}
          */
         ConductYearStateEnum: "final" | "missing" | "unavailable";
+        /**
+         * @description The account name at the School's signing provider, never a password, PIN or key; null when
+         *     none is entered for `provider`.
+         */
+        CurrentCredential: {
+            readonly provider: string;
+            credential_id: string | null;
+        };
         /** @description A cell's current entry, shown beside a conflicting save. */
         CurrentEntry: {
             entry: number;
@@ -4358,6 +4496,56 @@ export interface components {
             leave: components["schemas"]["SheetLeave"] | null;
         };
         /**
+         * @description * `subject` - Subject
+         *     * `homeroom` - Homeroom
+         *     * `principal` - Principal
+         *     * `school` - School
+         * @enum {string}
+         */
+        SignatureStepEnum: "subject" | "homeroom" | "principal" | "school";
+        /**
+         * @description The account name at the School's signing provider, never a password, PIN or key; null when
+         *     none is entered for `provider`.
+         */
+        SignerCredential: {
+            readonly provider: string;
+            credential_id: string;
+        };
+        /**
+         * @description The 400 and 409 of signing: `status` (409 `no_provider`: the School has no signing service;
+         *     `no_credential`: the signer has entered no account name; `wrong_step`: the class's cards wait
+         *     for an earlier step; `already_waiting`: a request over them has no answer yet;
+         *     `nothing_to_sign`), a field error of the body, or `constraint`.
+         */
+        SigningRefused: {
+            status?: string[];
+            school_class?: string[];
+            step?: string[];
+            subject?: string[];
+            credential_id?: string[];
+            constraint?: string[];
+        };
+        SigningRequest: {
+            readonly id: number;
+            readonly school_class: number;
+            readonly step: components["schemas"]["SignatureStepEnum"];
+            readonly subject: number | null;
+            readonly status: components["schemas"]["SigningRequestStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly finished_at: string | null;
+        };
+        /**
+         * @description * `waiting` - Waiting
+         *     * `signed` - Signed
+         *     * `refused` - Refused
+         *     * `expired` - Expired
+         *     * `failed` - Failed
+         * @enum {string}
+         */
+        SigningRequestStatusEnum: "waiting" | "signed" | "refused" | "expired" | "failed";
+        /**
          * @description What a card says. Written through this serializer once and shown as stored: a later change
          *     of the shape is for new cards only, so it only adds.
          */
@@ -4599,6 +4787,20 @@ export interface components {
          * @enum {string}
          */
         TitleEnum: "principal" | "vice_principal";
+        /**
+         * @description A class, step and subject this member may sign now. `cards` are those to ask for;
+         *     `waiting` is the id of this member's own signing request that has no answer yet, whose cards
+         *     are not among them.
+         */
+        ToSign: {
+            school_class: number;
+            class_name: string;
+            step: components["schemas"]["SignatureStepEnum"];
+            subject: number | null;
+            subject_name: string | null;
+            waiting: number | null;
+            cards: components["schemas"]["CardToSign"][];
+        };
         /**
          * @description `POST gradebooks/{id}/students/{student}/transfer/` (multipart). The file's type is judged by
          *     its first bytes in the view, its size by the request's length before it is read.
@@ -7140,6 +7342,33 @@ export interface operations {
             };
         };
     };
+    setup_report_cards_to_sign_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToSign"][];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
+                };
+            };
+        };
+    };
     setup_role_assignments_list: {
         parameters: {
             query?: never;
@@ -7633,6 +7862,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SemesterRefused"];
+                };
+            };
+        };
+    };
+    setup_signer_credential_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentCredential"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
+                };
+            };
+        };
+    };
+    setup_signer_credential_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignerCredential"];
+                "application/x-www-form-urlencoded": components["schemas"]["SignerCredential"];
+                "multipart/form-data": components["schemas"]["SignerCredential"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignerCredential"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
+                };
+            };
+        };
+    };
+    setup_signer_credential_school_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentCredential"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
+                };
+            };
+        };
+    };
+    setup_signer_credential_school_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignerCredential"];
+                "application/x-www-form-urlencoded": components["schemas"]["SignerCredential"];
+                "multipart/form-data": components["schemas"]["SignerCredential"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignerCredential"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
+                };
+            };
+        };
+    };
+    setup_signing_requests_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskToSign"];
+                "application/x-www-form-urlencoded": components["schemas"]["AskToSign"];
+                "multipart/form-data": components["schemas"]["AskToSign"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
+                };
+            };
+        };
+    };
+    setup_signing_requests_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRequest"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningRefused"];
                 };
             };
         };
