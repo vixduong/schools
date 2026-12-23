@@ -15,7 +15,16 @@ from django.template import Context, Engine
 from django.utils import timezone
 
 from .models import SignatureStep
-from .wording import AWARD, GENDER, LEVEL, PENDING_REASON, PROMOTION, RESULT, day
+from .wording import (
+    AWARD,
+    GENDER,
+    LEVEL,
+    PENDING_REASON,
+    PROMOTION,
+    RESULT,
+    day,
+    source_name,
+)
 
 HERE = Path(__file__).parent
 # The only addresses the renderer may read, by the names the template uses: Be Vietnam Pro (OFL,
@@ -105,22 +114,15 @@ def semester(part):
 
 
 def signature_lines(card, signatures):
-    """One line a signature: who the snapshot names for the step (no name of the principal is
-    frozen anywhere), and when it was recorded."""
-    subjects = {s["subject"]: s for s in card.snapshot["subjects"]}
+    """One line a signature: the step, who signed and when it was recorded. The signature holds
+    the member, not a name: the name is their account's when the file is built."""
+    subjects = {s["subject"]: s["subject_name"] for s in card.snapshot["subjects"]}
     order = list(STEPS)
     for signature in sorted(signatures, key=lambda s: (order.index(s.step), s.pk or 0)):
-        subject = subjects.get(signature.subject_id)
-        if subject:
-            names = subject["teachers"]
-        elif signature.step == SignatureStep.HOMEROOM:
-            names = card.snapshot["homeroom_teachers"]
-        else:
-            names = []
         yield {
             "step": STEPS[signature.step],
-            "subject": subject and subject["subject_name"],
-            "names": ", ".join(names),
+            "subject": subjects.get(signature.subject_id),
+            "signer": signature.signer.account.display_name,
             "at": timezone.localtime(signature.signed_at).strftime("%H:%M %d/%m/%Y"),
         }
 
@@ -131,6 +133,7 @@ def html(card, signatures) -> str:
     context = {
         "number": str(card.number),
         "card": said,
+        "rules": source_name(said["profile_version"]["source"]),
         "born": day(said["student"]["date_of_birth"]),
         "gender": GENDER.get(said["student"]["gender"]),
         "homeroom": ", ".join(said["homeroom_teachers"]),

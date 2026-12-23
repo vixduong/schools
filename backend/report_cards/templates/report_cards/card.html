@@ -30,7 +30,6 @@ tr { break-inside: avoid }
 .about th, .about td { border: 0; padding: 0.3mm 0 }
 .marks .n { width: 22mm; text-align: center }
 .summary .term { width: 34mm }
-.signed .step { width: 62mm }
 .signed .at { width: 36mm }
 .about.after { margin-top: 3mm }
 small { display: block; font-size: 8pt; color: #555 }
@@ -54,7 +53,7 @@ small { display: block; font-size: 8pt; color: #555 }
   <tr><th>Mã học sinh</th><td>{{ card.student.ministry_student_id|default:"Chưa có" }}</td></tr>
   <tr><th>Số định danh</th><td>{{ card.student.national_id|default:"Chưa có" }}</td></tr>
   <tr><th>Giáo viên chủ nhiệm</th><td>{{ homeroom|default:"Chưa ghi" }}</td></tr>
-  <tr><th>Quy định đánh giá</th><td>{{ card.profile_version.source }}</td></tr>
+  <tr><th>Quy định đánh giá</th><td>{{ rules }}</td></tr>
 </table>
 
 <h2>Kết quả các môn học</h2>
@@ -98,10 +97,10 @@ small { display: block; font-size: 8pt; color: #555 }
 
 <h2>Chữ ký số</h2>
 <table class="signed">
-  <thead><tr><th class="step">Bước ký</th><th>Giáo viên</th><th class="at">Thời điểm ký</th></tr></thead>
+  <thead><tr><th>Bước ký</th><th>Người ký</th><th class="at">Thời điểm ký</th></tr></thead>
   <tbody>
   {% for line in signatures %}
-    <tr><td class="step">{{ line.step }}{% if line.subject %}: {{ line.subject }}{% endif %}</td><td>{{ line.names|default:"—" }}</td><td class="at">{{ line.at }}</td></tr>
+    <tr><td>{{ line.step }}{% if line.subject %}: {{ line.subject }}{% endif %}</td><td>{{ line.signer }}</td><td class="at">{{ line.at }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

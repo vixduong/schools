@@ -68,7 +68,8 @@ def _build_file(school_id, card_id, kind) -> bool:
             card = ReportCard.objects.select_for_update(no_key=True).get(pk=card_id)
             if CardFile.objects.filter(card=card, kind=kind).exists():
                 return True
-            signatures = list(CardSignature.objects.filter(card=card).order_by("id"))
+            signed = CardSignature.objects.filter(card=card).select_related("signer__account")
+            signatures = list(signed.order_by("id"))
             builder = xml.build if kind == FileKind.XML else pdf.build
             content = builder(card, signatures)
             record = CardFile(
@@ -81,11 +82,20 @@ def _build_file(school_id, card_id, kind) -> bool:
             saved = record.file
             record.save()
     except Exception as error:
-        if saved:
-            saved.delete(save=False)
         logger.warning("report card %s: no %s file (%s)", card_id, kind, type(error).__name__)
+        if saved:
+            _remove(saved, card_id, kind)
         return False
     return True
+
+
+def _remove(stored, card_id, kind):
+    """A file without a row; if the storage refuses, it stays and the other cards go on."""
+    try:
+        stored.delete(save=False)
+    except Exception as error:
+        name = type(error).__name__
+        logger.warning("report card %s: %s file left in storage (%s)", card_id, kind, name)
 
 
 @task()

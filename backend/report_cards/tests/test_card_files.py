@@ -9,6 +9,7 @@ import zipfile
 import pytest
 from django.core.management import call_command
 from django.db import transaction
+from django.db.models.fields.files import FieldFile
 
 from audit.models import AuditEvent
 from report_cards import pdf, xml
@@ -148,6 +149,20 @@ def test_a_file_whose_row_fails_is_removed(issued, pdfs, build, files, files_roo
     monkeypatch.setattr(CardFile, "save", fail)
     assert build() == {"built": 0, "failed": 2}
     assert files() == {} and stored(files_root) == []
+
+
+def test_a_file_that_cannot_be_removed_stops_no_other_card(
+    issued, pdfs, build, monkeypatch, caplog
+):
+    def fail(self, *args, **kwargs):
+        raise OSError("SECRET")
+
+    monkeypatch.setattr(CardFile, "save", fail)
+    monkeypatch.setattr(FieldFile, "delete", fail)
+    assert build() == {"built": 0, "failed": 2}
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("report_cards")]
+    assert any("left in storage (OSError)" in line for line in ours)
+    assert not any("SECRET" in line for line in ours)
 
 
 def test_a_revoked_cards_files_stay_readable_and_the_new_card_gets_its_own(

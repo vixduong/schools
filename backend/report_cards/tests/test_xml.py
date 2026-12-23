@@ -107,16 +107,16 @@ def test_every_case_of_a_snapshot_validates_and_stays_text(an):
     assert not root.findall(".//script")
 
 
-def test_the_same_card_gives_the_same_bytes_whatever_changes_later(schools, ready, an):
-    card, signatures = an
-    before = xml.build(card, signatures)
+def test_the_same_card_gives_the_same_bytes_whatever_changes_later(schools, ready, an, frozen):
+    before = xml.build(*an)
     with owner_role():
         Account.objects.all().update(display_name="Renamed")
     with school_scope(schools[0].pk):
         Student.objects.filter(pk=ready["an"].pk).update(full_name="Renamed")
         SchoolClass.objects.filter(pk=ready["7A"].pk).update(name="Renamed")
         Subject.objects.filter(pk=ready["math"].pk).update(name="Renamed")
-    assert xml.build(card, signatures) == before and b"Renamed" not in before
+    # Loaded anew, as a later build would: nothing of the first one is cached.
+    assert xml.build(*frozen(an[0].pk)) == before and b"Renamed" not in before
 
 
 @pytest.mark.parametrize(

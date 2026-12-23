@@ -1,6 +1,8 @@
 """The Vietnamese of a report card's files, as the screen says it (frontend `lib/conduct.ts`,
 `lib/results.ts`). A code this file does not know raises: the file is not built."""
 
+import re
+
 LEVEL = {"good": "Tốt", "fair": "Khá", "pass": "Đạt", "fail": "Chưa đạt"}
 RESULT = {"pass": "Đạt", "fail": "Chưa đạt"}
 PROMOTION = {
@@ -15,6 +17,16 @@ PENDING_REASON = {
 }
 AWARD = {"excellent": "Học sinh Xuất sắc", "good": "Học sinh Giỏi"}
 GENDER = {"male": "Nam", "female": "Nữ"}
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+DATED = re.compile(rf"\((\d{{1,2}}) ({'|'.join(MONTHS)}) (\d{{4}})\)")
+
+
+def source_name(source: str) -> str:
+    """An assessment profile's source, which the database keeps in English, as the screens write
+    it (`sourceName`, frontend `lib/messages.ts`)."""
+    text = source.replace("Circular ", "Thông tư ", 1)
+    text = text.replace(", amended by ", ", sửa đổi bởi ", 1)
+    return DATED.sub(lambda m: f"({m[1]:0>2}/{MONTHS.index(m[2]) + 1:02}/{m[3]})", text, count=1)
 
 
 def day(iso: str) -> str:

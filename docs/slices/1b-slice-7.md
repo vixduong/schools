@@ -43,8 +43,9 @@ XML signatures (slice 6's `payload_format`); PDF/A; the Ministry's display templ
 
 ## Deviations (Part A)
 
-- **No names of signers.** A signature row holds no name, and files are never built from live tables, so the XML names no signer and the PDF gives the subject and homeroom teachers the snapshot has (those in force when the card was made, not necessarily who signed). **The principal's name is on neither file.** Freezing the signer's name with the signature would fix it (a later slice, or a decision here).
-- **Signatures in the XML** carry the provider's value and certificate with `DINH_DANG_DU_LIEU_KY` and the hash: they sign the snapshot, not the XML.
+- **Signers' names.** A signature row holds the member, not a name. The PDF's signature list names each signer, **read from their account when the file is built**: the one value not from the snapshot or the signatures, so an account renamed before the build shows the new name (a built file does not change). Freezing the name with the signature would close this (a later slice, or a decision here). The XML names no signer. The teachers the snapshot names beside the subjects are those in force when the card was made, not necessarily who signed.
+- **The rules' source** is written in Vietnamese in the PDF, by the screens' rule (`sourceName`); the XML keeps it as stored.
+- **Signatures in the XML** carry the provider's value and certificate with `DINH_DANG_DU_LIEU_KY` and the hash: they sign the snapshot, not the XML. **Open:** the API never returns the signature itself (`CardSignatureSerializer`), but whoever downloads the XML, the homeroom teacher too, now has it and the certificate. To decide before real files are built.
 - **`failed`** is kept nowhere in the model: it is the return value of the class's latest build task, 0 while one is queued or running. `built` counts issued cards that have both files. `POST build-files/` answers 202 with the counts.
 - **One School scope per card and kind**, not per card, so a PDF that fails leaves the XML. The card is locked meanwhile.
 - **The class ZIP** holds only issued cards; a revoked card's files are downloaded one by one. A file or a ZIP with nothing in it is 404. Names are the card numbers, the ZIP `report-cards-<class>-<kind>.zip`.

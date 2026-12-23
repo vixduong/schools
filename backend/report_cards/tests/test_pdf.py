@@ -49,7 +49,35 @@ def card(issued, frozen):
     return card, signatures
 
 
+def test_a_signature_line_names_who_signed(card):
+    """Of MATH's two teachers in the snapshot, one signed."""
+    signed = pdf.html(*card).split('<table class="signed">')[1]
+    named = dict(re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td>", signed))
+    assert named["Giáo viên bộ môn: MATH"] == "t1@example.com"
+    assert named["Giáo viên chủ nhiệm"] == "Alice"
+    assert named["Hiệu trưởng hoặc người được ủy quyền"] == "Principal"
+    assert named["Chữ ký số của trường"] == "Principal"
+    assert "t3@example.com" not in signed
+
+
+@pytest.mark.parametrize(
+    "source, said",
+    [
+        ("Circular 22/2021/TT-BGDĐT (20 Jul 2021)", "Thông tư 22/2021/TT-BGDĐT (20/07/2021)"),
+        (
+            "Circular 27/2020/TT-BGDĐT, amended by 89/2026",
+            "Thông tư 27/2020/TT-BGDĐT, sửa đổi bởi 89/2026",
+        ),
+    ],
+)
+def test_the_rules_are_named_as_the_screens_name_them(card, source, said):
+    card[0].snapshot["profile_version"]["source"] = source
+    html = pdf.html(*card)
+    assert said in html and "Circular" not in html
+
+
 def test_names_and_comments_are_text_in_the_template(card):
+    card[1][0].signer.account.display_name = HOSTILE
     html = pdf.html(*card)
     assert "<script" not in html and "<img" not in html and "<a " not in html
     assert "&lt;script&gt;" in html
