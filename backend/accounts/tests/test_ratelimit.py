@@ -1,7 +1,10 @@
 """Slice 9: sign-in and activation rate limits."""
 
+from types import SimpleNamespace
+
 import pytest
 from django.test import Client, override_settings
+from django.utils import timezone
 
 from accounts.models import Attempt
 from accounts.ratelimit import LIMITS
@@ -9,6 +12,14 @@ from testing import PASSWORD
 
 pytestmark = pytest.mark.usefixtures("as_app_role")
 A = "a.localhost"
+
+
+@pytest.fixture(autouse=True)
+def one_window(monkeypatch):
+    """The counts are per quarter hour of the clock: a test that crosses one starts again from
+    nothing, so the limiter sees the time the test began throughout."""
+    now = timezone.now()
+    monkeypatch.setattr("accounts.ratelimit.timezone", SimpleNamespace(now=lambda: now))
 
 
 def login(identifier, password, client=None, **meta):
