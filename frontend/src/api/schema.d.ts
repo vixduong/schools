@@ -4467,12 +4467,13 @@ export interface components {
         SemesterLock: {
             school_class: number;
             class_name: string;
+            level_kind: components["schemas"]["LevelKindEnum"];
             locked: boolean;
             closed: boolean;
             steps: components["schemas"]["SemesterLockStep"][];
             subjects: components["schemas"]["SemesterSubject"][];
             can: components["schemas"]["SemesterLockActionEnum"][];
-            unrated: number | null;
+            unrated: number;
         };
         /**
          * @description * `lock` - Lock

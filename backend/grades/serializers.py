@@ -2,7 +2,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from schools.imports import same_name
-from schools.models import SchoolClass, Subject, Term
+from schools.models import Level, SchoolClass, Subject, Term
 from schools.serializers import SetupSerializer
 
 from .models import (
@@ -543,6 +543,7 @@ class SemesterLockSerializer(serializers.Serializer):
 
     school_class = serializers.IntegerField()
     class_name = serializers.CharField()
+    level_kind = serializers.ChoiceField(choices=Level.Kind.choices)
     locked = serializers.BooleanField()
     closed = serializers.BooleanField()
     steps = SemesterLockStepSerializer(many=True)
@@ -550,7 +551,7 @@ class SemesterLockSerializer(serializers.Serializer):
     can = serializers.ListField(
         child=serializers.ChoiceField(choices=SemesterLockStep.Action.choices)
     )
-    unrated = serializers.IntegerField(allow_null=True)
+    unrated = serializers.IntegerField()
 
 
 class CardElsewhereSerializer(serializers.Serializer):
@@ -948,6 +949,13 @@ class TraitRatingInputSerializer(serializers.Serializer):
     levels = serializers.DictField(child=serializers.CharField())
     qualities_comment = serializers.CharField(max_length=1000, allow_blank=True, default="")
     competencies_comment = serializers.CharField(max_length=1000, allow_blank=True, default="")
+
+    def validate_levels(self, levels):
+        """PostgreSQL stores no NUL in a JSON key: only an identifier goes on to the trigger, which
+        knows the codes."""
+        if not all(code.isidentifier() for code in levels):
+            raise serializers.ValidationError("not_a_code")
+        return levels
 
 
 class SaveTraitsSerializer(LockSemesterSerializer):

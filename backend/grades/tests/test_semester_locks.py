@@ -905,6 +905,7 @@ def test_the_list_names_the_steps_and_what_this_member_may_do(w, approved, lock,
     assert before == {
         "school_class": w["7B"].pk,
         "class_name": "7B",
+        "level_kind": "lower_secondary",
         "locked": False,
         "closed": False,
         "steps": [],

@@ -18,7 +18,7 @@ Done when a homeroom teacher rates a class at a checkpoint, a subject teacher is
 
 - **`TraitRating`** (tenant, append-only: INSERT and SELECT): school_year, term, school_class, student, `checkpoint` (`mid_term`, `end_term`), `levels` (JSON object: trait code → level), `qualities_comment`, `competencies_comment` (≤ 1000, may be blank), rated_by, rated_at. The latest row by id per student x term x checkpoint is current. One row holds a student's whole checkpoint: it is entered and signed as one thing, and a partial one is allowed while the semester is open.
 - Trigger `traitrating_rules`: a Primary class; codes and levels are those of the profile version of the class; the student is in the class on D; the semester is not locked (class row FOR SHARE, as `conductrating_rules`). Every constraint has its name.
-- An arrival's earlier checkpoints are not entered: the previous School's record holds them. Slice 3 needs only the year's end.
+- The earlier checkpoints of an arrival are not entered: the previous School's record holds them. This covers earlier terms only (`traitrating_student_in_class`): a checkpoint has no date, so the mid-term of the term they arrived in can be entered. Slice 3 needs only the year's end.
 - **Audit**: INSERT, with levels, both comments and `student_id` hidden, as `ConductRating` hides its own (check what it hides and match it).
 
 ## Permissions
@@ -30,7 +30,7 @@ New row **Rate qualities and competencies** (`traits.rate`): the cells of `condu
 - `GET ?school_class=&term=&checkpoint=` (term optional, as `conduct/`): class_name, term, terms, checkpoint, `traits`, `levels`, locked, can, and per student {id, name, left_on, rateable, rating {id, levels, comments, by_name, at} or null}.
 - `PUT`: rows {student, expected, levels, qualities_comment, competencies_comment}, all or nothing, `changed_meanwhile`, `not_in_class`, `semester_locked`.
 - `GET traits/history/?student=&term=&checkpoint=`: rows of this class, newest first.
-- `semester-locks/`: for a Primary class `unrated` counts the students in the class on D whose end-term rating lacks a trait. It warns and does not refuse, as conduct.
+- `semester-locks/`: each entry has `level_kind`, the class's Level kind; for a Primary class `unrated` counts the students in the class on D whose end-term rating lacks a trait. It warns and does not refuse, as conduct.
 
 ## Screen (Part B)
 
@@ -50,5 +50,5 @@ The annual rating (slice 3); subject teachers' notes to the homeroom teacher; a 
 
 - Audit: `student_id` is logged, not hidden. `ConductRating` hides only its level and comment (only `ConductException` hides the student), and the plan says to match it. The levels and both comments are hidden.
 - `GET traits/history/` also takes `school_class` (the permission is on the class) and answers this class's rows only, so a student's ratings by an earlier class are not listed; the sheet still shows the current one to the class the student is in.
-- Shapes: `PUT traits/` is `{term, school_class, checkpoint, ratings: [...]}`, as `conduct/`; a rating's "comments" are `qualities_comment` and `competencies_comment`; `can` is `["rate"]` or `[]`. A duplicate student answers `{"ratings": ["duplicate"]}`; an unknown code or level answers `{"constraint": ["traitrating_levels_known"]}`; a Secondary class answers `{"school_class": ["not_primary"]}`.
-- `semester-locks/`: `unrated` is now a number for a Primary class too. The lock screen reads `null` as "Primary" (hiding the conduct and class results links and the conduct warning); Part B has to tell Primary another way.
+- Shapes: `PUT traits/` is `{term, school_class, checkpoint, ratings: [...]}`, as `conduct/`; a rating's "comments" are `qualities_comment` and `competencies_comment`; `can` is `["rate"]` or `[]`. A duplicate student answers `{"ratings": ["duplicate"]}`; an unknown code or level answers `{"constraint": ["traitrating_levels_known"]}`, a key that is no identifier `{"ratings": {"0": {"levels": ["not_a_code"]}}}` (by the row's place); a Secondary class answers `{"school_class": ["not_primary"]}`.
+- `semester-locks/`: `unrated` is a number for a Primary class too, never null. The lock screen read `null` as "Primary" (hiding the conduct and class results links and the conduct warning): `level_kind` tells them apart instead (review fixes).

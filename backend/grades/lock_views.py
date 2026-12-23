@@ -126,6 +126,7 @@ def entries(request, term, classes):
             {
                 "school_class": klass.pk,
                 "class_name": klass.name,
+                "level_kind": klass.grade.level.kind,
                 "locked": locked,
                 "closed": klass.pk in closed,
                 "steps": [

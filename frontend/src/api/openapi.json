@@ -12735,6 +12735,9 @@
                     "class_name": {
                         "type": "string"
                     },
+                    "level_kind": {
+                        "$ref": "#/components/schemas/LevelKindEnum"
+                    },
                     "locked": {
                         "type": "boolean"
                     },
@@ -12760,14 +12763,14 @@
                         }
                     },
                     "unrated": {
-                        "type": "integer",
-                        "nullable": true
+                        "type": "integer"
                     }
                 },
                 "required": [
                     "can",
                     "class_name",
                     "closed",
+                    "level_kind",
                     "locked",
                     "school_class",
                     "steps",

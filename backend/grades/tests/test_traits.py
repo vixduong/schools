@@ -25,7 +25,7 @@ from schools.tests.factories import make_membership, make_student
 from tenancy.rls import school_scope
 from testing import enroll, make_account, owner_role
 
-from .conftest import DAY, TODAY, behind, staff
+from .conftest import DAY, TODAY, behind, staff, teach
 
 # Circular 27/2020, written out apart from the seed: five qualities, three general and seven
 # specific competencies.
@@ -217,6 +217,46 @@ def test_a_student_who_left_after_the_term_ended_is_still_rated_for_it(
     refused(NOT_IN_CLASS, schools[0], lambda: raw("tam", term="hk2"))
 
 
+def test_an_arrival_of_semester_2_is_not_rated_for_semester_1(
+    schools, p, semester_two, raw, rated, refused
+):
+    refused(NOT_IN_CLASS, schools[0], lambda: raw("lan"))
+    rated("lan", term="hk2")
+
+
+def test_the_class_and_the_term_are_of_the_ratings_school_year(schools, p, raw, refused):
+    a = schools[0]
+    with school_scope(a.pk):
+        later = SchoolYear.objects.create(
+            school=a,
+            name="next",
+            starts_on=p["year"].ends_on + DAY,
+            ends_on=p["year"].ends_on + 300 * DAY,
+        )
+        p["next class"] = SchoolClass.objects.create(
+            school=a, school_year=later, grade=p["4A"].grade, name="4A"
+        )
+        p["next term"] = Term.objects.create(
+            school=a,
+            school_year=later,
+            name="HK I",
+            starts_on=later.starts_on,
+            ends_on=later.ends_on,
+        )
+
+    def trigger(state):
+        with owner_role(), connection.cursor() as cursor:
+            cursor.execute(f"ALTER TABLE grades_traitrating {state} TRIGGER traitrating_rules")
+
+    # Nobody is in either yet, which the trigger says first: only the keys are left to refuse.
+    trigger("DISABLE")
+    try:
+        refused("traitrating_class_in_school_year", a, lambda: raw("hoa", klass="next class"))
+        refused("traitrating_term_in_school_year", a, lambda: raw("hoa", term="next term"))
+    finally:
+        trigger("ENABLE")
+
+
 def test_after_a_class_change_the_class_they_are_in_rates_them(schools, p, raw, rated, refused):
     a = schools[0]
     with school_scope(a.pk):
@@ -239,6 +279,33 @@ def test_after_a_class_change_the_class_they_are_in_rates_them(schools, p, raw, 
 )
 def test_codes_and_levels_are_those_of_the_profile(schools, raw, refused, levels):
     refused(UNKNOWN, schools[0], lambda: raw("hoa", levels=levels))
+
+
+@pytest.mark.parametrize("starts", ["on the year's first day", "the day after"])
+def test_the_profile_is_the_version_in_force_on_the_years_first_day(
+    schools, p, raw, rated, refused, sheet, starts
+):
+    """A second Primary version with another trait list, both of them past today."""
+    first_day = p["year"].starts_on
+    start = first_day if starts == "on the year's first day" else first_day + DAY
+    with owner_role():
+        first = AssessmentProfileVersion.objects.get(level_kind="primary")
+        first.effective_to = start - DAY
+        first.save(update_fields=["effective_to"])
+        courage = {"code": "courage", "group": "quality", "name": "Dũng cảm"}
+        AssessmentProfileVersion.objects.create(
+            level_kind="primary",
+            effective_from=start,
+            source="test",
+            rules={**first.rules, "traits": [courage]},
+        )
+    asked, other = {"courage": "good"}, {"honesty": "good"}
+    if start != first_day:
+        asked, other = other, asked
+    rated("hoa", levels=asked)
+    refused(UNKNOWN, schools[0], lambda: raw("hoa", levels=other))
+    codes = [t["code"] for t in sheet().json()["traits"]]
+    assert codes == (["courage"] if start == first_day else CODES)
 
 
 def test_a_partial_row_and_every_level_are_taken(rated):
@@ -462,6 +529,16 @@ def test_an_unknown_code_or_level_is_refused_by_the_api(schools, put, row, level
     assert stored(schools[0]) == []
 
 
+@pytest.mark.parametrize("key", ["honesty\x00", "\x00", "", "honesty good"])
+def test_a_key_that_is_no_identifier_is_refused_before_the_database(schools, put, row, key):
+    response = put(row("hoa", {key: "good"}))
+    assert (response.status_code, response.json()) == (
+        400,
+        {"ratings": {"0": {"levels": ["not_a_code"]}}},
+    )
+    assert stored(schools[0]) == []
+
+
 def test_a_comment_over_1000_characters_is_refused(put, row):
     assert put(row("hoa", qualities="x" * 1001)).status_code == 400
     assert put(row("hoa", competencies="x" * 1000)).status_code == 200
@@ -526,6 +603,17 @@ def test_only_the_classs_homeroom_teacher_rates(schools, p, sheet, put, row, his
     assert (read.status_code, read.json()["can"]) == (200, [])
     assert history("hoa", who=BOARD).status_code == 200
     assert put(row("hoa"), who=BOARD).status_code == 403
+    assert stored(a) == []
+
+
+def test_a_subject_teacher_of_the_class_does_not_rate_it(schools, p, sheet, put, row, history):
+    a = schools[0]
+    with school_scope(a.pk):
+        teach(a, p["t1"], p["ethics"], p["4A"])
+    who = "t1@example.com"
+    assert sheet(who=who).status_code == 403
+    assert history("hoa", who=who).status_code == 403
+    assert put(row("hoa"), who=who).status_code == 403
     assert stored(a) == []
 
 
@@ -672,6 +760,19 @@ def test_the_sheet_takes_a_fixed_number_of_queries(schools, p, rated, sheet):
     many, all_of_them, ratings = count()
     assert (four, one, all_of_them, ratings) == (4, 1, 24, 21)
     assert many == few
+
+
+def test_the_lock_list_says_each_classs_level(p, call, client_of):
+    response = call(client_of(BOARD), "get", f"semester-locks/?term={p['hk1'].pk}")
+    assert response.status_code == 200, response.content
+    primary, lower = Level.Kind.PRIMARY, Level.Kind.LOWER_SECONDARY
+    assert {e["class_name"]: e.get("level_kind") for e in response.json()} == {
+        "3A": primary,
+        "4A": primary,
+        "4B": primary,
+        "7A": lower,
+        "7B": lower,
+    }
 
 
 def test_the_lock_list_counts_a_primary_classs_unrated(
