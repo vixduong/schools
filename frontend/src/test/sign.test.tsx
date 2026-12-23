@@ -308,6 +308,34 @@ test.each([
   },
 );
 
+test.each([
+  ["refused", ["An", "Bình"]],
+  ["signed", ["Bình"]],
+])(
+  "a request that ends %s reads no opened card again: each read is an entry of its log",
+  async (end, left) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { calls, server } = await openSign({ me: HOMEROOM, groups: [HOMEROOM_GROUP()] });
+    const mine = await group("Lớp 7A · Giáo viên chủ nhiệm");
+    fireEvent.click(within(mine).getByRole("button", { name: "Mở tất cả" }));
+    await within(mine).findByRole("table", { name: "Kết quả các môn của Bình" });
+    fireEvent.click(pick(mine, "An"));
+    fireEvent.click(signButton(mine));
+    await waitFor(() => expect(within(mine).getByRole("status")).toHaveTextContent("Đang chờ"));
+    server.status = end;
+    server.groups = [
+      HOMEROOM_GROUP({ cards: [WHOLE(1, "An"), WHOLE(2, "Bình")].slice(2 - left.length) }),
+    ];
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await within(mine).findByRole("table", { name: "Kết quả các môn của Bình" });
+    // Back from the signing app on the same phone.
+    fireEvent(document, new Event("visibilitychange", { bubbles: true }));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(count(calls, "report-cards/1/")).toBe(1);
+    expect(count(calls, "report-cards/2/")).toBe(1);
+  },
+);
+
 test("a request left waiting is taken up again on return, and not read while away", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { calls, server } = await openSign({ groups: [GROUP({ waiting: 70, cards: [] })] });

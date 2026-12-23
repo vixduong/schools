@@ -197,7 +197,7 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
           )}
         </p>
       )}
-      <p role="status" className="font-semibold empty:hidden">
+      <p role="status" className="font-semibold empty:sr-only">
         {make.data &&
           (make.data.made > 0
             ? `Đã lập ${make.data.made} học bạ.`

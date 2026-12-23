@@ -247,7 +247,8 @@ function Group({
     if (!state || state === "waiting") return;
     queryClient.invalidateQueries({ queryKey: ["report-cards"] });
     // A card read before has the new signature the next time it is opened; no read until then.
-    queryClient.invalidateQueries({ queryKey: ["report-card"], refetchType: "none" });
+    if (state === "signed")
+      queryClient.invalidateQueries({ queryKey: ["report-card"], refetchType: "none" });
   }, [state, request, queryClient]);
 
   const { cards } = group;
@@ -256,6 +257,10 @@ function Group({
     queries: (whole ? cards : []).map((card) => ({
       ...reportCardQuery(card.id),
       enabled: read.has(card.id),
+      // Each read is an entry of the card's log, and what the card says is frozen.
+      refetchOnMount: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
       gcTime: 15 * 60_000, // while a request waits its cards are not listed, and may come back
     })),
   });
@@ -331,7 +336,8 @@ function Group({
           <p className="text-sm text-ink-3 max-sm:pl-6">{cards.length} học bạ</p>
         )}
       </div>
-      <p ref={status} role="status" tabIndex={-1} className="pl-6 font-semibold empty:hidden">
+      {/* Never display: none, which takes no focus and is not announced when it fills. */}
+      <p ref={status} role="status" tabIndex={-1} className="pl-6 font-semibold empty:sr-only">
         {state && SIGNING_STATUS[state]}
         {waiting && answer.isError && " Chưa đọc được trạng thái, trang đang thử lại."}
       </p>
