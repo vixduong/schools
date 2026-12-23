@@ -93,8 +93,8 @@ function conditions(level: RatingLevel): string {
   const { every_scored_at_least: every, scored_at_least: some, conduct_min: conduct } = level;
   const comments = level.comment_subjects_not_passed_max;
   const text = [
-    every !== null && `mọi môn từ ${score(every)}`,
-    some && `ít nhất ${some.subjects} môn từ ${score(some.score)}`,
+    every !== null && `mọi môn chấm điểm từ ${score(every)}`,
+    some && `ít nhất ${some.subjects} môn chấm điểm từ ${score(some.score)}`,
     comments === 0 && "không môn nhận xét nào Chưa đạt",
     !!comments && `môn nhận xét Chưa đạt nhiều nhất ${comments}`,
     conduct && `rèn luyện từ ${conductLabel(conduct)}`,
@@ -303,6 +303,10 @@ function NewScheme() {
     event.preventDefault();
     save.mutate();
   }
+  function add() {
+    flushSync(() => setLevels([...levels, blankLevel()]));
+    form.current?.querySelector<HTMLElement>(`#level-${levels.length}-name`)?.focus();
+  }
   function remove(key: string) {
     // Errors are keyed by position: they would move to another level.
     save.reset();
@@ -326,56 +330,59 @@ function NewScheme() {
           đặt điều kiện đó.
         </p>
       </div>
-      <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
-        <Field id="name" label="Tên bộ" error={fieldError(save.error, "name")}>
-          <Input
-            id="name"
-            maxLength={100}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            {...invalidProps(save.error, "name")}
+      {/* A level removed or a word typed during the save would not be in what was sent. */}
+      <fieldset disabled={save.isPending} className="contents">
+        <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
+          <Field id="name" label="Tên bộ" error={fieldError(save.error, "name")}>
+            <Input
+              id="name"
+              maxLength={100}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              {...invalidProps(save.error, "name")}
+            />
+          </Field>
+          <Field id="period" label="Xếp theo">
+            <NativeSelect
+              id="period"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value as RatingScheme["period"])}
+            >
+              {Object.entries(PERIOD).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        </div>
+        <p className="text-sm text-ink-3">
+          Từ 1 đến {MAX_LEVELS} mức, mức cao nhất đứng trước. Học sinh được xếp vào mức đầu tiên đạt
+          đủ điều kiện.
+        </p>
+        {levels.map((level, i) => (
+          <LevelFields
+            key={level.key}
+            position={i}
+            level={level}
+            error={save.error}
+            onChange={(changed) =>
+              setLevels(levels.map((l) => (l.key === level.key ? { ...l, ...changed } : l)))
+            }
+            onRemove={levels.length > 1 ? () => remove(level.key) : undefined}
           />
-        </Field>
-        <Field id="period" label="Xếp theo">
-          <NativeSelect
-            id="period"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as RatingScheme["period"])}
-          >
-            {Object.entries(PERIOD).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-      </div>
-      <p className="text-sm text-ink-3">
-        Từ 1 đến {MAX_LEVELS} mức, mức cao nhất đứng trước. Học sinh được xếp vào mức đầu tiên đạt
-        đủ điều kiện.
-      </p>
-      {levels.map((level, i) => (
-        <LevelFields
-          key={level.key}
-          position={i}
-          level={level}
-          error={save.error}
-          onChange={(changed) =>
-            setLevels(levels.map((l) => (l.key === level.key ? { ...l, ...changed } : l)))
-          }
-          onRemove={levels.length > 1 ? () => remove(level.key) : undefined}
-        />
-      ))}
-      <Button
-        ref={addLevel}
-        type="button"
-        variant="secondary"
-        className="justify-self-start"
-        disabled={levels.length >= MAX_LEVELS}
-        onClick={() => setLevels([...levels, blankLevel()])}
-      >
-        Thêm mức
-      </Button>
+        ))}
+        <Button
+          ref={addLevel}
+          type="button"
+          variant="secondary"
+          className="justify-self-start"
+          disabled={levels.length >= MAX_LEVELS}
+          onClick={add}
+        >
+          Thêm mức
+        </Button>
+      </fieldset>
       <FormError message={formMessage(save.error)} />
       <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
         <Button type="submit" disabled={save.isPending}>
@@ -432,8 +439,8 @@ function LevelFields({
       <legend className="pr-2 font-semibold">Mức {nth}</legend>
       <div className="grid items-start gap-3 sm:grid-cols-2">
         {text("name", "name", "Tên mức")}
-        {text("every_scored_at_least", "every", "Mọi môn từ", "decimal")}
-        {text("subjects", "subjects", "Số môn ít nhất", "numeric")}
+        {text("every_scored_at_least", "every", "Mọi môn chấm điểm từ", "decimal")}
+        {text("subjects", "subjects", "Số môn chấm điểm ít nhất", "numeric")}
         {text("score", "score", "Các môn đó từ", "decimal")}
         {text(
           "comment_subjects_not_passed_max",

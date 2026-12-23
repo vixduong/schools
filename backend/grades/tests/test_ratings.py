@@ -176,3 +176,14 @@ def test_no_version_at_all_is_unavailable():
     assert ratings.learning(None, given) == ("unavailable", False)
     assert ratings.promotion(None, "good", "good", 0, False) == ("unavailable", [])
     assert ratings.award(None, "good", "good", given) == "unavailable"
+
+
+@pytest.mark.parametrize("failed", [0, 1])
+def test_a_scheme_level_caps_the_comment_subjects_not_passed(failed):
+    given = [("scored", Decimal("8.0")), ("comment_only", "fail" if failed else "pass")]
+    asked = {"every_scored_at_least": 5.0, "scored_at_least": None, "conduct_min": None}
+    levels = [
+        {**asked, "name": "Một", "comment_subjects_not_passed_max": 0},
+        {**asked, "name": "Hai", "comment_subjects_not_passed_max": None},  # any number
+    ]
+    assert ratings.scheme_level(levels, given, None, ()) == ("Hai" if failed else "Một")

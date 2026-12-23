@@ -32,7 +32,7 @@ const SCHEME = (id: number, name: string, over: Record<string, unknown> = {}) =>
 async function open({
   access = "write",
   schemes = [] as ReturnType<typeof SCHEME>[],
-  post = () => ({ status: 201, body: {} }) as Reply,
+  post = () => ({ status: 201, body: {} }) as Reply | Promise<Reply>,
   patch = () => ({ status: 200, body: {} }) as Reply,
 } = {}) {
   const writes: Request[] = [];
@@ -87,9 +87,9 @@ test("each scheme's conditions are written in words, and a stopped one says so",
       .getAllByRole("listitem")
       .map((li) => li.textContent),
   ).toEqual([
-    "Xuất sắc: Mọi môn từ 7,0; ít nhất 6 môn từ 8,5; không môn nhận xét nào Chưa đạt; rèn luyện từ Khá",
+    "Xuất sắc: Mọi môn chấm điểm từ 7,0; ít nhất 6 môn chấm điểm từ 8,5; không môn nhận xét nào Chưa đạt; rèn luyện từ Khá",
     "Khá giỏi: Môn nhận xét Chưa đạt nhiều nhất 2",
-    "Cố gắng: Mọi môn từ 0,0",
+    "Cố gắng: Mọi môn chấm điểm từ 0,0",
   ]);
   const stopped = await card("Khuyến học");
   expect(within(stopped).getByText("Học kỳ · Đã ngừng dùng")).toBeInTheDocument();
@@ -124,14 +124,14 @@ test("an added scheme sends each level, blank as no condition and 0 as itself", 
   type(screen.getByRole("textbox", { name: "Tên bộ" }), "Học bổng");
   type(screen.getByRole("combobox", { name: "Xếp theo" }), "year");
   type(level(1).getByRole("textbox", { name: "Tên mức" }), "Xuất sắc");
-  type(level(1).getByRole("textbox", { name: "Mọi môn từ" }), "7");
-  type(level(1).getByRole("textbox", { name: "Số môn ít nhất" }), "6");
+  type(level(1).getByRole("textbox", { name: "Mọi môn chấm điểm từ" }), "7");
+  type(level(1).getByRole("textbox", { name: "Số môn chấm điểm ít nhất" }), "6");
   type(level(1).getByRole("textbox", { name: "Các môn đó từ" }), "8,5");
   type(level(1).getByRole("textbox", { name: "Môn nhận xét Chưa đạt nhiều nhất" }), "0");
   type(level(1).getByRole("combobox", { name: "Rèn luyện từ" }), "good");
   fireEvent.click(screen.getByRole("button", { name: "Thêm mức" }));
   type(level(2).getByRole("textbox", { name: "Tên mức" }), "Khá giỏi");
-  type(level(2).getByRole("textbox", { name: "Mọi môn từ" }), "0");
+  type(level(2).getByRole("textbox", { name: "Mọi môn chấm điểm từ" }), "0");
   add();
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(await writes[0]?.json()).toEqual({
@@ -151,11 +151,61 @@ test("an added scheme sends each level, blank as no condition and 0 as itself", 
   expect(screen.getByRole("textbox", { name: "Tên bộ" })).toHaveValue("");
 });
 
+test("the form is locked while a save is in flight", async () => {
+  let release: (reply: Reply) => void = () => {};
+  const held = new Promise<Reply>((resolve) => {
+    release = resolve;
+  });
+  const { writes } = await open({ post: () => held });
+  const name = await screen.findByRole("textbox", { name: "Tên bộ" });
+  fireEvent.click(screen.getByRole("button", { name: "Thêm mức" }));
+  add();
+  await waitFor(() => expect(writes).toHaveLength(1));
+  const controls = [
+    name,
+    screen.getByRole("combobox", { name: "Xếp theo" }),
+    level(1).getByRole("textbox", { name: "Tên mức" }),
+    level(1).getByRole("combobox", { name: "Rèn luyện từ" }),
+    screen.getByRole("button", { name: "Bỏ mức 1" }),
+    screen.getByRole("button", { name: "Thêm mức" }),
+  ];
+  for (const control of controls) expect(control).toBeDisabled();
+  release({ status: 201, body: {} });
+  expect(await screen.findByRole("status")).toHaveTextContent("Đã thêm");
+  expect(name).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Thêm mức" })).toBeEnabled();
+});
+
+test("an added level takes the focus at its name", async () => {
+  await open();
+  await screen.findByRole("textbox", { name: "Tên bộ" });
+  fireEvent.click(screen.getByRole("button", { name: "Thêm mức" }));
+  expect(level(2).getByRole("textbox", { name: "Tên mức" })).toHaveFocus();
+});
+
+test("a removed level is not sent, and the focus goes to Thêm mức", async () => {
+  const { writes } = await open();
+  await screen.findByRole("textbox", { name: "Tên bộ" });
+  for (const [i, name] of ["Giỏi", "Khá", "Đạt"].entries()) {
+    if (i > 0) fireEvent.click(screen.getByRole("button", { name: "Thêm mức" }));
+    type(level(i + 1).getByRole("textbox", { name: "Tên mức" }), name);
+    type(level(i + 1).getByRole("textbox", { name: "Mọi môn chấm điểm từ" }), String(8 - i));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Bỏ mức 2" }));
+  expect(screen.getByRole("button", { name: "Thêm mức" })).toHaveFocus();
+  add();
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect((await writes[0]?.json())?.levels).toEqual([
+    LEVEL("Giỏi", { every_scored_at_least: 8 }),
+    LEVEL("Đạt", { every_scored_at_least: 6 }),
+  ]);
+});
+
 test("what is not a number, and half a pair, are sent to be refused, not dropped", async () => {
   const { writes } = await open();
   await screen.findByRole("textbox", { name: "Tên bộ" });
-  type(level(1).getByRole("textbox", { name: "Mọi môn từ" }), "bảy");
-  type(level(1).getByRole("textbox", { name: "Số môn ít nhất" }), "6");
+  type(level(1).getByRole("textbox", { name: "Mọi môn chấm điểm từ" }), "bảy");
+  type(level(1).getByRole("textbox", { name: "Số môn chấm điểm ít nhất" }), "6");
   add();
   await waitFor(() => expect(writes).toHaveLength(1));
   const sent = await writes[0]?.json();
@@ -194,15 +244,15 @@ test("a refused level shows each problem at its field and focuses the first", as
   const field = (label: string) => second.getByRole("textbox", { name: label });
   const score = "Nhập điểm từ 0 đến 10, tối đa một chữ số thập phân.";
   expect(field("Tên mức")).toHaveAccessibleDescription("Đã có mức trùng tên ở trên.");
-  expect(field("Mọi môn từ")).toHaveAccessibleDescription(score);
-  expect(field("Số môn ít nhất")).toHaveAccessibleDescription("Nhập số môn từ 1 đến 30.");
+  expect(field("Mọi môn chấm điểm từ")).toHaveAccessibleDescription(score);
+  expect(field("Số môn chấm điểm ít nhất")).toHaveAccessibleDescription("Nhập số môn từ 1 đến 30.");
   expect(field("Các môn đó từ")).toHaveAccessibleDescription(score);
   expect(field("Môn nhận xét Chưa đạt nhiều nhất")).toHaveAccessibleDescription(
     "Nhập số từ 0 đến 30.",
   );
-  expect(level(3).getByRole("textbox", { name: "Mọi môn từ" })).toHaveAccessibleDescription(
-    "Mức này cần ít nhất một điều kiện.",
-  );
+  expect(
+    level(3).getByRole("textbox", { name: "Mọi môn chấm điểm từ" }),
+  ).toHaveAccessibleDescription("Mức này cần ít nhất một điều kiện.");
   expect(level(1).getByRole("textbox", { name: "Tên mức" })).not.toBeInvalid();
   // The errors are keyed by position: removing a level would move them to another.
   fireEvent.click(screen.getByRole("button", { name: "Bỏ mức 1" }));

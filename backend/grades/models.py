@@ -276,7 +276,8 @@ class RatingScheme(TenantModel):
         constraints = [
             models.UniqueConstraint(fields=["school", "id"], name="ratingscheme_school_id_key"),
             models.UniqueConstraint(
-                fields=["school", "name"],
+                "school",
+                Func("name", function="ratingscheme_name_key"),  # names as they look (0012)
                 condition=Q(is_active=True),
                 name="ratingscheme_active_name_key",
             ),

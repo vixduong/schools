@@ -1,6 +1,8 @@
 """A School's own rating schemes (docs/slices/1b-slice-5.md, Part A): who defines one, what the
 database refuses, and what the class results show beside the official rating."""
 
+import sys
+
 import pytest
 from django.db import ProgrammingError, connection
 from django.test.utils import CaptureQueriesContext
@@ -89,6 +91,7 @@ def test_the_admin_defines_a_scheme_and_the_board_reads_it(
         ([SECOND, level(" ", every=7)], "name"),
         ([SECOND, level("A" * 101, every=7)], "name"),
         ([SECOND, level("Khá giỏi", every=5)], "name"),
+        ([SECOND, level("KHÁ\xa0  giỏi", every=5)], "name"),
         ([SECOND, level("A")], "non_field_errors"),
         ([SECOND, {"name": "A", "conduct_min": "good"}], "every_scored_at_least"),
     ],
@@ -110,9 +113,9 @@ def test_a_scheme_has_one_to_ten_levels(w, define, levels):
 def raw_scheme(schools, w):
     """`raw_scheme(levels)`: a scheme made straight in the database."""
 
-    def make(levels, name="Thô"):
+    def make(levels, name="Thô", period="year"):
         return RatingScheme.objects.create(
-            school=schools[0], name=name, period="year", levels=levels, created_by=w["t1"]
+            school=schools[0], name=name, period=period, levels=levels, created_by=w["t1"]
         )
 
     return make
@@ -136,6 +139,7 @@ def bad(**changed):
         bad(name=7),
         bad(name="A" * 101),
         [SECOND, SECOND],
+        [SECOND, {**SECOND, "name": " KHÁ\xa0  giỏi "}],
         bad(every_scored_at_least=None, conduct_min=None),
         bad(every_scored_at_least=10.1),
         bad(every_scored_at_least=-0.1),
@@ -156,6 +160,39 @@ def bad(**changed):
 )
 def test_the_database_refuses_a_badly_shaped_scheme(schools, raw_scheme, refused, levels):
     refused("ratingscheme_levels_valid", schools[0], lambda: raw_scheme(levels))
+
+
+@pytest.mark.parametrize(
+    ("constraint", "wrong"),
+    [
+        ("ratingscheme_name_not_blank", {"name": " \t "}),
+        ("ratingscheme_period_is_known", {"period": "term"}),
+    ],
+)
+def test_the_database_refuses_a_blank_name_or_an_unknown_period(
+    schools, raw_scheme, refused, constraint, wrong
+):
+    refused(constraint, schools[0], lambda: raw_scheme(LEVELS, **wrong))
+
+
+def test_the_database_compares_scheme_names_as_they_look(schools, raw_scheme, refused):
+    with school_scope(schools[0].pk):
+        raw_scheme(LEVELS, name="Học bổng")
+    refused(
+        "ratingscheme_active_name_key",
+        schools[0],
+        lambda: raw_scheme(LEVELS, name=" HỌC\xa0  bổng "),
+    )
+
+
+def test_the_database_collapses_the_whitespace_python_does(schools):
+    spaces = [chr(n) for n in range(sys.maxunicode + 1) if chr(n).isspace()]
+    with school_scope(schools[0].pk), connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT ratingscheme_name_key('A' || s || s || 'b' || s) FROM unnest(%s::text[]) s",
+            [spaces],
+        )
+        assert {key for (key,) in cursor.fetchall()} == {"a b"}
 
 
 def test_the_database_accepts_the_limits(schools, raw_scheme):
@@ -215,11 +252,12 @@ def test_a_scheme_sent_back_whole_is_accepted(w, define, call, client_of):
 def test_a_scheme_name_has_one_active_scheme(w, scheme, define, call, client_of):
     old = scheme()
     refused = {"constraint": ["ratingscheme_active_name_key"]}
-    response = define()
-    assert (response.status_code, response.json()) == (400, refused)
+    for name in ("Học bổng", " HỌC\xa0  bổng "):
+        response = define(name=name)
+        assert (response.status_code, response.json()) == (400, refused), name
     admin = client_of(ADMIN)
     call(admin, "patch", f"rating-schemes/{old}/", {"is_active": False})
-    assert define().status_code == 201
+    assert define(name="học  BỔNG").status_code == 201
     response = call(admin, "patch", f"rating-schemes/{old}/", {"is_active": True})
     assert (response.status_code, response.json()) == (400, refused)
 
@@ -292,6 +330,20 @@ def test_the_official_results_are_the_same_with_and_without_schemes(
     scheme("Cả năm", "year")
     assert results().json()["schemes"]
     assert official() == before
+
+
+def test_a_year_scheme_uses_the_averages_and_state_of_the_year(r, make_books, rows, scheme):
+    scored = ("math", *MORE)  # Bao: 6.0 then 9.0, a year average of 8.0
+    low, high = ({subject: {"bao": score} for subject in scored} for score in ("6.0", "9.0"))
+    make_books("hk1", **low)
+    make_books("hk2", **high)
+    levels = [level("Cao", every=8.5), level("Khá", every=7.5)]
+    term = scheme("Học kỳ", "semester", levels=levels)
+    year = scheme("Cả năm", "year", levels=levels)
+    found = rows()
+    assert internal(found["Bao"]) == {term: ("Cao", "final"), year: ("Khá", "final")}
+    # Eve arrived in HK II: she has the semester and no year
+    assert internal(found["Eve"]) == {term: ("Khá", "final"), year: (None, "insufficient")}
 
 
 def test_a_year_scheme_uses_the_conduct_after_the_exception(

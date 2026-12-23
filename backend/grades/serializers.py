@@ -1,6 +1,7 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from schools.imports import same_name
 from schools.models import SchoolClass, Subject, Term
 from schools.serializers import SetupSerializer
 
@@ -836,7 +837,7 @@ class RatingSchemeSerializer(SetupSerializer):
         validators = []  # the database names a duplicate active name, as every setup rule
 
     def validate_levels(self, levels):
-        names = [level["name"] for level in levels]
+        names = [same_name(level["name"]) for level in levels]
         repeated = {  # keyed by the level's position, as a level's own errors are
             i: {"name": ["duplicate"]} for i, name in enumerate(names) if name in names[:i]
         }

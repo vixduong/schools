@@ -489,7 +489,7 @@ class _Run:
         student = self.student(row)
         if student is None:
             raise CellError("student_not_found", "ministry_student_id")
-        if row["student_name"] and _same(row["student_name"]) != _same(student.full_name):
+        if row["student_name"] and same_name(row["student_name"]) != same_name(student.full_name):
             raise CellError("student_name_mismatch", "student_name")
         running = Q(valid_to__isnull=True) | Q(valid_to__gte=self.today)
         phone = row["identifier"]
@@ -578,7 +578,7 @@ class _Run:
         ]
 
 
-def _same(name: str) -> str:
+def same_name(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 

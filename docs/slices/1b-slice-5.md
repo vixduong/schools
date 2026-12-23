@@ -38,7 +38,7 @@ Row after "Configure School": none new for defining (`school.configure`: School 
 
 ## Screen (Part B)
 
-- `/setup/rating-schemes`, nav **Xếp loại nội bộ** (`school.configure`): the schemes with their conditions in words ("Mọi môn từ 7,0; ít nhất 6 môn từ 8,5; rèn luyện từ Khá"); a form to add one, level by level; **Ngừng dùng** asks first. The page says it shows the rules only, and that results are seen by the principal board and homeroom teachers.
+- `/setup/rating-schemes`, nav **Xếp loại nội bộ** (`school.configure`): the schemes with their conditions in words ("Mọi môn chấm điểm từ 7,0; ít nhất 6 môn chấm điểm từ 8,5; rèn luyện từ Khá"; the first two conditions count scored subjects only, so the copy and the field labels say "chấm điểm"); a form to add one, level by level, locked while it is being saved; **Ngừng dùng** asks first. The page says it shows the rules only, and that results are seen by the principal board and homeroom teachers.
 - `/classes/$classId/results`: one column per active scheme after the official ones, under a group heading **Nội bộ (của trường)**.
 
 ## Choices made in Part B
