@@ -110,6 +110,22 @@ _Avoid_: Custom award, Official award, grading scheme
 A morning or an afternoon in which every held period is marked absent for the student, excused or not; a late mark is no absence. Promotion allows at most 45 in a school year. The Assessment Profile Version says whether a session is half a day or a whole day.
 _Avoid_: Absence (one period's mark), day off
 
+**Report card** (học bạ số):
+One student's record for one school year at this School: a frozen Snapshot, its signatures and its history. Made once the year's last term is locked for the class; while it is not revoked, the semesters it was made from cannot be unlocked and the student takes no new Conduct exception. A correction is a new card; an old one is revoked, never edited.
+_Avoid_: Transcript, học bạ (in English text), report file (the PDF or XML made from it)
+
+**Snapshot**:
+What a Report card says, copied once when the card is made. The only stored copy of an average or rating. Never an internal rating.
+_Avoid_: Export, draft
+
+**Signature step**:
+One of the four stages of signing a Report card, in order: subject teachers, homeroom teacher, principal or delegate, the School's organisational signature.
+_Avoid_: Approval, workflow step (that is a gradebook's)
+
+**Signing provider**:
+The School's remote signing service. The app never records a signature the provider did not return.
+_Avoid_: Certificate, USB token
+
 **Assessment Profile**:
 The rules for how students in one Level are assessed: numeric scores with weights, achievement levels with comments, or developmental observation. Attached to a Level, never to a School as a whole.
 _Avoid_: Grading scheme, grading config

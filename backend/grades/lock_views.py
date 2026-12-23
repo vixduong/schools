@@ -34,6 +34,7 @@ REFUSALS = {
     "semesterlockstep_in_turn": "wrong_state",
     "semesterlockstep_earlier_term_open": "earlier_term_open",
     "semesterlockstep_later_term_locked": "later_term_locked",
+    "semesterlockstep_report_cards_open": "report_cards_live",
 }
 
 

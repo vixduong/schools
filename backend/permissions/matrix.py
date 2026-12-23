@@ -256,6 +256,15 @@ MATRIX: dict[str, Row] = {
         "Sign as principal and apply the School's organisational signature",
         principal_board=W(S.SCHOOL, "principal or delegate", duty=Duty.SIGN_FOR_PRINCIPAL),
     ),
+    "report_card_manage": row(
+        "Make, revoke and re-issue report cards",
+        principal_board=W(S.SCHOOL),
+    ),
+    "report_card_view": row(
+        "See report cards",
+        principal_board=R(S.SCHOOL, "all"),
+        homeroom_teacher=R(S.HOMEROOM_CLASS, "own class"),
+    ),
     "ministry_reports_export": row(
         "Export Ministry reports (Excel)",
         school_admin=W(S.SCHOOL),
@@ -321,6 +330,8 @@ ACTIONS: dict[str, ActionDef] = {
     "report_card.sign_subject": _write("report_card_sign_subject"),
     "report_card.sign_class": _write("report_card_sign_class"),
     "report_card.sign_principal": _write("report_card_sign_principal"),
+    "report_card.manage": _write("report_card_manage"),
+    "report_card.view": _read("report_card_view"),
     "ministry_reports.export": _write("ministry_reports_export"),
     "support_access.grant": _write("support_access_grant"),
     "audit.read": _read("audit_read"),

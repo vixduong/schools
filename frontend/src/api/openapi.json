@@ -4194,6 +4194,200 @@
                 }
             }
         },
+        "/api/setup/report-cards/": {
+            "get": {
+                "operationId": "setup_report_cards_list",
+                "description": "The cards of a class.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClassCards"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/report-cards/{id}/": {
+            "get": {
+                "operationId": "setup_report_cards_retrieve",
+                "description": "One card as it was made. Every read is an event in its log, which only the principal board\nis shown.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CardDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/report-cards/{id}/revoke/": {
+            "post": {
+                "operationId": "setup_report_cards_revoke_create",
+                "description": "The card stays readable; the next make gives the student a new one that `replaces` it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RevokeCard"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RevokeCard"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RevokeCard"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Card"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CardRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/report-cards/make/": {
+            "post": {
+                "operationId": "setup_report_cards_make_create",
+                "description": "A card for each student in the class at the year's end whose year is final and who has none;\nthe others with a year that is not final are returned with the reason.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AskedClass"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AskedClass"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AskedClass"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MadeCards"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CardRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/role-assignments/": {
             "get": {
                 "operationId": "setup_role_assignments_list",
@@ -6686,6 +6880,17 @@
                     "source_school"
                 ]
             },
+            "AskedClass": {
+                "type": "object",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "school_class"
+                ]
+            },
             "AssessmentEnum": {
                 "enum": [
                     "scored",
@@ -7024,6 +7229,206 @@
                     "kind",
                     "once_released"
                 ]
+            },
+            "Card": {
+                "type": "object",
+                "description": "A card in a list. `replaces`: the id of the revoked card it corrects.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "number": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "student": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReportCardStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "made_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "replaces": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "made_at",
+                    "number",
+                    "replaces",
+                    "status",
+                    "student",
+                    "student_name"
+                ]
+            },
+            "CardDetail": {
+                "type": "object",
+                "description": "`events`, oldest first, are there only for a member who manages report cards.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "number": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true
+                    },
+                    "student": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReportCardStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "made_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "replaces": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "school_class": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "snapshot": {
+                        "$ref": "#/components/schemas/Snapshot"
+                    },
+                    "events": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CardEvent"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "made_at",
+                    "number",
+                    "replaces",
+                    "school_class",
+                    "snapshot",
+                    "status",
+                    "student",
+                    "student_name"
+                ]
+            },
+            "CardEvent": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CardEventKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "purpose": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "recipient": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "at",
+                    "by_name",
+                    "id",
+                    "kind",
+                    "purpose",
+                    "reason",
+                    "recipient"
+                ]
+            },
+            "CardEventKindEnum": {
+                "enum": [
+                    "made",
+                    "issued",
+                    "revoked",
+                    "viewed",
+                    "copy_issued"
+                ],
+                "type": "string",
+                "description": "* `made` - Made\n* `issued` - Issued\n* `revoked` - Revoked\n* `viewed` - Viewed\n* `copy_issued` - Copy Issued"
+            },
+            "CardRefused": {
+                "type": "object",
+                "description": "The 400 of making or revoking: `status` (`semester_open`: the year's last term is not\nlocked; `wrong_state`: already revoked), `school_class` (`not_secondary`), `reason`\n(`required`, `too_long`), a field error of the body, or `constraint`.",
+                "properties": {
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "reason": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
             },
             "Carried": {
                 "type": "object",
@@ -7403,6 +7808,36 @@
                     "gradebooks",
                     "term",
                     "term_name"
+                ]
+            },
+            "ClassCards": {
+                "type": "object",
+                "description": "A class's cards, revoked ones included, by the student's name. `locked`: the year's last\nterm is locked for the class. `can`: what this member may do now; `revoke` is for the cards\nnot revoked.",
+                "properties": {
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "can": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReportCardActionEnum"
+                        }
+                    },
+                    "cards": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Card"
+                        }
+                    }
+                },
+                "required": [
+                    "can",
+                    "cards",
+                    "class_name",
+                    "locked"
                 ]
             },
             "ClassResults": {
@@ -8107,6 +8542,257 @@
                     "carried",
                     "id",
                     "level"
+                ]
+            },
+            "FrozenAverage": {
+                "type": "object",
+                "description": "A final average: `value`, a string with one decimal, of a scored subject, `result` of a\ncomment-only one. `carried`: a result of the previous School was used.",
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,2}(?:\\.\\d{0,1})?$",
+                        "nullable": true
+                    },
+                    "result": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ResultEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "carried": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "carried",
+                    "result",
+                    "value"
+                ]
+            },
+            "FrozenConduct": {
+                "type": "object",
+                "properties": {
+                    "level": {
+                        "$ref": "#/components/schemas/ConductLevelEnum"
+                    },
+                    "comment": {
+                        "type": "string"
+                    },
+                    "carried": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "carried",
+                    "comment",
+                    "level"
+                ]
+            },
+            "FrozenLearning": {
+                "type": "object",
+                "description": "As `LearningRatingSerializer`, without the subjects at fault.",
+                "properties": {
+                    "state": {
+                        "$ref": "#/components/schemas/LearningRatingStateEnum"
+                    },
+                    "reason": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/LearningRatingReasonEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "level": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "lifted": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "level",
+                    "lifted",
+                    "reason",
+                    "state"
+                ]
+            },
+            "FrozenProfileVersion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "source": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "source"
+                ]
+            },
+            "FrozenSemester": {
+                "type": "object",
+                "description": "`learning` is null in a semester 1 the student spent in no class here.",
+                "properties": {
+                    "learning": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FrozenLearning"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "conduct": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FrozenConduct"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "conduct",
+                    "learning"
+                ]
+            },
+            "FrozenStudent": {
+                "type": "object",
+                "properties": {
+                    "full_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "date_of_birth": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "gender": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GenderEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "ministry_student_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "national_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "date_of_birth",
+                    "full_name",
+                    "gender",
+                    "ministry_student_id",
+                    "national_id"
+                ]
+            },
+            "FrozenSubject": {
+                "type": "object",
+                "description": "`semester_1` is null when nothing of it is known here. `teachers`: those who taught the\nclass the subject when the card was made.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "assessment": {
+                        "$ref": "#/components/schemas/AssessmentEnum"
+                    },
+                    "teachers": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "semester_1": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FrozenAverage"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "semester_2": {
+                        "$ref": "#/components/schemas/FrozenAverage"
+                    },
+                    "year": {
+                        "$ref": "#/components/schemas/FrozenAverage"
+                    }
+                },
+                "required": [
+                    "assessment",
+                    "semester_1",
+                    "semester_2",
+                    "subject",
+                    "subject_name",
+                    "teachers",
+                    "year"
+                ]
+            },
+            "FrozenYear": {
+                "type": "object",
+                "description": "`absent_sessions` counts this School's marks only (null when the rules do not say what a\nsession is); `award` is null for none, for a year not final and for one with a conduct\nexception.",
+                "properties": {
+                    "learning": {
+                        "$ref": "#/components/schemas/FrozenLearning"
+                    },
+                    "conduct": {
+                        "$ref": "#/components/schemas/YearConduct"
+                    },
+                    "absent_sessions": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "promotion": {
+                        "$ref": "#/components/schemas/Promotion"
+                    },
+                    "award": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AwardEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "absent_sessions",
+                    "award",
+                    "conduct",
+                    "learning",
+                    "promotion"
                 ]
             },
             "GenderEnum": {
@@ -8929,6 +9615,43 @@
                     "password"
                 ]
             },
+            "MadeCards": {
+                "type": "object",
+                "description": "A class's cards, revoked ones included, by the student's name. `locked`: the year's last\nterm is locked for the class. `can`: what this member may do now; `revoke` is for the cards\nnot revoked.",
+                "properties": {
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "can": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReportCardActionEnum"
+                        }
+                    },
+                    "cards": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Card"
+                        }
+                    },
+                    "not_made": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NotMade"
+                        }
+                    }
+                },
+                "required": [
+                    "can",
+                    "cards",
+                    "class_name",
+                    "locked",
+                    "not_made"
+                ]
+            },
             "Mark": {
                 "type": "object",
                 "properties": {
@@ -9198,6 +9921,44 @@
                     "id",
                     "name"
                 ]
+            },
+            "NotMade": {
+                "type": "object",
+                "description": "A student whose year is not final, so without a card. `reason`: the year's `learning` or\n`conduct` is not final (each says why), the `rules` in force give no promotion or award, or\n`first_semester_open`, semester 1 is not locked in the class they were in then.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "$ref": "#/components/schemas/NotMadeReasonEnum"
+                    },
+                    "learning": {
+                        "$ref": "#/components/schemas/LearningRating"
+                    },
+                    "conduct": {
+                        "$ref": "#/components/schemas/YearConduct"
+                    }
+                },
+                "required": [
+                    "conduct",
+                    "id",
+                    "learning",
+                    "name",
+                    "reason"
+                ]
+            },
+            "NotMadeReasonEnum": {
+                "enum": [
+                    "learning",
+                    "conduct",
+                    "rules",
+                    "first_semester_open"
+                ],
+                "type": "string",
+                "description": "* `learning` - learning\n* `conduct` - conduct\n* `rules` - rules\n* `first_semester_open` - first_semester_open"
             },
             "NoticeList": {
                 "oneOf": [
@@ -10108,6 +10869,26 @@
                     "valid_from"
                 ]
             },
+            "ReportCardActionEnum": {
+                "enum": [
+                    "make",
+                    "revoke"
+                ],
+                "type": "string",
+                "description": "* `make` - make\n* `revoke` - revoke"
+            },
+            "ReportCardStatusEnum": {
+                "enum": [
+                    "signing_subjects",
+                    "signing_homeroom",
+                    "signing_principal",
+                    "signing_school",
+                    "issued",
+                    "revoked"
+                ],
+                "type": "string",
+                "description": "* `signing_subjects` - Signing Subjects\n* `signing_homeroom` - Signing Homeroom\n* `signing_principal` - Signing Principal\n* `signing_school` - Signing School\n* `issued` - Issued\n* `revoked` - Revoked"
+            },
             "ResultCause": {
                 "type": "object",
                 "description": "A subject that keeps a rating open: its gradebook is not approved or not opened, it has a\nteacher but no subject load (`no_load`), the student's average is `missing`, `split` or\n`unavailable`, or it was taught in semester 1 only.",
@@ -10242,6 +11023,19 @@
                     "subject_name",
                     "term",
                     "term_name"
+                ]
+            },
+            "RevokeCard": {
+                "type": "object",
+                "description": "`POST report-cards/{id}/revoke/`: the reason is kept in the card's log.",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "reason"
                 ]
             },
             "RoleAssignment": {
@@ -10824,7 +11618,7 @@
             },
             "SemesterRefused": {
                 "type": "object",
-                "description": "The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,\n`no_gradebook`, `earlier_term_open`, `later_term_locked`), `reason` (`required`,\n`too_long`), `term` (`not_in_class_year`), `school_class` (`not_secondary`), a field error\nof the body, or `constraint`.",
+                "description": "The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,\n`no_gradebook`, `earlier_term_open`, `later_term_locked`, `report_cards_live`: a report card\nmade from the term is not revoked), `reason` (`required`, `too_long`), `term`\n(`not_in_class_year`), `school_class` (`not_secondary`), a field error of the body, or\n`constraint`.",
                 "properties": {
                     "subjects": {
                         "type": "array",
@@ -11222,6 +12016,60 @@
                     "leave",
                     "mark",
                     "name"
+                ]
+            },
+            "Snapshot": {
+                "type": "object",
+                "description": "What a card says. Written through this serializer once and shown as stored: a later change\nof the shape is for new cards only, so it only adds.",
+                "properties": {
+                    "school_name": {
+                        "type": "string"
+                    },
+                    "school_year": {
+                        "type": "string"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "homeroom_teachers": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "student": {
+                        "$ref": "#/components/schemas/FrozenStudent"
+                    },
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FrozenSubject"
+                        }
+                    },
+                    "semester_1": {
+                        "$ref": "#/components/schemas/FrozenSemester"
+                    },
+                    "semester_2": {
+                        "$ref": "#/components/schemas/FrozenSemester"
+                    },
+                    "year": {
+                        "$ref": "#/components/schemas/FrozenYear"
+                    },
+                    "profile_version": {
+                        "$ref": "#/components/schemas/FrozenProfileVersion"
+                    }
+                },
+                "required": [
+                    "class_name",
+                    "homeroom_teachers",
+                    "profile_version",
+                    "school_name",
+                    "school_year",
+                    "semester_1",
+                    "semester_2",
+                    "student",
+                    "subjects",
+                    "year"
                 ]
             },
             "StateEnum": {

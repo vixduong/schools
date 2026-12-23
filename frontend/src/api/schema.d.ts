@@ -1543,6 +1543,80 @@ export interface paths {
         patch: operations["setup_rating_schemes_partial_update"];
         trace?: never;
     };
+    "/api/setup/report-cards/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The cards of a class. */
+        get: operations["setup_report_cards_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/report-cards/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description One card as it was made. Every read is an event in its log, which only the principal board
+         *     is shown.
+         */
+        get: operations["setup_report_cards_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/report-cards/{id}/revoke/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The card stays readable; the next make gives the student a new one that `replaces` it. */
+        post: operations["setup_report_cards_revoke_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/report-cards/make/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A card for each student in the class at the year's end whose year is final and who has none;
+         *     the others with a year that is not final are returned with the reason.
+         */
+        post: operations["setup_report_cards_make_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/role-assignments/": {
         parameters: {
             query?: never;
@@ -2365,6 +2439,9 @@ export interface components {
             /** Format: date-time */
             recorded_at: string | null;
         };
+        AskedClass: {
+            school_class: number;
+        };
         /**
          * @description * `scored` - Scored
          *     * `comment_only` - Comment Only
@@ -2482,6 +2559,63 @@ export interface components {
             subjects?: number[];
             students?: number[];
             pairs?: components["schemas"]["TeachingPair"][];
+        };
+        /** @description A card in a list. `replaces`: the id of the revoked card it corrects. */
+        Card: {
+            readonly id: number;
+            /** Format: uuid */
+            readonly number: string;
+            readonly student: number;
+            student_name: string;
+            readonly status: components["schemas"]["ReportCardStatusEnum"];
+            /** Format: date-time */
+            readonly made_at: string;
+            readonly replaces: number | null;
+        };
+        /** @description `events`, oldest first, are there only for a member who manages report cards. */
+        CardDetail: {
+            readonly id: number;
+            /** Format: uuid */
+            readonly number: string;
+            readonly student: number;
+            student_name: string;
+            readonly status: components["schemas"]["ReportCardStatusEnum"];
+            /** Format: date-time */
+            readonly made_at: string;
+            readonly replaces: number | null;
+            readonly school_class: number;
+            snapshot: components["schemas"]["Snapshot"];
+            events?: components["schemas"]["CardEvent"][];
+        };
+        CardEvent: {
+            readonly id: number;
+            readonly kind: components["schemas"]["CardEventKindEnum"];
+            by_name: string;
+            /** Format: date-time */
+            readonly at: string;
+            readonly reason: string;
+            readonly purpose: string;
+            readonly recipient: string;
+        };
+        /**
+         * @description * `made` - Made
+         *     * `issued` - Issued
+         *     * `revoked` - Revoked
+         *     * `viewed` - Viewed
+         *     * `copy_issued` - Copy Issued
+         * @enum {string}
+         */
+        CardEventKindEnum: "made" | "issued" | "revoked" | "viewed" | "copy_issued";
+        /**
+         * @description The 400 of making or revoking: `status` (`semester_open`: the year's last term is not
+         *     locked; `wrong_state`: already revoked), `school_class` (`not_secondary`), `reason`
+         *     (`required`, `too_long`), a field error of the body, or `constraint`.
+         */
+        CardRefused: {
+            status?: string[];
+            school_class?: string[];
+            reason?: string[];
+            constraint?: string[];
         };
         /** @description The current carried result of one kind and index (a cleared one is left out). */
         Carried: {
@@ -2608,6 +2742,17 @@ export interface components {
             term: number | null;
             term_name: string | null;
             gradebooks: components["schemas"]["ChildGradebook"][];
+        };
+        /**
+         * @description A class's cards, revoked ones included, by the student's name. `locked`: the year's last
+         *     term is locked for the class. `can`: what this member may do now; `revoke` is for the cards
+         *     not revoked.
+         */
+        ClassCards: {
+            class_name: string;
+            locked: boolean;
+            can: components["schemas"]["ReportCardActionEnum"][];
+            cards: components["schemas"]["Card"][];
         };
         /**
          * @description A class's results in a term: the subjects a rating waits for (those that count, and
@@ -2848,6 +2993,70 @@ export interface components {
             level: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
             carried: boolean;
             can_carry: boolean;
+        };
+        /**
+         * @description A final average: `value`, a string with one decimal, of a scored subject, `result` of a
+         *     comment-only one. `carried`: a result of the previous School was used.
+         */
+        FrozenAverage: {
+            /** Format: decimal */
+            value: string | null;
+            result: (components["schemas"]["ResultEnum"] | components["schemas"]["NullEnum"]) | null;
+            carried: boolean;
+        };
+        FrozenConduct: {
+            level: components["schemas"]["ConductLevelEnum"];
+            comment: string;
+            carried: boolean;
+        };
+        /** @description As `LearningRatingSerializer`, without the subjects at fault. */
+        FrozenLearning: {
+            state: components["schemas"]["LearningRatingStateEnum"];
+            reason: (components["schemas"]["LearningRatingReasonEnum"] | components["schemas"]["NullEnum"]) | null;
+            level: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            lifted: boolean;
+        };
+        FrozenProfileVersion: {
+            id: number;
+            source: string;
+        };
+        /** @description `learning` is null in a semester 1 the student spent in no class here. */
+        FrozenSemester: {
+            learning: components["schemas"]["FrozenLearning"] | null;
+            conduct: components["schemas"]["FrozenConduct"] | null;
+        };
+        FrozenStudent: {
+            readonly full_name: string;
+            /** Format: date */
+            readonly date_of_birth: string;
+            readonly gender: components["schemas"]["GenderEnum"];
+            readonly ministry_student_id: string | null;
+            readonly national_id: string | null;
+        };
+        /**
+         * @description `semester_1` is null when nothing of it is known here. `teachers`: those who taught the
+         *     class the subject when the card was made.
+         */
+        FrozenSubject: {
+            subject: number;
+            subject_name: string;
+            assessment: components["schemas"]["AssessmentEnum"];
+            teachers: string[];
+            semester_1: components["schemas"]["FrozenAverage"] | null;
+            semester_2: components["schemas"]["FrozenAverage"];
+            year: components["schemas"]["FrozenAverage"];
+        };
+        /**
+         * @description `absent_sessions` counts this School's marks only (null when the rules do not say what a
+         *     session is); `award` is null for none, for a year not final and for one with a conduct
+         *     exception.
+         */
+        FrozenYear: {
+            learning: components["schemas"]["FrozenLearning"];
+            conduct: components["schemas"]["YearConduct"];
+            absent_sessions: number | null;
+            promotion: components["schemas"]["Promotion"];
+            award: (components["schemas"]["AwardEnum"] | components["schemas"]["NullEnum"]) | null;
         };
         /**
          * @description * `male` - Male
@@ -3156,6 +3365,18 @@ export interface components {
             identifier: string;
             password: string;
         };
+        /**
+         * @description A class's cards, revoked ones included, by the student's name. `locked`: the year's last
+         *     term is locked for the class. `can`: what this member may do now; `revoke` is for the cards
+         *     not revoked.
+         */
+        MadeCards: {
+            class_name: string;
+            locked: boolean;
+            can: components["schemas"]["ReportCardActionEnum"][];
+            cards: components["schemas"]["Card"][];
+            not_made: components["schemas"]["NotMade"][];
+        };
         Mark: {
             status: components["schemas"]["AttendanceStatusEnum"];
             note: string;
@@ -3227,6 +3448,26 @@ export interface components {
             id: number;
             name: string;
         };
+        /**
+         * @description A student whose year is not final, so without a card. `reason`: the year's `learning` or
+         *     `conduct` is not final (each says why), the `rules` in force give no promotion or award, or
+         *     `first_semester_open`, semester 1 is not locked in the class they were in then.
+         */
+        NotMade: {
+            id: number;
+            name: string;
+            reason: components["schemas"]["NotMadeReasonEnum"];
+            learning: components["schemas"]["LearningRating"];
+            conduct: components["schemas"]["YearConduct"];
+        };
+        /**
+         * @description * `learning` - learning
+         *     * `conduct` - conduct
+         *     * `rules` - rules
+         *     * `first_semester_open` - first_semester_open
+         * @enum {string}
+         */
+        NotMadeReasonEnum: "learning" | "conduct" | "rules" | "first_semester_open";
         NoticeList: components["schemas"]["ReceivedNotice"] | components["schemas"]["SentNotice"];
         /** @enum {unknown} */
         NullEnum: null;
@@ -3617,6 +3858,22 @@ export interface components {
             entries: components["schemas"]["TimetableSlot"][];
         };
         /**
+         * @description * `make` - make
+         *     * `revoke` - revoke
+         * @enum {string}
+         */
+        ReportCardActionEnum: "make" | "revoke";
+        /**
+         * @description * `signing_subjects` - Signing Subjects
+         *     * `signing_homeroom` - Signing Homeroom
+         *     * `signing_principal` - Signing Principal
+         *     * `signing_school` - Signing School
+         *     * `issued` - Issued
+         *     * `revoked` - Revoked
+         * @enum {string}
+         */
+        ReportCardStatusEnum: "signing_subjects" | "signing_homeroom" | "signing_principal" | "signing_school" | "issued" | "revoked";
+        /**
          * @description A subject that keeps a rating open: its gradebook is not approved or not opened, it has a
          *     teacher but no subject load (`no_load`), the student's average is `missing`, `split` or
          *     `unavailable`, or it was taught in semester 1 only.
@@ -3661,6 +3918,10 @@ export interface components {
             submitted_by_name?: string;
             /** Format: date-time */
             submitted_at?: string;
+        };
+        /** @description `POST report-cards/{id}/revoke/`: the reason is kept in the card's log. */
+        RevokeCard: {
+            reason: string;
         };
         RoleAssignment: {
             readonly id: number;
@@ -3858,9 +4119,10 @@ export interface components {
         };
         /**
          * @description The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,
-         *     `no_gradebook`, `earlier_term_open`, `later_term_locked`), `reason` (`required`,
-         *     `too_long`), `term` (`not_in_class_year`), `school_class` (`not_secondary`), a field error
-         *     of the body, or `constraint`.
+         *     `no_gradebook`, `earlier_term_open`, `later_term_locked`, `report_cards_live`: a report card
+         *     made from the term is not revoked), `reason` (`required`, `too_long`), `term`
+         *     (`not_in_class_year`), `school_class` (`not_secondary`), a field error of the body, or
+         *     `constraint`.
          */
         SemesterRefused: {
             subjects?: components["schemas"]["SemesterSubject"][];
@@ -3985,6 +4247,22 @@ export interface components {
             name: string;
             mark: components["schemas"]["Mark"] | null;
             leave: components["schemas"]["SheetLeave"] | null;
+        };
+        /**
+         * @description What a card says. Written through this serializer once and shown as stored: a later change
+         *     of the shape is for new cards only, so it only adds.
+         */
+        Snapshot: {
+            school_name: string;
+            school_year: string;
+            class_name: string;
+            homeroom_teachers: string[];
+            student: components["schemas"]["FrozenStudent"];
+            subjects: components["schemas"]["FrozenSubject"][];
+            semester_1: components["schemas"]["FrozenSemester"];
+            semester_2: components["schemas"]["FrozenSemester"];
+            year: components["schemas"]["FrozenYear"];
+            profile_version: components["schemas"]["FrozenProfileVersion"];
         };
         /**
          * @description * `final` - final
@@ -6595,6 +6873,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RatingScheme"];
+                };
+            };
+        };
+    };
+    setup_report_cards_list: {
+        parameters: {
+            query: {
+                school_class: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassCards"];
+                };
+            };
+        };
+    };
+    setup_report_cards_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDetail"];
+                };
+            };
+        };
+    };
+    setup_report_cards_revoke_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeCard"];
+                "application/x-www-form-urlencoded": components["schemas"]["RevokeCard"];
+                "multipart/form-data": components["schemas"]["RevokeCard"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Card"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardRefused"];
+                };
+            };
+        };
+    };
+    setup_report_cards_make_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskedClass"];
+                "application/x-www-form-urlencoded": components["schemas"]["AskedClass"];
+                "multipart/form-data": components["schemas"]["AskedClass"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MadeCards"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardRefused"];
                 };
             };
         };

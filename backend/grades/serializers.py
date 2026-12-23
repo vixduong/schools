@@ -482,9 +482,10 @@ class SemesterLockSerializer(serializers.Serializer):
 
 class SemesterRefusedSerializer(serializers.Serializer):
     """The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,
-    `no_gradebook`, `earlier_term_open`, `later_term_locked`), `reason` (`required`,
-    `too_long`), `term` (`not_in_class_year`), `school_class` (`not_secondary`), a field error
-    of the body, or `constraint`."""
+    `no_gradebook`, `earlier_term_open`, `later_term_locked`, `report_cards_live`: a report card
+    made from the term is not revoked), `reason` (`required`, `too_long`), `term`
+    (`not_in_class_year`), `school_class` (`not_secondary`), a field error of the body, or
+    `constraint`."""
 
     subjects = SemesterSubjectSerializer(many=True, required=False)
     status = serializers.ListField(child=serializers.CharField(), required=False)
@@ -672,6 +673,7 @@ class ResultCauseSerializer(serializers.Serializer):
 
 # A learning rating's states, which a School's own scheme takes over.
 LEARNING_STATES = ["final", "insufficient", "left", "unavailable"]
+LEARNING_REASONS = ["rules", "terms", "few_scored"]
 
 
 class LearningRatingSerializer(serializers.Serializer):
@@ -681,7 +683,7 @@ class LearningRatingSerializer(serializers.Serializer):
     term's end."""
 
     state = serializers.ChoiceField(choices=LEARNING_STATES)
-    reason = serializers.ChoiceField(choices=["rules", "terms", "few_scored"], allow_null=True)
+    reason = serializers.ChoiceField(choices=LEARNING_REASONS, allow_null=True)
     level = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
     lifted = serializers.BooleanField()
     missing = ResultCauseSerializer(many=True)

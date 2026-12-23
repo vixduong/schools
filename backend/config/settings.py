@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "audit",
     "timetable",
     "grades",
+    "report_cards",
     "notices",
     "portal",
     "django_tasks",
@@ -156,6 +157,7 @@ SPECTACULAR_SETTINGS = {
         "ConductYearStateEnum": "grades.serializers.CONDUCT_STATES",
         "ConductYearReasonEnum": "grades.serializers.CONDUCT_REASONS",
         "LearningRatingStateEnum": "grades.serializers.LEARNING_STATES",
+        "LearningRatingReasonEnum": "grades.serializers.LEARNING_REASONS",
         # A score's result keeps its name beside a promotion's.
         "ResultEnum": "grades.models.ScoreEntry.Result",
         # An average's `state` keeps its name beside the semester lock's.
@@ -164,6 +166,9 @@ SPECTACULAR_SETTINGS = {
         # A carried result has the column kinds plus `previous_semester_average`.
         "ColumnKindEnum": "grades.models.GradebookColumn.Kind",
         "CarriedKindEnum": "grades.models.CarriedResult.Kind",
+        "ReportCardStatusEnum": "report_cards.models.ReportCard.Status",
+        "CardEventKindEnum": "report_cards.models.CardEvent.Kind",
+        "ReportCardActionEnum": "report_cards.serializers.CARD_ACTIONS",
     },
 }
 
