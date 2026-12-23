@@ -43,19 +43,31 @@ def rateable_enrollments(term, today):
 
 
 def arrivals(klass, first, terms):
-    """The students of the class whose rating of `first` is the previous School's: they arrived by
-    transfer after it ended and had no class here during it (trigger `conductrating_rules`)."""
-    later = [t.ends_on for t in terms if t.starts_on > first.ends_on]
+    """The students whose rating of `first` the class writes as the previous School's: they arrived
+    by transfer after it ended, into any class, had no class here during it, and are in this class
+    on the last day of the arrival's term, or today (trigger `conductrating_rules`)."""
+    later = [t for t in terms if t.starts_on > first.ends_on]
     if not later:
         return set()
-    found = set(
+    arrived = {}  # student id -> the term of their latest arrival
+    for student, on in (
         Enrollment.objects.filter(
-            school_class=klass,
+            student_id__in=Enrollment.objects.filter(school_class=klass).values("student_id"),
             reason_started=Enrollment.ReasonStarted.TRANSFER_IN,
             valid_from__gt=first.ends_on,
-            valid_from__lte=max(later),
-        ).values_list("student_id", flat=True)
-    )
+            valid_from__lte=later[-1].ends_on,
+        )
+        .order_by("valid_from", "id")
+        .values_list("student_id", "valid_from")
+    ):
+        arrived[student] = next(t for t in later if on <= t.ends_on)
+    today, found = timezone.localdate(), set()
+    for term in later:
+        found |= set(
+            Enrollment.objects.in_force(min(today, term.ends_on))
+            .filter(school_class=klass, student_id__in=[s for s, t in arrived.items() if t == term])
+            .values_list("student_id", flat=True)
+        )
     had = during(first).filter(student_id__in=found).values_list("student_id", flat=True)
     return found - set(had)
 
@@ -159,8 +171,11 @@ def sheet(request, term, klass):
                 "carried": bool(before and before.carried),
                 "can_carry": can_rate and pk in arrived,
             }
-        if last:
-            exception = shown(exceptions.get(pk))
+        if last and pk in rateable:  # the year is of the class the student ends it in
+            exception = exceptions.get(pk)
+            # one entered before the current rating no longer applies
+            if exception and rating and exception.entered_at <= rating.rated_at:
+                exception = None
             level, state, reason, excepted = conduct.year(
                 rules,
                 len(terms),
@@ -349,11 +364,18 @@ class ConductExceptionView(AskedMixin, GenericAPIView):
             terms = year_terms(klass.school_year_id)
             if not terms or not semester_is_locked(klass.school_id, klass.pk, terms[-1].pk):
                 raise ValidationError({"status": ["semester_open"]})
-            rating = current_ratings(terms[-1:], [student]).get((student, terms[-1].pk))
+            current = current_ratings(terms, [student])
+            first, second = (
+                getattr(current.get((student, term.pk)), "level", None)
+                for term in (terms[0], terms[-1])
+            )
+            version = AssessmentProfileVersion.in_force_for(klass)
+            rules = version.rules if version else None
+            rateable = rateable_enrollments(terms[-1], timezone.localdate())
+            # The database checks semester 2 only: the table is the profile's rules.
             if (
-                rating is None
-                or rating.school_class_id != klass.pk
-                or rating.level != conduct.FAILED
+                conduct.year(rules, len(terms), first, second, None)[0] != conduct.FAILED
+                or not rateable.filter(school_class=klass, student_id=student).exists()
             ):
                 raise ValidationError({"student": ["year_not_failed"]})
             exception = ConductException.objects.create(

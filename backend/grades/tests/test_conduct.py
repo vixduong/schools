@@ -6,7 +6,7 @@ import importlib
 
 import pytest
 from django.core.management import call_command
-from django.db import ProgrammingError, connection
+from django.db import IntegrityError, ProgrammingError, connection
 from django.test.utils import CaptureQueriesContext
 
 from accounts.models import RoleAssignment
@@ -347,7 +347,7 @@ def test_an_exception_waits_for_the_lock_and_a_failed_year(
         raw_exception("an", level="fail")  # undoes it
 
 
-def test_an_exception_is_of_the_class_that_rated_the_failed_year(
+def test_an_exception_is_of_the_class_the_student_is_in(
     schools, w, semester_two, rated, raw_exception, lock, refused
 ):
     rated("an", "fail", term="hk2")
@@ -391,8 +391,13 @@ def test_the_audit_log_holds_no_level_comment_or_reason(
         for table in ("grades_conductrating", "grades_conductexception"):
             (event,) = AuditEvent.objects.filter(target_table=table)
             assert event.action == "insert"
-            assert event.details["student_id"] == w["an"].pk
             assert not {"level", "comment", "reason"} & set(event.details), table
+        (rating,) = AuditEvent.objects.filter(target_table="grades_conductrating")
+        assert rating.details["student_id"] == w["an"].pk
+        # that an exception exists says who failed: the log names the row, not the student
+        (event,) = AuditEvent.objects.filter(target_table="grades_conductexception")
+        assert "student_id" not in event.details
+        assert event.target_id == ConductException.objects.get().pk
 
 
 def test_another_school_sees_no_conduct(schools, w, rated):
@@ -794,7 +799,7 @@ def test_a_save_that_waited_behind_a_lock_is_refused(
 
 
 def test_the_sheet_takes_a_fixed_number_of_queries(
-    schools, w, semester_two, rated, board_member, sheet
+    schools, w, semester_two, rated, raw_exception, lock, unlock, board_member, sheet
 ):
     a = schools[0]
 
@@ -802,26 +807,39 @@ def test_the_sheet_takes_a_fixed_number_of_queries(
         with CaptureQueriesContext(connection) as queries:
             response = sheet("hk2", who=BOARD)
         assert response.status_code == 200, response.content
-        return len(queries), len(response.json()["students"])
+        students = response.json()["students"]
+        excepted = [s for s in students if s["year"] and s["year"]["exception"]]
+        return len(queries), len(students), len(excepted)
 
+    def except_for(*names):
+        with school_scope(a.pk):
+            for name in names:
+                raw_exception(name)
+
+    rated("an", "good")
     rated("an", "fail", term="hk2")
-    few, four = count()
-    with school_scope(a.pk):
-        for n in range(20):
-            student = make_student(a, f"New {n:02}")
+    lock("hk2")
+    except_for("an")
+    few, four, one = count()
+    unlock("hk2")
+    names = [f"new {n:02}" for n in range(20)]
+    for name in names:
+        with school_scope(a.pk):
+            w[name] = make_student(a, name)
             Enrollment.objects.create(
                 school=a,
-                student=student,
+                student=w[name],
                 school_year=w["year"],
                 school_class=w["7A"],
                 valid_from=TODAY - 3 * DAY,
                 reason_started=Enrollment.ReasonStarted.TRANSFER_IN,
             )
-            w["new"] = student
-    rated("new", "good", term="hk1", carried=True)
-    rated("new", "good", term="hk2")
-    many, all_of_them = count()
-    assert (four, all_of_them) == (4, 24)
+        rated(name, "good", carried=True)
+        rated(name, "fail", term="hk2")
+    lock("hk2")
+    except_for(*names)
+    many, all_of_them, excepted = count()
+    assert (four, one, all_of_them, excepted) == (4, 1, 24, 21)
     assert many == few
 
 
@@ -841,3 +859,163 @@ def test_the_lock_list_counts_the_unrated(
     with school_scope(schools[0].pk):
         Term.objects.filter(pk=w["hk2"].pk).update(starts_on=TODAY + DAY)
     assert unrated("hk2") == {"7A": 0, "7B": 0}  # not started
+
+
+# --- the exception and the carried rating follow the student's class -----------------------------
+
+UNLOCK_SQL = (
+    "INSERT INTO grades_semesterlockstep"
+    " (school_id, school_year_id, term_id, school_class_id, action, by_id, reason)"
+    " VALUES (%s, %s, %s, %s, 'unlock', %s, 'x')"
+)
+END_SQL = (
+    "UPDATE schools_enrollment SET valid_to = %s, reason_ended = 'class_change'"
+    " WHERE student_id = %s AND valid_to IS NULL"
+)
+
+
+def refusal(school, make):
+    """The constraint that refuses `make()`, for a thread; None when it is written."""
+    try:
+        with school_scope(school.pk):
+            make()
+    except IntegrityError as error:
+        return error.__cause__.diag.constraint_name
+    return None
+
+
+@pytest.fixture
+def failed_year(semester_two, rated, lock):
+    """An: semester 1 Tốt, semester 2 Chưa đạt, both rated by 7A; semester 2 locked for 7A."""
+    rated("an", "good")
+    rated("an", "fail", term="hk2")
+    lock("hk2")
+
+
+def test_an_exception_that_waited_behind_an_unlock_is_refused(
+    schools, w, failed_year, board_member, except_, app_conn, lock_wait
+):
+    a = schools[0]
+    ids = [a.pk, w["year"].pk, w["hk2"].pk, w["7A"].pk, w["t1"].pk]
+    response = behind(app_conn, lock_wait, a, UNLOCK_SQL, ids, except_)
+    assert (response.status_code, response.json()) == (400, {"status": ["semester_open"]})
+
+
+def test_an_exception_insert_waits_for_an_unlock_in_progress(
+    schools, w, failed_year, raw_exception, app_conn, lock_wait
+):
+    a = schools[0]
+    ids = [a.pk, w["year"].pk, w["hk2"].pk, w["7A"].pk, w["t1"].pk]
+    insert = lambda: refusal(a, lambda: raw_exception("an"))  # noqa: E731
+    assert behind(app_conn, lock_wait, a, UNLOCK_SQL, ids, insert) == EARLY
+
+
+def test_an_exception_insert_waits_for_a_class_change_in_progress(
+    schools, w, failed_year, raw_exception, app_conn, lock_wait
+):
+    a = schools[0]
+    insert = lambda: refusal(a, lambda: raw_exception("an"))  # noqa: E731
+    ids = [TODAY - DAY, w["an"].pk]
+    assert behind(app_conn, lock_wait, a, END_SQL, ids, insert) == EARLY
+
+
+def test_after_a_move_inside_the_term_the_new_class_excepts_the_year(
+    schools, w, failed_year, lock, board_member, except_, raw_exception, rows, refused,
+    call, client_of,
+):  # fmt: skip
+    a = schools[0]
+    with school_scope(a.pk):
+        move(a, w, "an")
+    lock("hk2", "7B")
+    response = except_()  # 7A, which wrote the rating
+    assert (response.status_code, response.json()) == (400, {"student": ["year_not_failed"]})
+    refused(EARLY, a, lambda: raw_exception("an"))
+    assert except_(klass="7B").status_code == 201
+    assert rows("hk2", who=BOARD)["An"]["year"] is None
+    year = rows("hk2", "7B", who=BOARD)["An"]["year"]
+    assert (year["level"], year["exception"]["level"]) == ("pass", "pass")
+    # 7A's rating is the one that counts for 7B's list of the unrated too (Binh is left)
+    response = call(client_of(BOARD), "get", f"semester-locks/?term={w['hk2'].pk}")
+    assert {e["class_name"]: e["unrated"] for e in response.json()}["7B"] == 1
+
+
+def test_a_student_who_left_before_the_term_ended_takes_no_exception(
+    schools, w, failed_year, board_member, except_, raw_exception, rows, refused
+):
+    a = schools[0]
+    with school_scope(a.pk):
+        Enrollment.objects.filter(student=w["an"]).update(
+            valid_to=TODAY - DAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
+        )
+    response = except_()
+    assert (response.status_code, response.json()) == (400, {"student": ["year_not_failed"]})
+    refused(EARLY, a, lambda: raw_exception("an"))
+    assert rows("hk2")["An"]["year"] is None
+    with school_scope(a.pk):  # the term was over before they left: the summer case
+        Term.objects.filter(pk=w["hk2"].pk).update(ends_on=TODAY - 2 * DAY)
+    assert except_().status_code == 201
+
+
+def test_an_exception_needs_a_year_the_table_fails(
+    schools, w, semester_two, rated, lock, board_member, except_
+):
+    rated("an", "fail", term="hk2")  # no semester 1: the year is missing, not Chưa đạt
+    lock("hk2")
+    response = except_()
+    assert (response.status_code, response.json()) == (400, {"student": ["year_not_failed"]})
+
+
+def test_a_year_without_two_terms_takes_no_exception(
+    schools, w, semester_two, rated, lock, board_member, except_
+):
+    a = schools[0]
+    with school_scope(a.pk):
+        Term.objects.filter(pk=w["hk2"].pk).update(ends_on=TODAY - DAY)
+        w["hk3"] = Term.objects.create(
+            school=a,
+            school_year=w["year"],
+            name="HK III",
+            starts_on=TODAY,
+            ends_on=w["year"].ends_on,
+        )
+    rated("an", "fail")
+    rated("an", "fail", term="hk3")
+    lock("hk3")
+    response = except_()
+    assert (response.status_code, response.json()) == (400, {"student": ["year_not_failed"]})
+
+
+def test_an_exception_older_than_the_rating_no_longer_applies(
+    schools, w, failed_year, rated, lock, unlock, board_member, except_, rows
+):
+    assert except_().status_code == 201
+    unlock("hk2")
+    rated("an", "good", term="hk2")
+    rated("an", "fail", term="hk2")
+    lock("hk2")
+    year = rows("hk2")["An"]["year"]
+    assert (year["level"], year["exception"]) == ("fail", None)
+    assert except_().status_code == 201  # entered again, after that rating
+    assert rows("hk2")["An"]["year"]["level"] == "pass"
+
+
+def test_after_a_class_change_the_new_class_carries_an_arrivals_semester_1(
+    schools, w, semester_two, homeroom_7b, lock, raw, rated, refused, put, row, rows
+):
+    a = schools[0]
+    lock("hk1")
+    with school_scope(a.pk):
+        move(a, w, "eve")  # arrived in 7A, now in 7B
+    refused(NOT_IN_CLASS, a, lambda: raw("eve", carried=True))
+    response = put(row("eve", carried_term="hk1"), term="hk2")
+    assert response.json() == {"ratings": [{"student": w["eve"].pk, "code": "not_arrived"}]}
+    assert rows("hk2")["Eve"]["first_semester"]["can_carry"] is False
+    new = {"klass": "7B", "who": homeroom_7b}
+    assert rows("hk2", **new)["Eve"]["first_semester"]["can_carry"] is True
+    response = put(row("eve", carried_term="hk1"), term="hk2", **new)
+    assert response.status_code == 200, response.content
+    lock("hk2", "7A")  # the old class's lock does not decide
+    rated("eve", "fair", klass="7B", carried=True)
+    lock("hk2", "7B")
+    refused("conductrating_semester_open", a, lambda: raw("eve", klass="7B", carried=True))
+    refused(NOT_IN_CLASS, a, lambda: raw("eve", carried=True))
