@@ -1,0 +1,47 @@
+# Phase 2, slice 2: Qualities and competencies
+
+Slice 2 of `docs/phase-2.md`. Standing rules as slice 1; Circular 27/2020 Art. 5.1.b, 7.2 (`docs/research/assessment-regulations.md`, "Primary"). Builds on slice 1 and copies the pattern of conduct (`docs/slices/1b-slice-3.md` with its review fixes: the class that decides is the student's class on D = the earlier of today and the term's last day).
+
+Two parts, each committed on its own: **Part A, backend**, then **Part B, frontend**.
+
+Done when a homeroom teacher rates a class at a checkpoint, a subject teacher is refused, a locked semester takes no change, and the lock warns of students not rated.
+
+## Terms (`GLOSSARY.md`)
+
+- **Quality** (phẩm chất), **Competency** (năng lực): what a Primary student is rated on beside the subjects: five qualities, three general and seven specific competencies, each Tốt, Đạt or Cần cố gắng at a checkpoint, with one comment for the qualities and one for the competencies.
+
+## Rules as data (in the Primary profile, in place, idempotent, reversible)
+
+`traits`: ordered list of {code, group (`quality`, `general_competency`, `specific_competency`), name}: patriotism (Yêu nước), kindness (Nhân ái), diligence (Chăm chỉ), honesty (Trung thực), responsibility (Trách nhiệm); autonomy (Tự chủ và tự học), communication (Giao tiếp và hợp tác), problem_solving (Giải quyết vấn đề và sáng tạo); language (Ngôn ngữ), numeracy (Tính toán), science (Khoa học), technology (Công nghệ), informatics (Tin học), aesthetics (Thẩm mĩ), physical (Thể chất). `trait_levels`: `good` Tốt, `met` Đạt, `needs_effort` Cần cố gắng. Whether technology and informatics are rated in Grades 1 and 2, which have no such subject, was not found: all fifteen are asked in every Grade (P8, default).
+
+## Model (app `grades`)
+
+- **`TraitRating`** (tenant, append-only: INSERT and SELECT): school_year, term, school_class, student, `checkpoint` (`mid_term`, `end_term`), `levels` (JSON object: trait code → level), `qualities_comment`, `competencies_comment` (≤ 1000, may be blank), rated_by, rated_at. The latest row by id per student x term x checkpoint is current. One row holds a student's whole checkpoint: it is entered and signed as one thing, and a partial one is allowed while the semester is open.
+- Trigger `traitrating_rules`: a Primary class; codes and levels are those of the profile version of the class; the student is in the class on D; the semester is not locked (class row FOR SHARE, as `conductrating_rules`). Every constraint has its name.
+- An arrival's earlier checkpoints are not entered: the previous School's record holds them. Slice 3 needs only the year's end.
+- **Audit**: INSERT, with levels, both comments and `student_id` hidden, as `ConductRating` hides its own (check what it hides and match it).
+
+## Permissions
+
+New row **Rate qualities and competencies** (`traits.rate`): the cells of `conduct.rate`. Not `conduct.rate` itself, so that a School's documents can name each.
+
+## API (`/api/setup/traits/`)
+
+- `GET ?school_class=&term=&checkpoint=` (term optional, as `conduct/`): class_name, term, terms, checkpoint, `traits`, `levels`, locked, can, and per student {id, name, left_on, rateable, rating {id, levels, comments, by_name, at} or null}.
+- `PUT`: rows {student, expected, levels, qualities_comment, competencies_comment}, all or nothing, `changed_meanwhile`, `not_in_class`, `semester_locked`.
+- `GET traits/history/?student=&term=&checkpoint=`: rows of this class, newest first.
+- `semester-locks/`: for a Primary class `unrated` counts the students in the class on D whose end-term rating lacks a trait. It warns and does not refuse, as conduct.
+
+## Screen (Part B)
+
+`/classes/$classId/traits`, **Phẩm chất và năng lực lớp 4A**: term and checkpoint pickers; one student at a time open (fifteen choices each do not fit one row): the list shows "15/15" or what is missing, opening a student shows the three groups with Tốt, Đạt, Cần cố gắng and the two comments. **Tất cả Tốt** and **Tất cả Đạt** fill the open student's empty traits only. Saving, drafts, conflicts, the lock and leaving as on the conduct page, with its code shared, not copied. Links from the teacher home and `/semester-locks`; the conduct and class results links do not show for a Primary class.
+
+## Checks
+
+1. `make check` green; new tests seen failing first.
+2. `test_traits.py`: the pattern of `test_conduct.py` (who may, in class, class change, leaving, lock and races, conflict, audit, RLS, query count), an unknown code and level by API and by INSERT, a partial row, a secondary class refused and a Primary class refused on `conduct/`.
+3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed.
+
+## Not in this slice
+
+The annual rating (slice 3); subject teachers' notes to the homeroom teacher; a student's or a peer's own assessment (Art. 6); Guardians (slice 5).
