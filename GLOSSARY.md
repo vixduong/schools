@@ -78,6 +78,10 @@ _Avoid_: Final grade, annual score
 The first-semester average of a student who arrived in semester 2, brought from the previous School as one Carried result per scored subject; the year average uses it when the student has no semester 1 gradebook here.
 _Avoid_: Imported average, transferred average
 
+**Semester lock**:
+The principal board's closing of one term for one class. While it holds, no gradebook of that class and term is opened or reopened and no conduct rating changes. It also closes the earlier terms of the same year for that class. Unlocking needs the duty that reopens gradebooks, and a reason.
+_Avoid_: Freeze, closing the term (a term itself is not closed), khóa sổ (in English text)
+
 **Assessment Profile**:
 The rules for how students in one Level are assessed: numeric scores with weights, achievement levels with comments, or developmental observation. Attached to a Level, never to a School as a whole.
 _Avoid_: Grading scheme, grading config

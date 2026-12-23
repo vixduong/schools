@@ -3,7 +3,15 @@ from rest_framework import serializers
 
 from schools.models import SchoolClass, Subject, Term
 
-from .models import CarriedResult, Gradebook, GradebookColumn, GradebookStep, ScoreEntry
+from .models import (
+    CarriedResult,
+    Gradebook,
+    GradebookColumn,
+    GradebookStep,
+    ScoreEntry,
+    SemesterLockStep,
+    SemesterSubjectState,
+)
 
 MAX_CELLS_PER_SAVE = 2000
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
@@ -175,6 +183,9 @@ class MissingColumnSerializer(serializers.Serializer):
     index = serializers.IntegerField()
 
 
+AVERAGE_STATES = ["final", "provisional", "missing", "left", "split", "unavailable"]
+
+
 class AverageSerializer(serializers.Serializer):
     """A semester or year average (`grades/averages.py`, never stored): `value` for a scored
     subject, `result` for a comment-only one, each only when `state` is `final` or
@@ -185,9 +196,7 @@ class AverageSerializer(serializers.Serializer):
         max_digits=3, decimal_places=1, allow_null=True, coerce_to_string=False
     )
     result = serializers.ChoiceField(choices=ScoreEntry.Result.choices, allow_null=True)
-    state = serializers.ChoiceField(
-        choices=["final", "provisional", "missing", "left", "split", "unavailable"]
-    )
+    state = serializers.ChoiceField(choices=AVERAGE_STATES)
     missing = MissingColumnSerializer(many=True)
     carried = serializers.BooleanField()
     reason = serializers.ChoiceField(
@@ -226,14 +235,16 @@ class StepSerializer(serializers.Serializer):
 
 class GradebookDetailSerializer(GradebookSerializer):
     """The grid: header, columns, and a row per student enrolled in the class during the term;
-    the workflow's `steps`, the `return_comment` of a draft whose latest step is a return, and
-    `can`, the steps this member may take now."""
+    the workflow's `steps`, the `return_comment` of a draft whose latest step is a return,
+    `can`, the steps this member may take now, and `semester_locked`, whether a semester lock
+    closes this term for the class (no reopen)."""
 
     profile_source = serializers.CharField()
     can_enter = serializers.BooleanField()
     steps = StepSerializer(many=True)
     return_comment = serializers.CharField(allow_null=True)
     can = serializers.ListField(child=serializers.ChoiceField(choices=GradebookStep.Action.choices))
+    semester_locked = serializers.BooleanField()
     columns = ColumnSerializer(many=True)
     students = RowSerializer(many=True)
 
@@ -245,6 +256,7 @@ class GradebookDetailSerializer(GradebookSerializer):
             "steps",
             "return_comment",
             "can",
+            "semester_locked",
             "columns",
             "students",
         ]
@@ -298,9 +310,9 @@ class EmptyCellSerializer(serializers.Serializer):
 
 
 class StepRefusedSerializer(serializers.Serializer):
-    """The 400 of a step: `status` (`wrong_state`, `own_submission`), `cells` (submit or approve:
-    each empty cell of a student still in the class), `comment` / `reason` (`required`, `too_long`),
-    `constraint` (a rule only the database holds)."""
+    """The 400 of a step: `status` (`wrong_state`, `own_submission`, `semester_locked`), `cells`
+    (submit or approve: each empty cell of a student still in the class), `comment` / `reason`
+    (`required`, `too_long`), `constraint` (a rule only the database holds)."""
 
     status = serializers.ListField(child=serializers.CharField(), required=False)
     cells = EmptyCellSerializer(many=True, required=False)
@@ -310,8 +322,8 @@ class StepRefusedSerializer(serializers.Serializer):
 
 
 class OpenRefusedSerializer(serializers.Serializer):
-    """The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`),
-    `term` (`not_in_class_year`), `constraint`, or a field error of the body."""
+    """The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`,
+    `semester_locked`), `term` (`not_in_class_year`), `constraint`, or a field error of the body."""
 
     term = serializers.ListField(child=serializers.CharField(), required=False)
     subject = serializers.ListField(child=serializers.CharField(), required=False)
@@ -404,4 +416,68 @@ class TransferRefusedSerializer(serializers.Serializer):
     document = serializers.ListField(child=serializers.CharField(), required=False)
     results = CarriedErrorSerializer(many=True, required=False)
     gradebook = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class SemesterTermSerializer(serializers.Serializer):
+    """`GET semester-locks/?term=`."""
+
+    term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
+
+
+class LockSemesterSerializer(SemesterTermSerializer):
+    """`POST semester-locks/lock/`: the term and the class."""
+
+    school_class = serializers.PrimaryKeyRelatedField(
+        queryset=SchoolClass.objects.select_related("grade__level")
+    )
+
+
+class UnlockSemesterSerializer(LockSemesterSerializer, ReopenSerializer):
+    """`POST semester-locks/unlock/`: the reason is kept on the step."""
+
+
+class SemesterLockStepSerializer(serializers.Serializer):
+    """A lock or an unlock, oldest first. `reason` is an unlock's (blank for a lock)."""
+
+    action = serializers.ChoiceField(choices=SemesterLockStep.Action.choices)
+    by_name = serializers.CharField()
+    at = serializers.DateTimeField()
+    reason = serializers.CharField(allow_blank=True)
+
+
+class SemesterSubjectSerializer(serializers.Serializer):
+    """A subject of the class in the term; `draft`, `submitted` and `not_opened` block a lock."""
+
+    subject = serializers.IntegerField()
+    subject_name = serializers.CharField()
+    gradebook = serializers.IntegerField(allow_null=True)
+    state = serializers.ChoiceField(choices=SemesterSubjectState.choices)
+
+
+class SemesterLockSerializer(serializers.Serializer):
+    """A class in a term: `locked` by its own latest step, and `can`, the step this member may
+    take from there (not whether the gradebooks are ready)."""
+
+    school_class = serializers.IntegerField()
+    class_name = serializers.CharField()
+    locked = serializers.BooleanField()
+    steps = SemesterLockStepSerializer(many=True)
+    subjects = SemesterSubjectSerializer(many=True)
+    can = serializers.ListField(
+        child=serializers.ChoiceField(choices=SemesterLockStep.Action.choices)
+    )
+
+
+class SemesterRefusedSerializer(serializers.Serializer):
+    """The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,
+    `no_gradebook`, `earlier_term_open`, `later_term_locked`), `reason` (`required`,
+    `too_long`), `term` (`not_in_class_year`), `school_class` (`not_secondary`), a field error
+    of the body, or `constraint`."""
+
+    subjects = SemesterSubjectSerializer(many=True, required=False)
+    status = serializers.ListField(child=serializers.CharField(), required=False)
+    reason = serializers.ListField(child=serializers.CharField(), required=False)
+    term = serializers.ListField(child=serializers.CharField(), required=False)
+    school_class = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)

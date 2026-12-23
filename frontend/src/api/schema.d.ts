@@ -564,9 +564,10 @@ export interface paths {
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
          *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a
-         *     submit, a score in every cell (`cells`). The step is inserted and the database moves the
-         *     status (`gradebookstep_applies`); the API never writes `status`. Returns the detail.
+         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
+         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
+         *     never writes `status`. Returns the detail.
          */
         post: operations["setup_gradebooks_approve_create"];
         delete?: never;
@@ -646,9 +647,10 @@ export interface paths {
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
          *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a
-         *     submit, a score in every cell (`cells`). The step is inserted and the database moves the
-         *     status (`gradebookstep_applies`); the API never writes `status`. Returns the detail.
+         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
+         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
+         *     never writes `status`. Returns the detail.
          */
         post: operations["setup_gradebooks_reopen_create"];
         delete?: never;
@@ -669,9 +671,10 @@ export interface paths {
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
          *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a
-         *     submit, a score in every cell (`cells`). The step is inserted and the database moves the
-         *     status (`gradebookstep_applies`); the API never writes `status`. Returns the detail.
+         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
+         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
+         *     never writes `status`. Returns the detail.
          */
         post: operations["setup_gradebooks_return_create"];
         delete?: never;
@@ -749,9 +752,10 @@ export interface paths {
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
          *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a
-         *     submit, a score in every cell (`cells`). The step is inserted and the database moves the
-         *     status (`gradebookstep_applies`); the API never writes `status`. Returns the detail.
+         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
+         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
+         *     never writes `status`. Returns the detail.
          */
         post: operations["setup_gradebooks_submit_create"];
         delete?: never;
@@ -772,9 +776,10 @@ export interface paths {
         /**
          * @description One step of the workflow (the five subclasses below): the member's matrix action first
          *     (403), the comment or reason (400 `required`), then, with the gradebook locked, the status it
-         *     starts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a
-         *     submit, a score in every cell (`cells`). The step is inserted and the database moves the
-         *     status (`gradebookstep_applies`); the API never writes `status`. Returns the detail.
+         *     starts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of
+         *     one's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).
+         *     The step is inserted and the database moves the status (`gradebookstep_applies`); the API
+         *     never writes `status`. Returns the detail.
          */
         post: operations["setup_gradebooks_withdraw_create"];
         delete?: never;
@@ -1670,6 +1675,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/semester-locks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every Lower or Upper Secondary class of the term's year, by name. */
+        get: operations["setup_semester_locks_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/semester-locks/lock/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A lock or an unlock: the member's matrix action on the class first (403), then the step,
+         *     which the database accepts or refuses by name. Returns the class's entry.
+         */
+        post: operations["setup_semester_locks_lock_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/semester-locks/unlock/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A lock or an unlock: the member's matrix action on the class first (403), then the step,
+         *     which the database accepts or refuses by name. Returns the class's entry.
+         */
+        post: operations["setup_semester_locks_unlock_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/students/": {
         parameters: {
             query?: never;
@@ -2508,8 +2570,9 @@ export interface components {
         };
         /**
          * @description The grid: header, columns, and a row per student enrolled in the class during the term;
-         *     the workflow's `steps`, the `return_comment` of a draft whose latest step is a return, and
-         *     `can`, the steps this member may take now.
+         *     the workflow's `steps`, the `return_comment` of a draft whose latest step is a return,
+         *     `can`, the steps this member may take now, and `semester_locked`, whether a semester lock
+         *     closes this term for the class (no reopen).
          */
         GradebookDetail: {
             readonly id: number;
@@ -2529,6 +2592,7 @@ export interface components {
             steps: components["schemas"]["Step"][];
             return_comment: string | null;
             can: components["schemas"]["GradebookStepActionEnum"][];
+            semester_locked: boolean;
             columns: components["schemas"]["Column"][];
             students: components["schemas"]["Row"][];
         };
@@ -2749,6 +2813,11 @@ export interface components {
          * @enum {string}
          */
         LevelKindEnum: "preschool" | "primary" | "lower_secondary" | "upper_secondary";
+        /** @description `POST semester-locks/lock/`: the term and the class. */
+        LockSemester: {
+            term: number;
+            school_class: number;
+        };
         Login: {
             identifier: string;
             password: string;
@@ -2834,8 +2903,8 @@ export interface components {
             school_class: number;
         };
         /**
-         * @description The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`),
-         *     `term` (`not_in_class_year`), `constraint`, or a field error of the body.
+         * @description The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`,
+         *     `semester_locked`), `term` (`not_in_class_year`), `constraint`, or a field error of the body.
          */
         OpenRefused: {
             term?: string[];
@@ -3333,6 +3402,64 @@ export interface components {
             ends_on: string;
         };
         /**
+         * @description A class in a term: `locked` by its own latest step, and `can`, the step this member may
+         *     take from there (not whether the gradebooks are ready).
+         */
+        SemesterLock: {
+            school_class: number;
+            class_name: string;
+            locked: boolean;
+            steps: components["schemas"]["SemesterLockStep"][];
+            subjects: components["schemas"]["SemesterSubject"][];
+            can: components["schemas"]["SemesterLockActionEnum"][];
+        };
+        /**
+         * @description * `lock` - Lock
+         *     * `unlock` - Unlock
+         * @enum {string}
+         */
+        SemesterLockActionEnum: "lock" | "unlock";
+        /** @description A lock or an unlock, oldest first. `reason` is an unlock's (blank for a lock). */
+        SemesterLockStep: {
+            action: components["schemas"]["SemesterLockActionEnum"];
+            by_name: string;
+            /** Format: date-time */
+            at: string;
+            reason: string;
+        };
+        /**
+         * @description The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,
+         *     `no_gradebook`, `earlier_term_open`, `later_term_locked`), `reason` (`required`,
+         *     `too_long`), `term` (`not_in_class_year`), `school_class` (`not_secondary`), a field error
+         *     of the body, or `constraint`.
+         */
+        SemesterRefused: {
+            subjects?: components["schemas"]["SemesterSubject"][];
+            status?: string[];
+            reason?: string[];
+            term?: string[];
+            school_class?: string[];
+            constraint?: string[];
+        };
+        /** @description A subject of the class in the term; `draft`, `submitted` and `not_opened` block a lock. */
+        SemesterSubject: {
+            subject: number;
+            subject_name: string;
+            gradebook: number | null;
+            state: components["schemas"]["SemesterSubjectStateEnum"];
+        };
+        /**
+         * @description * `approved` - Approved
+         *     * `draft` - Draft
+         *     * `submitted` - Submitted
+         *     * `not_opened` - Not Opened
+         *     * `unused` - Unused
+         *     * `not_taught` - Not Taught
+         *     * `no_load` - No Load
+         * @enum {string}
+         */
+        SemesterSubjectStateEnum: "approved" | "draft" | "submitted" | "not_opened" | "unused" | "not_taught" | "no_load";
+        /**
          * @description `POST leave-requests/`: the days are whole days from today (the student is checked by the
          *     view, which authorised on them).
          */
@@ -3448,9 +3575,9 @@ export interface components {
             comment: string;
         };
         /**
-         * @description The 400 of a step: `status` (`wrong_state`, `own_submission`), `cells` (submit or approve:
-         *     each empty cell of a student still in the class), `comment` / `reason` (`required`, `too_long`),
-         *     `constraint` (a rule only the database holds).
+         * @description The 400 of a step: `status` (`wrong_state`, `own_submission`, `semester_locked`), `cells`
+         *     (submit or approve: each empty cell of a student still in the class), `comment` / `reason`
+         *     (`required`, `too_long`), `constraint` (a rule only the database holds).
          */
         StepRefused: {
             status?: string[];
@@ -3641,6 +3768,12 @@ export interface components {
             results?: components["schemas"]["CarriedError"][];
             gradebook?: string[];
             constraint?: string[];
+        };
+        /** @description `POST semester-locks/unlock/`: the reason is kept on the step. */
+        UnlockSemester: {
+            term: number;
+            school_class: number;
+            reason: string;
         };
     };
     responses: never;
@@ -6189,6 +6322,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchoolYear"];
+                };
+            };
+        };
+    };
+    setup_semester_locks_list: {
+        parameters: {
+            query: {
+                term: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemesterLock"][];
+                };
+            };
+        };
+    };
+    setup_semester_locks_lock_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LockSemester"];
+                "application/x-www-form-urlencoded": components["schemas"]["LockSemester"];
+                "multipart/form-data": components["schemas"]["LockSemester"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemesterLock"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemesterRefused"];
+                };
+            };
+        };
+    };
+    setup_semester_locks_unlock_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlockSemester"];
+                "application/x-www-form-urlencoded": components["schemas"]["UnlockSemester"];
+                "multipart/form-data": components["schemas"]["UnlockSemester"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemesterLock"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemesterRefused"];
                 };
             };
         };

@@ -1581,7 +1581,7 @@
         "/api/setup/gradebooks/{id}/approve/": {
             "post": {
                 "operationId": "setup_gradebooks_approve_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a\nsubmit, a score in every cell (`cells`). The step is inserted and the database moves the\nstatus (`gradebookstep_applies`); the API never writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1802,7 +1802,7 @@
         "/api/setup/gradebooks/{id}/reopen/": {
             "post": {
                 "operationId": "setup_gradebooks_reopen_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a\nsubmit, a score in every cell (`cells`). The step is inserted and the database moves the\nstatus (`gradebookstep_applies`); the API never writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1868,7 +1868,7 @@
         "/api/setup/gradebooks/{id}/return/": {
             "post": {
                 "operationId": "setup_gradebooks_return_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a\nsubmit, a score in every cell (`cells`). The step is inserted and the database moves the\nstatus (`gradebookstep_applies`); the API never writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -2117,7 +2117,7 @@
         "/api/setup/gradebooks/{id}/submit/": {
             "post": {
                 "operationId": "setup_gradebooks_submit_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a\nsubmit, a score in every cell (`cells`). The step is inserted and the database moves the\nstatus (`gradebookstep_applies`); the API never writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -2163,7 +2163,7 @@
         "/api/setup/gradebooks/{id}/withdraw/": {
             "post": {
                 "operationId": "setup_gradebooks_withdraw_create",
-                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no review of one's own submission (`own_submission`) and, for a\nsubmit, a score in every cell (`cells`). The step is inserted and the database moves the\nstatus (`gradebookstep_applies`); the API never writes `status`. Returns the detail.",
+                "description": "One step of the workflow (the five subclasses below): the member's matrix action first\n(403), the comment or reason (400 `required`), then, with the gradebook locked, the status it\nstarts from (`wrong_state`), no reopen under a semester lock (`semester_locked`), no review of\none's own submission (`own_submission`) and, for a submit, a score in every cell (`cells`).\nThe step is inserted and the database moves the status (`gradebookstep_applies`); the API\nnever writes `status`. Returns the detail.",
                 "parameters": [
                     {
                         "in": "path",
@@ -4540,6 +4540,157 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/SchoolYear"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/semester-locks/": {
+            "get": {
+                "operationId": "setup_semester_locks_list",
+                "description": "Every Lower or Upper Secondary class of the term's year, by name.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "term",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/SemesterLock"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/semester-locks/lock/": {
+            "post": {
+                "operationId": "setup_semester_locks_lock_create",
+                "description": "A lock or an unlock: the member's matrix action on the class first (403), then the step,\nwhich the database accepts or refuses by name. Returns the class's entry.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LockSemester"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LockSemester"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LockSemester"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SemesterLock"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SemesterRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/semester-locks/unlock/": {
+            "post": {
+                "operationId": "setup_semester_locks_unlock_create",
+                "description": "A lock or an unlock: the member's matrix action on the class first (403), then the step,\nwhich the database accepts or refuses by name. Returns the class's entry.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UnlockSemester"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UnlockSemester"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UnlockSemester"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SemesterLock"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SemesterRefused"
                                 }
                             }
                         },
@@ -7093,7 +7244,7 @@
             },
             "GradebookDetail": {
                 "type": "object",
-                "description": "The grid: header, columns, and a row per student enrolled in the class during the term;\nthe workflow's `steps`, the `return_comment` of a draft whose latest step is a return, and\n`can`, the steps this member may take now.",
+                "description": "The grid: header, columns, and a row per student enrolled in the class during the term;\nthe workflow's `steps`, the `return_comment` of a draft whose latest step is a return,\n`can`, the steps this member may take now, and `semester_locked`, whether a semester lock\ncloses this term for the class (no reopen).",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -7167,6 +7318,9 @@
                             "$ref": "#/components/schemas/GradebookStepActionEnum"
                         }
                     },
+                    "semester_locked": {
+                        "type": "boolean"
+                    },
                     "columns": {
                         "type": "array",
                         "items": {
@@ -7192,6 +7346,7 @@
                     "return_comment",
                     "school_class",
                     "school_year",
+                    "semester_locked",
                     "status",
                     "steps",
                     "students",
@@ -7755,6 +7910,22 @@
                 "type": "string",
                 "description": "* `preschool` - Preschool\n* `primary` - Primary\n* `lower_secondary` - Lower Secondary\n* `upper_secondary` - Upper Secondary"
             },
+            "LockSemester": {
+                "type": "object",
+                "description": "`POST semester-locks/lock/`: the term and the class.",
+                "properties": {
+                    "term": {
+                        "type": "integer"
+                    },
+                    "school_class": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "school_class",
+                    "term"
+                ]
+            },
             "Login": {
                 "type": "object",
                 "properties": {
@@ -8080,7 +8251,7 @@
             },
             "OpenRefused": {
                 "type": "object",
-                "description": "The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`),\n`term` (`not_in_class_year`), `constraint`, or a field error of the body.",
+                "description": "The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`,\n`semester_locked`), `term` (`not_in_class_year`), `constraint`, or a field error of the body.",
                 "properties": {
                     "term": {
                         "type": "array",
@@ -9341,6 +9512,160 @@
                     "starts_on"
                 ]
             },
+            "SemesterLock": {
+                "type": "object",
+                "description": "A class in a term: `locked` by its own latest step, and `can`, the step this member may\ntake from there (not whether the gradebooks are ready).",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SemesterLockStep"
+                        }
+                    },
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SemesterSubject"
+                        }
+                    },
+                    "can": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SemesterLockActionEnum"
+                        }
+                    }
+                },
+                "required": [
+                    "can",
+                    "class_name",
+                    "locked",
+                    "school_class",
+                    "steps",
+                    "subjects"
+                ]
+            },
+            "SemesterLockActionEnum": {
+                "enum": [
+                    "lock",
+                    "unlock"
+                ],
+                "type": "string",
+                "description": "* `lock` - Lock\n* `unlock` - Unlock"
+            },
+            "SemesterLockStep": {
+                "type": "object",
+                "description": "A lock or an unlock, oldest first. `reason` is an unlock's (blank for a lock).",
+                "properties": {
+                    "action": {
+                        "$ref": "#/components/schemas/SemesterLockActionEnum"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "action",
+                    "at",
+                    "by_name",
+                    "reason"
+                ]
+            },
+            "SemesterRefused": {
+                "type": "object",
+                "description": "The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,\n`no_gradebook`, `earlier_term_open`, `later_term_locked`), `reason` (`required`,\n`too_long`), `term` (`not_in_class_year`), `school_class` (`not_secondary`), a field error\nof the body, or `constraint`.",
+                "properties": {
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SemesterSubject"
+                        }
+                    },
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "reason": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "term": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "SemesterSubject": {
+                "type": "object",
+                "description": "A subject of the class in the term; `draft`, `submitted` and `not_opened` block a lock.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "gradebook": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/SemesterSubjectStateEnum"
+                    }
+                },
+                "required": [
+                    "gradebook",
+                    "state",
+                    "subject",
+                    "subject_name"
+                ]
+            },
+            "SemesterSubjectStateEnum": {
+                "enum": [
+                    "approved",
+                    "draft",
+                    "submitted",
+                    "not_opened",
+                    "unused",
+                    "not_taught",
+                    "no_load"
+                ],
+                "type": "string",
+                "description": "* `approved` - Approved\n* `draft` - Draft\n* `submitted` - Submitted\n* `not_opened` - Not Opened\n* `unused` - Unused\n* `not_taught` - Not Taught\n* `no_load` - No Load"
+            },
             "SendLeaveRequest": {
                 "type": "object",
                 "description": "`POST leave-requests/`: the days are whole days from today (the student is checked by the\nview, which authorised on them).",
@@ -9679,7 +10004,7 @@
             },
             "StepRefused": {
                 "type": "object",
-                "description": "The 400 of a step: `status` (`wrong_state`, `own_submission`), `cells` (submit or approve:\neach empty cell of a student still in the class), `comment` / `reason` (`required`, `too_long`),\n`constraint` (a rule only the database holds).",
+                "description": "The 400 of a step: `status` (`wrong_state`, `own_submission`, `semester_locked`), `cells`\n(submit or approve: each empty cell of a student still in the class), `comment` / `reason`\n(`required`, `too_long`), `constraint` (a rule only the database holds).",
                 "properties": {
                     "status": {
                         "type": "array",
@@ -10246,6 +10571,27 @@
                         }
                     }
                 }
+            },
+            "UnlockSemester": {
+                "type": "object",
+                "description": "`POST semester-locks/unlock/`: the reason is kept on the step.",
+                "properties": {
+                    "term": {
+                        "type": "integer"
+                    },
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "reason",
+                    "school_class",
+                    "term"
+                ]
             }
         },
         "securitySchemes": {

@@ -150,6 +150,10 @@ SPECTACULAR_SETTINGS = {
         "AttendanceStatusEnum": "timetable.models.AttendanceMark.Status",
         "GradebookStatusEnum": "grades.models.Gradebook.Status",
         "GradebookStepActionEnum": "grades.models.GradebookStep.Action",
+        "SemesterLockActionEnum": "grades.models.SemesterLockStep.Action",
+        # An average's `state` keeps its name beside the semester lock's.
+        "StateEnum": "grades.serializers.AVERAGE_STATES",
+        "SemesterSubjectStateEnum": "grades.models.SemesterSubjectState",
         # A carried result has the column kinds plus `previous_semester_average`.
         "ColumnKindEnum": "grades.models.GradebookColumn.Kind",
         "CarriedKindEnum": "grades.models.CarriedResult.Kind",

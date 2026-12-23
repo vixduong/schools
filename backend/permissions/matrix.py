@@ -177,6 +177,14 @@ MATRIX: dict[str, Row] = {
         "Reopen a locked gradebook (reason required, logged)",
         principal_board=W(S.SCHOOL, "named by School", duty=Duty.REOPEN_GRADEBOOKS),
     ),
+    "semester_lock": row(
+        "Lock a semester for a class",
+        principal_board=W(S.SCHOOL),
+    ),
+    "semester_unlock": row(
+        "Unlock a locked semester (reason required, logged)",
+        principal_board=W(S.SCHOOL, "named by School", duty=Duty.REOPEN_GRADEBOOKS),
+    ),
     "scores_view": row(
         "See scores",
         principal_board=R(S.SCHOOL, "all"),
@@ -287,6 +295,8 @@ ACTIONS: dict[str, ActionDef] = {
     "carried_results.enter": _write("carried_results_enter"),
     "gradebook.review": _write("gradebook_review"),
     "gradebook.reopen": _write("gradebook_reopen"),
+    "semester.lock": _write("semester_lock"),
+    "semester.unlock": _write("semester_unlock"),
     "scores.view": _read("scores_view"),
     "conduct.rate": _write("conduct_rate"),
     "lessons.author": _write("lessons"),

@@ -16,8 +16,9 @@ DOC = Path(__file__).resolve().parents[3] / "docs" / "roles.md"
 PLANNED_ACTIONS = """school.configure accounts.manage guardian_invite.issue student_profile.view
 student_profile.view_sensitive attendance.take attendance.view leave_request.send
 leave_request.approve scores.enter carried_results.enter
-gradebook.review gradebook.reopen scores.view conduct.rate lessons.author lessons.view
-tests.author tests.publish_regular tests.approve_periodic tests.take tests.grade notices.send
+gradebook.review gradebook.reopen semester.lock semester.unlock scores.view conduct.rate
+lessons.author lessons.view tests.author tests.publish_regular tests.approve_periodic tests.take
+tests.grade notices.send
 report_card.sign_subject report_card.sign_class report_card.sign_principal
 ministry_reports.export support_access.grant audit.read""".split()
 
@@ -65,6 +66,7 @@ def test_cell_flags_follow_the_document_words():
             assert (cell.access is Access.NO) == (cell.scope is None), (key, role)
     assert {k for k, r in MATRIX.items() for c in r.cells.values() if c.duty} == {
         "gradebook_reopen",
+        "semester_unlock",
         "report_card_sign_principal",
     }
     assert all(row.cells[Role.OPERATOR].access is Access.NO for row in MATRIX.values())
@@ -185,8 +187,8 @@ def test_a_member_with_no_role_may_do_nothing(world):
 
 
 def test_named_duties_are_fed_by_the_principal_board_row(world):
-    """Reopening needs `can_reopen_gradebooks`; signing as principal needs `title = principal` or
-    `signs_for_principal`."""
+    """Reopening and unlocking need `can_reopen_gradebooks`; signing as principal needs
+    `title = principal` or `signs_for_principal`."""
     from permissions.tests.conftest import assign, make_member
 
     def board_actor(**fields):
@@ -211,4 +213,6 @@ def test_named_duties_are_fed_by_the_principal_board_row(world):
     for name, (fields, reopens, signs) in cases.items():
         actor = board_actor(**fields)
         assert can(actor, "gradebook.reopen", school) is reopens, name
+        assert can(actor, "semester.unlock", school) is reopens, name
+        assert can(actor, "semester.lock", school), name
         assert can(actor, "report_card.sign_principal", school) is signs, name

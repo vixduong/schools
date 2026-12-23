@@ -76,3 +76,10 @@ Two rows after "Reopen a locked gradebook" in `docs/roles.md` and `matrix.py`, w
 - Locking many classes at once; a deadline; notifying anyone.
 - A student who changed class between the semesters: unlocking the old class's semester 1 stays possible while the new class's semester 2 is locked. Results are frozen per student at issue (slice 6).
 - A gradebook with scores of a subject the class does not take: it blocks until it is approved.
+
+## Deviations (Part A)
+
+- A `submitted` gradebook blocks a lock also when its subject is not expected and it holds no score entry (an empty class, or carried results only): the table names no state for it.
+- **Open, for the owner**: "every other step starts from a state a locked semester cannot hold" is not true. An `unused` draft, and a draft with no score entry in an earlier term that a later term's lock closed, can still take scores, be submitted and be approved. Part A guards opening and reopening only, as stated above.
+- `earlier_term_open` and `later_term_locked` read the other term's own latest step (SQL `semester_own_lock`); a later term is one that starts after this one ends.
+- `POST gradebooks/` under a lock still returns a gradebook that already exists (200); only a new one is refused. A request that meets a lock being committed gets `{"constraint": [...]}` with the guard's name instead of `semester_locked`.

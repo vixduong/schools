@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import connection, models
 from django.db.models import Func, Q
 from django.utils import timezone
 
@@ -196,6 +196,76 @@ class GradebookStep(TenantModel):
 
     def __str__(self):
         return f"{self.gradebook_id}: {self.action}"
+
+
+class SemesterLockStep(TenantModel):
+    """One lock or unlock of a term for a class (GLOSSARY "Semester lock"). Append-only: the app
+    role has INSERT and SELECT only. The state is the latest step by id; no status is stored. The
+    rules are the trigger `semesterlockstep_rules`: a lock and an unlock take turns
+    (`semesterlockstep_in_turn`), a lock waits for every subject of `semester_subjects`
+    (`semesterlockstep_gradebooks_approved`) and for the earlier terms
+    (`semesterlockstep_earlier_term_open`), an unlock for the later ones
+    (`semesterlockstep_later_term_locked`). The term and the class belong to `school_year`. The
+    reason of an unlock is hidden from the audit log, as `GradebookStep.comment`."""
+
+    class Action(models.TextChoices):
+        LOCK = "lock"
+        UNLOCK = "unlock"
+
+    school_year = models.ForeignKey(
+        "schools.SchoolYear", on_delete=models.PROTECT, db_constraint=False
+    )
+    term = models.ForeignKey("schools.Term", on_delete=models.PROTECT, db_constraint=False)
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False
+    )
+    action = models.CharField(max_length=10, choices=Action)
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(db_default=Func(function="now", output_field=models.DateTimeField()))
+    reason = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="semesterlockstep_school_id_key"),
+            models.CheckConstraint(
+                condition=Q(action__in=["lock", "unlock"]),
+                name="semesterlockstep_action_is_known",
+            ),
+            models.CheckConstraint(
+                condition=(Q(action="unlock") & ~Q(reason__regex=r"^\s*$"))
+                | (Q(action="lock") & Q(reason="")),
+                name="semesterlockstep_reason_when_needed",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["school", "school_class", "term", "id"], name="semesterlockstep_term"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.school_class_id}/{self.term_id}: {self.action}"
+
+
+class SemesterSubjectState(models.TextChoices):
+    """A subject of a class in a term, as a semester lock sees it (SQL `semester_subjects`)."""
+
+    APPROVED = "approved"
+    DRAFT = "draft"
+    SUBMITTED = "submitted"
+    NOT_OPENED = "not_opened"
+    UNUSED = "unused"
+    NOT_TAUGHT = "not_taught"
+    NO_LOAD = "no_load"
+
+
+def semester_is_locked(school_id, class_id, term_id) -> bool:
+    """The term, or a later term of its year, is locked for the class (SQL, migration 0007)."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT semester_is_locked(%s, %s, %s)", [school_id, class_id, term_id])
+        return cursor.fetchone()[0]
 
 
 def transfer_path(instance, filename):

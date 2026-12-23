@@ -45,6 +45,7 @@ function BOOK(students: object[], over: Record<string, unknown> = {}) {
     can_enter: false,
     steps: [],
     return_comment: null,
+    semester_locked: false,
     can: [],
     columns: [
       { id: 1, kind: "regular", index: 1, released_at: null },
