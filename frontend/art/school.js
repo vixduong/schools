@@ -971,22 +971,44 @@ function land(g) {
   building(g);
   tufts(g, -10, 840, 446, 0.6, 46);
   tufts(g, 970, 1110, 446, 0.6, 14);
-  // Shade of the trunk and the ring.
+  // One shade for trunk and crown; dapple puts the moving light in it.
   wash(
     g,
     [
       [590, 640],
       [760, 640],
-      [700, 720],
-      [640, 790],
-      [540, 822],
-      [400, 800],
-      [500, 722],
+      [704, 716],
+      [664, 768],
+      [752, 786],
+      [780, 822],
+      [716, 866],
+      [560, 906],
+      [260, 922],
+      [-30, 916],
+      [-70, 850],
+      [-40, 792],
+      [90, 768],
+      [230, 778],
+      [350, 760],
+      [440, 768],
+      [506, 716],
     ],
-    { color: "#b9806c", a: 0.55, loose: 6, edge: 0.1, tint: ["#d09a72", "#9a7286"] },
+    { color: "#b9806c", a: 0.55, loose: 9, edge: 0.1, tint: ["#d09a72", "#9a7286"] },
   );
   // The drum stands in the yard, clear of the corridor.
-  castShadow(g, 1208, 560, 100, 84, [905, 395]);
+  wash(
+    g,
+    [
+      [1176, 561],
+      [1241, 560],
+      [1300, 582],
+      [1346, 606],
+      [1326, 622],
+      [1262, 604],
+      [1204, 580],
+    ],
+    { color: "#b07b6c", a: 0.62, loose: 2, edge: 0.12, tint: ["#c98f6a", "#9a7286"] },
+  );
   g.save();
   g.translate(1208, 562);
   g.scale(0.84, 0.84);
@@ -1063,49 +1085,27 @@ const clump = (name) => (g) => {
   }
 };
 
-/** Shade of the crown, where the trunk's shadow ends, with the sun coming through the leaves. */
+/** What moves in the crown's shade: leaves past its rim, and patches of sun between them. */
 function dapple(g) {
-  const at = (q, k) => [350 + Math.cos(q) * 420 * k, 838 + Math.sin(q) * 74 * k];
-  const shade = { color: "#b9806c", a: 0.55, edge: 0.1, tint: ["#d09a72", "#9a7286"] };
-  wash(
-    g,
-    Array.from({ length: 30 }, (_, i) => at((i / 30) * Math.PI * 2, rnd(0.8, 1.02))),
-    { ...shade, loose: 9 },
-  );
-  const leaf = (x, y, r) => {
-    g.beginPath();
-    g.ellipse(x, y, r, r * 0.36, rnd(-0.35, 0.35), 0, 7);
-    g.fill();
+  const at = (k) => {
+    const q = rnd(Math.PI * 2);
+    return [350 + Math.cos(q) * 420 * k, 842 + Math.sin(q) * 72 * k];
   };
-  // Where the trunk's shadow (in land) comes in, one shade and not two.
-  g.globalCompositeOperation = "destination-out";
-  g.filter = "blur(5px)";
-  g.beginPath();
-  for (const p of [
-    [500, 722],
-    [700, 720],
-    [640, 790],
-    [540, 822],
-    [400, 800],
-  ])
-    g.lineTo(...p);
-  g.fill();
-  g.filter = "none";
-  g.globalCompositeOperation = "source-over";
-  // Single leaves past the rim, then holes of light, thickest toward it.
-  g.fillStyle = "#b9806c";
-  g.globalAlpha = 0.45;
-  for (let i = 0; i < 90; i++) leaf(...at(rnd(Math.PI * 2), rnd(1, 1.13)), rnd(5, 13));
-  g.globalCompositeOperation = "destination-out";
-  for (let i = 0; i < 46; i++) {
-    const [x, y] = at(rnd(Math.PI * 2), Math.sqrt(rnd(0.08, 1)));
-    for (let j = 0; j < 7; j++) {
-      g.globalAlpha = rnd(0.6, 1);
-      leaf(x + rnd(-34, 34), y + rnd(-9, 9), rnd(5, 15));
-    }
+  // Blots seen at the slant of the ground.
+  const blot = ([x, y], r, color, alpha) => {
+    g.save();
+    g.translate(x, y);
+    g.scale(1, 0.36);
+    dab(g, 0, 0, r, color, alpha, 1);
+    g.restore();
+  };
+  for (let i = 0; i < 70; i++) blot(at(rnd(1, 1.12)), rnd(5, 14), "#b9806c", 0.45);
+  for (let i = 0; i < 44; i++) {
+    const [x, y] = at(Math.sqrt(rnd(0.1, 0.95)));
+    if (y > 854) continue; // the grass in front stays unlit
+    for (let j = 0; j < 5; j++)
+      blot([x + rnd(-26, 26), y + rnd(-7, 7)], rnd(6, 24), "#fbe3a8", rnd(0.45, 0.8));
   }
-  g.globalAlpha = 1;
-  g.globalCompositeOperation = "source-over";
 }
 
 function branch(g) {
@@ -1223,7 +1223,6 @@ const shadows = (g) => {
     { color: "#a9747a", a: 0.6, sharp: true, edge: 0.1 },
   );
   for (const [x, y, h, w] of [
-    [1030, 578, 210, 24],
     [1115, 792, 230, 92],
     [1300, 742, 210, 84],
     [1412, 640, 150, 48],

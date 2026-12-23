@@ -125,13 +125,19 @@ function hand(g, x, y, { k = 1, turn = 0, thumb = 1 } = {}) {
   ]) {
     g.strokeStyle = color;
     for (const [x0, y0, x1, y1, w] of lines) {
-      g.lineWidth = w + grow;
+      g.lineWidth = w + (grow && grow + rnd(-0.8, 0.8));
       g.beginPath();
       g.moveTo(x0 * thumb, y0);
       g.lineTo(x1 * thumb, y1);
       g.stroke();
     }
   }
+  // Skin runs on into the arm, so no line closes the wrist.
+  g.lineWidth = 10.5;
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(0, 11);
+  g.stroke();
   dab(g, 0, -3, 4.5, "#f2b48c", 0.45, 0.7);
   g.restore();
 }
@@ -751,6 +757,15 @@ export function teacher(g, wave = 0) {
     ],
     { fill: SKIN, a: 0.8, w: 1.5, line: INK },
   );
+  for (const y of [-175, -172])
+    ink(
+      g,
+      [
+        [2, y],
+        [8, y + 0.5],
+      ],
+      { w: 1.2, ...LINE, dry: 0, wobble: 0.2 },
+    );
   // Hair falls behind the neck to one side.
   shape(
     g,
