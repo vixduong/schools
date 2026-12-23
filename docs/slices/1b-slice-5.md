@@ -1,0 +1,42 @@
+# Phase 1b, slice 5: Internal rating schemes
+
+Slice 5 of `docs/phase-1b.md`. Standing rules as slice 4; ADR 0007; `docs/roles.md`, "Least data". Builds on slice 4's `ratings.py` and class results.
+
+Two parts, each committed on its own: **Part A, backend**, then **Part B, frontend**.
+
+Done when a School admin defines a scheme and sees no result of it, the principal board and the class's homeroom teacher see each student's result beside the official rating, labelled as the School's own, and no scheme changes an official rating.
+
+## Terms (add to `GLOSSARY.md`)
+
+- **Internal rating scheme**: a School's own named set of levels (for awards or scholarships), worked out from the same averages and conduct as the official rating and shown beside it. Never on the report card or in a Ministry report.
+
+## Model (app `grades`)
+
+- **`RatingScheme`** (tenant): `name` (≤ 100), `period` (`semester`, `year`), `levels` (JSON), `is_active`, `created_by`, `created_at`. One active scheme per name (partial unique `ratingscheme_active_name_key`).
+- `levels`: 1 to 10, best first, each `{name, every_scored_at_least, scored_at_least: {subjects, score} | null, comment_subjects_not_passed_max, conduct_min}`, null for no condition, at least one condition per level. The shape of the profile's `learning_ratings`, so `ratings.py` evaluates both with one function; no lift. A student who meets no level has none.
+- **A scheme's content never changes**: the app role gets column-level `UPDATE (is_active)` and no DELETE; a change is "stop using it and create a new one", so a result shown last month stays explainable. Trigger `ratingscheme_levels_valid` checks the shape for every writer (scores 0 to 10 with one decimal, subjects 1 to 30, conduct one of the four levels, non-blank unique names).
+- **Audit**: INSERT and UPDATE, nothing hidden (a scheme is configuration, no student data).
+
+## Permissions
+
+Row after "Configure School": none new for defining (`school.configure`: School admin writes, principal board reads). New row after "Rate conduct": **See internal scheme results** (`internal_ratings.view`): 👁 principal board, 👁 own class for the homeroom teacher, ✘ others, the School admin included.
+
+## API (under `/api/setup/`)
+
+- `GET`/`POST rating-schemes/`, `PATCH rating-schemes/<id>/` `{is_active}`: `school.configure` (GET also `read=True`). Any other field in a PATCH: 400 `immutable`. Refused levels name the level and the field.
+- `GET class-results/` gains `schemes` ([{id, name, period}] active) and per student `internal` ([{scheme, level or null, state}]), only when the member holds `internal_ratings.view` on the class. Semester schemes use the term's averages and conduct, year schemes the year's (last term only). `insufficient` when the official rating is.
+
+## Screen (Part B)
+
+- `/setup/rating-schemes`, nav **Xếp loại nội bộ** (`school.configure`): the schemes with their conditions in words ("Mọi môn từ 7,0; ít nhất 6 môn từ 8,5; rèn luyện từ Khá"); a form to add one, level by level; **Ngừng dùng** asks first. The page says it shows the rules only, and that results are seen by the principal board and homeroom teachers.
+- `/classes/$classId/results`: one column per active scheme after the official ones, under a group heading **Nội bộ (của trường)**.
+
+## Checks
+
+1. `make check` green; new tests seen failing first.
+2. `test_rating_schemes.py`: shape refusals by API and by direct INSERT; immutability by grant; a duplicate active name; the admin gets 403 on class results; an official rating is the same with and without schemes; semester and year schemes; insufficient; RLS; query count.
+3. Frontend tests; screenshots at 375, 768 and desktop, light and dark, viewed.
+
+## Not in this slice
+
+An overall average across subjects or a class rank; conditions on named subjects or subject weights; schemes per Grade or Level; exports; showing internal results to Guardians or students; freezing them.

@@ -31,13 +31,17 @@ Settled by the owner (2026-11-26):
 - **Signing**: every personal and organisational signature goes through the School's signing provider (remote signing), not a recorded action in the app.
 - **Circular 89/2026** (in force 1 Dec 2026): the new rules apply to school years that start after that date; 2026-27 stays on the version in force on its first day, so no 1a model change. A 2027-28 profile version is added when the circular's text is read; before slice 1 starts, confirm the circular does not require mid-year application.
 
+Settled by the owner (2026-12-23):
+- **O3, re-assessment** (slice 4): summer re-assessment records and the conduct re-rating after discipline are not built; a failing verdict shows as "chờ xét lại".
+- **O5, who may consent to a transfer** (slice 8): a linked Guardian, or the student themself from the day they turn 18.
+- **O6, absence session** (slice 4): a session is a morning or an afternoon; it counts as an absence when every held period of it is marked absent (excused or not); a late mark does not count.
+
 To confirm with the owner before the slice that needs it:
+- **O6 against the circular**: Art. 12.1.c counts the 45 sessions "theo kế hoạch giáo dục 01 buổi/ngày". One value in the profile rules switches the mapping (`docs/slices/1b-slice-4.md`).
+- **O8, the one-step lift; O9, a class change inside a term; O10, a subject taught in one semester** (slice 4): defaults in `docs/slices/1b-slice-4.md`.
 - **O1, rounding** (slice 1): half-up to one decimal, as schema 1 already states, applied to each semester average once and then to the year average from the rounded semester averages. The research does not state the rule; confirm against the pilot School's current system.
 - **O7, carried score fills an empty cell** (slice 1): see `docs/slices/1b-slice-1.md`.
 - **O2, timing**: Circular 70/2026 has applied since 8 Oct 2026. If the pilot School must issue before slice 6 lands, it issues on paper for that term.
-- **O3, re-assessment** (slice 4): summer re-assessment records and the conduct re-rating after discipline are not built; a failing verdict shows as "chờ xét lại".
-- **O5, who may consent to a transfer** (slice 8): the Guardian only; a student of age is not an actor in 1b.
-- **O6, absence session** (slice 4): a session is a morning or an afternoon; it counts as an absence when every held period of it is marked absent (excused or not); a late mark does not count. The research says "one session per day" without a mapping.
 
 ## Unknowns the Ministry specs settle (ticket 12)
 
