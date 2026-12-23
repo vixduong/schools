@@ -830,3 +830,40 @@ test.each([
   expect(alert).toHaveTextContent(words);
   expect(alert).not.toHaveTextContent("chưa mất");
 });
+
+test("a term that fails to load keeps the class and the picker", async () => {
+  const { history } = await renderApp("/classes/5/conduct?term=1", (r) => {
+    const { pathname, searchParams } = new URL(r.url);
+    if (pathname === "/api/auth/me/") return { status: 200, body: BOARD };
+    if (pathname === "/api/setup/conduct/")
+      return searchParams.get("term") === "1"
+        ? { status: 200, body: SHEET({ term: 1 }) }
+        : { status: 500 };
+  });
+  await row("An");
+  history.push("/classes/5/conduct?term=2");
+  await screen.findByRole("alert", undefined, { timeout: 15_000 });
+  expect(screen.getByRole("heading", { name: "Rèn luyện lớp 7A" })).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Học kỳ" })).toHaveDisplayValue("HK II");
+}, 20_000); // the query retries before it gives up
+
+test("a refusal of rows an earlier save has since confirmed marks nothing", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const replies = [heldReply(), heldReply()];
+  let sent = 0;
+  const { history, writes } = await openConduct({ reply: () => replies[sent++]!.reply() });
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  fireEvent.click(save());
+  await waitFor(() => expect(writes).toHaveLength(1));
+  history.push("/notices");
+  await waitFor(() => expect(screen.queryByText("Bình")).not.toBeInTheDocument());
+  history.push("/classes/5/conduct");
+  fireEvent.click(await screen.findByRole("button", { name: "Khôi phục" }));
+  fireEvent.click(save());
+  await waitFor(() => expect(writes).toHaveLength(2));
+  replies[0]!.finish(BINH_SAVED());
+  await waitFor(() => expect(readDraft(KEY)).toBeNull());
+  replies[1]!.finish({ status: 400, body: { ratings: [{ student: 2, code: "conflict" }] } });
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Đã lưu"));
+  expect(await row("Bình")).not.toHaveTextContent("Đã có xếp loại mới hơn");
+});

@@ -67,7 +67,11 @@ function Screen() {
   const query = conductQuery(classId, asked);
   const sheet = useQuery({ ...query, placeholderData: keepPreviousData });
   // The class's name and terms stay while another term loads or fails to.
-  const known = sheet.data ?? queryClient.getQueryData(conductQuery(classId).queryKey);
+  const known =
+    sheet.data ??
+    queryClient
+      .getQueriesData<ConductSheet>({ queryKey: [...GRADEBOOK_KEY, "conduct", classId] })
+      .find(([, cached]) => cached)?.[1];
   const data = sheet.isPlaceholderData ? undefined : sheet.data;
   const terms = known?.terms ?? [];
   const term = terms.find((t) => t.id === (asked ?? known?.term));
@@ -222,6 +226,8 @@ function Sheet({
   const [refused, setRefused] = useState<number[] | null>(null);
   const [gone, setGone] = useState<string[]>([]);
   const rows = useRef(new Map<number, HTMLLIElement>());
+  const latest = useRef(edits);
+  latest.current = edits;
   const list = useRef<HTMLOListElement>(null);
   const goneNote = useRef<HTMLDivElement>(null);
   const names = useRef(new Map<number, string>()); // of every student the sheet has listed
@@ -362,8 +368,11 @@ function Sheet({
     },
     onError: (error) => {
       if (!(error instanceof RowsRefused)) return;
-      setProblems(Object.fromEntries(error.rows.map((r) => [r.student, r.code])));
-      setRefused(error.rows.map((r) => r.student));
+      // A row with nothing typed any more (an earlier save confirmed it) has nothing to mark.
+      const typed = studentsIn(latest.current);
+      const marked = error.rows.filter((r) => typed.has(r.student));
+      setProblems(Object.fromEntries(marked.map((r) => [r.student, r.code])));
+      setRefused(marked.length ? marked.map((r) => r.student) : null);
     },
     // Done or not, the sheet and the lock list are the server's word.
     onSettled: () => queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY }),
