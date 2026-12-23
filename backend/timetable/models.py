@@ -146,8 +146,9 @@ class AttendanceMark(TenantModel):
     date or student) and never delete one. Triggers `attendancemark_fits_entry` (the entry is in
     force on `on`, on its weekday), `attendancemark_student_enrolled` and
     `attendancemark_not_in_the_future` hold the cross-table rules, and
-    `timetableentry_keeps_its_attendance` stops an entry losing its marks; an update of a mark
-    dated before the day it is made is audited (all in the migrations)."""
+    `timetableentry_keeps_its_attendance` stops an entry losing its marks;
+    `attendancemark_report_card_open` keeps the absences a live report card counted; an update of a
+    mark dated before the day it is made is audited (all in the migrations)."""
 
     class Status(models.TextChoices):
         PRESENT = "present"

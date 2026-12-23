@@ -1,8 +1,9 @@
 """Report cards (docs/slices/1b-slice-6.md, Part A): the principal board makes a class's cards once
 the year is locked and revokes a wrong one; the class's homeroom teacher reads them. The database
-holds every rule (migration 0001); no view writes `status`."""
+holds every rule (migrations 0001 and 0002); no view writes `status`."""
 
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import GenericAPIView
@@ -14,7 +15,7 @@ from grades.models import semester_is_locked
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
-from schools.models import Enrollment, SchoolClass
+from schools.models import Enrollment, SchoolClass, SchoolYear, Term
 from schools.views import database_rules
 
 from . import serializers
@@ -26,13 +27,19 @@ def year_is_locked(klass, terms):
     return bool(terms) and semester_is_locked(klass.school_id, klass.pk, terms[-1].pk)
 
 
-def class_cards(request, klass, locked):
+def term_over(terms):
+    """The last day of the year's last term has come (the School's day)."""
+    return bool(terms) and timezone.localdate() >= terms[-1].ends_on
+
+
+def class_cards(request, klass, terms):
     """What `ClassCardsSerializer` shows, in a fixed number of queries."""
     manages = can(Actor.of(request), "report_card.manage", klass)
+    locked = year_is_locked(klass, terms)
     return {
         "class_name": klass.name,
         "locked": locked,
-        "can": [*(["make"] if locked else []), "revoke"] if manages else [],
+        "can": [*(["make"] if locked and term_over(terms) else []), "revoke"] if manages else [],
         "cards": ReportCard.objects.filter(school_class=klass)
         .select_related("student")
         .defer("snapshot")
@@ -55,14 +62,14 @@ class ReportCardsView(AskedMixin, GenericAPIView):
     def get(self, request):
         klass = self.asked(request)["school_class"]
         check_class(klass)
-        locked = year_is_locked(klass, year_terms(klass.school_year_id))
-        data = class_cards(request, klass, locked)
+        data = class_cards(request, klass, year_terms(klass.school_year_id))
         return Response(serializers.ClassCardsSerializer(data).data)
 
 
 class MakeReportCardsView(AskedMixin, GenericAPIView):
     """A card for each student in the class at the year's end whose year is final and who has none;
-    the others with a year that is not final are returned with the reason."""
+    the others with a year that is not final, or with a card of another class, are returned with the
+    reason."""
 
     permission_classes = [HasMembership, Can("report_card.manage", asked_class)]
     serializer_class = serializers.MadeCardsSerializer
@@ -83,26 +90,46 @@ class MakeReportCardsView(AskedMixin, GenericAPIView):
             school_year=klass.school_year_id, student_id__in=students
         ).values("school_class_id")
         with database_rules():
-            # Every class a value may come from, in the order of the trigger: makes, lock steps
-            # and conduct exceptions take turns, and what is read next is what they committed.
+            # The locks of the trigger, in its order. The year first: closing it takes it FOR
+            # UPDATE and then ends the enrollments a card holds.
+            list(
+                SchoolYear.objects.raw(
+                    "SELECT * FROM schools_schoolyear WHERE id = %s FOR KEY SHARE",
+                    [klass.school_year_id],
+                )
+            )
+            # Every class a value may come from: makes, lock steps, conduct exceptions and
+            # attendance take turns, and what is read next is what they committed.
             list(
                 SchoolClass.objects.select_for_update(no_key=True)
                 .filter(pk__in=classes)
                 .order_by("id")
             )
-            terms = year_terms(klass.school_year_id)
+            terms = list(
+                Term.objects.raw(
+                    "SELECT * FROM schools_term WHERE school_year_id = %s"
+                    " ORDER BY starts_on, id FOR SHARE",
+                    [klass.school_year_id],
+                )
+            )
+            if terms and not term_over(terms):
+                raise ValidationError({"status": ["term_running"]})
             if not year_is_locked(klass, terms):
                 raise ValidationError({"status": ["semester_open"]})
             cards = ReportCard.objects.filter(
                 school_year=klass.school_year_id, student_id__in=students
             ).order_by("id")
-            revoked, live = {}, set()
-            for pk, student, status in cards.values_list("id", "student_id", "status"):
+            revoked, done, elsewhere = {}, set(), {}
+            for pk, student, status, class_id, class_name in cards.values_list(
+                "id", "student_id", "status", "school_class_id", "school_class__name"
+            ):
                 if status == ReportCard.Status.REVOKED:
                     revoked[student] = pk  # the latest wins
-                else:
-                    live.add(student)
-            snapshots, not_made = class_snapshots(request, klass, terms, live)
+                elif class_id == klass.pk:
+                    done.add(student)
+                else:  # a class change dated back after the card was made
+                    elsewhere[student] = class_name
+            snapshots, not_made = class_snapshots(request, klass, terms, done, elsewhere)
             ReportCard.objects.bulk_create(
                 ReportCard(
                     school=request.school,
@@ -116,7 +143,7 @@ class MakeReportCardsView(AskedMixin, GenericAPIView):
                 )
                 for student, snapshot in snapshots.items()
             )
-        data = {**class_cards(request, klass, True), "not_made": not_made}
+        data = {**class_cards(request, klass, terms), "not_made": not_made}
         return Response(serializers.MadeCardsSerializer(data).data)
 
 

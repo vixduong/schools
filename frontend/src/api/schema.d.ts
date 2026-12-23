@@ -1608,7 +1608,8 @@ export interface paths {
         put?: never;
         /**
          * @description A card for each student in the class at the year's end whose year is final and who has none;
-         *     the others with a year that is not final are returned with the reason.
+         *     the others with a year that is not final, or with a card of another class, are returned with the
+         *     reason.
          */
         post: operations["setup_report_cards_make_create"];
         delete?: never;
@@ -2587,6 +2588,12 @@ export interface components {
             snapshot: components["schemas"]["Snapshot"];
             events?: components["schemas"]["CardEvent"][];
         };
+        /** @description A student whose report card, of the class `card_class`, keeps a term of this class locked. */
+        CardElsewhere: {
+            id: number;
+            name: string;
+            card_class: string;
+        };
         CardEvent: {
             readonly id: number;
             readonly kind: components["schemas"]["CardEventKindEnum"];
@@ -2607,9 +2614,10 @@ export interface components {
          */
         CardEventKindEnum: "made" | "issued" | "revoked" | "viewed" | "copy_issued";
         /**
-         * @description The 400 of making or revoking: `status` (`semester_open`: the year's last term is not
-         *     locked; `wrong_state`: already revoked), `school_class` (`not_secondary`), `reason`
-         *     (`required`, `too_long`), a field error of the body, or `constraint`.
+         * @description The 400 of making or revoking: `status` (`term_running`: the last day of the year's last term
+         *     has not come; `semester_open`: that term is not locked; `wrong_state`: already revoked),
+         *     `school_class` (`not_secondary`), `reason` (`required`, `too_long`), a field error of the body,
+         *     or `constraint`.
          */
         CardRefused: {
             status?: string[];
@@ -3449,14 +3457,16 @@ export interface components {
             name: string;
         };
         /**
-         * @description A student whose year is not final, so without a card. `reason`: the year's `learning` or
-         *     `conduct` is not final (each says why), the `rules` in force give no promotion or award, or
-         *     `first_semester_open`, semester 1 is not locked in the class they were in then.
+         * @description A student without a card. `reason`: the year's `learning` or `conduct` is not final (each
+         *     says why), the `rules` in force give no promotion or award, `first_semester_open`, semester 1
+         *     is not locked in the class they were in then, or `card_in_other_class`, a card of another class
+         *     (`card_class`) is not revoked.
          */
         NotMade: {
             id: number;
             name: string;
             reason: components["schemas"]["NotMadeReasonEnum"];
+            card_class?: string;
             learning: components["schemas"]["LearningRating"];
             conduct: components["schemas"]["YearConduct"];
         };
@@ -3465,9 +3475,10 @@ export interface components {
          *     * `conduct` - conduct
          *     * `rules` - rules
          *     * `first_semester_open` - first_semester_open
+         *     * `card_in_other_class` - card_in_other_class
          * @enum {string}
          */
-        NotMadeReasonEnum: "learning" | "conduct" | "rules" | "first_semester_open";
+        NotMadeReasonEnum: "learning" | "conduct" | "rules" | "first_semester_open" | "card_in_other_class";
         NoticeList: components["schemas"]["ReceivedNotice"] | components["schemas"]["SentNotice"];
         /** @enum {unknown} */
         NullEnum: null;
@@ -4120,12 +4131,14 @@ export interface components {
         /**
          * @description The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,
          *     `no_gradebook`, `earlier_term_open`, `later_term_locked`, `report_cards_live`: a report card
-         *     made from the term is not revoked), `reason` (`required`, `too_long`), `term`
+         *     made from the term is not revoked; `card_in_other_class`: only cards of other classes are, of
+         *     `students`), `reason` (`required`, `too_long`), `term`
          *     (`not_in_class_year`), `school_class` (`not_secondary`), a field error of the body, or
          *     `constraint`.
          */
         SemesterRefused: {
             subjects?: components["schemas"]["SemesterSubject"][];
+            students?: components["schemas"]["CardElsewhere"][];
             status?: string[];
             reason?: string[];
             term?: string[];

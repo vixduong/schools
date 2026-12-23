@@ -21,10 +21,11 @@ from grades.tests.conftest import (
 )
 from report_cards.models import CardEvent, ReportCard
 from report_cards.snapshot import sha256
-from schools.models import AssessmentProfileVersion, SchoolClass, Student
+from schools.models import AssessmentProfileVersion, SchoolClass, Student, Term
 from schools.tests.factories import make_student
 from tenancy.rls import school_scope
 from testing import B, enroll, owner_role, sign_in
+from timetable.models import AttendanceMark
 
 
 def number(average):
@@ -273,6 +274,101 @@ def test_making_again_makes_only_what_is_missing(schools, ready, made):
     assert made() == first
     with school_scope(schools[0].pk):
         assert ReportCard.objects.count() == 2
+
+
+def test_no_card_before_the_last_day_of_the_years_last_term(schools, ready, make, call, client_of):
+    with school_scope(schools[0].pk):
+        Term.objects.filter(pk=ready["hk2"].pk).update(ends_on=TODAY + DAY)
+    response = make()
+    assert (response.status_code, response.json()) == (400, {"status": ["term_running"]})
+    path = f"report-cards/?school_class={ready['7A'].pk}"
+    assert call(client_of(BOARD), "get", path).json()["can"] == ["revoke"]
+
+
+def test_a_card_of_the_class_a_student_was_moved_out_of_is_named(
+    r, ready, made, move, make_books, lock, make, reviewers, call, client_of
+):
+    made()
+    move("an", TODAY - 2 * DAY)  # the class change is dated back before the card
+    make_books("hk1", "hk2", klass="7B")
+    lock("hk1", "hk2", klass="7B")
+    body = make("7B").json()
+    assert body["cards"] == []
+    found = {n["name"]: (n["reason"], n.get("card_class")) for n in body["not_made"]}
+    assert found["An"] == ("card_in_other_class", "7A")
+    assert found["Binh"] == ("conduct", None)
+
+    boss = client_of("boss@example.com")
+    unlock = lambda klass: call(  # noqa: E731
+        boss,
+        "post",
+        "semester-locks/unlock/",
+        {"term": r["hk2"].pk, "school_class": r[klass].pk, "reason": "x"},
+    )
+    response = unlock("7B")
+    assert (response.status_code, response.json()) == (
+        400,
+        {
+            "status": ["card_in_other_class"],
+            "students": [{"id": r["an"].pk, "name": "An", "card_class": "7A"}],
+        },
+    )
+    assert unlock("7A").json() == {"status": ["report_cards_live"]}  # its own cards
+
+
+# --- what a live card keeps as it was ---------------------------------------------------------
+
+
+def test_a_sheet_that_would_change_a_cards_absences_is_refused_whole(
+    schools, r, ready, made, periods, raw_mark, call, client_of
+):
+    a, day = schools[0], TODAY - 7 * DAY
+    with school_scope(a.pk):
+        raw_mark("an", day, "absent_excused")
+    made()  # An and Bao; Dung, on that day's list, has none
+    teacher = client_of("t1@example.com")
+
+    def save(period=1, **statuses):
+        marks = [
+            {"student": r[name].pk, "status": status, "note": ""}
+            for name, status in statuses.items()
+        ]
+        path = f"attendance/{periods[period - 1].pk}/{day}/"
+        return call(teacher, "put", path, {"marks": marks})
+
+    response = save(an="present", bao="absent_unexcused", dung="present")
+    assert (response.status_code, response.json()) == (
+        400,
+        {
+            "constraint": ["attendancemark_report_card_open"],
+            "students": {"report_card": sorted([r["an"].pk, r["bao"].pk])},
+        },
+    )
+    with school_scope(a.pk):
+        assert [m.status for m in AttendanceMark.objects.all()] == ["absent_excused"]
+    response = save(an="absent_unexcused", bao="late", dung="absent_excused")
+    assert response.status_code == 200, response.content
+    # present in the next period beside that absence: the half-day would no longer count
+    response = save(period=2, an="present", bao="present", dung="present")
+    assert response.json()["students"] == {"report_card": [r["an"].pk]}
+
+
+def test_a_term_of_a_live_cards_year_is_not_moved_through_the_api(
+    ready, made, revoke, admin_a, call, client_of
+):
+    pk = [c["id"] for c in made().values()]
+    admin = client_of("admin-a@example.com")
+    path = f"terms/{ready['hk1'].pk}/"
+    moved = {"ends_on": str(TODAY - 11 * DAY)}
+    response = call(admin, "patch", path, moved)
+    assert (response.status_code, response.json()) == (
+        400,
+        {"constraint": ["term_report_cards_live"]},
+    )
+    assert call(admin, "patch", path, {"name": "Học kỳ I"}).status_code == 200
+    for card in pk:
+        revoke(card)
+    assert call(admin, "patch", path, moved).status_code == 200
 
 
 # --- revoke and re-issue ----------------------------------------------------------------------

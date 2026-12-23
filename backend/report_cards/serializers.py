@@ -151,15 +151,17 @@ class ClassCardsSerializer(serializers.Serializer):
 
 
 class NotMadeSerializer(serializers.Serializer):
-    """A student whose year is not final, so without a card. `reason`: the year's `learning` or
-    `conduct` is not final (each says why), the `rules` in force give no promotion or award, or
-    `first_semester_open`, semester 1 is not locked in the class they were in then."""
+    """A student without a card. `reason`: the year's `learning` or `conduct` is not final (each
+    says why), the `rules` in force give no promotion or award, `first_semester_open`, semester 1
+    is not locked in the class they were in then, or `card_in_other_class`, a card of another class
+    (`card_class`) is not revoked."""
 
     id = serializers.IntegerField()
     name = serializers.CharField()
     reason = serializers.ChoiceField(
-        choices=["learning", "conduct", "rules", "first_semester_open"]
+        choices=["learning", "conduct", "rules", "first_semester_open", "card_in_other_class"]
     )
+    card_class = serializers.CharField(required=False)
     learning = LearningRatingSerializer()
     conduct = YearConductSerializer()
 
@@ -169,9 +171,10 @@ class MadeCardsSerializer(ClassCardsSerializer):
 
 
 class CardRefusedSerializer(serializers.Serializer):
-    """The 400 of making or revoking: `status` (`semester_open`: the year's last term is not
-    locked; `wrong_state`: already revoked), `school_class` (`not_secondary`), `reason`
-    (`required`, `too_long`), a field error of the body, or `constraint`."""
+    """The 400 of making or revoking: `status` (`term_running`: the last day of the year's last term
+    has not come; `semester_open`: that term is not locked; `wrong_state`: already revoked),
+    `school_class` (`not_secondary`), `reason` (`required`, `too_long`), a field error of the body,
+    or `constraint`."""
 
     status = serializers.ListField(child=serializers.CharField(), required=False)
     school_class = serializers.ListField(child=serializers.CharField(), required=False)

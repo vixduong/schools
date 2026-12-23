@@ -1,14 +1,27 @@
 """The database's rules of a report card (docs/slices/1b-slice-6.md, Part A), each tried by a direct
 write as the app role."""
 
+import threading
+
 import pytest
-from django.db import DatabaseError, IntegrityError, ProgrammingError, connection, transaction
+from django.db import (
+    DatabaseError,
+    IntegrityError,
+    ProgrammingError,
+    connection,
+    connections,
+    transaction,
+)
 
 from grades.tests.conftest import DAY, TODAY, behind
 from report_cards.models import CardEvent, ReportCard
+from schools.models import Term
 from tenancy.rls import school_scope
 from testing import owner_role
+from timetable.models import AttendanceMark
 
+WEEK = 7 * DAY
+HELD = "attendancemark_report_card_open"
 SIGNING = ("signing_subjects", "signing_homeroom", "signing_principal", "signing_school")
 STATUSES = (*SIGNING, "issued", "revoked")
 
@@ -194,6 +207,84 @@ def test_a_live_card_takes_no_new_conduct_exception(
         insert()
 
 
+def test_no_card_is_made_while_the_years_last_term_runs(schools, ready, raw_card, refused):
+    with school_scope(schools[0].pk):
+        Term.objects.filter(pk=ready["hk2"].pk).update(ends_on=TODAY + DAY)
+    refused("reportcard_term_over", schools[0], raw_card)
+
+
+def test_the_absences_a_live_card_counted_do_not_change(
+    schools, ready, raw_mark, raw_card, raw_event, refused
+):
+    a = schools[0]
+    day = lambda weeks: TODAY - weeks * WEEK  # noqa: E731
+    with school_scope(a.pk):
+        there = raw_mark("an", TODAY).pk
+        away = raw_mark("an", day(1), "absent_excused").pk
+        card = raw_card("an").pk
+
+    def change(pk, status):
+        return lambda: AttendanceMark.objects.filter(pk=pk).update(status=status)
+
+    refused(HELD, a, change(there, "absent_unexcused"))
+    refused(HELD, a, change(away, "present"))
+    refused(HELD, a, change(away, "late"))
+    refused(HELD, a, lambda: raw_mark("an", day(2), "absent_unexcused"))
+    # present beside an absence: the half-day would no longer count
+    refused(HELD, a, lambda: raw_mark("an", day(1), period=2))
+    with owner_role():
+        refused(HELD, a, lambda: AttendanceMark.objects.filter(pk=away)._raw_delete("default"))
+    with school_scope(a.pk):
+        change(away, "absent_unexcused")()  # excused or not, and lateness, stay open
+        change(there, "late")()
+        raw_mark("an", day(2))  # a day without an absence
+        raw_mark("bao", day(2), "absent_unexcused")  # no card
+        raw_event(card, "revoked", reason="x")
+        change(away, "present")()
+
+
+def test_attendance_after_the_day_a_card_was_made_stays_open(schools, live, raw_mark, refused):
+    a = schools[0]
+    with owner_role(), school_scope(a.pk), connection.cursor() as cursor:
+        # `made_at` never changes: as if the card had been made a week ago
+        cursor.execute("ALTER TABLE report_cards_reportcard DISABLE TRIGGER USER")
+        cursor.execute("UPDATE report_cards_reportcard SET made_at = now() - interval '7 days'")
+        cursor.execute("ALTER TABLE report_cards_reportcard ENABLE TRIGGER USER")
+    refused(HELD, a, lambda: raw_mark("an", TODAY - WEEK, "absent_unexcused"))
+    with school_scope(a.pk):
+        raw_mark("an", TODAY, "absent_unexcused")
+
+
+@pytest.mark.parametrize(
+    "term, field, days",
+    [
+        ("hk1", "starts_on", 1),
+        ("hk1", "ends_on", -1),
+        ("hk2", "starts_on", 1),
+        ("hk2", "ends_on", 1),
+    ],
+)
+def test_the_terms_of_a_live_cards_year_do_not_move(
+    schools, ready, live, raw_event, refused, term, field, days
+):
+    a = schools[0]
+    with school_scope(a.pk):
+        row = Term.objects.get(pk=ready[term].pk)
+    moved = getattr(row, field) + days * DAY
+    move = lambda: Term.objects.filter(pk=row.pk).update(**{field: moved})  # noqa: E731
+    refused("term_report_cards_live", a, move)
+    with school_scope(a.pk):
+        Term.objects.filter(pk=row.pk).update(name="renamed", **{field: getattr(row, field)})
+        raw_event(live, "revoked", reason="x")
+        move()
+
+
+def test_no_event_is_written_into_another_school(schools, live, raw_event):
+    with pytest.raises(ProgrammingError, match="row-level security"):
+        with school_scope(schools[1].pk):
+            raw_event(live, "viewed")
+
+
 # --- two writers ------------------------------------------------------------------------------
 
 INSERT_CARD = """
@@ -258,6 +349,79 @@ def test_an_exception_that_waited_behind_a_card_is_refused(
         "conductexception_report_card_open", schools[0], lambda: raw_exception("an")
     )
     behind(app_conn, lock_wait, schools[0], INSERT_CARD, card_ids, insert)
+
+
+def test_a_mark_that_waited_behind_a_card_is_refused(
+    schools, ready, raw_mark, card_ids, app_conn, lock_wait, refused
+):
+    a = schools[0]
+    mark = lambda: raw_mark("an", TODAY, "absent_unexcused")  # noqa: E731
+    behind(app_conn, lock_wait, a, INSERT_CARD, card_ids, lambda: refused(HELD, a, mark))
+
+
+def test_a_mark_in_a_class_left_mid_term_waits_for_the_card_too(
+    schools, r, make_books, lock, move, raw_mark, card_ids, app_conn, lock_wait, refused
+):
+    """No value of the card comes from 7A, but its absences are counted."""
+    a = schools[0]
+    make_books("hk1", "hk2")
+    move("an", TODAY - 20 * DAY)
+    make_books("hk1", "hk2", klass="7B")
+    lock("hk1", "hk2", klass="7B")
+    ids = [card_ids[0], card_ids[1], r["7B"].pk, *card_ids[3:]]
+    mark = lambda: raw_mark("an", TODAY - 4 * WEEK, "absent_unexcused")  # noqa: E731
+    behind(app_conn, lock_wait, a, INSERT_CARD, ids, lambda: refused(HELD, a, mark))
+
+
+def test_a_term_moved_behind_a_card_is_refused(
+    schools, ready, card_ids, app_conn, lock_wait, refused
+):
+    a = schools[0]
+    term = Term.objects.filter(pk=ready["hk1"].pk)
+    move = lambda: term.update(ends_on=TODAY - 11 * DAY)  # noqa: E731
+    check = lambda: refused("term_report_cards_live", a, move)  # noqa: E731
+    behind(app_conn, lock_wait, a, INSERT_CARD, card_ids, check)
+
+
+CLOSE_YEAR = """
+UPDATE schools_enrollment SET reason_ended = 'year_end',
+    valid_to = (SELECT ends_on FROM schools_schoolyear WHERE id = %s)
+WHERE school_year_id = %s AND valid_to IS NULL
+"""
+
+
+@pytest.mark.parametrize("writer", ["make", "insert"])
+def test_a_card_beside_closing_the_school_year_does_not_deadlock(
+    schools, ready, make, raw_card, app_conn, lock_wait, writer
+):
+    """The close takes the year FOR UPDATE, then ends the enrollments (`SchoolYearViewSet`)."""
+    a, year = schools[0], ready["year"].pk
+
+    def insert():
+        with school_scope(a.pk):
+            raw_card("an")
+
+    outcome = []
+
+    def run():
+        try:
+            outcome.append((make if writer == "make" else insert)())
+        except DatabaseError as error:
+            outcome.append(error)
+        finally:
+            connections.close_all()
+
+    app_conn.execute("BEGIN")
+    app_conn.execute("SELECT set_config('app.school_id', %s, true)", [str(a.pk)])
+    app_conn.execute("SELECT 1 FROM schools_schoolyear WHERE id = %s FOR UPDATE", [year])
+    thread = threading.Thread(target=run)
+    thread.start()
+    lock_wait()
+    app_conn.execute(CLOSE_YEAR, [year, year])
+    app_conn.execute("COMMIT")
+    thread.join(10)
+    with school_scope(a.pk):
+        assert ReportCard.objects.filter(student=ready["an"]).exists(), outcome
 
 
 def test_another_school_sees_no_card_and_makes_none_here(schools, live, raw_card):

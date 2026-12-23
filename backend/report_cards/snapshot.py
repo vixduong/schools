@@ -74,9 +74,10 @@ def first_averages(subjects, first, last, student_ids):
     return found
 
 
-def class_snapshots(request, klass, terms, done):
-    """({student id: snapshot}, [the students whose year is not final, and why]) of the class at
-    the end of the year, without those in `done`. The caller holds the classes' lock."""
+def class_snapshots(request, klass, terms, done, elsewhere):
+    """({student id: snapshot}, [the students who get none, and why]) of the class at the end of
+    the year, without those in `done`. `elsewhere`: {student id: the class of their live card}. The
+    caller holds the classes' lock."""
     first, last = terms[0], terms[-1]
     results = class_results(request, last, klass)
     rows = [s for s in results["students"] if s["year"] is not None and s["id"] not in done]
@@ -96,7 +97,10 @@ def class_snapshots(request, klass, terms, done):
     ready, not_made = [], []
     for row in rows:
         semester_1 = before.get(came_from.get(row["id"]))
-        if reason := not_final(row["year"], semester_1 is None or semester_1["locked"]):
+        if other := elsewhere.get(row["id"]):
+            reason = {"reason": "card_in_other_class", "card_class": other}
+            not_made.append({**row, **row["year"], **reason})
+        elif reason := not_final(row["year"], semester_1 is None or semester_1["locked"]):
             not_made.append({**row, **row["year"], "reason": reason})
         else:
             ready.append((row, semester_1))

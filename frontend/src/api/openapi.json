@@ -4335,7 +4335,7 @@
         "/api/setup/report-cards/make/": {
             "post": {
                 "operationId": "setup_report_cards_make_create",
-                "description": "A card for each student in the class at the year's end whose year is final and who has none;\nthe others with a year that is not final are returned with the reason.",
+                "description": "A card for each student in the class at the year's end whose year is final and who has none;\nthe others with a year that is not final, or with a card of another class, are returned with the\nreason.",
                 "tags": [
                     "setup"
                 ],
@@ -7343,6 +7343,26 @@
                     "student_name"
                 ]
             },
+            "CardElsewhere": {
+                "type": "object",
+                "description": "A student whose report card, of the class `card_class`, keeps a term of this class locked.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "card_class": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "card_class",
+                    "id",
+                    "name"
+                ]
+            },
             "CardEvent": {
                 "type": "object",
                 "properties": {
@@ -7402,7 +7422,7 @@
             },
             "CardRefused": {
                 "type": "object",
-                "description": "The 400 of making or revoking: `status` (`semester_open`: the year's last term is not\nlocked; `wrong_state`: already revoked), `school_class` (`not_secondary`), `reason`\n(`required`, `too_long`), a field error of the body, or `constraint`.",
+                "description": "The 400 of making or revoking: `status` (`term_running`: the last day of the year's last term\nhas not come; `semester_open`: that term is not locked; `wrong_state`: already revoked),\n`school_class` (`not_secondary`), `reason` (`required`, `too_long`), a field error of the body,\nor `constraint`.",
                 "properties": {
                     "status": {
                         "type": "array",
@@ -9924,7 +9944,7 @@
             },
             "NotMade": {
                 "type": "object",
-                "description": "A student whose year is not final, so without a card. `reason`: the year's `learning` or\n`conduct` is not final (each says why), the `rules` in force give no promotion or award, or\n`first_semester_open`, semester 1 is not locked in the class they were in then.",
+                "description": "A student without a card. `reason`: the year's `learning` or `conduct` is not final (each\nsays why), the `rules` in force give no promotion or award, `first_semester_open`, semester 1\nis not locked in the class they were in then, or `card_in_other_class`, a card of another class\n(`card_class`) is not revoked.",
                 "properties": {
                     "id": {
                         "type": "integer"
@@ -9934,6 +9954,9 @@
                     },
                     "reason": {
                         "$ref": "#/components/schemas/NotMadeReasonEnum"
+                    },
+                    "card_class": {
+                        "type": "string"
                     },
                     "learning": {
                         "$ref": "#/components/schemas/LearningRating"
@@ -9955,10 +9978,11 @@
                     "learning",
                     "conduct",
                     "rules",
-                    "first_semester_open"
+                    "first_semester_open",
+                    "card_in_other_class"
                 ],
                 "type": "string",
-                "description": "* `learning` - learning\n* `conduct` - conduct\n* `rules` - rules\n* `first_semester_open` - first_semester_open"
+                "description": "* `learning` - learning\n* `conduct` - conduct\n* `rules` - rules\n* `first_semester_open` - first_semester_open\n* `card_in_other_class` - card_in_other_class"
             },
             "NoticeList": {
                 "oneOf": [
@@ -11618,12 +11642,18 @@
             },
             "SemesterRefused": {
                 "type": "object",
-                "description": "The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,\n`no_gradebook`, `earlier_term_open`, `later_term_locked`, `report_cards_live`: a report card\nmade from the term is not revoked), `reason` (`required`, `too_long`), `term`\n(`not_in_class_year`), `school_class` (`not_secondary`), a field error of the body, or\n`constraint`.",
+                "description": "The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,\n`no_gradebook`, `earlier_term_open`, `later_term_locked`, `report_cards_live`: a report card\nmade from the term is not revoked; `card_in_other_class`: only cards of other classes are, of\n`students`), `reason` (`required`, `too_long`), `term`\n(`not_in_class_year`), `school_class` (`not_secondary`), a field error of the body, or\n`constraint`.",
                 "properties": {
                     "subjects": {
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/SemesterSubject"
+                        }
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CardElsewhere"
                         }
                     },
                     "status": {

@@ -480,14 +480,24 @@ class SemesterLockSerializer(serializers.Serializer):
     unrated = serializers.IntegerField()
 
 
+class CardElsewhereSerializer(serializers.Serializer):
+    """A student whose report card, of the class `card_class`, keeps a term of this class locked."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    card_class = serializers.CharField()
+
+
 class SemesterRefusedSerializer(serializers.Serializer):
     """The 400 of a lock or an unlock: `subjects` (the blocking ones), `status` (`wrong_state`,
     `no_gradebook`, `earlier_term_open`, `later_term_locked`, `report_cards_live`: a report card
-    made from the term is not revoked), `reason` (`required`, `too_long`), `term`
+    made from the term is not revoked; `card_in_other_class`: only cards of other classes are, of
+    `students`), `reason` (`required`, `too_long`), `term`
     (`not_in_class_year`), `school_class` (`not_secondary`), a field error of the body, or
     `constraint`."""
 
     subjects = SemesterSubjectSerializer(many=True, required=False)
+    students = CardElsewhereSerializer(many=True, required=False)
     status = serializers.ListField(child=serializers.CharField(), required=False)
     reason = serializers.ListField(child=serializers.CharField(), required=False)
     term = serializers.ListField(child=serializers.CharField(), required=False)

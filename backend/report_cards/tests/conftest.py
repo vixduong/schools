@@ -5,6 +5,8 @@ runs as the app role."""
 # The gradebook fixtures are imported by name, so this conftest offers them too.
 # ruff: noqa: F401, F811
 
+from datetime import time
+
 import pytest
 
 from accounts.models import RoleAssignment
@@ -32,8 +34,61 @@ from grades.tests.conftest import (
     w,
 )
 from report_cards.models import CardEvent, ReportCard
-from schools.models import Enrollment
+from schools.models import Enrollment, Term
 from tenancy.rls import school_scope
+from timetable.models import AttendanceMark, BellPeriod, TimetableEntry
+
+
+@pytest.fixture(autouse=True)
+def over(schools, r):
+    """A card is made from the last day of the year's last term on: HK II ends today."""
+    with school_scope(schools[0].pk):
+        Term.objects.filter(pk=r["hk2"].pk).update(ends_on=TODAY)
+    r["hk2"].ends_on = TODAY
+
+
+@pytest.fixture
+def periods(schools, r):
+    """Morning periods 1 and 2 of MATH in 7A by t1, on today's weekday since four weeks ago."""
+    with school_scope(schools[0].pk):
+        return [
+            TimetableEntry.objects.create(
+                school=schools[0],
+                school_year=r["year"],
+                school_class=r["7A"],
+                subject=r["math"],
+                teacher=r["t1"],
+                weekday=TODAY.isoweekday(),
+                valid_from=TODAY - 28 * DAY,
+                bell_period=BellPeriod.objects.create(
+                    school=schools[0],
+                    school_year=r["year"],
+                    session="morning",
+                    number=number,
+                    starts_at=time(6 + number),
+                    ends_at=time(6 + number, 45),
+                ),
+            )
+            for number in (1, 2)
+        ]
+
+
+@pytest.fixture
+def raw_mark(schools, r, periods):
+    """`raw_mark("an", on, "absent_excused")`: a mark in period 1 or 2 of 7A, straight in the
+    database (call inside a `school_scope`)."""
+
+    def insert(student, on, status="present", period=1):
+        return AttendanceMark.objects.create(
+            school=schools[0],
+            entry=periods[period - 1],
+            on=on,
+            student=r[student],
+            status=status,
+            recorded_by=r["t1"],
+        )
+
+    return insert
 
 
 @pytest.fixture

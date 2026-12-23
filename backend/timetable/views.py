@@ -17,6 +17,7 @@ from accounts.permissions import HasMembership
 from permissions.actor import Actor, TeachingPair
 from permissions.drf import Can, CanPermission
 from permissions.engine import can, visible_students
+from report_cards.models import ReportCard
 from schools.models import Enrollment, SchoolClass, Student
 from schools.views import SetupViewSet, database_rules
 
@@ -360,14 +361,29 @@ class PeriodAttendanceView(GenericAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         with database_rules():
-            self.save_marks(request, entry, on, body.validated_data["marks"])
+            held = self.save_marks(request, entry, on, body.validated_data["marks"])
+        if held:  # the whole sheet is refused; as above, the ids stay numbers
+            refusal = {
+                "constraint": ["attendancemark_report_card_open"],
+                "students": {"report_card": held},
+            }
+            return Response(refusal, status=status.HTTP_400_BAD_REQUEST)
         return Response(serializers.SheetSerializer(self.sheet(request, entry, on)).data)
 
     @staticmethod
     def save_marks(request, entry, on, given):
+        """Writes the sheet; or nothing, returning the students whose report cards hold it."""
+        # The class first, as a card being made and a new timetable take it before the entry.
+        list(
+            SchoolClass.objects.raw(
+                "SELECT * FROM schools_schoolclass WHERE id = %s FOR SHARE", [entry.school_class_id]
+            )
+        )
         # Two sheets of one period take turns (a concurrent insert would hit the unique key).
         TimetableEntry.objects.select_for_update(no_key=True).get(pk=entry.pk)
         existing = {m.student_id: m for m in AttendanceMark.objects.filter(entry=entry, on=on)}
+        if held := held_by_report_cards(entry, on, given, existing):
+            return held
         now = timezone.now()
         created, changed = [], []
         for mark in given:
@@ -393,6 +409,28 @@ class PeriodAttendanceView(GenericAPIView):
         AttendanceMark.objects.bulk_update(
             changed, ["status", "note", "recorded_by", "recorded_at"]
         )
+        return []
+
+
+def held_by_report_cards(entry, on, given, existing):
+    """The students, by id, for whom the sheet would change the absences a live report card counted:
+    the rule of trigger `attendancemark_report_card_open`, asked first so all of them are named."""
+    away = set(
+        AttendanceMark.objects.filter(
+            on=on, student_id__in=[mark["student"] for mark in given], status__in=ABSENCES
+        ).values_list("student_id", flat=True)
+    )
+    changing = []
+    for mark in given:
+        student, absent = mark["student"], mark["status"] in ABSENCES
+        old = existing.get(student)
+        if (absent or student in away) if old is None else absent != (old.status in ABSENCES):
+            changing.append(student)
+    return sorted(
+        ReportCard.objects.exclude(status=ReportCard.Status.REVOKED)
+        .filter(school_year=entry.school_year_id, student_id__in=changing, made_at__date__gte=on)
+        .values_list("student_id", flat=True)
+    )
 
 
 def class_to_view(request, view):

@@ -2,6 +2,7 @@ import uuid
 
 from django.db import models
 from django.db.models import Func, Q
+from django.db.models.expressions import RawSQL
 
 from schools.models import TenantModel
 
@@ -9,15 +10,17 @@ from schools.models import TenantModel
 class ReportCard(TenantModel):
     """One student's record for one school year at this School (GLOSSARY "Report card"): the frozen
     `snapshot` (`snapshot.py`), its hash and where the signing stands. One per student and year is
-    not revoked. It is made in `signing_subjects`, of a student in the class on the last day of the
-    year's last term, or today while it runs, once every term is locked in the class whose results
-    it holds, and it `replaces` the latest revoked card of the same student and year (trigger
+    not revoked. It is made in `signing_subjects`, from the last day of the year's last term on, of
+    a student in the class that day, once every term is locked in the class whose results it
+    holds, and it `replaces` the latest revoked card of the same student and year (trigger
     `reportcard_rules`). Afterwards only `status` changes (column grant, trigger
     `reportcard_frozen`), and only as the card's events say (`reportcard_lifecycle`); there is no
-    DELETE. While it is not revoked those terms stay locked (`semesterlockstep_report_cards_open`)
-    and the student takes no new conduct exception (`conductexception_report_card_open`). The
-    snapshot and its hash are hidden from the audit log: the School admin reads it and sees no
-    student results."""
+    DELETE. While it is not revoked those terms stay locked (`semesterlockstep_report_cards_open`),
+    the student takes no new conduct exception (`conductexception_report_card_open`), their
+    absences up to the day it was made do not change (`attendancemark_report_card_open`) and no
+    term of its year moves (`term_report_cards_live`). The way to correct any of these is to revoke,
+    correct and make again. The snapshot and its hash are hidden from the audit log: the School
+    admin reads it and sees no student results."""
 
     class Status(models.TextChoices):
         SIGNING_SUBJECTS = "signing_subjects"
@@ -83,6 +86,16 @@ class ReportCard(TenantModel):
 
     def __str__(self):
         return f"{self.number} ({self.status})"
+
+
+def holding(klass, term):
+    """The live cards that keep `term` of `klass` locked, by the unlock trigger's own query (SQL
+    `reportcard_holding`, migration 0002)."""
+    ids = RawSQL(
+        "SELECT id FROM reportcard_holding(%s, %s, %s, %s)",
+        [klass.school_id, klass.school_year_id, klass.pk, term.pk],
+    )
+    return ReportCard.objects.filter(pk__in=ids)
 
 
 class CardEvent(TenantModel):

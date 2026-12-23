@@ -14,6 +14,7 @@ from accounts.permissions import HasMembership
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
+from report_cards.models import holding
 from schools.models import SchoolClass
 from schools.views import database_rules
 
@@ -151,6 +152,19 @@ def asked_class(request, view):
     return view.asked(request)["school_class"]
 
 
+def held_by_other_classes(klass, term):
+    """The students whose cards keep the term locked and their cards' classes, when none of those
+    cards is of this class (a moved student, or a class change dated back); else []."""
+    cards = list(
+        holding(klass, term)
+        .order_by("student__full_name", "student_id")
+        .values_list("student_id", "student__full_name", "school_class_id", "school_class__name")
+    )
+    if any(class_id == klass.pk for _, _, class_id, _ in cards):
+        return []
+    return [{"id": pk, "name": name, "card_class": other} for pk, name, _, other in cards]
+
+
 class SemesterStepView(GenericAPIView):
     """A lock or an unlock: the member's matrix action on the class first (403), then the step,
     which the database accepts or refuses by name. Returns the class's entry."""
@@ -197,6 +211,10 @@ class SemesterStepView(GenericAPIView):
                 if blocking := [s for s in rows if s["state"] in BLOCKING]:
                     return Response({"subjects": blocking}, status=status.HTTP_400_BAD_REQUEST)
                 raise ValidationError({"status": ["no_gradebook"]}) from refused
+            if name == "semesterlockstep_report_cards_open":
+                if others := held_by_other_classes(klass, term):
+                    body = {"status": ["card_in_other_class"], "students": others}
+                    return Response(body, status=status.HTTP_400_BAD_REQUEST)
             if name in REFUSALS:
                 raise ValidationError({"status": [REFUSALS[name]]}) from refused
             raise
