@@ -18,7 +18,10 @@
     {"id": "O", "scored": [["9.0", 6], ["8.0", 2]], "comments": ["pass", "pass"], "conduct": "good", "expected": {"level": "good", "award": "excellent"}},
     {"id": "P", "scored": [["9.0", 5], ["8.9", 1], ["8.0", 2]], "comments": ["pass", "pass"], "conduct": "good", "expected": {"level": "good", "award": "good"}},
     {"id": "Q", "scored": [["9.0", 6], ["8.0", 2]], "comments": ["pass", "pass"], "conduct": "fair", "expected": {"level": "good", "award": null}},
-    {"id": "R", "scored": [["8.0", 7], ["4.9", 1]], "comments": ["pass", "pass"], "conduct": "good", "expected": {"level": "fair", "award": null}}
+    {"id": "R", "scored": [["8.0", 7], ["4.9", 1]], "comments": ["pass", "pass"], "conduct": "good", "expected": {"level": "fair", "award": null}},
+    {"id": "V", "scored": [["8.0", 5]], "comments": ["pass", "pass"], "expected": {"level": "few_scored", "lifted": false}},
+    {"id": "W", "scored": [["8.0", 6]], "comments": ["pass", "fail"], "expected": {"level": "fair", "lifted": true}},
+    {"id": "X", "scored": [["9.0", 6], ["8.0", 2]], "comments": ["pass", "pass"], "conduct": "fail", "exception": "good", "expected": {"level": "good", "award": null}}
   ],
   "promotion": [
     {"id": "S-45", "learning": "pass", "conduct": "pass", "absent_sessions": 45, "grade": 7, "expected": {"result": "promoted", "reasons": []}},

@@ -6,6 +6,7 @@ so every key is read even when an earlier level already fits. Never stored."""
 from decimal import Decimal
 
 UNAVAILABLE = "unavailable"
+FEW_SCORED = "few_scored"  # too few scored subjects to judge: no level
 LACKING = (KeyError, TypeError, ValueError)  # how a version without a key, or none, shows
 
 
@@ -47,7 +48,9 @@ def level_index(levels, subjects):
 
 def learning(rules, subjects):
     """(level, lifted) from `subjects`, (assessment, average or `pass`/`fail`) of each. Lifted
-    (Art. 9.3): without one single subject the level is a reference at least `min_drop` better."""
+    (Art. 9.3): without one single subject the level is a reference at least `min_drop` better.
+    `FEW_SCORED` instead of a level with fewer scored subjects than a level counts, which says the
+    class's set-up is incomplete; the lift's evaluations without one subject are not held to it."""
     try:
         levels, lift = rules["learning_ratings"], rules["learning_lift"]
         codes = [level["code"] for level in levels]
@@ -57,8 +60,12 @@ def learning(rules, subjects):
         others = [
             level_index(levels, subjects[:i] + subjects[i + 1 :]) for i in range(len(subjects))
         ]
+        conditions = [level["scored_at_least"] for level in levels if not level.get("otherwise")]
+        needed = max((c["subjects"] for c in conditions if c is not None), default=0)
     except LACKING:
         return UNAVAILABLE, False
+    if not subjects or len(scored_values(subjects)) < needed:
+        return FEW_SCORED, False
     lifted = any(other in references and actual - other >= min_drop for other in others)
     return codes[actual - steps if lifted else actual], lifted
 

@@ -87,11 +87,11 @@ One of four levels per student per term, set by the homeroom teacher; not a scor
 _Avoid_: Behaviour score, hạnh kiểm (in English text), discipline mark
 
 **Conduct exception**:
-The principal board's re-rating of a student after summer training (Circular 22/2021 Art. 13), with a reason. It replaces the year conduct only while that is Chưa đạt.
+The principal board's re-rating of a student after summer training (Circular 22/2021 Art. 13), with a reason. It replaces the year conduct only while that is Chưa đạt, and for Promotion only: that year earns no Official award.
 _Avoid_: Override, appeal
 
 **Learning rating** (kết quả học tập):
-A student's level for a term or the school year, worked out from the averages of all their subjects by the thresholds of the Assessment Profile Version (Circular 22/2021 Art. 9.2), with the codes and labels of the Conduct rating. It is raised one step when a single subject alone made it fall two or more (Art. 9.3). Calculated on read; none while an average is not final.
+A student's level for a term or the school year, worked out from the averages of all their subjects by the thresholds of the Assessment Profile Version (Circular 22/2021 Art. 9.2), with the codes and labels of the Conduct rating. It is raised one step when a single subject alone made it fall two or more (Art. 9.3). Calculated on read; none while an average is not final, a subject with a teacher has no subject load, or the class has too few scored subjects for the thresholds.
 _Avoid_: Academic rank, GPA, học lực (in English text)
 
 **Promotion** (được lên lớp):

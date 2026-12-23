@@ -2493,13 +2493,14 @@ export interface components {
         /**
          * @description * `not_approved` - not_approved
          *     * `not_opened` - not_opened
+         *     * `no_load` - no_load
          *     * `missing` - missing
          *     * `split` - split
          *     * `unavailable` - unavailable
          *     * `one_semester` - one_semester
          * @enum {string}
          */
-        CauseEnum: "not_approved" | "not_opened" | "missing" | "split" | "unavailable" | "one_semester";
+        CauseEnum: "not_approved" | "not_opened" | "no_load" | "missing" | "split" | "unavailable" | "one_semester";
         /**
          * @description A cell with a current entry (an empty cell has none). A cleared cell has an entry with
          *     neither value nor result.
@@ -2577,13 +2578,15 @@ export interface components {
             gradebooks: components["schemas"]["ChildGradebook"][];
         };
         /**
-         * @description A class's results in a term: the subjects that count, and the students enrolled in it
-         *     during the term, by name. Calculated on read (`grades/results_data.py`), never stored.
+         * @description A class's results in a term: the subjects a rating waits for (those that count, and
+         *     `no_load`), those left out as `not_taught`, and the students enrolled in it during the term,
+         *     by name. Calculated on read (`grades/results_data.py`), never stored.
          */
         ClassResults: {
             locked: boolean;
             is_last_term: boolean;
             subjects: components["schemas"]["SemesterSubject"][];
+            not_taught: components["schemas"]["SemesterSubject"][];
             students: components["schemas"]["StudentResults"][];
         };
         Column: {
@@ -2991,9 +2994,10 @@ export interface components {
          */
         InvitationStatusEnum: "pending" | "accepted" | "revoked" | "expired";
         /**
-         * @description `level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `missing` names
-         *     the subjects of `insufficient` (none when the class has no counted subject), `reason` why
-         *     `unavailable`; `left`: not in the class at the term's end.
+         * @description `level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `insufficient`
+         *     has either the subjects at fault in `missing` or `reason` `few_scored` (fewer scored subjects
+         *     than the rules count). `reason` also says why `unavailable`; `left`: not in the class at the
+         *     term's end.
          */
         LearningRating: {
             state: components["schemas"]["LearningRatingStateEnum"];
@@ -3005,9 +3009,10 @@ export interface components {
         /**
          * @description * `rules` - rules
          *     * `terms` - terms
+         *     * `few_scored` - few_scored
          * @enum {string}
          */
-        LearningRatingReasonEnum: "rules" | "terms";
+        LearningRatingReasonEnum: "rules" | "terms" | "few_scored";
         /**
          * @description * `final` - final
          *     * `insufficient` - insufficient
@@ -3519,8 +3524,9 @@ export interface components {
             entries: components["schemas"]["TimetableSlot"][];
         };
         /**
-         * @description A subject that keeps a rating open: its gradebook is not approved or not opened, the
-         *     student's average is `missing`, `split` or `unavailable`, or it is taught in semester 1 only.
+         * @description A subject that keeps a rating open: its gradebook is not approved or not opened, it has a
+         *     teacher but no subject load (`no_load`), the student's average is `missing`, `split` or
+         *     `unavailable`, or it was taught in semester 1 only.
          */
         ResultCause: {
             subject: number;
@@ -4133,7 +4139,8 @@ export interface components {
         };
         /**
          * @description `absent_sessions` counts this School's marks only (null when the rules do not say what a
-         *     session is); `award` is null for none and for a year not final.
+         *     session is); `award` is null for none, for a year not final and for one with a conduct
+         *     exception.
          */
         YearResult: {
             learning: components["schemas"]["LearningRating"];

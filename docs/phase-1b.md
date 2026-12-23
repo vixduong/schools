@@ -38,7 +38,9 @@ Settled by the owner (2026-12-23):
 
 To confirm with the owner before the slice that needs it:
 - **O6 against the circular**: Art. 12.1.c counts the 45 sessions "theo kế hoạch giáo dục 01 buổi/ngày". One value in the profile rules switches the mapping (`docs/slices/1b-slice-4.md`).
-- **O8, the one-step lift; O9, a class change inside a term; O10, a subject taught in one semester** (slice 4): defaults in `docs/slices/1b-slice-4.md`.
+- **O8, the one-step lift; O9, a class change inside a term** (slice 4): defaults in `docs/slices/1b-slice-4.md`.
+- **O10, a subject taught in one semester** (slice 4): no rule was found. A scored subject taught in either semester only, or a comment-only subject taught in semester 1 only, leaves the year "chưa đủ dữ liệu"; a comment-only subject taught in semester 2 only has that result for the year (Art. 9.1.a).
+- **O11, no award after a conduct exception** (slice 4, default, for the owner to confirm): the re-rating after summer training (Art. 13) replaces the year's conduct for promotion only, so a year with an exception earns no official award. Read from `docs/research/assessment-regulations.md`, not from the circular's PDF.
 - **O1, rounding** (slice 1): half-up to one decimal, as schema 1 already states, applied to each semester average once and then to the year average from the rounded semester averages. The research does not state the rule; confirm against the pilot School's current system.
 - **O7, carried score fills an empty cell** (slice 1): see `docs/slices/1b-slice-1.md`.
 - **O2, timing**: Circular 70/2026 has applied since 8 Oct 2026. If the pilot School must issue before slice 6 lands, it issues on paper for that term.

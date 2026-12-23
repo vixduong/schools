@@ -305,6 +305,37 @@ def test_a_failed_year_is_pending_and_an_exception_lifts_its_conduct(
     assert b"secret" not in response.content  # the reason stays on the conduct page
 
 
+def test_a_year_with_a_conduct_exception_earns_no_award(schools, r, make_books, rate, rows):
+    a = schools[0]
+    make_books("hk1", "hk2")
+    rate("good", "an", terms=("hk1",))
+    rate("fail", "an", terms=("hk2",))
+    with school_scope(a.pk):
+        for term in ("hk1", "hk2"):
+            SemesterLockStep.objects.create(
+                school=a,
+                school_year=r["year"],
+                term=r[term],
+                school_class=r["7A"],
+                action="lock",
+                by=r["t1"],
+            )
+        ConductException.objects.create(
+            school=a,
+            school_year=r["year"],
+            school_class=r["7A"],
+            student=r["an"],
+            level="good",
+            reason="trained",
+            entered_by=r["t1"],
+        )
+    year = rows()["An"]["year"]
+    assert year["learning"] == final("good")
+    assert (year["conduct"]["level"], year["conduct"]["excepted"]) == ("good", True)
+    assert year["promotion"] == {"result": "promoted", "reasons": []}
+    assert year["award"] is None
+
+
 # --- no rating --------------------------------------------------------------------------------
 
 
@@ -357,6 +388,68 @@ def test_an_average_the_rules_cannot_give_is_a_cause(r, make_books, edit_rules, 
     assert found == dict.fromkeys(("MATH", *MORE), "unavailable")
 
 
+def unteach(school, r, subject, klass="7A", until=None):
+    """The subject's teacher of the class from the start (never taught), or up to `until`."""
+    with school_scope(school.pk):
+        given = RoleAssignment.objects.filter(subject=r[subject], school_class=r[klass])
+        if until is None:
+            given.delete()
+        else:
+            given.update(valid_to=until)
+
+
+def test_too_few_scored_subjects_give_no_rating(schools, r, make_books, rate, rows, results):
+    for subject in ("s6", "s7"):
+        unteach(schools[0], r, subject)
+    make_books("hk1", "hk2", but={"s6", "s7"})
+    rate("good", "an")
+    an = rows()["An"]
+    few = {**final(None), "state": "insufficient", "reason": "few_scored"}
+    assert an["semester"]["learning"] == an["year"]["learning"] == few
+    assert an["year"]["promotion"] == {"result": None, "reasons": []}
+    assert an["year"]["award"] is None
+    assert [s["subject_name"] for s in results().json()["not_taught"]] == ["s6", "s7"]
+
+
+def test_subjects_not_taught_are_listed_once_for_the_class(schools, r, make_books, results):
+    unteach(schools[0], r, "s7")
+    make_books("hk1", "hk2", but={"s7"})
+    for term in ("hk1", "hk2"):
+        body = results(term).json()
+        assert body["not_taught"] == [
+            {
+                "subject": r["s7"].pk,
+                "subject_name": "s7",
+                "gradebook": None,
+                "state": "not_taught",
+            }
+        ]
+        assert "s7" not in {s["subject_name"] for s in body["subjects"]}
+    assert body["students"][0]["semester"]["learning"] == final("good")
+
+
+def test_a_taught_subject_without_a_subject_load_blocks_the_verdict(
+    schools, r, make_books, rate, rows, results
+):
+    a = schools[0]
+    make_books("hk1", "hk2")
+    rate("good", "an")
+    with school_scope(a.pk):
+        r["s8"] = make_subject(a, "s8")
+        teach(a, r["t1"], r["s8"], r["7A"])
+    an = rows()["An"]
+    for part in ("semester", "year"):
+        assert causes(an[part]["learning"]) == {"s8": "no_load"}
+        assert len(an[part]["learning"]["missing"]) == 1
+    assert an["year"]["promotion"] == {"result": None, "reasons": []}
+    assert an["year"]["award"] is None
+    assert results().json()["not_taught"] == []
+    unteach(a, r, "s8", until=TODAY - 10 * DAY)  # in semester 1 only
+    an = rows()["An"]
+    assert an["semester"]["learning"] == final("good")
+    assert causes(an["year"]["learning"]) == {"s8": "one_semester"}
+
+
 def test_a_class_with_no_counted_subject_has_no_rating(schools, r, board_member, rows):
     with school_scope(schools[0].pk):
         r["7C"] = SchoolClass.objects.create(
@@ -382,6 +475,8 @@ def test_a_subject_taught_only_in_semester_1_leaves_the_year_open(
     assert an["semester"]["learning"] == final("good")
     assert causes(an["year"]["learning"]) == {"s7": "one_semester"}
     assert an["year"]["promotion"]["result"] is None
+    # Eve arrived after semester 1: the class she is in now says what it had
+    assert causes(rows()["Eve"]["year"]["learning"])["s7"] == "one_semester"
 
 
 @pytest.mark.parametrize(
@@ -528,6 +623,40 @@ def test_a_class_change_in_semester_1_is_rated_in_the_class_they_ended_it_in(
     assert rows("hk1")["An"]["semester"]["learning"]["state"] == "left"
     year = rows(klass="7B", who=homeroom_7b)["An"]["year"]
     assert (year["learning"], year["award"]) == (final("good"), "good")
+
+
+def test_a_subject_of_the_previous_class_in_semester_1_only_leaves_the_year_open(
+    schools, r, make_books, rate, homeroom_7b, rows
+):
+    a = schools[0]
+    unteach(a, r, "s7", klass="7B")
+    make_books("hk1")
+    with school_scope(a.pk):
+        move(a, r, "an", TODAY - 2 * DAY)
+    make_books("hk1", "hk2", but={"s7"}, klass="7B")
+    rate("good", "an", terms=("hk1",))
+    rate("good", "an", terms=("hk2",), klass="7B")
+    found = rows(klass="7B", who=homeroom_7b)
+    assert causes(found["An"]["year"]["learning"]) == {"s7": "one_semester"}
+    assert found["Binh"]["year"]["learning"] == final("good")  # 7B never had it
+
+
+def test_a_subject_only_the_new_class_taught_in_semester_1_holds_nobody_who_came_later(
+    schools, r, make_books, rate, homeroom_7b, rows
+):
+    a = schools[0]
+    unteach(a, r, "s7")
+    unteach(a, r, "s7", klass="7B", until=TODAY - 10 * DAY)
+    make_books("hk1", but={"s7"})
+    with school_scope(a.pk):
+        move(a, r, "an", TODAY - 2 * DAY)
+    make_books("hk1", klass="7B")
+    make_books("hk2", but={"s7"}, klass="7B")
+    rate("good", "an", terms=("hk1",))
+    rate("good", "an", terms=("hk2",), klass="7B")
+    found = rows(klass="7B", who=homeroom_7b)
+    assert found["An"]["year"]["learning"] == final("good")
+    assert causes(found["Binh"]["year"]["learning"]) == {"s7": "one_semester"}
 
 
 def test_a_first_semester_ended_in_neither_class_with_a_book_is_split(
@@ -708,7 +837,19 @@ def test_the_query_count_does_not_grow_with_the_students(schools, r, make_books,
     few, four = count()
     with school_scope(a.pk):
         for n in range(20):
-            enroll(a, make_student(a, f"New {n:02}"), r["7A"])
+            r["new"] = make_student(a, f"New {n:02}")
+            enroll(a, r["new"], r["7B"])
+            Enrollment.objects.filter(student=r["new"]).update(
+                valid_to=TODAY - 3 * DAY, reason_ended=Enrollment.ReasonEnded.CLASS_CHANGE
+            )
+            Enrollment.objects.create(
+                school=a,
+                student=r["new"],
+                school_year=r["year"],
+                school_class=r["7A"],
+                valid_from=TODAY - 2 * DAY,
+                reason_started=Enrollment.ReasonStarted.CLASS_CHANGE,
+            )
     many, all_of_them = count()
     assert (four, all_of_them) == (4, 24)
     assert many == few

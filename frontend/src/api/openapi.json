@@ -7014,13 +7014,14 @@
                 "enum": [
                     "not_approved",
                     "not_opened",
+                    "no_load",
                     "missing",
                     "split",
                     "unavailable",
                     "one_semester"
                 ],
                 "type": "string",
-                "description": "* `not_approved` - not_approved\n* `not_opened` - not_opened\n* `missing` - missing\n* `split` - split\n* `unavailable` - unavailable\n* `one_semester` - one_semester"
+                "description": "* `not_approved` - not_approved\n* `not_opened` - not_opened\n* `no_load` - no_load\n* `missing` - missing\n* `split` - split\n* `unavailable` - unavailable\n* `one_semester` - one_semester"
             },
             "Cell": {
                 "type": "object",
@@ -7282,7 +7283,7 @@
             },
             "ClassResults": {
                 "type": "object",
-                "description": "A class's results in a term: the subjects that count, and the students enrolled in it\nduring the term, by name. Calculated on read (`grades/results_data.py`), never stored.",
+                "description": "A class's results in a term: the subjects a rating waits for (those that count, and\n`no_load`), those left out as `not_taught`, and the students enrolled in it during the term,\nby name. Calculated on read (`grades/results_data.py`), never stored.",
                 "properties": {
                     "locked": {
                         "type": "boolean"
@@ -7291,6 +7292,12 @@
                         "type": "boolean"
                     },
                     "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SemesterSubject"
+                        }
+                    },
+                    "not_taught": {
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/SemesterSubject"
@@ -7306,6 +7313,7 @@
                 "required": [
                     "is_last_term",
                     "locked",
+                    "not_taught",
                     "students",
                     "subjects"
                 ]
@@ -8463,7 +8471,7 @@
             },
             "LearningRating": {
                 "type": "object",
-                "description": "`level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `missing` names\nthe subjects of `insufficient` (none when the class has no counted subject), `reason` why\n`unavailable`; `left`: not in the class at the term's end.",
+                "description": "`level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `insufficient`\nhas either the subjects at fault in `missing` or `reason` `few_scored` (fewer scored subjects\nthan the rules count). `reason` also says why `unavailable`; `left`: not in the class at the\nterm's end.",
                 "properties": {
                     "state": {
                         "$ref": "#/components/schemas/LearningRatingStateEnum"
@@ -8511,10 +8519,11 @@
             "LearningRatingReasonEnum": {
                 "enum": [
                     "rules",
-                    "terms"
+                    "terms",
+                    "few_scored"
                 ],
                 "type": "string",
-                "description": "* `rules` - rules\n* `terms` - terms"
+                "description": "* `rules` - rules\n* `terms` - terms\n* `few_scored` - few_scored"
             },
             "LearningRatingStateEnum": {
                 "enum": [
@@ -9804,7 +9813,7 @@
             },
             "ResultCause": {
                 "type": "object",
-                "description": "A subject that keeps a rating open: its gradebook is not approved or not opened, the\nstudent's average is `missing`, `split` or `unavailable`, or it is taught in semester 1 only.",
+                "description": "A subject that keeps a rating open: its gradebook is not approved or not opened, it has a\nteacher but no subject load (`no_load`), the student's average is `missing`, `split` or\n`unavailable`, or it was taught in semester 1 only.",
                 "properties": {
                     "subject": {
                         "type": "integer"
@@ -11627,7 +11636,7 @@
             },
             "YearResult": {
                 "type": "object",
-                "description": "`absent_sessions` counts this School's marks only (null when the rules do not say what a\nsession is); `award` is null for none and for a year not final.",
+                "description": "`absent_sessions` counts this School's marks only (null when the rules do not say what a\nsession is); `award` is null for none, for a year not final and for one with a conduct\nexception.",
                 "properties": {
                     "learning": {
                         "$ref": "#/components/schemas/LearningRating"

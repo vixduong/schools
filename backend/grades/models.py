@@ -290,9 +290,10 @@ class ConductRating(TenantModel):
     rating"). Append-only: INSERT and SELECT only; the latest row by id per student x term is
     current, whatever its class. The class is Lower or Upper Secondary
     (`conductrating_secondary_level`). A row is either of a student in the class on the term's last
-    day, or today while it runs (`conductrating_student_in_class`), or `carried`: the previous
-    School's rating of a term before the student arrived in the class
-    (`conductrating_student_in_class`). Neither is written under the semester lock
+    day, or today while it runs, or `carried`: the previous School's rating of a term the student
+    had no class here during, written by the class they are in on the last day of the term of their
+    latest arrival, or today while it runs, whatever class they arrived in (both
+    `conductrating_student_in_class`, grades/0010). Neither is written under the semester lock
     (`conductrating_semester_open`; for a carried row, the lock of the term of arrival). The term
     and the class belong to `school_year`. The level and the comment are hidden from the audit log:
     the School admin reads it and sees no student results."""
@@ -335,9 +336,9 @@ class ConductException(TenantModel):
     """The principal board's re-rating of a student's year after summer training (Art. 13), with a
     reason. Append-only: INSERT and SELECT only; the latest row by id per student x year is
     current, and `fail` undoes a wrong one. Entered once the year's last term is locked for the
-    class and the student's current rating of it there is `fail`
-    (`conductexception_after_failed_year`). The level and the reason are hidden from the audit
-    log."""
+    class and the student's current rating of it, from whatever class, is `fail`
+    (`conductexception_after_failed_year`). The level, the reason and `student_id` are hidden from
+    the audit log."""
 
     school_year = models.ForeignKey(
         "schools.SchoolYear", on_delete=models.PROTECT, db_constraint=False

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from grades import conduct, ratings
-from grades.results_data import LAST_GRADES
+from grades.results_data import LAST_GRADES, year_verdict
 
 CASES = json.loads((Path(__file__).parent / "fixtures" / "ratings_cases.json").read_text())
 
@@ -32,9 +32,8 @@ def circular_rules():
             "0013_secondary_profile_ratings",
         )
     )
-    return rated.with_ratings(
-        copy.deepcopy({**seed.RULES, **start.ADDED, "conduct": conducts.CONDUCT})
-    )
+    rules = rated.with_ratings({**seed.RULES, **start.ADDED, "conduct": conducts.CONDUCT})
+    return copy.deepcopy(rules)  # whole: it shares the migration's dicts, and tests delete keys
 
 
 def subjects(case):
@@ -56,7 +55,21 @@ def test_the_learning_rating_and_the_award_match(case):
     level, lifted = ratings.learning(rules, given)
     assert level == expected["level"]
     assert lifted == expected.get("lifted", lifted)
-    if "award" in expected:
+    if "exception" in case:  # no official award in a year with a conduct exception
+        year, state, _, excepted = conduct.year(
+            rules, 2, "good", case["conduct"], case["exception"]
+        )
+        verdict = year_verdict(
+            rules,
+            given,
+            {"state": "final", "level": level},
+            {"level": year, "state": state, "exception": {"level": year} if excepted else None},
+            0,
+            False,
+        )
+        assert (excepted, verdict["promotion"]["result"]) == (True, "promoted")
+        assert verdict["award"] == expected["award"]
+    elif "award" in expected:
         assert ratings.award(rules, level, case["conduct"], given) == expected["award"]
 
 
@@ -98,6 +111,7 @@ def paths(*given):
     ("learning_ratings", 2, "every_scored_at_least"),
     ("learning_ratings", 2, "scored_at_least"),
     ("learning_ratings", 2, "no_scored_below"),
+    ("learning_ratings", 0, "scored_at_least", "subjects"),
     ("learning_lift",),
     ("learning_lift", "references"),
     ("learning_lift", "min_drop"),
@@ -106,6 +120,20 @@ def paths(*given):
 def test_a_version_lacking_a_key_gives_no_learning_rating(path):
     """Even for a student the first level already fits (case A)."""
     assert ratings.learning(without(path), subjects(case_of("A"))) == ("unavailable", False)
+
+
+def test_the_count_of_scored_subjects_a_rating_needs_comes_from_the_rules():
+    rules = circular_rules()
+    for level in rules["learning_ratings"][:-1]:
+        level["scored_at_least"]["subjects"] = 5
+    assert ratings.learning(rules, subjects(case_of("V"))) == ("good", False)
+
+
+def test_rules_without_a_count_condition_need_no_number_of_scored_subjects():
+    rules = circular_rules()
+    for level in rules["learning_ratings"][:-1]:
+        level["scored_at_least"] = None
+    assert ratings.learning(rules, subjects(case_of("V"))) == ("good", False)
 
 
 def test_a_version_without_the_last_level_gives_no_learning_rating():

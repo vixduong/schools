@@ -6,20 +6,23 @@ from collections import Counter
 
 from django.db.models import Count, F, Q
 
-from schools.models import AssessmentProfileVersion, Enrollment
+from schools.models import AssessmentProfileVersion, Enrollment, SchoolClass
 from timetable.models import AttendanceMark
 
 from . import ratings
-from .average_data import roster_averages
+from .average_data import at_the_end, roster_averages
 from .conduct_views import sheet, year_terms
 from .lock_views import subjects_of
 from .models import Gradebook, SemesterSubjectState
 
-COUNTED = (
+# The subjects a rating waits for: those a semester lock counts, and `no_load`, a subject with a
+# teacher whose missing subject load keeps its gradebook from being opened.
+WAITED_FOR = (
     SemesterSubjectState.APPROVED,
     SemesterSubjectState.SUBMITTED,
     SemesterSubjectState.DRAFT,
     SemesterSubjectState.NOT_OPENED,
+    SemesterSubjectState.NO_LOAD,
 )
 LAST_GRADES = (9, 12)  # of Lower and Upper Secondary
 ABSENT = (AttendanceMark.Status.ABSENT_EXCUSED, AttendanceMark.Status.ABSENT_UNEXCUSED)
@@ -27,9 +30,25 @@ ABSENT = (AttendanceMark.Status.ABSENT_EXCUSED, AttendanceMark.Status.ABSENT_UNE
 SESSIONS = {"half_day": ("on", "entry__bell_period__session"), "day": ("on",)}
 
 
-def counted_subjects(term, klass):
-    """The subjects a semester lock counts, by name."""
-    return [s for s in subjects_of(term, [klass])[klass.pk] if s["state"] in COUNTED]
+def waited_for(subjects):
+    return [s for s in subjects if s["state"] in WAITED_FOR]
+
+
+def one_semester(first, klass, student_ids, now):
+    """{student id: the subjects (O10) that the class they ended `first` in had then and `now`,
+    the subject ids of `klass` in the second semester, lacks}. An arrival, who ended it in no class
+    here, is held to what `klass` had."""
+    ended_in = dict(
+        at_the_end(first)
+        .filter(student_id__in=student_ids)
+        .values_list("student_id", "school_class_id")
+    )
+    classes = SchoolClass.objects.filter(pk__in={klass.pk, *ended_in.values()})
+    held = {
+        pk: [(s, "one_semester") for s in waited_for(subjects) if s["subject"] not in now]
+        for pk, subjects in subjects_of(first, classes).items()
+    }
+    return {pk: held[ended_in.get(pk, klass.pk)] for pk in student_ids}
 
 
 def absent_sessions(rules, school_year_id, student_ids):
@@ -51,13 +70,13 @@ def absent_sessions(rules, school_year_id, student_ids):
 
 def rating_inputs(subjects, averages, part, dropped=()):
     """(what `ratings.py` reads, the subjects at fault with their cause) from the `part`
-    (`semester`, `year`) of a student's averages. `dropped`: the subjects of semester 1 that
-    semester 2 lacks (O10)."""
-    given, missing = [], [(s, "one_semester") for s in dropped]
+    (`semester`, `year`) of a student's averages. `dropped`: those at fault that `subjects` lacks,
+    of semester 1 only (`one_semester`)."""
+    given, missing = [], list(dropped)
     for subject in subjects:
         average = averages[subject["subject"]][part]
-        if average is None:
-            missing.append((subject, "not_opened"))
+        if average is None:  # no gradebook: `not_opened` or `no_load`
+            missing.append((subject, subject["state"]))
         elif average["state"] == "final":
             value = average["result"] if average["value"] is None else average["value"]
             given.append((subject["assessment"], value))
@@ -68,12 +87,15 @@ def rating_inputs(subjects, averages, part, dropped=()):
 
 
 def learning(rules, given, missing):
-    """A student's learning rating: `insufficient` unless every subject's average is final."""
-    if missing or not given:
+    """A student's learning rating: `insufficient` unless every subject's average is final and
+    there are enough scored subjects."""
+    if missing:
         return no_rating("insufficient", missing=missing)
     level, lifted = ratings.learning(rules, given)
     if level == ratings.UNAVAILABLE:
         return no_rating("unavailable", "rules")
+    if level == ratings.FEW_SCORED:
+        return no_rating("insufficient", ratings.FEW_SCORED)
     return {**no_rating("final"), "level": level, "lifted": lifted}
 
 
@@ -91,14 +113,15 @@ def no_rating(state, reason=None, missing=()):
 
 
 def year_verdict(rules, given, learned, conduct, absences, last_grade):
-    """The promotion and the award, only once the year's learning and conduct are both known."""
+    """The promotion and the award, only once the year's learning and conduct are both known. A
+    conduct exception (Art. 13) re-rates the year for promotion only: no official award."""
     if learned["state"] != "final" or conduct["state"] != "final":
         return {"promotion": {"result": None, "reasons": []}, "award": None}
     levels = learned["level"], conduct["level"]
     result, reasons = ratings.promotion(rules, *levels, absences, last_grade)
     return {
         "promotion": {"result": result, "reasons": reasons},
-        "award": ratings.award(rules, *levels, given),
+        "award": None if conduct["exception"] is not None else ratings.award(rules, *levels, given),
     }
 
 
@@ -113,11 +136,12 @@ def class_results(request, term, klass):
     rules = version.rules if version else None
     terms = year_terms(klass.school_year_id)
     two_terms = len(terms) == 2
-    subjects = counted_subjects(term, klass)
-    dropped = []
+    listed = subjects_of(term, [klass])[klass.pk]
+    subjects = waited_for(listed)
+    dropped = {}
     if conduct["last_term"] and two_terms:
         now = {subject["subject"] for subject in subjects}
-        dropped = [s for s in counted_subjects(terms[0], klass) if s["subject"] not in now]
+        dropped = one_semester(terms[0], klass, ids, now)
     books = Gradebook.objects.select_related("term", "subject", "profile_version").in_bulk(
         [s["gradebook"] for s in subjects if s["gradebook"] is not None]
     )
@@ -152,7 +176,7 @@ def class_results(request, term, klass):
         }
         year = None
         if conduct["last_term"] and student["rateable"]:
-            given, missing = rating_inputs(subjects, averages, "year", dropped)
+            given, missing = rating_inputs(subjects, averages, "year", dropped.get(pk, ()))
             learned = (
                 learning(rules, given, missing) if two_terms else no_rating("unavailable", "terms")
             )
@@ -188,5 +212,6 @@ def class_results(request, term, klass):
         "locked": conduct["locked"],
         "is_last_term": conduct["last_term"],
         "subjects": subjects,
+        "not_taught": [s for s in listed if s["state"] == SemesterSubjectState.NOT_TAUGHT],
         "students": rows,
     }
