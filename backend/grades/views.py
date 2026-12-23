@@ -354,6 +354,8 @@ class GradebooksView(GradebookMixin, GenericAPIView):
             version = AssessmentProfileVersion.in_force_for(klass)
             if version is None:
                 raise ValidationError({"gradebook": ["no_profile_version"]})
+            if version.form == "primary" and subject.primary_code is None:
+                raise ValidationError({"gradebook": ["no_primary_code"]})
             if Gradebook.objects.filter(term=term, subject=subject, school_class=klass).exists():
                 return None
             if semester_is_locked(request.school.pk, klass.pk, term.pk):

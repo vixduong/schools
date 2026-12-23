@@ -17,7 +17,7 @@ Order follows dependencies. Slice 1 changes phase 1's core table rules and slice
 ## Design notes
 
 - **One gradebook, more column kinds** (`mid_level`, `mid_test`, `end_level`, `end_test`) rather than a second set of tables: every rule of the workflow, the lock, the release and the history then holds once. `ScoreEntry` keeps `value` and `result`; `result` also takes `t`, `h`, `c`. What a column accepts depends on its kind and the subject, in the trigger `scoreentry_fits_subject`.
-- **Which subjects have a test** is data in the profile, by a new `Subject.primary_subject` code from the circular's list, set by the School admin (a School's own name for a subject says nothing certain). A subject without a code has levels only.
+- **Which subjects have a test** is data in the profile, by a new `Subject.primary_subject` code from the circular's list, set by the School admin (a School's own name for a subject says nothing certain). A subject outside the list takes the code `other` and has levels only; one without any code opens no Primary gradebook.
 - **Subject teachers**: at Primary the homeroom teacher usually teaches most subjects. That is several subject-teacher Role Assignments for one person, as today; assigning them all at once is a setup convenience, not a new role.
 - **Learning ratings, averages and conduct of phase 1b do not apply** to a Primary class and are refused there, not left empty.
 

@@ -10692,7 +10692,7 @@
             },
             "OpenRefused": {
                 "type": "object",
-                "description": "The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`,\n`semester_locked`), `term` (`not_in_class_year`), `constraint`, or a field error of the body.",
+                "description": "The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`,\n`no_primary_code`, `semester_locked`), `term` (`not_in_class_year`), `constraint`, or a field\nerror of the body.",
                 "properties": {
                     "term": {
                         "type": "array",
@@ -11287,10 +11287,11 @@
                     "music",
                     "fine_arts",
                     "experiential",
-                    "ethnic_language"
+                    "ethnic_language",
+                    "other"
                 ],
                 "type": "string",
-                "description": "* `vietnamese` - Vietnamese\n* `maths` - Maths\n* `foreign_language_1` - Foreign Language 1\n* `history_geography` - History Geography\n* `science` - Science\n* `informatics_technology` - Informatics Technology\n* `ethics` - Ethics\n* `nature_society` - Nature Society\n* `physical_education` - Physical Education\n* `music` - Music\n* `fine_arts` - Fine Arts\n* `experiential` - Experiential\n* `ethnic_language` - Ethnic Language"
+                "description": "* `vietnamese` - Vietnamese\n* `maths` - Maths\n* `foreign_language_1` - Foreign Language 1\n* `history_geography` - History Geography\n* `science` - Science\n* `informatics_technology` - Informatics Technology\n* `ethics` - Ethics\n* `nature_society` - Nature Society\n* `physical_education` - Physical Education\n* `music` - Music\n* `fine_arts` - Fine Arts\n* `experiential` - Experiential\n* `ethnic_language` - Ethnic Language\n* `other` - Other"
             },
             "Promotion": {
                 "type": "object",

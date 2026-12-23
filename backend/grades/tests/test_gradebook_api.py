@@ -10,7 +10,7 @@ from django.utils import timezone
 from accounts.models import RoleAssignment
 from audit.models import AuditEvent
 from grades.models import Gradebook, GradebookColumn
-from schools.models import AssessmentProfileVersion, SubjectLoad
+from schools.models import AssessmentProfileVersion, Subject, SubjectLoad
 from schools.tests.factories import make_primary_class, make_subject
 from tenancy.rls import school_scope
 from testing import owner_role
@@ -146,7 +146,9 @@ def test_the_version_is_the_one_in_force_on_the_years_first_day_and_never_change
         assert Gradebook.objects.get().profile_version_id == old.pk
 
 
-def test_a_primary_class_or_a_term_of_another_year_is_refused(schools, w, call, client_of):
+def test_a_primary_class_opens_a_book_only_of_a_subject_with_a_primary_code(
+    schools, w, primary_profile, call, client_of
+):
     a, _ = schools
     with school_scope(a.pk):
         primary = make_primary_class(a, w["year"], "3A")
@@ -166,15 +168,13 @@ def test_a_primary_class_or_a_term_of_another_year_is_refused(schools, w, call, 
             school_class=primary,
             valid_from=TODAY - 30 * DAY,
         )
-    response = call(
-        client_of("t1@example.com"),
-        "post",
-        "gradebooks/",
-        {"term": w["hk1"].pk, "subject": w["math"].pk, "school_class": primary.pk},
-    )
-    # Circular 22/2021 has no profile for Primary (the trigger `gradebook_secondary_level` holds
-    # the rule for anything that reaches the table another way).
-    assert (response.status_code, response.json()) == (400, {"gradebook": ["no_profile_version"]})
+    body = {"term": w["hk1"].pk, "subject": w["math"].pk, "school_class": primary.pk}
+    response = call(client_of("t1@example.com"), "post", "gradebooks/", body)
+    assert (response.status_code, response.json()) == (400, {"gradebook": ["no_primary_code"]})
+    with school_scope(a.pk):
+        Subject.objects.filter(pk=w["math"].pk).update(primary_code="maths")
+    opened = call(client_of("t1@example.com"), "post", "gradebooks/", body)
+    assert (opened.status_code, opened.json()["form"]) == (201, "primary"), opened.content
 
 
 # --- who may do what -------------------------------------------------------------------------
@@ -266,9 +266,9 @@ def test_the_gradebooks_list_filters_by_term_class_and_subject(
 
 
 def test_mine_lists_the_teachers_pairs_this_year_with_each_terms_gradebook(
-    schools, w, book, call, client_of
+    schools, w, primary_profile, book, call, client_of
 ):
-    with school_scope(schools[0].pk):  # a Primary class has no gradebook: it is not listed
+    with school_scope(schools[0].pk):  # a Primary class is listed like the others
         primary = make_primary_class(schools[0], w["year"], "3A")
         RoleAssignment.objects.create(
             school=schools[0],
@@ -280,8 +280,12 @@ def test_mine_lists_the_teachers_pairs_this_year_with_each_terms_gradebook(
             valid_from=TODAY - 30 * DAY,
         )
     mine = call(client_of("t1@example.com"), "get", "gradebooks/mine/").json()
-    assert [(p["subject_name"], p["class_name"]) for p in mine] == [("MATH", "7A"), ("PE", "7A")]
-    math, pe = mine
+    assert [(p["subject_name"], p["class_name"]) for p in mine] == [
+        ("MATH", "3A"),
+        ("MATH", "7A"),
+        ("PE", "7A"),
+    ]
+    _, math, pe = mine
     assert [(t["term_name"], t["gradebook"], t["status"]) for t in math["terms"]] == [
         ("HK I", book["id"], "draft"),
         ("HK II", None, None),

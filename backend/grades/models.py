@@ -14,7 +14,8 @@ class Gradebook(TenantModel):
     triggers `gradebookstep_applies` and `gradebook_lifecycle`): a bare write of it is refused.
     The term and the class belong to `school_year` (composite foreign keys); the class's Level is
     Primary, Lower or Upper Secondary and the version is of that Level (trigger
-    `gradebook_secondary_level`). Opening is audited."""
+    `gradebook_secondary_level`, which also refuses a Primary book of a subject without a Primary
+    code, `gradebook_primary_code`). Opening is audited."""
 
     class Status(models.TextChoices):
         DRAFT = "draft"
@@ -521,8 +522,8 @@ class CarriedResult(TenantModel):
     one of the arrival). Append-only: INSERT and SELECT only; the latest row of a cell, by id, is
     its current score, and a row with neither `value` nor `result` clears it. Kept apart from
     `ScoreEntry`: no score of this School is replaced by one. A row carries what a score entry of
-    its kind does (trigger `carriedresult_fits_subject`), and its kind is one of the Level of the
-    class the student arrived in (`carriedresult_fits_level`); the student
+    its kind does (trigger `carriedresult_fits_subject`), and its kind is one of the Level of a
+    class the student was in during the term (`carriedresult_fits_level`); the student
     arrived in the term (`carriedresult_student_arrived_in_term`) and no gradebook of the term and
     subject for the student's class is submitted or approved (`carriedresult_gradebook_open`).
     `previous_semester_average` (index 1, `value`) is the first-semester average of a student who

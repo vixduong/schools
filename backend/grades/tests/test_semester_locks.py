@@ -21,7 +21,7 @@ from grades.models import (
     ScoreEntry,
     SemesterLockStep,
 )
-from schools.models import Enrollment, SchoolClass, SchoolYear, Student, SubjectLoad, Term
+from schools.models import Enrollment, SchoolClass, SchoolYear, Student, Subject, SubjectLoad, Term
 from schools.tests.factories import (
     make_class,
     make_membership,
@@ -1022,12 +1022,21 @@ def test_only_the_principal_board_locks_and_only_the_named_member_unlocks(
     assert unlock(who=BOSS).status_code == 200
 
 
-def test_a_lock_is_for_a_secondary_class_of_the_terms_year_in_this_school(
-    schools, w, members, lock, call, client_of
+def test_a_lock_is_for_a_class_of_the_terms_year_in_this_school(
+    schools, w, primary_profile, members, step, lock, save, call, client_of
 ):
     a, b = schools
     with school_scope(a.pk):
         primary = SchoolClass.objects.get(name="3A")
+        Subject.objects.filter(pk=w["math"].pk).update(primary_code="maths")
+        SubjectLoad.objects.create(
+            school=a,
+            school_year=w["year"],
+            grade=primary.grade,
+            subject=w["math"],
+            periods_per_year=70,
+        )
+        teach(a, w["t2"], w["math"], primary)
         later = SchoolYear.objects.create(
             school=a,
             name="next",
@@ -1052,7 +1061,27 @@ def test_a_lock_is_for_a_secondary_class_of_the_terms_year_in_this_school(
             starts_on=their_year.starts_on,
             ends_on=their_year.ends_on,
         )
-    response = lock(klass=primary)
+    # A Primary class is listed and locked like the others.
+    listed = call(client_of(BOARD), "get", f"semester-locks/?term={w['hk1'].pk}")
+    assert "3A" in [row["class_name"] for row in listed.json()]
+    body = {"term": w["hk1"].pk, "subject": w["math"].pk, "school_class": primary.pk}
+    book = call(client_of(TEACHER), "post", "gradebooks/", body).json()
+    cells = [
+        {
+            "column": column["id"],
+            "student": w["chi"].pk,
+            "expected": None,
+            **({"value": 8} if column["kind"] == "end_test" else {"result": "done"}),
+        }
+        for column in book["columns"]
+    ]
+    assert save(book["id"], cells, client=client_of(TEACHER)).status_code == 200
+    assert step(book, "submit", TEACHER).status_code == 200
+    assert step(book, "approve", BOARD).status_code == 200
+    locked = lock(klass=primary)
+    assert (locked.status_code, locked.json()["locked"]) == (200, True), locked.content
+    conduct = f"conduct/?term={w['hk1'].pk}&school_class={primary.pk}"
+    response = call(client_of(BOARD), "get", conduct)  # conduct stays secondary
     assert (response.status_code, response.json()) == (400, {"school_class": ["not_secondary"]})
     response = lock(term=other_term)
     assert (response.status_code, response.json()) == (400, {"term": ["not_in_class_year"]})

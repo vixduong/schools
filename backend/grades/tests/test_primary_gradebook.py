@@ -2,12 +2,10 @@
 and the workflow of phase 1 on them. Every rule is tried through the API and by a direct INSERT as
 the app role."""
 
-import importlib
 from decimal import Decimal
 
 import pytest
-from django.apps import apps
-from django.db import DataError, ProgrammingError, connection
+from django.db import DataError, IntegrityError, ProgrammingError, connection
 from django.test.utils import CaptureQueriesContext
 
 from accounts.models import RoleAssignment
@@ -19,6 +17,7 @@ from grades.models import (
     GradebookComment,
     ScoreEntry,
 )
+from report_cards.models import ReportCard
 from schools.models import (
     AssessmentProfileVersion,
     Enrollment,
@@ -34,7 +33,7 @@ from schools.tests.factories import make_student
 from tenancy.rls import school_scope
 from testing import A, enroll, owner_role
 
-from .conftest import BOARD, DAY, TODAY, staff, teach
+from .conftest import BOARD, DAY, TODAY, behind, staff, teach
 
 TEACHER, HEAD, BOSS = "t1@example.com", "head4a@example.com", "boss@example.com"
 LEVELS = ["mid_level", "end_level"]
@@ -51,21 +50,23 @@ def make_grade_class(school, year, name):
 
 
 @pytest.fixture
-def p(schools, w, reviewers, board_member):
+def p(schools, w, primary_profile, reviewers, board_member):
     """`w` with the Primary profile in force. Classes 1A (Mai) and 4A: Hoa and Khoa since the year
     began, Lan who arrived from another School three days ago; head4a@ is the homeroom teacher of
-    4A. The subjects of the curriculum by their Primary code, and one without a code."""
+    4A. The subjects of the curriculum by their Primary code, `local` (Môn khác) and `uncoded`."""
     a = schools[0]
     head = staff(a, HEAD)
-    with owner_role():
-        importlib.import_module("schools.migrations.0014_primary_profile_and_subject_codes").seed(
-            apps, None
-        )
     with school_scope(a.pk):
         for name in ("1A", "2A", "3A", "4A"):
             w[name] = make_grade_class(a, w["year"], name)
-        for code in ("vietnamese", "maths", "ethics", "foreign_language_1", None):
-            name = code or "local"
+        for name, code in (
+            ("vietnamese", "vietnamese"),
+            ("maths", "maths"),
+            ("ethics", "ethics"),
+            ("foreign_language_1", "foreign_language_1"),
+            ("local", "other"),
+            ("uncoded", None),
+        ):
             w[name] = Subject.objects.create(school=a, name=name, code=name, primary_code=code)
         for name, klass in (("hoa", "4A"), ("khoa", "4A"), ("mai", "1A")):
             w[name] = make_student(a, name.title())
@@ -188,7 +189,7 @@ def raw(schools, p):
         ("foreign_language_1", "3A", ["mid_level", "end_level", "end_test"]),
         ("vietnamese", "4A", ["mid_level", "mid_test", "end_level", "end_test"]),
         ("foreign_language_1", "2A", LEVELS),  # optional there: levels only (P7)
-        ("local", "4A", LEVELS),
+        ("local", "4A", LEVELS),  # Môn khác: outside the circular's list
     ],
 )
 def test_the_columns_follow_the_subjects_code_and_the_grade(open_in, subject, klass, expected):
@@ -198,6 +199,55 @@ def test_the_columns_follow_the_subjects_code_and_the_grade(open_in, subject, kl
     assert book["form"] == "primary"
     assert book["profile_source"].startswith("Circular 27/2020")
     assert all(s["averages"] is None for s in book["students"])
+
+
+def test_a_subject_without_a_primary_code_opens_no_primary_book(
+    schools, p, taught, raw, refused, open_in, call, client_of
+):
+    taught("uncoded", "4A")
+    body = {"term": p["hk1"].pk, "subject": p["uncoded"].pk, "school_class": p["4A"].pk}
+    response = call(client_of(TEACHER), "post", "gradebooks/", body)
+    assert (response.status_code, response.json()) == (400, {"gradebook": ["no_primary_code"]})
+    refused("gradebook_primary_code", schools[0], lambda: raw("uncoded", "4A"))
+    # The School admin sets a code, and the book opens.
+    path = f"subjects/{p['uncoded'].pk}/"
+    patched = call(client_of("admin-a@example.com"), "patch", path, {"primary_code": "other"})
+    assert patched.status_code == 200, patched.content
+    assert kinds(open_in("uncoded", "4A")) == LEVELS
+
+
+def test_an_opening_that_waited_behind_a_cleared_code_is_refused(
+    schools, p, raw, app_conn, lock_wait
+):
+    a = schools[0]
+
+    def opening():
+        try:
+            with school_scope(a.pk):
+                raw("ethics", "1A")
+        except IntegrityError as error:
+            return error.__cause__.diag.constraint_name
+
+    clear = "UPDATE schools_subject SET primary_code = NULL WHERE id = %s"
+    found = behind(app_conn, lock_wait, a, clear, [p["ethics"].pk], opening)
+    assert found == "gradebook_primary_code"
+
+
+def test_the_assessment_form_freezes_only_once_a_secondary_book_uses_the_subject(
+    p, open_in, call, client_of
+):
+    admin = client_of("admin-a@example.com")
+
+    def patch(assessment):
+        path = f"subjects/{p['vietnamese'].pk}/"
+        response = call(admin, "patch", path, {"assessment": assessment})
+        return response.status_code, response.json() if response.status_code == 400 else None
+
+    open_in("vietnamese", "4A")  # not read at Primary
+    assert patch("comment_only")[0] == 200
+    open_in("vietnamese", "7A")
+    held = (400, {"constraint": ["subject_assessment_frozen_by_gradebooks"]})
+    assert patch("scored") == held
 
 
 def test_a_secondary_book_is_as_before(p, open_book):
@@ -224,7 +274,7 @@ def test_opening_still_needs_the_subject_load(schools, p, call, client_of):
         ("ethics", "1A", "primary", ("mid_level", 2)),
         ("ethics", "1A", "primary", ("end_test", 1)),  # no test in the subject
         ("vietnamese", "1A", "primary", ("mid_test", 1)),  # none in the Grade
-        ("local", "4A", "primary", ("end_test", 1)),  # a subject without a code
+        ("local", "4A", "primary", ("end_test", 1)),  # Môn khác has no test
         ("vietnamese", "7A", "lower_secondary", ("mid_level", 1)),
         ("vietnamese", "7A", "lower_secondary", ("end_test", 1)),
     ],
@@ -580,6 +630,83 @@ def test_the_database_holds_what_a_carried_result_takes(schools, p, refused):
         carried("eve", "regular", subject="math", value=Decimal("7.5"))
 
 
+@pytest.fixture
+def moved(schools, p):
+    """`moved("5A", "6A")`: today is in HK II, where Nam arrived from another School in the first
+    class and was moved to the second two days later. Returns (Nam, the homeroom teacher's email of
+    the second class)."""
+
+    def make(came_to, now_in):
+        a = schools[0]
+        second_term(a, p)
+        teacher = staff(a, "gvcn@example.com")
+        with school_scope(a.pk):
+            sixth = Grade.objects.get_or_create(
+                school=a, number=6, defaults={"level": p["7A"].grade.level}
+            )[0]
+            p["5A"] = make_grade_class(a, p["year"], "5A")
+            p["6A"] = SchoolClass.objects.create(
+                school=a, school_year=p["year"], grade=sixth, name="6A"
+            )
+            nam = make_student(a, "Nam")
+            Enrollment.objects.create(
+                school=a,
+                student=nam,
+                school_year=p["year"],
+                school_class=p[came_to],
+                valid_from=TODAY - 3 * DAY,
+                valid_to=TODAY - 2 * DAY,
+                reason_started=Enrollment.ReasonStarted.TRANSFER_IN,
+                reason_ended=Enrollment.ReasonEnded.CLASS_CHANGE,
+            )
+            Enrollment.objects.create(
+                school=a,
+                student=nam,
+                school_year=p["year"],
+                school_class=p[now_in],
+                valid_from=TODAY - DAY,
+                reason_started=Enrollment.ReasonStarted.CLASS_CHANGE,
+            )
+            RoleAssignment.objects.create(
+                school=a,
+                membership=teacher,
+                role=RoleAssignment.Role.HOMEROOM_TEACHER,
+                school_year=p["year"],
+                school_class=p[now_in],
+                valid_from=TODAY - 30 * DAY,
+            )
+        return nam, "gvcn@example.com"
+
+    return make
+
+
+@pytest.mark.parametrize(
+    ("came_to", "now_in", "results"),
+    [
+        (
+            "5A",
+            "6A",
+            [("regular", None, 7.5), ("mid_term", None, 8), ("previous_semester_average", None, 7)],
+        ),
+        ("6A", "5A", [("mid_level", "done", None), ("mid_test", None, 8)]),
+    ],
+)
+def test_an_arrival_moved_across_levels_carries_the_results_of_the_new_one(
+    moved, open_in, call, client_of, came_to, now_in, results
+):
+    nam, homeroom = moved(came_to, now_in)
+    book = open_in("vietnamese", now_in, "hk2")
+    rows = [
+        {"kind": kind, "index": 1, "result": result, "value": value}
+        for kind, result, value in results
+    ]
+    path = f"gradebooks/{book['id']}/students/{nam.pk}/carried/"
+    response = call(client_of(homeroom), "put", path, {"results": rows})
+    assert response.status_code == 200, response.content
+    row = next(s for s in response.json()["students"] if s["name"] == "Nam")
+    assert {(c["kind"], c["result"], c["value"]) for c in row["carried"]} == set(results)
+
+
 # --- the comment per student -----------------------------------------------------------------
 
 
@@ -702,6 +829,38 @@ def test_the_database_guards_a_comment(schools, p, book, open_book, save, step, 
     assert save(book["id"], cells_of(book, p["hoa"], p["khoa"], p["lan"])).status_code == 200
     assert step(book, "submit", TEACHER).status_code == 200
     refused("gradebookcomment_gradebook_open", a, lambda: write(book, "hoa"))
+
+
+def test_a_student_who_left_yesterday_takes_no_comment(schools, p, book, refused):
+    a = schools[0]
+    with school_scope(a.pk):
+        Enrollment.objects.filter(student=p["hoa"]).update(
+            valid_to=TODAY - DAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
+        )
+    refused(
+        "gradebookcomment_student_in_class",
+        a,
+        lambda: GradebookComment.objects.create(
+            school=a, gradebook_id=book["id"], student=p["hoa"], text="x", by=p["t1"]
+        ),
+    )
+
+
+def test_a_comment_save_that_waited_behind_another_is_a_conflict(
+    schools, p, book, comment, comment_rows, app_conn, lock_wait
+):
+    a = schools[0]
+    # the other write holds the gradebook (the trigger): the save waits, then reads its row
+    insert = (
+        "INSERT INTO grades_gradebookcomment (school_id, gradebook_id, student_id, text, by_id)"
+        " VALUES (%s, %s, %s, 'Một', %s)"
+    )
+    ids = [a.pk, book["id"], p["hoa"].pk, p["t1"].pk]
+    response = behind(
+        app_conn, lock_wait, a, insert, ids, lambda: comment(book, ("hoa", "Hai", None))
+    )
+    assert response.json() == {"comments": [{"student": p["hoa"].pk, "code": "changed_meanwhile"}]}
+    assert [text for _, text in comment_rows()] == ["Một"]
 
 
 # --- the semester lock and the lists ---------------------------------------------------------
@@ -831,6 +990,23 @@ def test_the_secondary_endpoints_refuse_a_primary_class(p, call, client_of):
             400,
             {"school_class": ["not_secondary"]},
         ), path
+
+
+def test_the_database_refuses_a_report_card_of_a_primary_class(schools, p, refused):
+    a = schools[0]
+    refused(
+        "reportcard_class_is_secondary",
+        a,
+        lambda: ReportCard.objects.create(
+            school=a,
+            school_year=p["year"],
+            school_class=p["4A"],
+            student=p["hoa"],
+            made_by=p["t1"],
+            snapshot={},
+            snapshot_sha256="0" * 64,
+        ),
+    )
 
 
 def test_a_guardian_sees_nothing_of_a_primary_book_yet(

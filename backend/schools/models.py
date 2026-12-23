@@ -144,8 +144,10 @@ class SubjectGroup(TenantModel):
 
 class Subject(TenantModel):
     """`primary_code`: which subject of the Primary curriculum this is, whatever the School calls
-    it. The Primary assessment profile gives a test per code and Grade; a subject without one has
-    levels only. One active subject per code, and the code is frozen once a Primary gradebook of
+    it. The Primary assessment profile gives a test per code and Grade. A subject without a code
+    opens no Primary book (`gradebook_primary_code`); `other` (Môn khác) is for a subject outside
+    the circular's list, has levels only, and may be on any number of subjects. One active subject
+    per other code, and the code is frozen once a Primary gradebook of
     the subject exists (trigger `subject_primary_code_frozen_by_gradebooks`, in the grades
     migration). `assessment` is not read at Primary."""
 
@@ -167,6 +169,7 @@ class Subject(TenantModel):
         FINE_ARTS = "fine_arts"
         EXPERIENTIAL = "experiential"
         ETHNIC_LANGUAGE = "ethnic_language"
+        OTHER = "other"
 
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=30)
@@ -187,7 +190,7 @@ class Subject(TenantModel):
             models.UniqueConstraint(
                 "school",
                 "primary_code",
-                condition=Q(is_active=True),
+                condition=Q(is_active=True) & ~Q(primary_code="other"),
                 name="subject_active_primary_code_key",
             ),
             models.CheckConstraint(
@@ -207,6 +210,7 @@ class Subject(TenantModel):
                         "fine_arts",
                         "experiential",
                         "ethnic_language",
+                        "other",
                     ]
                 ),
                 name="subject_primary_code_is_known",

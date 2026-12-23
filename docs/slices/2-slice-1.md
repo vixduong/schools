@@ -31,7 +31,7 @@ The Grades of a subject's test follow the curriculum (P7 in `docs/phase-2.md`: a
 
 ## Model
 
-- **`Subject.primary_code`**: null or one of the codes above plus `ethics`, `nature_society`, `physical_education`, `music`, `fine_arts`, `experiential`, `ethnic_language` (check constraint). Unique per School among active subjects (partial unique `subject_active_primary_code_key`). Set by the School admin on the subject; frozen once a Primary gradebook of the subject exists (trigger, beside `subject_assessment_frozen_by_gradebooks`). A subject without a code has levels only.
+- **`Subject.primary_code`**: null or one of the codes above plus `ethics`, `nature_society`, `physical_education`, `music`, `fine_arts`, `experiential`, `ethnic_language` (check constraint). Also `other` (Môn khác), for a subject outside the circular's list: levels only, and any number of subjects may have it. Otherwise unique per School among active subjects (partial unique `subject_active_primary_code_key`, which ignores `other`). Set by the School admin on the subject; frozen once a Primary gradebook of the subject exists (trigger, beside `subject_assessment_frozen_by_gradebooks`, which in turn ignores Primary books: they do not read the form). A subject without a code opens no Primary book (`gradebook_primary_code`); setting a code where none is set stays allowed.
 - **`GradebookColumn.Kind`** gains `mid_level`, `mid_test`, `end_level`, `end_test`, in that sheet order. A Primary book has one `mid_level` and one `end_level`, and the tests the profile gives the subject's code in the class's Grade; never the secondary kinds, and the reverse (trigger on the column, by the class's Level).
 - **`ScoreEntry.result`** gains `well_done`, `done`, `not_done`. `scoreentry_fits_subject` decides by the column: a level column takes one of the three and no value; a test column takes a whole number from 1 to 10 and no result; the secondary kinds as today (their results stay `pass`/`fail`). `Subject.assessment` is not read at Primary: one School may use one subject row at two Levels.
 - **`CarriedResult`**: the same kinds and values, same rule by kind. No `previous_semester_average` at Primary: refused.
@@ -42,11 +42,11 @@ Existing functions are replaced by a new migration, never edited; every secondar
 
 ## What changes in the workflow
 
-- **Opening** uses the Level's profile; it still needs the subject load (`no_subject_load`), which the School enters for every Level.
+- **Opening** uses the Level's profile; it still needs the subject load (`no_subject_load`), which the School enters for every Level, and at Primary the subject's code (400 `{"gradebook": ["no_primary_code"]}`; trigger `gradebook_primary_code`).
 - **Submit** needs every column filled, as today. A comment is not required (Art. 6 sets no minimum); the submit dialog names how many students have none.
 - **Release, approve, return, reopen, lock, history**: unchanged. `semester_subjects` already reads no Level; a test proves it on a Primary class.
 - **Averages**: a Primary book has none. The API returns `averages: null` for its rows, and `roster_averages` is not called.
-- **Conduct, class results, internal schemes, report cards** stay Lower and Upper Secondary: each endpoint answers 400 `not_secondary` for a Primary class, and `semester-locks/` gives no `unrated` for one (slice 2 adds its own).
+- **Conduct, class results, internal schemes, report cards** stay Lower and Upper Secondary: each endpoint answers 400 `not_secondary` for a Primary class (the database also refuses a report card of one, `reportcard_class_is_secondary`), and `semester-locks/` gives no `unrated` for one (slice 2 adds its own).
 
 ## API
 
@@ -60,13 +60,14 @@ Existing functions are replaced by a new migration, never edited; every secondar
 
 - `/gradebooks/<id>` for a Primary book: the same grid with columns **Giữa kỳ** (Mức, Điểm) and **Cuối kỳ** (Mức, Điểm). A level cell takes T, H or C from the keyboard (lower case too) or a pick on a phone, as the Đ/CĐ cells do; its name is in the cell's label. No average columns.
 - **Nhận xét**: one text per student under a tab or section of the same page, saved with its own button, conflict and draft handled as on the conduct page (`lib/drafts.ts`).
-- The subject setup form: **Môn học tiểu học** (the code, by its Vietnamese name), with one line saying what it decides.
+- The subject setup form: **Môn học tiểu học** (the code, by its Vietnamese name, `other` as **Môn khác**), with one line saying what it decides.
+- Opening a book has its own words for `no_primary_code`.
 - Teacher home, lists and review pages show Primary books like the others.
 
 ## Checks
 
 1. `make check` green; new tests seen failing first; no secondary test changed (a changed expectation is a stop).
-2. `test_primary_gradebook.py`: columns per code and Grade (Grade 1 Đạo đức, Grade 1 Toán, Grade 3 Tiếng Anh, Grade 4 Tiếng Việt, Grade 2 Tiếng Anh, a subject without a code); every wrong pair of column and value through the API and by direct INSERT (7.5, 0, 11, a level in a test, `pass` in a level column, `well_done` in a secondary book); comments (guards, history, conflict); the whole workflow with a lock and an unlock; a carried result; Preschool refused; the four secondary endpoints refuse; RLS on `GradebookComment`; query counts.
+2. `test_primary_gradebook.py`: columns per code and Grade (Grade 1 Đạo đức, Grade 1 Toán, Grade 3 Tiếng Anh, Grade 4 Tiếng Việt, Grade 2 Tiếng Anh, Môn khác; a subject without a code is refused); every wrong pair of column and value through the API and by direct INSERT (7.5, 0, 11, a level in a test, `pass` in a level column, `well_done` in a secondary book); comments (guards, history, conflict); the whole workflow with a lock and an unlock; a carried result; Preschool refused; the four secondary endpoints refuse; RLS on `GradebookComment`; query counts.
 3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed.
 
 ## Not in this slice
@@ -77,10 +78,10 @@ Qualities and competencies (slice 2); the annual rating (slice 3); the report ca
 
 - The cell save stays at its existing route, `PUT gradebooks/<id>/cells/`; there is no `scores/` route.
 - `gradebook_secondary_level` also requires the profile version to be of the class's Level, so the version alone says which rules a book follows, and the existing test that refuses a Primary class under a Circular 22 version stays true.
-- A Primary class is listed in `gradebooks/mine/` and `semester-locks/`, and can be locked, only when a Primary profile is in force on its school year's first day. The migration seeds one, so this holds for every year from 2024-2025. Three existing tests expect Primary classes to be absent or refused (`test_mine_lists_the_teachers_pairs_this_year_with_each_terms_gradebook`, `test_a_lock_is_for_a_secondary_class_of_the_terms_year_in_this_school`, `test_a_primary_class_or_a_term_of_another_year_is_refused`). They pass unedited only because their fixture seeds the Circular 22 versions alone: with the Primary profile, as in production, a Primary class is listed and can be locked. Their names no longer describe production.
+- A Primary class is listed in `gradebooks/mine/` and `semester-locks/`, and can be locked, only when a Primary profile is in force on its school year's first day. The migration seeds one, so this holds for every year from 2024-2025. Review fixes: the three tests that expected Primary classes to be absent or refused now seed that profile, as production has it, and say so: `test_mine_lists_the_teachers_pairs_this_year_with_each_terms_gradebook`, `test_a_lock_is_for_a_class_of_the_terms_year_in_this_school`, `test_a_primary_class_opens_a_book_only_of_a_subject_with_a_primary_code`. Conduct still refuses a Primary class.
 - `unrated` is null for a Primary class. A save of comments to a secondary book answers 400 `not_primary`.
 - The column trigger checks the profile's tests for the subject's code and Grade, and index 1, not only the Level's kinds.
-- `carriedresult_fits_level` is a trigger of its own: a carried result has no gradebook, so its Level is that of the class the student arrived in.
+- `carriedresult_fits_level` is a trigger of its own: a carried result has no gradebook, so its Level is that of any class the student was in during the term (a student moved between Levels inside a term has books of both).
 - The internal schemes have no endpoint for one class: they are read in `class-results/`, which refuses.
 - A Guardian would have seen the released columns of a Primary book: `children/<id>/scores/` now leaves Primary books out.
 - Preschool: the database allows no Grade under a Preschool Level (`grade_number_fits_level`), so its test makes one with that trigger off.

@@ -3697,7 +3697,8 @@ export interface components {
         };
         /**
          * @description The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`,
-         *     `semester_locked`), `term` (`not_in_class_year`), `constraint`, or a field error of the body.
+         *     `no_primary_code`, `semester_locked`), `term` (`not_in_class_year`), `constraint`, or a field
+         *     error of the body.
          */
         OpenRefused: {
             term?: string[];
@@ -3971,9 +3972,10 @@ export interface components {
          *     * `fine_arts` - Fine Arts
          *     * `experiential` - Experiential
          *     * `ethnic_language` - Ethnic Language
+         *     * `other` - Other
          * @enum {string}
          */
-        PrimaryCodeEnum: "vietnamese" | "maths" | "foreign_language_1" | "history_geography" | "science" | "informatics_technology" | "ethics" | "nature_society" | "physical_education" | "music" | "fine_arts" | "experiential" | "ethnic_language";
+        PrimaryCodeEnum: "vietnamese" | "maths" | "foreign_language_1" | "history_geography" | "science" | "informatics_technology" | "ethics" | "nature_society" | "physical_education" | "music" | "fine_arts" | "experiential" | "ethnic_language" | "other";
         /**
          * @description `result` is null until the year's learning and conduct are both final. `pending` ("chờ xét
          *     lại", never "held back") has every failing reason.

@@ -77,6 +77,14 @@ def profile_versions(transactional_db):
         ratings.apply(apps, None)
 
 
+@pytest.fixture
+def primary_profile(profile_versions):
+    """The Primary version beside the secondary ones (`profile_versions`), as in production."""
+    seed = importlib.import_module("schools.migrations.0014_primary_profile_and_subject_codes")
+    with owner_role():
+        seed.seed(apps, None)
+
+
 def teach(school, membership, subject, klass):
     return RoleAssignment.objects.create(
         school=school,

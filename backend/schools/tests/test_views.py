@@ -235,7 +235,7 @@ def test_duplicate_subject_code_is_a_field_error(admin):
 
 PRIMARY_CODES = """vietnamese maths foreign_language_1 history_geography science
     informatics_technology ethics nature_society physical_education music fine_arts experiential
-    ethnic_language""".split()
+    ethnic_language other""".split()
 
 
 def test_a_subject_has_one_primary_code_per_school_while_it_is_active(admin, admin_b):
@@ -274,6 +274,13 @@ def test_a_subject_has_one_primary_code_per_school_while_it_is_active(admin, adm
     ).json()
     assert (whole["primary_code"], whole["is_active"]) == ("vietnamese", False)
     assert patch(admin, A, "subjects", old, {"primary_code": None}).json()["primary_code"] is None
+
+
+def test_other_is_for_any_number_of_subjects(admin, schools):
+    """Môn khác: a subject outside the circular's list, so two active ones may have it."""
+    for name in ("Kỹ năng sống", "STEM"):
+        created = post(admin, A, "subjects", {"name": name, "code": name, "primary_code": "other"})
+        assert (created.status_code, created.json().get("primary_code")) == (201, "other")
 
 
 def test_the_database_knows_the_primary_codes(schools):
