@@ -245,6 +245,7 @@ def test_a_signature_is_the_one_its_request_asked_for(
         {"subject_id": signers["pe"].pk},
         {"signer_id": signers["t3"].pk},
         {"provider": "another"},
+        {"payload_format": "another"},
         {"step": "homeroom", "subject_id": None, "signer_id": signers["alice"].pk},
     ):
         write = lambda f=fields: raw_signature(request, card, **f)  # noqa: E731
@@ -364,6 +365,22 @@ def test_a_request_is_signed_only_with_every_signature(
         finish(request, *cards)
 
 
+def test_a_request_with_a_signature_ends_only_signed(
+    schools, cards, raw_request, raw_signature, refused
+):
+    a = schools[0]
+    with school_scope(a.pk):
+        request = raw_request("subject", "t1", *cards, subject="math")
+        raw_signature(request, cards[0])
+    row = SigningRequest.objects.filter(pk=request.pk)
+    for status in ("refused", "failed", "expired"):
+        end = lambda s=status: row.update(status=s, finished_at=timezone.now())  # noqa: E731
+        refused("signingrequest_lifecycle", a, end)
+    with school_scope(a.pk):
+        raw_signature(request, cards[1])
+        row.update(status="signed", finished_at=timezone.now())
+
+
 # --- grants and Schools -----------------------------------------------------------------------
 
 
@@ -394,15 +411,37 @@ def test_signatures_and_requests_are_not_changed_or_deleted(schools, signers, ca
 def test_a_signer_and_the_school_have_one_credential_each(schools, signers, refused):
     a = schools[0]
 
-    def add(membership):
+    def add(membership, account):
         return SignerCredential.objects.create(
-            school=a, membership=membership, provider="fake", credential_id="x"
+            school=a, membership=membership, provider="fake", credential_id=account
         )
 
     for membership in (signers["t1"], None):
         with school_scope(a.pk):
-            add(membership)
-        refused("signercredential_one_per_signer", a, lambda m=membership: add(m))
+            add(membership, f"first-{membership}")
+        refused(
+            "signercredential_one_per_signer",
+            a,
+            lambda m=membership: add(m, f"second-{m}"),
+        )
+
+
+def test_an_account_at_the_provider_belongs_to_one_signer(schools, signers, refused):
+    a, b = schools
+
+    def add(school, membership, provider="fake"):
+        return SignerCredential.objects.create(
+            school=school, membership=membership, provider=provider, credential_id="x"
+        )
+
+    with school_scope(a.pk):
+        add(a, signers["t1"])
+    for membership in (signers["t3"], None):
+        refused("signercredential_one_signer_per_account", a, lambda m=membership: add(a, m))
+    with school_scope(a.pk):
+        add(a, None, provider="another")
+    with school_scope(b.pk):
+        add(b, None)
 
 
 def test_another_school_sees_no_signing_and_signs_nothing_here(

@@ -3,7 +3,7 @@ the loader refuses it under any other settings (`test_signing_provider.py`)."""
 
 from django.db import connection
 
-from report_cards.signing import Signature, Signed
+from report_cards.signing import Failed, Signature, Signed
 
 
 def signed(documents):
@@ -11,8 +11,8 @@ def signed(documents):
 
 
 class FakeProvider:
-    """Signs at once whatever it is asked to, unless a test gives another `answer`. The `provider`
-    fixture resets it."""
+    """Signs at once whatever it is asked to, with the certificate of the account that was asked,
+    unless a test gives another `answer`. The `provider` fixture resets it."""
 
     name = "fake"
     asked = []  # (credential id, documents) of each request
@@ -23,7 +23,9 @@ class FakeProvider:
         self.asked.append((credential_id, documents))
         return f"SECRET-ref-{len(self.asked)}"
 
-    def result(self, provider_ref):
+    def result(self, credential_id, provider_ref):
         assert not connection.in_atomic_block, "called inside a transaction"
-        _, documents = self.asked[int(provider_ref.rpartition("-")[2]) - 1]
+        signer, documents = self.asked[int(provider_ref.rpartition("-")[2]) - 1]
+        if signer != credential_id:
+            return Failed()
         return type(self).answer(documents)

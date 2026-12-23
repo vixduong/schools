@@ -1,4 +1,5 @@
 import logging
+from contextlib import contextmanager
 from datetime import timedelta
 
 from django.utils import timezone
@@ -6,7 +7,7 @@ from django_tasks import task
 
 from permissions.actor import Actor
 from schools.models import SchoolClass
-from tenancy.rls import school_scope
+from tenancy.rls import school_scope, set_actor
 
 from . import signing
 from .models import CardSignature, ReportCard, SigningRequest, SigningRequestCard
@@ -15,6 +16,14 @@ logger = logging.getLogger(__name__)
 
 POLL_EVERY = timedelta(seconds=5)
 Status = SigningRequest.Status
+
+
+@contextmanager
+def _as_signer(request):
+    """A School scope in which the audit log's actor is the member who made the request."""
+    with school_scope(request.school_id):
+        set_actor("member", request.member_id)
+        yield
 
 
 @task()
@@ -27,8 +36,10 @@ def poll_signing_request(school_id: int, request_id: int) -> None:
     text in a table without RLS, and a database error quotes the row it refused. The log says which
     request and the type of the exception."""
     with school_scope(school_id):
-        signing.expire_overdue(SigningRequest.objects.filter(pk=request_id))
         request = SigningRequest.objects.select_related("subject", "member").get(pk=request_id)
+        set_actor("member", request.member_id)
+        signing.expire_overdue(SigningRequest.objects.filter(pk=request_id))
+        request.refresh_from_db(fields=["status"])
         if request.status != Status.WAITING:
             return
         credential = signing.credential_of(request.step, request.member, request.provider)
@@ -49,7 +60,7 @@ def poll_signing_request(school_id: int, request_id: int) -> None:
             school_id=school_id, request_id=request_id
         )
     elif status != Status.SIGNED:
-        with school_scope(school_id):
+        with _as_signer(request):
             signing.finish(SigningRequest.objects.filter(pk=request_id), status)
 
 
@@ -61,12 +72,12 @@ def _turn(request, credential, documents) -> Status:
         reference = provider.request(credential, documents)
         if not isinstance(reference, str) or not 0 < len(reference) <= 200:  # the column's length
             return Status.FAILED
-        with school_scope(request.school_id):
+        with _as_signer(request):
             SigningRequest.objects.filter(pk=request.pk, status=Status.WAITING).update(
                 provider_ref=reference
             )
         return Status.WAITING
-    match provider.result(request.provider_ref):
+    match provider.result(credential, request.provider_ref):
         case signing.Waiting():
             return Status.WAITING
         case signing.Signed(signatures):
@@ -80,9 +91,9 @@ def _turn(request, credential, documents) -> Status:
 
 def _record(request, documents, signatures) -> Status:
     """Keep the signatures, all or none: exactly one for each document asked for, while every card
-    is still in the step and the signer may still sign it. The triggers of migration 0003 hold the
-    same rules; they are checked here first because the database's own log would quote a refused
-    row."""
+    is still in the step, the signer may still sign it and the ten minutes are not over. But for the
+    last, the triggers of migrations 0003 and 0005 hold the same rules; they are checked here first
+    because the database's own log would quote a refused row."""
     if sorted((s.key, s.sha256) for s in signatures) != [
         (d.key, d.sha256) for d in sorted(documents, key=lambda d: d.key)
     ]:
@@ -93,8 +104,10 @@ def _record(request, documents, signatures) -> Status:
         for text in (s.value, s.certificate)
     ):
         return Status.FAILED
-    with school_scope(request.school_id):
+    with _as_signer(request):
         klass = SchoolClass.objects.select_for_update(no_key=True).get(pk=request.school_class_id)
+        # Again: the provider may have taken its time. An expired request stays so below.
+        signing.expire_overdue(SigningRequest.objects.filter(pk=request.pk))
         waiting = SigningRequest.objects.select_for_update(no_key=True).filter(
             pk=request.pk, status=Status.WAITING
         )
@@ -120,7 +133,7 @@ def _record(request, documents, signatures) -> Status:
                 signer=request.member,
                 request=request,
                 payload_sha256=signature.sha256,
-                payload_format=signing.PAYLOAD_FORMAT,
+                payload_format=request.payload_format,
                 value=signature.value,
                 certificate=signature.certificate,
                 provider=request.provider,

@@ -43,6 +43,7 @@ from report_cards.models import (
     SigningRequest,
     SigningRequestCard,
 )
+from report_cards.signing import payload_sha256
 from report_cards.tasks import poll_signing_request
 from report_cards.tests.fake_provider import FakeProvider, signed
 from schools.models import Enrollment, Term
@@ -240,6 +241,7 @@ def raw_request(schools, signers):
             subject=signers[subject] if subject else None,
             member=signers[who],
             provider="fake",
+            payload_format="snapshot-json-1",
             **fields,
         )
         for card in cards:
@@ -264,12 +266,12 @@ def raw_signature(schools):
             "signer_id": request.member_id,
             "provider": request.provider,
             "payload_sha256": "0" * 64,
+            "payload_format": request.payload_format,
         }
         return CardSignature.objects.create(
             school=schools[0],
             request=request,
             card_id=card,
-            payload_format="snapshot-json-1",
             **{**given, "value": "signature", "certificate": "certificate", **fields},
         )
 
@@ -300,13 +302,33 @@ def credentials(schools, signers, provider):
 
 
 @pytest.fixture
-def ask(r, call, client_of):
-    """`ask(HOMEROOM, "homeroom")`: POST a signing request over 7A (the response)."""
+def shown(schools, r):
+    """`shown("homeroom")`: [{id, sha256}] of 7A's live cards, in the order they were made, as they
+    are signed in that step, whoever may see them."""
 
-    def post(who, step, subject=None, klass="7A"):
+    def cards(step, subject=None, klass="7A"):
+        with school_scope(schools[0].pk):
+            live = ReportCard.objects.filter(school_class=r[klass]).exclude(status="revoked")
+            return [
+                {"id": c.pk, "sha256": payload_sha256(c, step, subject and r[subject].pk)}
+                for c in live.order_by("id")
+            ]
+
+    return cards
+
+
+@pytest.fixture
+def ask(r, call, client_of, shown):
+    """`ask(HOMEROOM, "homeroom")`: POST a signing request over 7A's live cards, or over these
+    `cards` (the response)."""
+
+    def post(who, step, subject=None, klass="7A", cards=None):
         body = {"school_class": r[klass].pk, "step": step}
         if subject:
             body["subject"] = r[subject].pk
+        if cards is None and (subject or step != "subject"):
+            cards = shown(step, subject, klass)
+        body["cards"] = cards or [{"id": 0, "sha256": "0" * 64}]
         return call(client_of(who), "post", "signing-requests/", body)
 
     return post

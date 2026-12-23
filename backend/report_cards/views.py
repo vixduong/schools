@@ -1,6 +1,6 @@
 """Report cards (docs/slices/1b-slice-6.md, Part A): the principal board makes a class's cards once
 the year is locked and revokes a wrong one; the class's homeroom teacher reads them. The database
-holds every rule (migrations 0001 to 0003); no view writes `status`. Signing: `signing_views.py`."""
+holds every rule (migrations 0001 to 0005); no view writes `status`. Signing: `signing_views.py`."""
 
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models import OuterRef

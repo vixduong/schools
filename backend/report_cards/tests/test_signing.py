@@ -7,9 +7,11 @@ import logging
 from dataclasses import replace
 
 import pytest
+from django.core.management import call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from django_tasks.base import TaskResultStatus
 from django_tasks_db.models import DBTaskResult
 
 from accounts.models import RoleAssignment
@@ -22,6 +24,7 @@ from report_cards.models import (
     ReportCard,
     SignerCredential,
     SigningRequest,
+    SigningRequestCard,
 )
 from report_cards.signing import Expired, Failed, Refused, Signed, Waiting
 from report_cards.tests.fake_provider import signed
@@ -30,6 +33,7 @@ from tenancy.rls import school_scope
 from testing import B, enroll, owner_role, sign_in
 
 T1, T3, PRINCIPAL = "t1@example.com", "t3@example.com", "principal@example.com"
+CHANGED = (400, {"cards": ["changed"]})
 
 
 def of_an_error(response):
@@ -58,6 +62,16 @@ def asked(cards, ask):
 def read(call, client_of):
     def get(pk, who=T1):
         return call(client_of(who), "get", f"signing-requests/{pk}/")
+
+    return get
+
+
+@pytest.fixture
+def to_sign(call, client_of):
+    def get(who):
+        response = call(client_of(who), "get", "report-cards/to-sign/")
+        assert response.status_code == 200, response.content
+        return response.json()
 
     return get
 
@@ -137,10 +151,10 @@ def test_everyone_signs_with_their_own_credential_and_the_school_with_its_own(
     ]
 
 
-def test_the_hash_sent_covers_the_subjects_part_or_the_whole_snapshot(
+def test_the_hash_sent_covers_the_step_and_the_subjects_part_or_the_whole_snapshot(
     schools, r, cards, sign_all, card, provider
 ):
-    sign_all("subject", "homeroom")
+    sign_all("subject", "homeroom", "principal", "school")
     an = card(cards["An"]["id"])
     math = next(s for s in an["snapshot"]["subjects"] if s["subject"] == r["math"].pk)
 
@@ -149,9 +163,12 @@ def test_the_hash_sent_covers_the_subjects_part_or_the_whole_snapshot(
         return hashlib.sha256(text.encode()).hexdigest()
 
     sent = [{d.key: d.sha256 for d in documents}[an["number"]] for _, documents in provider.asked]
-    assert sent[0] == sha({"number": an["number"], "subject": math})
-    assert sent[-1] == sha({"number": an["number"], "snapshot": an["snapshot"]})
-    assert len(set(sent)) == len(sent)
+    assert sent[0] == sha({"number": an["number"], "step": "subject", "subject": math})
+    assert sent[-3:] == [
+        sha({"number": an["number"], "step": step, "snapshot": an["snapshot"]})
+        for step in ("homeroom", "principal", "school")
+    ]
+    assert len(set(sent)) == len(sent) == len(SUBJECTS) + 3
 
 
 def test_the_worker_sends_and_polls_a_request_carrying_ids_only(
@@ -177,6 +194,17 @@ def test_the_worker_sends_and_polls_a_request_carrying_ids_only(
     assert turns(pk, 1) == "signed"
     assert turns(pk, 1) == "signed"  # a turn too many does nothing
     assert DBTaskResult.objects.count() == 3
+
+
+def test_a_signature_is_of_the_format_its_request_was_made_in(
+    schools, cards, asked, turns, monkeypatch
+):
+    pk = asked()
+    monkeypatch.setattr("report_cards.signing.PAYLOAD_FORMAT", "another")  # a deploy in between
+    assert turns(pk) == "signed"
+    with school_scope(schools[0].pk):
+        formats = set(CardSignature.objects.values_list("payload_format", flat=True))
+        assert formats == {"snapshot-json-1"}
 
 
 # --- who and when -----------------------------------------------------------------------------
@@ -215,13 +243,13 @@ def test_what_cannot_be_asked_for_now_is_refused_with_the_reason(
     schools, cards, ask, sign_all, asked, turns
 ):
     refusal = lambda code: (400, {"status": [code]})  # noqa: E731
-    assert of_an_error(ask(HOMEROOM, "homeroom")) == refusal("wrong_step")
-    assert of_an_error(ask(PRINCIPAL, "school")) == refusal("wrong_step")
+    assert of_an_error(ask(HOMEROOM, "homeroom")) == CHANGED
+    assert of_an_error(ask(PRINCIPAL, "school")) == CHANGED
     pk = asked()
     assert of_an_error(ask(T1, "subject", "math")) == refusal("already_waiting")
     assert of_an_error(ask(T3, "subject", "math")) == refusal("already_waiting")
     assert turns(pk) == "signed"
-    assert of_an_error(ask(T1, "subject", "math")) == refusal("nothing_to_sign")
+    assert of_an_error(ask(T1, "subject", "math")) == CHANGED
     assert of_an_error(ask(T1, "subject")) == (400, {"subject": ["required"]})
     assert of_an_error(ask(HOMEROOM, "homeroom", "math")) == (400, {"subject": ["not_for_step"]})
     with school_scope(schools[0].pk):
@@ -234,15 +262,67 @@ def test_a_member_without_a_credential_is_told_so(ready, made, principal, provid
     assert of_an_error(ask(T1, "subject", "math")) == (400, {"status": ["no_credential"]})
 
 
+def test_a_card_that_is_not_as_it_was_shown_refuses_the_whole_request(
+    schools, cards, ask, shown, revoke, made, sign_all
+):
+    an, bao = shown("subject", "math")
+    for wrong in (
+        {**bao, "sha256": "1" * 64},
+        {**bao, "sha256": shown("subject", "pe")[1]["sha256"]},
+        {**bao, "id": an["id"]},
+        {**bao, "id": 0},
+        {**bao, "id": 10**30},
+    ):
+        assert of_an_error(ask(T1, "subject", "math", cards=[an, bao, wrong])) == CHANGED, wrong
+        assert of_an_error(ask(T1, "subject", "math", cards=[wrong, an])) == CHANGED, wrong
+    assert revoke(bao["id"]).status_code == 200
+    assert of_an_error(ask(T1, "subject", "math", cards=[an, bao])) == CHANGED
+    made()  # Bao's new card says the same, but it is not the one that was shown
+    assert of_an_error(ask(T1, "subject", "math", cards=[an, bao])) == CHANGED
+    with school_scope(schools[0].pk):
+        assert not SigningRequest.objects.exists()
+    sign_all("subject")
+    assert of_an_error(ask(T1, "subject", "math", cards=[an])) == CHANGED
+    homeroom = shown("homeroom")
+    sign_all("homeroom")
+    assert of_an_error(ask(HOMEROOM, "homeroom", cards=homeroom)) == CHANGED
+    # the principal signs both of these: what was shown for one step is not signed for the other
+    before = shown("principal")
+    sign_all("principal")
+    assert of_an_error(ask(PRINCIPAL, "school", cards=before)) == CHANGED
+
+
+def test_a_request_names_the_cards_it_is_over(cards, r, call, client_of):
+    body = {"school_class": r["7A"].pk, "step": "subject", "subject": r["math"].pk}
+    for given in ({}, {"cards": []}, {"cards": [{"id": cards["An"]["id"]}]}):
+        response = call(client_of(T1), "post", "signing-requests/", {**body, **given})
+        assert (response.status_code, list(response.json())) == (400, ["cards"]), given
+
+
+def test_cards_left_out_of_a_request_stay_to_sign(schools, cards, ask, shown, to_sign, turns):
+    an, bao = shown("subject", "math")
+    pk = ask(T1, "subject", "math", cards=[an]).json()["id"]
+    with school_scope(schools[0].pk):
+        assert [c.card_id for c in SigningRequestCard.objects.all()] == [an["id"]]
+    left = lambda: (to_sign(T1)[0]["waiting"], [c["id"] for c in to_sign(T1)[0]["cards"]])  # noqa: E731
+    assert left() == (pk, [bao["id"]])
+    # one card that waits for an answer refuses the whole request
+    refused = of_an_error(ask(T1, "subject", "math", cards=[an, bao]))
+    assert refused == (400, {"status": ["already_waiting"]})
+    assert turns(pk) == "signed"
+    assert left() == (None, [bao["id"]])
+    assert turns(ask(T1, "subject", "math", cards=[bao]).json()["id"]) == "signed"
+
+
 def test_two_requests_at_once_leave_one(schools, cards, ask, r, app_conn, lock_wait):
     a = schools[0]
     # one request over both cards, as the API makes it, in a transaction that is still open
     insert = f"""
         SELECT 1 FROM schools_schoolclass WHERE id = {r["7A"].pk} FOR NO KEY UPDATE;
         INSERT INTO report_cards_signingrequest (school_id, school_year_id, school_class_id, step,
-            subject_id, member_id, provider, provider_ref, status)
+            subject_id, member_id, provider, provider_ref, payload_format, status)
         VALUES ({a.pk}, {r["year"].pk}, {r["7A"].pk}, 'subject', {r["math"].pk}, {r["t3"].pk},
-            'fake', '', 'waiting');
+            'fake', '', 'snapshot-json-1', 'waiting');
         INSERT INTO report_cards_signingrequestcard (school_id, request_id, card_id, payload_sha256)
         SELECT school_id, (SELECT max(id) FROM report_cards_signingrequest), id, repeat('0', 64)
           FROM report_cards_reportcard
@@ -340,6 +420,25 @@ def test_a_providers_exception_fails_the_request_and_is_kept_nowhere(
     assert not [line for line in lines if "SECRET" in line and "django.db" not in line]
 
 
+def test_the_worker_keeps_nothing_of_a_providers_exception(
+    cards, asked, read, untouched, provider, monkeypatch, caplog
+):
+    """The real worker: it would store the text of an exception that left the task."""
+
+    def fail(*args):
+        raise ConnectionError("SECRET of alice@example.com")
+
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(provider, "request", fail)
+    pk = asked()
+    call_command("db_worker", batch=True, reload=False, startup_delay=False, interval=0)
+    (row,) = DBTaskResult.objects.all()
+    assert row.status == TaskResultStatus.SUCCESSFUL
+    assert read(pk).json()["status"] == "failed"
+    untouched()
+    assert "SECRET" not in str(DBTaskResult.objects.values()) + caplog.text
+
+
 @pytest.mark.parametrize("ref", [None, "", "x" * 201, 7])
 def test_a_reference_that_is_none_fails_the_request(
     cards, asked, turns, provider, monkeypatch, ref
@@ -357,6 +456,18 @@ def test_a_provider_taken_away_or_changed_while_a_request_waits_fails_it(
     settings.SIGNING_PROVIDER = ""
     assert turns(second, 1) == "failed"
     assert provider.asked == []
+
+
+def test_an_answer_of_another_account_than_the_signers_is_not_kept(
+    schools, signers, cards, asked, turns, untouched, provider, caplog
+):
+    pk = asked()
+    assert turns(pk, 1) == "waiting"
+    with school_scope(schools[0].pk):
+        SignerCredential.objects.filter(membership=signers["t1"]).update(credential_id="t1-new")
+    assert turns(pk, 1) == "failed"
+    untouched()
+    assert "signing request" not in caplog.text  # the provider said so, nothing was raised
 
 
 def test_a_card_revoked_while_a_request_waits_fails_the_whole_request(
@@ -410,6 +521,20 @@ def test_a_request_without_an_answer_expires_after_ten_minutes(
     untouched()
 
 
+def test_an_answer_that_took_the_provider_past_the_ten_minutes_is_not_recorded(
+    cards, asked, turns, overdue, untouched, provider
+):
+    pk = asked()
+
+    def late(documents):
+        overdue(pk)
+        return signed(documents)
+
+    provider.answer = staticmethod(late)
+    assert turns(pk) == "expired"
+    untouched()
+
+
 def test_a_request_the_worker_lost_expires_when_read_and_when_asked_again(
     cards, asked, ask, overdue, read, schools
 ):
@@ -443,18 +568,22 @@ def test_only_the_one_who_asked_reads_a_request(schools, r, cards, asked, read, 
     assert client.get(f"/api/setup/signing-requests/{pk}/", HTTP_HOST=B).status_code == 404
 
 
-@pytest.fixture
-def to_sign(call, client_of):
-    def get(who):
-        response = call(client_of(who), "get", "report-cards/to-sign/")
-        assert response.status_code == 200, response.content
-        return response.json()
-
-    return get
+def test_what_is_shown_is_what_is_signed(cards, to_sign, call, client_of, turns, provider, card):
+    for who in (T1, HOMEROOM, PRINCIPAL, PRINCIPAL):
+        for entry in to_sign(who):
+            shown = [{key: c[key] for key in ("id", "sha256")} for c in entry["cards"]]
+            body = {key: entry[key] for key in ("school_class", "step", "subject")}
+            response = call(client_of(who), "post", "signing-requests/", {**body, "cards": shown})
+            assert response.status_code == 201, response.content
+            assert turns(response.json()["id"]) == "signed"
+            assert [d.sha256 for d in provider.asked[-1][1]] == [
+                c["sha256"] for c in sorted(shown, key=lambda c: c["id"])
+            ]
+    assert card(cards["An"]["id"])["status"] == "issued"
 
 
 def test_a_subject_teacher_is_shown_only_the_part_they_sign(
-    schools, r, cards, asked, turns, to_sign, card
+    schools, r, cards, asked, turns, to_sign, card, shown
 ):
     found = to_sign(T1)
     assert [(e["class_name"], e["step"], e["subject_name"]) for e in found] == [
@@ -471,6 +600,7 @@ def test_a_subject_teacher_is_shown_only_the_part_they_sign(
     part = next(s for s in snapshot["subjects"] if s["subject"] == r["math"].pk)
     assert math["cards"][1] == {
         "id": cards["Bao"]["id"],
+        "sha256": shown("subject", "math")[1]["sha256"],
         "student": r["bao"].pk,
         "student_name": "Bao",
         "subject_result": part,
@@ -538,6 +668,27 @@ def test_a_signer_enters_their_own_credential_and_sees_only_that(
         assert (row.membership_id, row.provider) == (signers["t1"].pk, "fake")
 
 
+def test_an_account_of_another_signer_is_refused_without_saying_whose(
+    schools, credentials, call, client_of
+):
+    def enter(who, account, path="signer-credential/"):
+        return call(client_of(who), "put", path, {"credential_id": account})
+
+    taken = (400, {"constraint": ["signercredential_one_signer_per_account"]})
+    with CaptureQueriesContext(connection) as queries:
+        assert of_an_error(enter(T3, "SECRET-t1")) == taken
+        assert of_an_error(enter(T3, "SECRET-school")) == taken
+        assert of_an_error(enter(PRINCIPAL, "SECRET-t1", "signer-credential/school/")) == taken
+        # nor may the principal give the School their own account
+        assert of_an_error(enter(PRINCIPAL, "SECRET-principal", "signer-credential/school/")) == (
+            taken
+        )
+    # nor does it reach the database, whose own log would quote the refused statement
+    assert not [q for q in queries if q["sql"].startswith('UPDATE "report_cards_signercred')]
+    assert enter(T3, "SECRET-t3").status_code == 200  # their own again
+    assert enter(PRINCIPAL, "SECRET-school", "signer-credential/school/").status_code == 200
+
+
 def test_the_schools_credential_is_the_principals_or_delegates_to_enter(
     schools, signers, provider, call, client_of
 ):
@@ -553,6 +704,30 @@ def test_the_schools_credential_is_the_principals_or_delegates_to_enter(
 
 
 # --- the logs ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("status", ["signed", "refused", "expired", "failed"])
+def test_the_signer_is_the_audit_actor_of_what_the_task_writes(
+    schools, signers, cards, asked, turns, overdue, provider, status
+):
+    answers = {"refused": Refused(), "failed": Failed()}
+    provider.answer = staticmethod(lambda documents: answers.get(status) or signed(documents))
+    pk = asked()
+    if status == "expired":
+        overdue(pk)
+    assert turns(pk) == status
+    with school_scope(schools[0].pk):
+        rows = AuditEvent.objects.filter(
+            target_table__in=["report_cards_signingrequest", "report_cards_cardsignature"]
+        ).order_by("id")
+        written = [
+            (row.target_table.removeprefix("report_cards_"), row.actor, row.actor_membership_id)
+            for row in rows
+            if row.target_table.endswith("cardsignature") or "finished_at" in row.details
+        ]
+    t1 = ("member", signers["t1"].pk)
+    asked_and_signed = [("cardsignature", *t1)] * 2 if status == "signed" else []
+    assert written == [("signingrequest", *t1), *asked_and_signed, ("signingrequest", *t1)]
 
 
 def test_no_log_holds_what_the_provider_was_told_or_answered(
@@ -582,7 +757,18 @@ def test_no_log_holds_what_the_provider_was_told_or_answered(
 
 
 def test_the_query_counts_of_signing_do_not_grow_with_the_students(
-    schools, r, make_books, rate, lock, board_member, make, revoke, credentials, call, client_of
+    schools,
+    r,
+    make_books,
+    rate,
+    lock,
+    board_member,
+    make,
+    revoke,
+    credentials,
+    call,
+    client_of,
+    shown,
 ):
     a, names = schools[0], ["an", "bao"]
     with school_scope(a.pk):
@@ -601,7 +787,8 @@ def test_the_query_counts_of_signing_do_not_grow_with_the_students(
 
     def counts(subject):
         found = {}
-        ask = (T1, "post", "signing-requests/", {**body, "subject": r[subject].pk})
+        named = shown("subject", subject)
+        ask = (T1, "post", "signing-requests/", {**body, "subject": r[subject].pk, "cards": named})
         for name, (who, method, path, data) in {**paths, "ask": ask}.items():
             client = client_of(who)
             with CaptureQueriesContext(connection) as queries:

@@ -20,9 +20,9 @@ Done when a class's cards run through the chain by the right roles only against 
   - One card per student and year that is not revoked (partial unique `reportcard_one_live_per_student_year`).
   - Only `status` changes (column grant and trigger `reportcard_frozen`), and only as the signatures and the revocation say (trigger, pattern of `gradebook_lifecycle`).
 - **`CardSignature`** (append-only): `card`, `step` (`subject`, `homeroom`, `principal`, `school`), `subject` (for `subject` only), `signer` (Membership), `request`, `payload_sha256`, `payload_format` (`snapshot-json-1`), `value`, `certificate`, `provider`, `signed_at`. Unique per card x step x subject. Triggers: the card is in that step's status; the subject is on the card; the homeroom, principal and school steps come after every earlier one. The last missing signature of a step moves `status`.
-- **`SigningRequest`**: one person's request over many cards of one class and step (a teacher confirms once on the phone for the whole class): `step`, `subject`, `school_class`, `school_year`, `member`, `provider`, `provider_ref`, `status` (`waiting`, `signed`, `refused`, `expired`, `failed`), `created_at`, `finished_at`; rows `SigningRequestCard` (request, card, payload_sha256). A card x step x subject is in at most one `waiting` request (enforced). It leaves `waiting` once.
+- **`SigningRequest`**: one person's request over many cards of one class and step (a teacher confirms once on the phone for the whole class): `step`, `subject`, `school_class`, `school_year`, `member`, `provider`, `provider_ref`, `payload_format`, `status` (`waiting`, `signed`, `refused`, `expired`, `failed`), `created_at`, `finished_at`; rows `SigningRequestCard` (request, card, payload_sha256). A card x step x subject is in at most one `waiting` request (enforced). It leaves `waiting` once, and with a signature stored only to `signed` (trigger `signingrequest_lifecycle`). The format is set when the request is made, copied to its signatures and compared there (trigger `cardsignature_rules`).
 - **`CardEvent`** (append-only): `made`, `issued`, `revoked` (reason), `viewed`, `copy_issued` (purpose, recipient): time, member, purpose, recipient (Circular 70 Art. 10.2 and 16.3). The School's log of the card, read by the principal board.
-- **`SignerCredential`**: `membership` (or null for the School's organisational one), `provider`, `credential_id`. The person enters their own; the organisational one is entered by the principal board. It is an account name at the provider, **never a password, PIN or key**. Hidden from the audit log.
+- **`SignerCredential`**: `membership` (or null for the School's organisational one), `provider`, `credential_id`. The person enters their own; the organisational one is entered by the principal board. It is an account name at the provider, **never a password, PIN or key**. An account belongs to one signer of the School, so the organisational one is never a person's (unique `signercredential_one_signer_per_account` on school, provider, credential_id; the refusal does not say whose it is). Hidden from the audit log.
 - **Audit**: `ReportCard` (snapshot and hash hidden), `CardSignature` (value, certificate hidden), `SigningRequest`, `CardEvent` (reason, purpose, recipient hidden), `SignerCredential` (credential_id hidden).
 
 ### Making cards
@@ -47,12 +47,13 @@ The signer of a subject is a subject teacher of subject x class in force on the 
 class SigningProvider(Protocol):
     name: str
     def request(self, credential_id, documents: list[Document]) -> str          # provider_ref
-    def result(self, provider_ref) -> Waiting | Signed(list[Signature]) | Refused | Expired | Failed
+    def result(self, credential_id, provider_ref) -> Waiting | Signed(list[Signature]) | Refused | Expired | Failed
 ```
 
 - `Document(key, sha256)`. Remote services sign hashes and are asynchronous: request, the signer confirms on their phone, poll (Viettel MySign, VNPT SmartCA public documents, read 2026-12-23).
+- **Whose signature it is.** `result` is given the signer's account as entered now, and the adapter answers `Failed` when the certificate is not that account's: only it can tell. A signer who enters another account while a request waits therefore ends it as `failed`.
 - Setting `SIGNING_PROVIDER` names a class; **unset, every signing endpoint answers 409 `no_provider`** and the screen says so. `FakeProvider` lives in `report_cards/tests/`, not in the app, and the loader refuses any provider outside `report_cards.providers` unless Django's test settings are active. A test proves a development or production configuration cannot load it.
-- `signed_payload(card, step, subject)` is the one function that says what bytes a signature covers: canonical JSON (sorted keys, UTF-8) of the subject's part for a subject teacher, of the whole snapshot for the others, each with the card's number. When the Ministry's XML signature format is known it changes here and `payload_format` says which. **Marked unverified**: these are not yet the XML signatures of Decision 3016.
+- `signed_payload(card, step, subject)` is the one function that says what bytes a signature covers: canonical JSON (sorted keys, UTF-8) of the subject's part for a subject teacher, of the whole snapshot for the others, each with the card's number and the `step`, so the homeroom, principal and school signatures cover different bytes. When the Ministry's XML signature format is known it changes here and `payload_format` says which. **Marked unverified**: these are not yet the XML signatures of Decision 3016.
 - The provider is called outside the database transaction. A result is recorded only if the count, keys and hashes match the request, and only while the cards are still in that step; otherwise the request is `failed` and no signature is kept. Checking the certificate chain belongs to the real adapter.
 - A background task polls a waiting request; the screen reads its state. A request with no answer after 10 minutes becomes `expired`. Nothing about a refused request changes a card.
 
@@ -63,8 +64,8 @@ class SigningProvider(Protocol):
 ## API (under `/api/setup/`)
 
 - `GET report-cards/?school_class=`: the class's cards with status, what is missing, and `can`. `POST report-cards/make/` {school_class}. `GET report-cards/<id>/`: snapshot, signatures (who, step, when), events; the read is logged. `POST report-cards/<id>/revoke/` {reason}: the next `make` sets `replaces`.
-- `GET report-cards/to-sign/`: what this member may sign now, per class, step and subject, with the values to check.
-- `POST signing-requests/` {school_class, step, subject?}; `GET signing-requests/<id>/`. Errors: `no_provider`, `no_credential`, `nothing_to_sign`, `already_waiting`, `wrong_step`.
+- `GET report-cards/to-sign/`: what this member may sign now, per class, step and subject, with the values to check; each card with its `id` and `sha256`, the hash of its `signed_payload`.
+- `POST signing-requests/` {school_class, step, subject?, cards: [{id, sha256}]}; `GET signing-requests/<id>/`. **What is shown is what is signed:** `cards` are those `to-sign` showed, and 400 `{"cards": ["changed"]}` refuses the whole request when one of them is gone, revoked, no longer to be signed in the step, or its hash differs. A card left out is not signed: it stays in `to-sign`. Errors: `no_provider`, `no_credential`, `already_waiting`, `changed`.
 - `GET`/`PUT signer-credential/` (own), `signer-credential/school/` (`report_card.sign_principal`).
 
 ## Screen (Part C)
@@ -102,13 +103,16 @@ The real adapter (the pilot School names its provider); certificate checks and e
 ## Deviations (Part B)
 
 - **Who calls the provider.** An API request runs in one database transaction, so `POST signing-requests/` only writes the request and queues the task; the task sends it (`provider_ref` is empty until then) and polls every 5 seconds, each turn a queued task of its own (`run_after`), so a waiting request holds no worker. This is the queue of notice emails (`django_tasks`); each turn leaves a row there with the two ids, at most 120 a request, which the app role cannot prune.
-- **Ten minutes.** The task ends an overdue request, and so do reading it and asking again for the class: a request whose task was lost does not block the class.
+- **Ten minutes.** The task ends an overdue request, and so do reading it and asking again for the class: a request whose task was lost does not block the class. The task checks them again after the provider's answer, before it records a signature. The task only, no trigger: a signature that comes late is still the signer's.
 - **An exception from the provider** fails the request, also while polling: the signer asks again.
 - **All or none.** One card revoked while a request waits, or a signer no longer in force when the answer comes, fails the whole request.
 - **`signed_at`** is when the app recorded the signature (the database sets it). The provider's own time is inside the signature.
 - **Who may sign is also a rule of the database** (`reportcard_may_sign`), when a request is made and when a signature is recorded.
-- **What a request is over:** the cards of the class in that step which are unsigned and in no waiting request. `already_waiting` only when none is left; `wrong_step` when the class's cards wait for an earlier step, else `nothing_to_sign`. Refusals are 400 `{status: [code]}`; `no_provider` is 409 in the same shape, after the 403.
-- **A card made anew between checking and signing** is signed as it is then: the request names a class, not cards.
+- **What a request is over:** the cards it names, all or none. `already_waiting` when one of them is in a waiting request. `wrong_step` and `nothing_to_sign` are gone: a card of another step, or already signed, is `changed`. An empty list is a field error. Refusals are 400 `{status: [code]}`, but for `cards`; `no_provider` is 409 in the same shape, after the 403.
+- **A card made anew between checking and signing** is `changed`, also when it says the same: it is another card, with its own number.
+- **Cards left out** can be asked for while the first request waits, so a member may have two waiting requests for one class, step and subject; `waiting` in `to-sign` is one of them.
+- **The audit log's actor** of what the task writes for a request (signatures, the cards' status, its end) is the member who made it, also when it expires. The notice task writes nothing that is audited, so it sets none.
+- **An account that is another signer's** answers 400 `{constraint: ["signercredential_one_signer_per_account"]}`, looked up before the write too, since the database's own log would quote the account name.
 - **`to-sign`** gives a subject teacher their subject's part, and the later signers only the year's results: they open the card for the rest, so that read is in its log. It also has `waiting`, the id of the member's own request without an answer, for a screen that is reloaded.
 - **Who reaches signing:** members with one of the three signing rows; others get 403. A signing request is read only by whoever made it.
 - **Credentials.** One per person and one for the School, for the provider in use when it was entered; with another provider it counts as none. An account changed is logged as `signer_credential.changed`, since the row's own entry hides it. `provider_ref` and a signature's hash are hidden from the audit log too: the marks behind a hash are few enough to be guessed.

@@ -83,14 +83,21 @@ class Failed:
 class SigningProvider(Protocol):
     """An adapter of a real service lives in `report_cards.providers` and checks the certificate
     chain itself. Both methods are called outside any database transaction, by the polling task,
-    which waits for them: an adapter sets its own timeouts."""
+    which waits for them: an adapter sets its own timeouts.
+
+    `credential_id` is the signer's account, or the School's in its own step, as entered now. Only
+    the adapter can tell whose certificate made a signature: it answers `Failed` when that is not
+    this account's (also when the signer has entered another one since the request was sent)."""
 
     name: str
 
     def request(self, credential_id: str, documents: list[Document]) -> str:
         """Ask the holder of `credential_id` to sign; the provider's reference of the request."""
 
-    def result(self, provider_ref: str) -> Waiting | Signed | Refused | Expired | Failed: ...
+    def result(
+        self, credential_id: str, provider_ref: str
+    ) -> Waiting | Signed | Refused | Expired | Failed:
+        """The answer so far; `Signed` only with signatures `credential_id`'s certificate made."""
 
 
 def provider() -> SigningProvider | None:
@@ -106,8 +113,9 @@ def provider() -> SigningProvider | None:
 
 def signed_payload(card, step, subject) -> bytes:
     """What a signature covers: the subject's part for a subject teacher, the whole snapshot for
-    the others, each with the card's number."""
-    content = {"number": str(card.number)}
+    the others, each with the card's number and the step, so that no signature is good for another
+    step."""
+    content = {"number": str(card.number), "step": step}
     if step == SignatureStep.SUBJECT:
         content["subject"] = next(s for s in card.snapshot["subjects"] if s["subject"] == subject)
     else:

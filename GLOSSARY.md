@@ -131,7 +131,7 @@ One person's request to sign one Signature step of many Report cards of a class,
 _Avoid_: Approval request, signing session
 
 **Signer credential**:
-The account name at the Signing provider of a person who signs, entered by that person, or of the School's organisational signature. Never a password, PIN or key.
+The account name at the Signing provider of a person who signs, entered by that person, or of the School's organisational signature. One account belongs to one signer. Never a password, PIN or key.
 _Avoid_: Certificate, login
 
 **Assessment Profile**:

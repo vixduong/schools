@@ -3,7 +3,7 @@ and their account at the School's signing provider. No view calls the provider: 
 one transaction, so the polling task does (`tasks.py`)."""
 
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -81,8 +81,6 @@ def to_sign(actor):
     cards = list(
         ReportCard.objects.filter(reach)
         .select_related("student", "school_class")
-        .defer("snapshot")
-        .annotate(subjects=F("snapshot__subjects"), year=F("snapshot__year"))
         .order_by("student__full_name", "student_id")
     )
     signed = set(
@@ -103,7 +101,11 @@ def to_sign(actor):
         step = STEP_OF[card.status]
         parts = [None]
         if step == SignatureStep.SUBJECT:
-            parts = [s for s in card.subjects if (s["subject"], card.school_class_id) in pairs]
+            parts = [
+                s
+                for s in card.snapshot["subjects"]
+                if (s["subject"], card.school_class_id) in pairs
+            ]
         for part in parts:
             subject = part and part["subject"]
             request, member = held.get((card.pk, subject), (None, None))
@@ -128,10 +130,11 @@ def to_sign(actor):
             entry["cards"].append(
                 {
                     "id": card.pk,
+                    "sha256": signing.payload_sha256(card, step, subject),
                     "student": card.student_id,
                     "student_name": card.student.full_name,
                     "subject_result": part,
-                    "year_result": None if part else card.year,
+                    "year_result": None if part else card.snapshot["year"],
                 }
             )
     order = list(STEP_OF)
@@ -156,31 +159,31 @@ class ToSignView(SigningMixin, GenericAPIView):
         return Response(serializers.ToSignSerializer(data, many=True).data)
 
 
-def cards_to_ask(klass, step, subject):
-    """The cards a new request is over; refused with the reason when there is none. The caller
-    holds the class's lock."""
-    of_class = ReportCard.objects.filter(school_class=klass)
-    unsigned = of_class.filter(status=signing.STATUS_OF[step]).order_by("id")
+def cards_to_ask(klass, step, subject, shown):
+    """The {card: hash} a new request is over: those the signer was `shown`, all still to be signed
+    in this step with the content they saw, or none. The caller holds the class's lock."""
+    unsigned = ReportCard.objects.filter(
+        school_class=klass, status=signing.STATUS_OF[step]
+    ).order_by("id")
     if subject:
         unsigned = unsigned.filter(snapshot__subjects__contains=[{"subject": subject.pk}]).exclude(
             pk__in=CardSignature.objects.filter(step=step, subject=subject).values("card_id")
         )
-    waiting = SigningRequestCard.objects.filter(
-        request__status=WAITING, request__step=step, request__subject=subject
-    )
-    if cards := list(unsigned.exclude(pk__in=waiting.values("card_id"))):
-        return cards
-    if unsigned.exists():
+    now = {c.pk: signing.payload_sha256(c, step, subject and subject.pk) for c in unsigned}
+    if any(now.get(card["id"]) != card["sha256"] for card in shown):
+        raise ValidationError({"cards": ["changed"]})
+    asked = {card["id"]: card["sha256"] for card in shown}
+    if SigningRequestCard.objects.filter(
+        card__in=asked, request__status=WAITING, request__step=step, request__subject=subject
+    ).exists():
         raise ValidationError({"status": ["already_waiting"]})
-    statuses = list(signing.STATUS_OF.values())
-    earlier = statuses[: statuses.index(signing.STATUS_OF[step])]
-    waits = of_class.filter(status__in=earlier).exists()
-    raise ValidationError({"status": ["wrong_step" if waits else "nothing_to_sign"]})
+    return asked
 
 
 class SigningRequestsView(SigningMixin, AskedMixin, GenericAPIView):
-    """Ask to sign one step of a class's cards; the signer then confirms once, on their phone. The
-    provider hears of it after the commit, from the polling task."""
+    """Ask to sign one step of a class's cards, as `report-cards/to-sign/` showed them; the signer
+    then confirms once, on their phone. The provider hears of it after the commit, from the polling
+    task."""
 
     permission_classes = [SignsSomething]
     serializer_class = serializers.SigningRequestSerializer
@@ -200,7 +203,7 @@ class SigningRequestsView(SigningMixin, AskedMixin, GenericAPIView):
         with database_rules():
             SchoolClass.objects.select_for_update(no_key=True).get(pk=klass.pk)
             signing.expire_overdue(SigningRequest.objects.filter(school_class=klass))
-            cards = cards_to_ask(klass, step, subject)
+            cards = cards_to_ask(klass, step, subject, given["cards"])
             made = SigningRequest.objects.create(
                 school=request.school,
                 school_year_id=klass.school_year_id,
@@ -209,15 +212,16 @@ class SigningRequestsView(SigningMixin, AskedMixin, GenericAPIView):
                 subject=subject,
                 member=request.membership,
                 provider=self.provider.name,
+                payload_format=signing.PAYLOAD_FORMAT,
             )
             SigningRequestCard.objects.bulk_create(
                 SigningRequestCard(
                     school=request.school,
                     request=made,
-                    card=card,
-                    payload_sha256=signing.payload_sha256(card, step, subject and subject.pk),
+                    card_id=card,
+                    payload_sha256=sha256,
                 )
-                for card in cards
+                for card, sha256 in sorted(cards.items())
             )
         # After the commit and robust, as a notice's email: a request the queue never got expires.
         ids = {"school_id": request.school.pk, "request_id": made.pk}
@@ -269,6 +273,11 @@ class SignerCredentialView(SigningMixin, GenericAPIView):
     def put(self, request):
         body = serializers.SignerCredentialSerializer(data=request.data)
         body.is_valid(raise_exception=True)
+        # Asked first, in the constraint's own words, which do not say whose account it is: the
+        # database's log would quote the refused statement, account name and all.
+        same = SignerCredential.objects.filter(provider=self.provider.name, **body.validated_data)
+        if same.exclude(membership=self.owner).exists():
+            raise ValidationError({"constraint": ["signercredential_one_signer_per_account"]})
         with database_rules():
             credential, created = SignerCredential.objects.update_or_create(
                 school=request.school,

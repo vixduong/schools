@@ -243,11 +243,19 @@ class YearResultField(serializers.JSONField):
     """The year's part of a stored snapshot, as it is."""
 
 
-class CardToSignSerializer(serializers.Serializer):
-    """What to check before signing: `subject_result`, all a subject teacher signs, in the
-    `subject` step; `year_result` in the others, whose signer opens the card for the rest."""
+class ShownCardSerializer(serializers.Serializer):
+    """A card as the signer was shown it. `sha256` is the hash of what a signature of it in this
+    step and subject covers."""
 
     id = serializers.IntegerField()
+    sha256 = serializers.CharField(max_length=64)
+
+
+class CardToSignSerializer(ShownCardSerializer):
+    """What to check before signing: `subject_result`, all a subject teacher signs, in the
+    `subject` step; `year_result` in the others, whose signer opens the card for the rest. `id` and
+    `sha256` go back in `POST signing-requests/`."""
+
     student = serializers.IntegerField()
     student_name = serializers.CharField()
     subject_result = SubjectResultField()
@@ -256,8 +264,8 @@ class CardToSignSerializer(serializers.Serializer):
 
 class ToSignSerializer(serializers.Serializer):
     """A class, step and subject this member may sign now. `cards` are those to ask for;
-    `waiting` is the id of this member's own signing request that has no answer yet, whose cards
-    are not among them."""
+    `waiting` is the id of this member's own signing request that has no answer yet (one of them, if
+    they asked for some of the cards at a time), whose cards are not among them."""
 
     school_class = serializers.IntegerField()
     class_name = serializers.CharField()
@@ -269,13 +277,14 @@ class ToSignSerializer(serializers.Serializer):
 
 
 class AskToSignSerializer(AskedClassSerializer):
-    """`POST signing-requests/`: every card of the class in `step` that is not signed yet and in no
-    waiting request. `subject` goes with the `subject` step, and only with it."""
+    """`POST signing-requests/`: `cards` as `report-cards/to-sign/` showed them. A card left out is
+    not signed and stays to sign. `subject` goes with the `subject` step, and only with it."""
 
     step = serializers.ChoiceField(choices=SignatureStep.choices)
     subject = serializers.PrimaryKeyRelatedField(
         queryset=Subject.objects.all(), required=False, allow_null=True
     )
+    cards = ShownCardSerializer(many=True, allow_empty=False)
 
     def validate(self, attrs):
         attrs.setdefault("subject", None)
@@ -316,13 +325,16 @@ class CurrentCredentialSerializer(SignerCredentialSerializer):
 
 class SigningRefusedSerializer(serializers.Serializer):
     """The 400 and 409 of signing: `status` (409 `no_provider`: the School has no signing service;
-    `no_credential`: the signer has entered no account name; `wrong_step`: the class's cards wait
-    for an earlier step; `already_waiting`: a request over them has no answer yet;
-    `nothing_to_sign`), a field error of the body, or `constraint`."""
+    `no_credential`: the signer has entered no account name; `already_waiting`: a request over one
+    of the cards has no answer yet), `cards` (`changed`: one of them is gone, revoked, already
+    signed, in another step or not as it was shown; nothing is asked for), a field error of the
+    body, or `constraint` (`signercredential_one_signer_per_account`: another signer, or the School,
+    has this account)."""
 
     status = serializers.ListField(child=serializers.CharField(), required=False)
     school_class = serializers.ListField(child=serializers.CharField(), required=False)
     step = serializers.ListField(child=serializers.CharField(), required=False)
     subject = serializers.ListField(child=serializers.CharField(), required=False)
+    cards = serializers.ListField(child=serializers.CharField(), required=False)
     credential_id = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)

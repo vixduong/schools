@@ -184,9 +184,11 @@ def _subject_when_needed(name):
 
 class SignerCredential(TenantModel):
     """The account name of a member at the signing provider, or the School's organisational one
-    (`membership` null). Never a password, PIN or key: the person confirms at the provider. Who
-    may write which is the API's rule: their own, or `report_card.sign_principal` for the School's.
-    `credential_id` is hidden from the audit log."""
+    (`membership` null). Never a password, PIN or key: the person confirms at the provider. An
+    account is one signer's, so the School's is never a person's
+    (`signercredential_one_signer_per_account`). Who may write which is the API's rule: their own,
+    or `report_card.sign_principal` for the School's. `credential_id` is hidden from the audit
+    log."""
 
     membership = models.ForeignKey(
         "accounts.Membership", null=True, blank=True, on_delete=models.PROTECT, db_constraint=False
@@ -202,6 +204,10 @@ class SignerCredential(TenantModel):
                 nulls_distinct=False,
                 name="signercredential_one_per_signer",
             ),
+            models.UniqueConstraint(
+                fields=["school", "provider", "credential_id"],
+                name="signercredential_one_signer_per_account",
+            ),
             models.CheckConstraint(
                 condition=~Q(credential_id__regex=r"^\s*$"), name="signercredential_not_blank"
             ),
@@ -215,8 +221,9 @@ class SigningRequest(TenantModel):
     """One person's request to sign one step of many cards of a class: they confirm once, on the
     phone, for all of them. Made `waiting` by someone who may sign that step today (trigger
     `signingrequest_rules`); the polling task sends it, which sets `provider_ref` once, and it
-    leaves `waiting` once, to `signed` only with a signature on every card
-    (`signingrequest_lifecycle`). `provider_ref` is hidden from the audit log."""
+    leaves `waiting` once, to `signed` only with a signature on every card and to anything else only
+    without one (`signingrequest_lifecycle`). `payload_format` says what its hashes are of
+    (`signing.signed_payload`). `provider_ref` is hidden from the audit log."""
 
     class Status(models.TextChoices):
         WAITING = "waiting"
@@ -240,6 +247,7 @@ class SigningRequest(TenantModel):
     )
     provider = models.CharField(max_length=50)
     provider_ref = models.CharField(max_length=200, blank=True, default="")
+    payload_format = models.CharField(max_length=30)
     status = models.CharField(max_length=20, choices=Status, default=Status.WAITING)
     created_at = models.DateTimeField(
         db_default=Func(function="now", output_field=models.DateTimeField())
@@ -302,11 +310,12 @@ class SigningRequestCard(TenantModel):
 
 class CardSignature(TenantModel):
     """A signature the provider returned for a card. Append-only: INSERT and SELECT only. It is of
-    a waiting request that was sent, with its member, step, subject, provider and the card's hash,
-    on a card in that step, by someone who may sign it today (trigger `cardsignature_rules`, which
-    also sets `signed_at`: when it was recorded). The last missing one of a step moves the card's
-    status, and the School's writes the `issued` event (`cardsignature_applies`). `value`,
-    `certificate` and the hash are hidden from the audit log."""
+    a waiting request that was sent, with its member, step, subject, provider, payload format and
+    the card's hash, on a card in that step, by someone who may sign it today (trigger
+    `cardsignature_rules`, which also sets `signed_at`: when it was recorded). The last missing one
+    of a step moves the card's status, and the School's writes the `issued` event
+    (`cardsignature_applies`). `value`, `certificate` and the hash are hidden from the audit
+    log."""
 
     card = models.ForeignKey(ReportCard, on_delete=models.PROTECT, db_constraint=False)
     step = models.CharField(max_length=20, choices=SignatureStep)

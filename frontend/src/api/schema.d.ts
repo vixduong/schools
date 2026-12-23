@@ -2001,8 +2001,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Ask to sign one step of a class's cards; the signer then confirms once, on their phone. The
-         *     provider hears of it after the commit, from the polling task.
+         * @description Ask to sign one step of a class's cards, as `report-cards/to-sign/` showed them; the signer
+         *     then confirms once, on their phone. The provider hears of it after the commit, from the polling
+         *     task.
          */
         post: operations["setup_signing_requests_create"];
         delete?: never;
@@ -2552,13 +2553,14 @@ export interface components {
             recorded_at: string | null;
         };
         /**
-         * @description `POST signing-requests/`: every card of the class in `step` that is not signed yet and in no
-         *     waiting request. `subject` goes with the `subject` step, and only with it.
+         * @description `POST signing-requests/`: `cards` as `report-cards/to-sign/` showed them. A card left out is
+         *     not signed and stays to sign. `subject` goes with the `subject` step, and only with it.
          */
         AskToSign: {
             school_class: number;
             step: components["schemas"]["SignatureStepEnum"];
             subject?: number | null;
+            cards: components["schemas"]["ShownCard"][];
         };
         AskedClass: {
             school_class: number;
@@ -2767,10 +2769,12 @@ export interface components {
         };
         /**
          * @description What to check before signing: `subject_result`, all a subject teacher signs, in the
-         *     `subject` step; `year_result` in the others, whose signer opens the card for the rest.
+         *     `subject` step; `year_result` in the others, whose signer opens the card for the rest. `id` and
+         *     `sha256` go back in `POST signing-requests/`.
          */
         CardToSign: {
             id: number;
+            sha256: string;
             student: number;
             student_name: string;
             subject_result: components["schemas"]["FrozenSubject"] | null;
@@ -4498,6 +4502,14 @@ export interface components {
             leave: components["schemas"]["SheetLeave"] | null;
         };
         /**
+         * @description A card as the signer was shown it. `sha256` is the hash of what a signature of it in this
+         *     step and subject covers.
+         */
+        ShownCard: {
+            id: number;
+            sha256: string;
+        };
+        /**
          * @description * `subject` - Subject
          *     * `homeroom` - Homeroom
          *     * `principal` - Principal
@@ -4515,15 +4527,18 @@ export interface components {
         };
         /**
          * @description The 400 and 409 of signing: `status` (409 `no_provider`: the School has no signing service;
-         *     `no_credential`: the signer has entered no account name; `wrong_step`: the class's cards wait
-         *     for an earlier step; `already_waiting`: a request over them has no answer yet;
-         *     `nothing_to_sign`), a field error of the body, or `constraint`.
+         *     `no_credential`: the signer has entered no account name; `already_waiting`: a request over one
+         *     of the cards has no answer yet), `cards` (`changed`: one of them is gone, revoked, already
+         *     signed, in another step or not as it was shown; nothing is asked for), a field error of the
+         *     body, or `constraint` (`signercredential_one_signer_per_account`: another signer, or the School,
+         *     has this account).
          */
         SigningRefused: {
             status?: string[];
             school_class?: string[];
             step?: string[];
             subject?: string[];
+            cards?: string[];
             credential_id?: string[];
             constraint?: string[];
         };
@@ -4791,8 +4806,8 @@ export interface components {
         TitleEnum: "principal" | "vice_principal";
         /**
          * @description A class, step and subject this member may sign now. `cards` are those to ask for;
-         *     `waiting` is the id of this member's own signing request that has no answer yet, whose cards
-         *     are not among them.
+         *     `waiting` is the id of this member's own signing request that has no answer yet (one of them, if
+         *     they asked for some of the cards at a time), whose cards are not among them.
          */
         ToSign: {
             school_class: number;

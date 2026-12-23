@@ -5578,7 +5578,7 @@
         "/api/setup/signing-requests/": {
             "post": {
                 "operationId": "setup_signing_requests_create",
-                "description": "Ask to sign one step of a class's cards; the signer then confirms once, on their phone. The\nprovider hears of it after the commit, from the polling task.",
+                "description": "Ask to sign one step of a class's cards, as `report-cards/to-sign/` showed them; the signer\nthen confirms once, on their phone. The provider hears of it after the commit, from the polling\ntask.",
                 "tags": [
                     "setup"
                 ],
@@ -7299,7 +7299,7 @@
             },
             "AskToSign": {
                 "type": "object",
-                "description": "`POST signing-requests/`: every card of the class in `step` that is not signed yet and in no\nwaiting request. `subject` goes with the `subject` step, and only with it.",
+                "description": "`POST signing-requests/`: `cards` as `report-cards/to-sign/` showed them. A card left out is\nnot signed and stays to sign. `subject` goes with the `subject` step, and only with it.",
                 "properties": {
                     "school_class": {
                         "type": "integer"
@@ -7310,9 +7310,16 @@
                     "subject": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "cards": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ShownCard"
+                        }
                     }
                 },
                 "required": [
+                    "cards",
                     "school_class",
                     "step"
                 ]
@@ -7969,10 +7976,14 @@
             },
             "CardToSign": {
                 "type": "object",
-                "description": "What to check before signing: `subject_result`, all a subject teacher signs, in the\n`subject` step; `year_result` in the others, whose signer opens the card for the rest.",
+                "description": "What to check before signing: `subject_result`, all a subject teacher signs, in the\n`subject` step; `year_result` in the others, whose signer opens the card for the rest. `id` and\n`sha256` go back in `POST signing-requests/`.",
                 "properties": {
                     "id": {
                         "type": "integer"
+                    },
+                    "sha256": {
+                        "type": "string",
+                        "maxLength": 64
                     },
                     "student": {
                         "type": "integer"
@@ -7999,6 +8010,7 @@
                 },
                 "required": [
                     "id",
+                    "sha256",
                     "student",
                     "student_name",
                     "subject_result",
@@ -12783,6 +12795,23 @@
                     "name"
                 ]
             },
+            "ShownCard": {
+                "type": "object",
+                "description": "A card as the signer was shown it. `sha256` is the hash of what a signature of it in this\nstep and subject covers.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "sha256": {
+                        "type": "string",
+                        "maxLength": 64
+                    }
+                },
+                "required": [
+                    "id",
+                    "sha256"
+                ]
+            },
             "SignatureStepEnum": {
                 "enum": [
                     "subject",
@@ -12813,7 +12842,7 @@
             },
             "SigningRefused": {
                 "type": "object",
-                "description": "The 400 and 409 of signing: `status` (409 `no_provider`: the School has no signing service;\n`no_credential`: the signer has entered no account name; `wrong_step`: the class's cards wait\nfor an earlier step; `already_waiting`: a request over them has no answer yet;\n`nothing_to_sign`), a field error of the body, or `constraint`.",
+                "description": "The 400 and 409 of signing: `status` (409 `no_provider`: the School has no signing service;\n`no_credential`: the signer has entered no account name; `already_waiting`: a request over one\nof the cards has no answer yet), `cards` (`changed`: one of them is gone, revoked, already\nsigned, in another step or not as it was shown; nothing is asked for), a field error of the\nbody, or `constraint` (`signercredential_one_signer_per_account`: another signer, or the School,\nhas this account).",
                 "properties": {
                     "status": {
                         "type": "array",
@@ -12834,6 +12863,12 @@
                         }
                     },
                     "subject": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "cards": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -13641,7 +13676,7 @@
             },
             "ToSign": {
                 "type": "object",
-                "description": "A class, step and subject this member may sign now. `cards` are those to ask for;\n`waiting` is the id of this member's own signing request that has no answer yet, whose cards\nare not among them.",
+                "description": "A class, step and subject this member may sign now. `cards` are those to ask for;\n`waiting` is the id of this member's own signing request that has no answer yet (one of them, if\nthey asked for some of the cards at a time), whose cards are not among them.",
                 "properties": {
                     "school_class": {
                         "type": "integer"
