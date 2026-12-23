@@ -284,14 +284,39 @@ test("a locked class offers nothing to a member who may not unlock it", async ()
   expect(screen.queryByRole("button", { name: /khóa lớp 7A/i })).not.toBeInTheDocument();
 });
 
-test("a Primary class has no conduct or results link", async () => {
+const PRIMARY = (over: Record<string, unknown> = {}) =>
+  ENTRY({ class_name: "4A", level_kind: "primary", ...over });
+
+test("a Primary class leads to its end-of-term qualities, not to conduct or results", async () => {
   await openLocks({
-    me: member("semester.lock", "conduct.rate"),
-    entry: ENTRY({ class_name: "4A", unrated: null }),
+    me: member("semester.lock", "conduct.rate", "traits.rate", "report_card.view"),
+    entry: PRIMARY(),
   });
-  await screen.findByRole("button", { name: "Lớp 4A" });
-  expect(screen.queryByRole("link", { name: "Rèn luyện lớp 4A" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Kết quả lớp 4A" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Phẩm chất và năng lực lớp 4A" })).toHaveAttribute(
+    "href",
+    "/classes/5/traits?term=2&checkpoint=end_term",
+  );
+  for (const link of ["Rèn luyện lớp 4A", "Kết quả lớp 4A", "Học bạ lớp 4A"])
+    expect(screen.queryByRole("link", { name: link })).not.toBeInTheDocument();
+});
+
+test("a Secondary class has no qualities link", async () => {
+  await openLocks({
+    me: member("semester.lock", "conduct.rate", "traits.rate"),
+    entry: ENTRY({ level_kind: "lower_secondary" }),
+  });
+  await screen.findByRole("link", { name: "Rèn luyện lớp 7A" });
+  expect(screen.queryByRole("link", { name: /Phẩm chất/ })).not.toBeInTheDocument();
+});
+
+test("the lock dialog warns a Primary class in its own words", async () => {
+  await openLocks({ entry: PRIMARY({ unrated: 2 }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Khóa lớp 4A" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent(
+    "Còn 2 học sinh chưa được đánh giá đủ phẩm chất và năng lực cuối học kỳ.",
+  );
+  expect(dialog).not.toHaveTextContent("rèn luyện");
 });
 
 test("a year with no secondary class says so", async () => {

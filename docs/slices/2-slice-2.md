@@ -52,3 +52,11 @@ The annual rating (slice 3); subject teachers' notes to the homeroom teacher; a 
 - `GET traits/history/` also takes `school_class` (the permission is on the class) and answers this class's rows only, so a student's ratings by an earlier class are not listed; the sheet still shows the current one to the class the student is in.
 - Shapes: `PUT traits/` is `{term, school_class, checkpoint, ratings: [...]}`, as `conduct/`; a rating's "comments" are `qualities_comment` and `competencies_comment`; `can` is `["rate"]` or `[]`. A duplicate student answers `{"ratings": ["duplicate"]}`; an unknown code or level answers `{"constraint": ["traitrating_levels_known"]}`, a key that is no identifier `{"ratings": {"0": {"levels": ["not_a_code"]}}}` (by the row's place); a Secondary class answers `{"school_class": ["not_primary"]}`.
 - `semester-locks/`: `unrated` is a number for a Primary class too, never null. The lock screen read `null` as "Primary" (hiding the conduct and class results links and the conduct warning): `level_kind` tells them apart instead (review fixes).
+
+## Deviations (Part B)
+
+- The page opens on the mid-term checkpoint when the URL names none (the plan gives no default): an end of term entered there by mistake is caught by the lock warning, the reverse would not be. The link from `/semester-locks` opens the end of term.
+- A closed row names the missing traits when there are at most three, else counts them ("3/15 · thiếu 12 mục").
+- `/semester-locks` shows a Primary class the traits link to members with `traits.rate`; Học bạ stays hidden for it, as before. The teacher home asks `traits/` only for a class `conduct/` refuses.
+- `traits/history/` has no screen: the plan's Screen section names none.
+- The conduct page's sheet (drafts, conflicts, save, refusals, pickers) moved to `components/rating-sheet.tsx`, which both pages use; its tests are unchanged.

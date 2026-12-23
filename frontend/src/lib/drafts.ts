@@ -1,10 +1,10 @@
 import { useBlocker } from "@tanstack/react-router";
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 
-/** Unsaved gradebook cells and conduct ratings kept in this browser, so a crash or an expired
- * session loses nothing. One entry per member and gradebook, or class and term (an Account has one
- * Membership per School, and the host is the School). A part leaves the draft when the server
- * confirms it, also after its screen has gone; a draft untouched for a week is dropped; an
+/** Unsaved gradebook cells, conduct and trait ratings kept in this browser, so a crash or an
+ * expired session loses nothing. One entry per member and gradebook, or class and term (an Account
+ * has one Membership per School, and the host is the School). A part leaves the draft when the
+ * server confirms it, also after its screen has gone; a draft untouched for a week is dropped; an
  * explicit sign-out removes the member's drafts (school computers are shared). */
 export type DraftEdit = { text: string; expected: number | null }; // typed text; the entry last seen
 
@@ -16,6 +16,14 @@ export const draftKey = (account: number, gradebook: number) => `${prefixOf(acco
 /** A class's unsaved conduct ratings of a term, counted and cleared with the gradebook drafts. */
 export const conductDraftKey = (account: number, schoolClass: number, term: number) =>
   `${prefixOf(account)}conduct-${schoolClass}-${term}`;
+
+/** A class's unsaved qualities and competencies of a term's checkpoint. */
+export const traitDraftKey = (
+  account: number,
+  schoolClass: number,
+  term: number,
+  checkpoint: string,
+) => `${prefixOf(account)}traits-${schoolClass}-${term}-${checkpoint}`;
 
 /** A gradebook's unsaved comments, apart from its cells: one must not overwrite the other. */
 export const commentDraftKey = (account: number, gradebook: number) =>

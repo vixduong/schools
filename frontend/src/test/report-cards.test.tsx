@@ -628,7 +628,7 @@ test("each secondary class of the lock list leads to its report cards", async ()
 });
 
 test("a Primary class has no report cards link", async () => {
-  await renderApp("/semester-locks", LOCKS_PAGE({ class_name: "4A", unrated: null }));
+  await renderApp("/semester-locks", LOCKS_PAGE({ class_name: "4A", level_kind: "primary" }));
   await screen.findByRole("button", { name: "Lớp 4A" });
   expect(screen.queryByRole("link", { name: "Học bạ lớp 4A" })).not.toBeInTheDocument();
 });

@@ -30,6 +30,12 @@ export type ConductLevel = components["schemas"]["ConductLevelEnum"];
 export type ConductRatingInput = components["schemas"]["ConductRatingInput"];
 export type ConductRowError = components["schemas"]["ConductError"];
 
+export type TraitSheet = components["schemas"]["TraitSheet"];
+export type TraitStudent = components["schemas"]["TraitStudent"];
+export type TraitRatingInput = components["schemas"]["TraitRatingInput"];
+export type TraitRowError = components["schemas"]["TraitError"];
+export type Checkpoint = TraitSheet["checkpoint"];
+
 export const GRADEBOOK_KEY = ["gradebook"] as const;
 
 /** A class's conduct sheet for a term; without one, of the term the server picks, which a refetch
@@ -45,6 +51,21 @@ export const conductQuery = (schoolClass: number, term?: number) =>
           params: { query: { term: kept, school_class: schoolClass } },
         }),
         "conduct",
+      );
+    },
+  });
+
+/** A Primary class's qualities and competencies at a checkpoint of a term, as `conductQuery`. */
+export const traitQuery = (schoolClass: number, checkpoint: Checkpoint, term?: number) =>
+  queryOptions({
+    queryKey: [...GRADEBOOK_KEY, "traits", schoolClass, checkpoint, term ?? "current"],
+    queryFn: ({ client, queryKey }): Promise<TraitSheet> => {
+      const kept = term ?? client.getQueryData<TraitSheet>(queryKey)?.term ?? undefined;
+      return ok(
+        api.GET("/api/setup/traits/", {
+          params: { query: { term: kept, school_class: schoolClass, checkpoint } },
+        }),
+        "traits",
       );
     },
   });

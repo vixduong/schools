@@ -49,6 +49,7 @@ function Screen() {
 function Locks() {
   const { data: me } = useSuspenseQuery(meQuery);
   const conduct = reach(me, "conduct.rate") !== undefined;
+  const traits = reach(me, "traits.rate") !== undefined;
   const reportCards = reach(me, "report_card.view") !== undefined;
   const terms = useQuery(termsQuery);
   const years = useQuery(yearsQuery);
@@ -127,6 +128,7 @@ function Locks() {
               term={term}
               entry={entry}
               conduct={conduct}
+              traits={traits}
               reportCards={reportCards}
             />
           ))}
@@ -165,11 +167,13 @@ function ClassRows({
   term,
   entry,
   conduct,
+  traits,
   reportCards,
 }: {
   term: Term;
   entry: SemesterLock;
   conduct: boolean; // the member may read the class's conduct sheet and results
+  traits: boolean; // and, at Primary, its qualities and competencies
   reportCards: boolean; // and its report cards: only members who read the conduct sheet do
 }) {
   const queryClient = useQueryClient();
@@ -228,6 +232,7 @@ function ClassRows({
   const outside = entry.subjects.filter((s) => !counted.includes(s));
   const approved = counted.filter((s) => s.state === "approved").length;
   const locked = entry.locked ? entry.steps.at(-1) : undefined;
+  const primary = entry.level_kind === "primary";
   const next = entry.can[0];
   const ask = asking ? ASK[asking] : undefined;
   const blocked = step.error instanceof Blocked ? step.error.subjects : undefined;
@@ -270,8 +275,22 @@ function ClassRows({
             <Chevron aria-hidden="true" className="size-4 shrink-0" />
             Lớp {entry.class_name}
           </Button>
-          {/* `unrated` is null for a Primary class, which has no conduct sheet and no results. */}
-          {conduct && entry.unrated !== null && (
+          {/* A Primary class rates qualities and competencies: no conduct sheet, no results. */}
+          {traits && primary && (
+            <div className="pl-6">
+              <Link
+                to="/classes/$classId/traits"
+                params={{ classId: String(entry.school_class) }}
+                // The lock warns about the end of the term.
+                search={{ term: term.id, checkpoint: "end_term" }}
+                aria-label={`Phẩm chất và năng lực lớp ${entry.class_name}`}
+                className="underline underline-offset-4"
+              >
+                Phẩm chất và năng lực
+              </Link>
+            </div>
+          )}
+          {conduct && !primary && (
             <div className="flex flex-wrap gap-x-4 pl-6">
               <Link
                 to="/classes/$classId/conduct"
@@ -420,9 +439,12 @@ function ClassRows({
               </ul>
             </div>
           )}
-          {asking === "lock" && (entry.unrated ?? 0) > 0 && (
+          {asking === "lock" && entry.unrated > 0 && (
             <p className="text-sm font-semibold">
-              Còn {entry.unrated} học sinh chưa xếp loại rèn luyện.
+              Còn {entry.unrated} học sinh{" "}
+              {primary
+                ? "chưa được đánh giá đủ phẩm chất và năng lực cuối học kỳ."
+                : "chưa xếp loại rèn luyện."}
             </p>
           )}
           <FormError message={failure} />

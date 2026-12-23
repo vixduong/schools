@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { conductQuery } from "@/api/grades";
+import { conductQuery, traitQuery } from "@/api/grades";
 import { childrenQuery } from "@/api/portal";
 import { meQuery } from "@/api/queries";
 import { myPeriodsQuery } from "@/api/timetable";
@@ -40,11 +40,27 @@ function useNow() {
   return now;
 }
 
-/** Only Lower and Upper Secondary classes rate conduct, and have results; the sheet refuses the
- * others. */
-function ConductLink({ classId }: { classId: number }) {
-  const sheet = useQuery({ ...conductQuery(classId), retry: false });
-  if (!sheet.data) return null;
+/** Lower and Upper Secondary classes rate conduct, and have results; Primary classes rate
+ * qualities and competencies. Each sheet refuses the other classes. */
+function RatingLinks({ classId }: { classId: number }) {
+  const conduct = useQuery({ ...conductQuery(classId), retry: false });
+  // Which checkpoint is asked makes no difference here.
+  const traits = useQuery({
+    ...traitQuery(classId, "mid_term"),
+    enabled: conduct.isError,
+    retry: false,
+  });
+  if (traits.data)
+    return (
+      <Link
+        to="/classes/$classId/traits"
+        params={{ classId: String(classId) }}
+        className="underline underline-offset-4"
+      >
+        Phẩm chất và năng lực lớp chủ nhiệm
+      </Link>
+    );
+  if (!conduct.data) return null;
   return (
     <>
       <Link
@@ -152,7 +168,7 @@ function Screen() {
               >
                 Chuyên cần lớp chủ nhiệm
               </Link>
-              {role.school_class != null && <ConductLink classId={role.school_class} />}
+              {role.school_class != null && <RatingLinks classId={role.school_class} />}
             </p>
           ))}
         </div>
