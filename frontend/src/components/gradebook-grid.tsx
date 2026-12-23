@@ -37,6 +37,7 @@ import {
   type DraftEdit,
   draftKey,
   readDraft,
+  unsavedText,
   useConfirmedDraft,
   writeDraft,
 } from "@/lib/drafts";
@@ -142,7 +143,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
     [book],
   );
   const choicesAt = (key: string) => choices.get(Number(key.split(":")[0])) ?? null;
-  const [commentsBusy, setCommentsBusy] = useState(false);
+  const [unsavedComments, setUnsavedComments] = useState(0);
   const canEnter = book.can_enter;
   // Only a draft takes entries; a submitted or approved one locks its cells, as a semester lock does.
   const editable = canEnter && book.status === "draft" && !book.semester_locked;
@@ -223,15 +224,19 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
     couldWrite.current = editable;
   }, [edits, pending, editable, draftId]);
 
+  // The one prompt of the page: the comments below leave theirs to it.
+  const unsaved = dirty > 0 || unsavedComments > 0;
   useBlocker({
     // A session that ends goes to /login and keeps the draft; leaving otherwise asks first.
     shouldBlockFn: ({ next }) =>
       next.pathname !== "/login" &&
       !window.confirm(
-        `Còn ${dirty} ô chưa lưu vào sổ điểm. Các ô này còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?`,
+        unsavedComments
+          ? `Còn ${unsavedText(dirty, unsavedComments)} chưa lưu. Những gì đã nhập còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?`
+          : `Còn ${dirty} ô chưa lưu vào sổ điểm. Các ô này còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?`,
       ),
-    enableBeforeUnload: dirty > 0,
-    disabled: dirty === 0,
+    enableBeforeUnload: unsaved,
+    disabled: !unsaved,
   });
 
   function change(key: string, text: string) {
@@ -377,8 +382,10 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
       if (saved.get(key)) setHistoryOf(key);
       return;
     }
-    // A native select keeps its own arrow keys; Enter still moves on.
-    const arrows = !(event.target instanceof HTMLSelectElement);
+    // Arrows move from a level select too: left to it, some browsers would pick the next level.
+    // Alt+arrow still opens it; a Đ/CĐ select keeps its own arrows.
+    const arrows =
+      !(event.target instanceof HTMLSelectElement) || (choicesAt(key) === LEVELS && !event.altKey);
     const step: Record<string, [number, number] | undefined> = {
       Enter: [event.shiftKey ? -1 : 1, 0],
       ArrowDown: arrows ? [1, 0] : undefined,
@@ -517,12 +524,8 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
               >
                 <th
                   scope="row"
-                  // On a phone a Primary book's long name wraps: pinned at full width it would
-                  // cover the cells.
-                  className={cn(
-                    "sticky left-0 z-[5] bg-background px-2 py-1 text-left font-normal whitespace-nowrap",
-                    primary && "max-sm:max-w-36 max-sm:min-w-28 max-sm:whitespace-normal",
-                  )}
+                  // On a phone a long name wraps: pinned at full width it would cover the cells.
+                  className="sticky left-0 z-[5] bg-background px-2 py-1 text-left font-normal whitespace-nowrap max-sm:max-w-36 max-sm:min-w-28 max-sm:whitespace-normal"
                 >
                   {student.name}
                   {!student.in_class && (
@@ -685,6 +688,9 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
             const [column, student] = key.split(":").map(Number) as [number, number];
             const mine = edits[key];
             const current = problem.current;
+            const level = choicesAt(key) === LEVELS;
+            const keepLabel = level ? "Giữ mức của tôi" : "Giữ số của tôi";
+            const takeLabel = level ? "Dùng mức đang có" : "Dùng số đang có";
             return (
               <li key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                 <span className="text-destructive">
@@ -702,7 +708,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                 <Button
                   variant="quiet"
                   disabled={save.isPending}
-                  aria-label={`Giữ số của tôi, ${names.get(student)} ${labels.get(column)}`}
+                  aria-label={`${keepLabel}, ${names.get(student)} ${labels.get(column)}`}
                   onClick={() => {
                     setEdits((c) => ({
                       ...c,
@@ -711,15 +717,15 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                     setProblems(({ [key]: _gone, ...rest }) => rest);
                   }}
                 >
-                  Giữ số của tôi
+                  {keepLabel}
                 </Button>
                 <Button
                   variant="quiet"
                   disabled={save.isPending}
-                  aria-label={`Dùng số đang có, ${names.get(student)} ${labels.get(column)}`}
+                  aria-label={`${takeLabel}, ${names.get(student)} ${labels.get(column)}`}
                   onClick={() => discard(key)}
                 >
-                  Dùng số đang có
+                  {takeLabel}
                 </Button>
               </li>
             );
@@ -743,13 +749,13 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
         )}
         <StepActions
           book={book}
-          busy={dirty > 0 || save.isPending || commentsBusy}
+          busy={dirty > 0 || save.isPending || unsavedComments > 0}
           onIncomplete={markIncomplete}
         />
       </div>
       {!canEnter && <p className="italic text-ink-3">Bạn chỉ xem được sổ điểm này.</p>}
       {canEnter && !editable && <p className="italic text-ink-3">Các ô đang khóa.</p>}
-      {primary && <GradebookComments book={book} onBusy={setCommentsBusy} />}
+      {primary && <GradebookComments book={book} onUnsaved={setUnsavedComments} />}
       <StepList steps={book.steps} />
       <ReleaseDialog book={book} column={releasing} onClose={() => setReleasing(null)} />
       {carryingStudent && (

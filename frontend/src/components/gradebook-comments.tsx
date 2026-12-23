@@ -18,6 +18,7 @@ import {
   commentDraftKey,
   confirmDraft,
   type DraftEdit,
+  readDraft,
   useDraftedEdits,
   useGoneStudents,
 } from "@/lib/drafts";
@@ -44,20 +45,22 @@ class RowsRefused extends Error {
 }
 
 /** A Primary gradebook's one comment per student. Typed text is kept in `edits` until the server
- * confirms it. `onBusy`: something typed is unsaved, so the book must not be submitted yet. */
+ * confirms it. `onUnsaved`: how many are typed and unsaved, which the page asks about on leaving
+ * and which hold the book's submit. */
 export function GradebookComments({
   book,
-  onBusy,
+  onUnsaved,
 }: {
   book: GradebookDetail;
-  onBusy: (busy: boolean) => void;
+  onUnsaved: (count: number) => void;
 }) {
   const queryClient = useQueryClient();
   const { data: me } = useSuspenseQuery(meQuery);
   const editable = book.can_enter && book.status === "draft" && !book.semester_locked;
   const draftId = commentDraftKey(me.account.id, book.id);
   const [refused, setRefused] = useState<number | null>(null);
-  const [notEnrolled, setNotEnrolled] = useState<number[]>([]);
+  // Why the server refused a student's row, until the row changes.
+  const [problems, setProblems] = useState<Record<number, CommentRowError["code"]>>({});
   const rows = useRef(new Map<number, HTMLLIElement>());
   const list = useRef<HTMLOListElement>(null);
   const goneNote = useRef<HTMLDivElement>(null);
@@ -66,8 +69,6 @@ export function GradebookComments({
     draftId,
     editable,
     openParts: () => new Set(book.students.filter((s) => s.in_class).map((s) => String(s.id))),
-    leaveMessage: (typed) =>
-      `Còn ${Object.keys(typed).length} nhận xét chưa lưu. Những gì đã nhập còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?`,
   });
   const dirty = Object.keys(edits).length;
   const [gone, setGone] = useGoneStudents({
@@ -77,7 +78,12 @@ export function GradebookComments({
     editable,
   });
 
-  useEffect(() => onBusy(dirty > 0), [dirty, onBusy]);
+  useEffect(() => onUnsaved(dirty), [dirty, onUnsaved]);
+
+  // Locked meanwhile: nothing typed is left, so neither is a refusal of it.
+  useEffect(() => {
+    if (!editable) setProblems((current) => (Object.keys(current).length ? {} : current));
+  }, [editable]);
 
   /** Typed against a comment that is no longer the current one. */
   const stale = (student: GradebookRow) => {
@@ -87,9 +93,17 @@ export function GradebookComments({
 
   /** Why a row's typed text cannot be saved as it stands, when it is not a newer comment. */
   const left = (student: GradebookRow) =>
-    edits[student.id] !== undefined && (!student.in_class || notEnrolled.includes(student.id));
+    edits[student.id] !== undefined &&
+    (!student.in_class || problems[student.id] === "not_enrolled");
+
+  /** Refused as saved meanwhile, and the refetch that would show the newer one has not come. */
+  const unseen = (student: GradebookRow) =>
+    problems[student.id] === "changed_meanwhile" && !stale(student);
+
+  const forget = (student: number) => setProblems(({ [student]: _gone, ...rest }) => rest);
 
   function change(student: GradebookRow, text: string) {
+    forget(student.id);
     setEdits((current) => {
       if (text === (student.comment?.text ?? "")) {
         const { [student.id]: _gone, ...rest } = current;
@@ -110,7 +124,7 @@ export function GradebookComments({
   /** The row's buttons go once used: the focus stays on the row. */
   function discard(student: number) {
     setEdits(({ [student]: _gone, ...rest }) => rest);
-    setNotEnrolled((current) => current.filter((id) => id !== student));
+    forget(student);
     // A row without a field loses its button with this: the list takes the focus.
     const field = rows.current.get(student)?.querySelector("textarea");
     (field ?? list.current)?.focus();
@@ -136,12 +150,12 @@ export function GradebookComments({
     onSuccess: (data, sent) => {
       queryClient.setQueryData(gradebookQuery(book.id).queryKey, data);
       confirmDraft(draftId, sent); // also when the page was left meanwhile
-      setNotEnrolled([]);
+      setProblems({});
       setGone([]);
     },
     onError: (error) => {
       if (!(error instanceof RowsRefused)) return;
-      setNotEnrolled(error.rows.filter((r) => r.code === "not_enrolled").map((r) => r.student));
+      setProblems(Object.fromEntries(error.rows.map((r) => [r.student, r.code])));
       setRefused(error.rows[0]?.student ?? null);
     },
     // Done or not, the gradebook is the server's word.
@@ -167,7 +181,7 @@ export function GradebookComments({
     if (editable) reset();
   }, [editable, reset]);
 
-  const failed = book.students.filter((s) => stale(s) || left(s)).length;
+  const failed = book.students.filter((s) => stale(s) || left(s) || unseen(s)).length;
 
   function submit() {
     if (!editable || save.isPending || dirty === 0) return;
@@ -192,6 +206,10 @@ export function GradebookComments({
       <h2 id="comments" className="font-serif text-2xl font-bold">
         Nhận xét
       </h2>
+      {/* Unless the refused save already says so. */}
+      {!editable && !failure?.includes("bản nháp") && readDraft(draftId) !== null && (
+        <p className="text-sm font-semibold">Những gì chưa lưu còn trong bản nháp trên máy này.</p>
+      )}
       {editable && pending && (
         <DraftBanner
           label="Bản nháp nhận xét chưa lưu"
@@ -227,6 +245,8 @@ export function GradebookComments({
             const typed = edits[student.id];
             const newer = stale(student) && !left(student);
             const cannot = left(student);
+            const refetching = unseen(student) && !cannot;
+            const bad = newer || cannot || refetching;
             const saved = student.comment?.text ?? "";
             const problemId = `comment-problem-${student.id}`;
             return (
@@ -250,8 +270,8 @@ export function GradebookComments({
                   {editable && student.in_class ? (
                     <Textarea
                       aria-label={`Nhận xét, ${student.name}`}
-                      aria-invalid={newer || cannot || undefined}
-                      aria-describedby={newer || cannot ? problemId : undefined}
+                      aria-invalid={bad || undefined}
+                      aria-describedby={bad ? problemId : undefined}
                       rows={1}
                       maxLength={1000}
                       className="field-sizing-content min-h-9 py-1.5"
@@ -269,15 +289,17 @@ export function GradebookComments({
                       {saved || "Chưa có nhận xét."}
                     </p>
                   )}
-                  {(newer || cannot) && (
+                  {bad && (
                     <div id={problemId} className="grid gap-1 text-destructive">
-                      {newer ? (
+                      {refetching && <p>Đã có nhận xét mới hơn.</p>}
+                      {newer && (
                         <p className="wrap-anywhere">
                           Đã có nhận xét mới hơn: {saved || "(đã xóa)"}
                           {student.comment &&
                             ` · ${student.comment.by_name}, ${stamp(student.comment.at)}`}
                         </p>
-                      ) : (
+                      )}
+                      {cannot && (
                         <p className="wrap-anywhere">
                           {NOT_ENROLLED} Bạn đã nhập: {typed?.text || "(để trống)"}
                         </p>
@@ -288,6 +310,7 @@ export function GradebookComments({
                           takeLabel="Dùng nhận xét đang có"
                           disabled={save.isPending}
                           onKeep={() => {
+                            forget(student.id);
                             setEdits((current) => ({
                               ...current,
                               [student.id]: {

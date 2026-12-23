@@ -5,6 +5,7 @@ import { gradebookQuery } from "@/api/grades";
 import { GradebookGrid } from "@/components/gradebook-grid";
 import { LifecycleChips } from "@/components/gradebook-steps";
 import { PageHead } from "@/components/page-head";
+import { sourceName } from "@/lib/messages";
 
 export const Route = createFileRoute("/_app/gradebook/$gradebookId")({ component: Screen });
 
@@ -44,7 +45,8 @@ function Screen() {
             <span className="font-semibold not-italic text-foreground">
               {book.data.subject_name}
             </span>{" "}
-            · lớp {book.data.class_name} · {book.data.term_name} · theo {book.data.profile_source}
+            · lớp {book.data.class_name} · {book.data.term_name} · theo{" "}
+            {sourceName(book.data.profile_source)}
           </p>
           <GradebookGrid key={book.data.id} book={book.data} />
         </>

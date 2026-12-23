@@ -98,7 +98,7 @@ export function useConfirmedDraft(
 /** What is typed on one screen and not yet saved, kept as draft `draftId`. The stored draft is
  * offered (`pending`), never applied, and only the parts in `openParts`, those that can still be
  * changed. A screen that is not `editable` holds nothing typed; its stored draft stays. Leaving
- * with typed parts asks first, with `leaveMessage`. */
+ * with typed parts asks first, with `leaveMessage`; without one the page asks itself. */
 export function useDraftedEdits({
   draftId,
   editable,
@@ -108,7 +108,7 @@ export function useDraftedEdits({
   draftId: string;
   editable: boolean;
   openParts: () => Set<string>;
-  leaveMessage: (edits: Draft) => string;
+  leaveMessage?: (edits: Draft) => string;
 }) {
   const [edits, setEdits] = useState<Draft>({});
 
@@ -141,12 +141,13 @@ export function useDraftedEdits({
     couldWrite.current = editable;
   }, [edits, pending, editable, draftId]);
 
-  const dirty = Object.keys(edits).length > 0;
+  const asks = !!leaveMessage && Object.keys(edits).length > 0;
   useBlocker({
     // A session that ends goes to /login and keeps the draft; leaving otherwise asks first.
-    shouldBlockFn: ({ next }) => next.pathname !== "/login" && !window.confirm(leaveMessage(edits)),
-    enableBeforeUnload: dirty,
-    disabled: !dirty,
+    shouldBlockFn: ({ next }) =>
+      next.pathname !== "/login" && !window.confirm(leaveMessage?.(edits)),
+    enableBeforeUnload: asks,
+    disabled: !asks,
   });
 
   return { edits, setEdits, pending, setPending };
@@ -193,13 +194,19 @@ function draftKeysOf(account: number): string[] {
   return keys;
 }
 
-/** How many cells this member has waiting in drafts, in every gradebook. */
-export function countDrafts(account: number): number {
-  return draftKeysOf(account).reduce(
-    (sum, key) => sum + Object.keys(readDraft(key) ?? {}).length,
-    0,
-  );
-}
+const countParts = (keys: string[]) =>
+  keys.reduce((sum, key) => sum + Object.keys(readDraft(key) ?? {}).length, 0);
+
+/** How many parts this member has waiting in drafts: cells, ratings and comments. */
+export const countDrafts = (account: number) => countParts(draftKeysOf(account));
+
+/** The comments among them, which the sign-out warning counts apart from cells. */
+export const countCommentDrafts = (account: number) =>
+  countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}comments-`)));
+
+/** "2 ô và 1 nhận xét": what is unsaved, leaving out what there is none of. */
+export const unsavedText = (cells: number, comments: number) =>
+  [cells && `${cells} ô`, comments && `${comments} nhận xét`].filter(Boolean).join(" và ");
 
 /** Every draft of the member on this browser (an explicit sign-out). */
 export function clearDrafts(account: number) {

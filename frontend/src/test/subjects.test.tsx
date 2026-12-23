@@ -77,7 +77,36 @@ test.each([
   );
   fireEvent.change(await select("Tiếng Việt"), { target: { value: "vietnamese" } });
   fireEvent.click(save("Tiếng Việt"));
-  expect(await screen.findByRole("alert")).toHaveTextContent(words);
+  expect(await screen.findByText(words)).toBeInTheDocument();
+  const field = await select("Tiếng Việt");
+  expect(field).toHaveValue("vietnamese");
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(field).toHaveAccessibleDescription(words);
+  await waitFor(() => expect(field).toHaveFocus());
+});
+
+test("a server failure is no verdict on the pick: said, and the field is not marked", async () => {
+  await renderApp("/setup/subjects", subjectsApi([], { status: 500 }));
+  fireEvent.change(await select("Tiếng Việt"), { target: { value: "vietnamese" } });
+  fireEvent.click(save("Tiếng Việt"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  expect(await select("Tiếng Việt")).not.toHaveAttribute("aria-invalid");
+});
+
+test("the saved code shows when the list cannot be loaded again", async () => {
+  const patches: Request[] = [];
+  const saved = SUBJECT(2, "Tiếng Việt", { primary_code: "vietnamese" });
+  const api = subjectsApi(patches, { status: 200, body: saved });
+  const { queryClient, calls } = await renderApp("/setup/subjects", (r) =>
+    patches.length && r.method === "GET" && new URL(r.url).pathname === "/api/setup/subjects/"
+      ? { status: 500 }
+      : api(r),
+  );
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  fireEvent.change(await select("Tiếng Việt"), { target: { value: "vietnamese" } });
+  fireEvent.click(save("Tiếng Việt"));
+  expect(await screen.findByText("Đã lưu")).toBeInTheDocument();
+  expect(calls.filter((r) => r.url.endsWith("/api/setup/subjects/"))).toHaveLength(2);
   expect(await select("Tiếng Việt")).toHaveValue("vietnamese");
 });
 

@@ -7,7 +7,7 @@ import { meQuery } from "@/api/queries";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
 import { reach } from "@/lib/capabilities";
-import { clearDrafts, countDrafts } from "@/lib/drafts";
+import { clearDrafts, countCommentDrafts, countDrafts, unsavedText } from "@/lib/drafts";
 
 const navLink =
   "whitespace-nowrap px-1 py-2 underline-offset-4 hover:underline data-[status=active]:pen-under data-[status=active]:font-semibold data-[status=active]:no-underline";
@@ -23,11 +23,13 @@ export function AppShell() {
   // Only a confirmed sign-out leaves the screen: on a shared computer a failed one must not look
   // like success while the session is still live.
   async function signOut() {
-    // Signing out removes this person's unsaved cells from the browser: ask first.
+    // Signing out removes this person's drafts from the browser: ask first.
     const waiting = countDrafts(me.account.id);
+    const comments = countCommentDrafts(me.account.id);
+    const unsaved = unsavedText(waiting - comments, comments);
     if (
       waiting > 0 &&
-      !window.confirm(`Còn ${waiting} ô chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?`)
+      !window.confirm(`Còn ${unsaved} chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?`)
     )
       return;
     const { response } = await api.POST("/api/auth/logout/").catch(() => ({ response: null }));

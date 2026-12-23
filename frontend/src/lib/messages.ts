@@ -14,6 +14,20 @@ const FIELD: Record<string, string> = {
   display_name: "Họ và tên quá dài.",
 };
 
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
+/** An assessment profile's source, which the database keeps in English ("Circular …, amended by
+ * …", "Circular … (20 Jul 2021)"), as people here write it. */
+export const sourceName = (source: string) =>
+  source
+    .replace("Circular ", "Thông tư ")
+    .replace(", amended by ", ", sửa đổi bởi ")
+    .replace(
+      /\((\d{1,2}) ([A-Z][a-z]{2}) (\d{4})\)/,
+      (_, day: string, month: string, year: string) =>
+        `(${day.padStart(2, "0")}/${String(MONTHS.indexOf(month) + 1).padStart(2, "0")}/${year})`,
+    );
+
 /** A refused form: one message for the form, one per field. */
 export class FormFailure extends Error {
   constructor(

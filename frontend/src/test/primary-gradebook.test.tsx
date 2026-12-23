@@ -74,6 +74,14 @@ function DETAIL(over: Record<string, unknown> = {}) {
   };
 }
 
+/** A secondary book with one student and one column. */
+const SECONDARY = (over: Record<string, unknown> = {}) => ({
+  form: "secondary",
+  columns: [{ id: 1, kind: "regular", index: 1, released_at: null }],
+  students: [ROW(11, "An")],
+  ...over,
+});
+
 /** The gradebook API: `server.detail` is what a GET answers; every write is kept (cloned). */
 function primary(
   over: Record<string, unknown> = {},
@@ -200,6 +208,135 @@ test("a conflict on a level cell names both levels", async () => {
   expect(screen.getByRole("list", { name: "Ô bị lưu trước" })).toHaveTextContent(
     /có người vừa lưu T .*Bạn đã nhập C\./,
   );
+  const keep = screen.getByRole("button", { name: "Giữ mức của tôi, Bảo Mức giữa kỳ" });
+  expect(keep).toHaveTextContent("Giữ mức của tôi");
+  expect(
+    screen.getByRole("button", { name: "Dùng mức đang có, Bảo Mức giữa kỳ" }),
+  ).toHaveTextContent("Dùng mức đang có");
+});
+
+test("an arrow moves on from a level select and leaves its level", async () => {
+  await renderApp("/gradebook/7", primary().handler);
+  const test = await score("An, Điểm giữa kỳ");
+  test.focus();
+  fireEvent.keyDown(test, { key: "ArrowRight" });
+  const an = await level("An, Mức cuối kỳ");
+  expect(an).toHaveFocus();
+  // Not left to the select, where it would pick the next level.
+  expect(fireEvent.keyDown(an, { key: "ArrowDown" })).toBe(false);
+  expect(await level("Bảo, Mức cuối kỳ")).toHaveFocus();
+  expect(an).toHaveValue("");
+});
+
+test("Alt+arrow and Space stay with a level select", async () => {
+  await renderApp("/gradebook/7", primary().handler);
+  const an = await level("An, Mức giữa kỳ");
+  an.focus();
+  expect(fireEvent.keyDown(an, { key: "ArrowDown", altKey: true })).toBe(true);
+  expect(fireEvent.keyDown(an, { key: " " })).toBe(true);
+  expect(an).toHaveFocus();
+});
+
+test("a Đ/CĐ select of a secondary book keeps its own arrows", async () => {
+  await renderApp("/gradebook/7", primary(SECONDARY({ assessment: "comment_only" })).handler);
+  const an = await level("An, TX1");
+  an.focus();
+  expect(fireEvent.keyDown(an, { key: "ArrowDown" })).toBe(true);
+  expect(an).toHaveFocus();
+});
+
+test.each([
+  [
+    "Circular 27/2020/TT-BGDĐT, amended by 89/2026",
+    "Thông tư 27/2020/TT-BGDĐT, sửa đổi bởi 89/2026",
+  ],
+  ["Circular 22/2021/TT-BGDĐT (20 Jul 2021)", "Thông tư 22/2021/TT-BGDĐT (20/07/2021)"],
+])("the header words the source %s in Vietnamese", async (source, words) => {
+  await renderApp("/gradebook/7", primary({ profile_source: source }).handler);
+  expect(
+    await screen.findByText(new RegExp(`theo ${words.replace(/[()]/g, "\\$&")}$`)),
+  ).toBeVisible();
+});
+
+test("leaving with cells and comments unsaved asks once and names both", async () => {
+  const app = await renderApp("/gradebook/7", primary().handler);
+  fireEvent.change(await score("An, Điểm giữa kỳ"), { target: { value: "9" } });
+  fireEvent.change(await comment("An"), { target: { value: "Nháp" } });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  fireEvent.click(screen.getByRole("link", { name: "Các sổ điểm" }));
+  await waitFor(() => expect(confirm).toHaveBeenCalled());
+  expect(confirm.mock.calls).toEqual([
+    [
+      "Còn 1 ô và 1 nhận xét chưa lưu. Những gì đã nhập còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?",
+    ],
+  ]);
+  expect(app.history.location.pathname).toBe("/gradebook/7");
+});
+
+test("signing out counts unsaved comments apart from cells", async () => {
+  await renderApp("/gradebook/7", primary().handler);
+  fireEvent.change(await score("An, Điểm giữa kỳ"), { target: { value: "9" } });
+  fireEvent.change(await comment("An"), { target: { value: "Nháp" } });
+  await waitFor(() => expect(countDrafts(ME.account.id)).toBe(2));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+  expect(confirm).toHaveBeenCalledWith(
+    "Còn 1 ô và 1 nhận xét chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?",
+  );
+});
+
+test("a comment refused as newer says so when the book cannot be loaded again", async () => {
+  let down = false;
+  const { server, handler } = primary({}, (r) => {
+    if (r.method === "PUT") {
+      down = true;
+      return { status: 400, body: { comments: [{ student: 12, code: "changed_meanwhile" }] } };
+    }
+    if (down && new URL(r.url).pathname === "/api/setup/gradebooks/7/") return { status: 500 };
+  });
+  const { queryClient } = await renderApp("/gradebook/7", handler);
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  const bao = await comment("Bảo");
+  fireEvent.change(bao, { target: { value: "Của tôi" } });
+  fireEvent.click(saveComments());
+  expect(await screen.findByText("Đã có nhận xét mới hơn.")).toBeInTheDocument();
+  expect(bao).toHaveValue("Của tôi");
+  expect(bao).toHaveAccessibleDescription("Đã có nhận xét mới hơn.");
+  expect(bao).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByText("Lỗi 1 học sinh")).toBeInTheDocument();
+  await waitFor(() => expect(bao).toHaveFocus());
+  // Saving again is how the person asks again: it is not held back.
+  fireEvent.click(saveComments());
+  await waitFor(() => expect(server.writes).toHaveLength(2));
+});
+
+test.each([
+  ["submitted", { status: "submitted" }],
+  ["locked", { semester_locked: true }],
+])("typed comments of a book %s elsewhere are said to be in the draft", async (_, over) => {
+  const { server, handler } = primary();
+  const { queryClient } = await renderApp("/gradebook/7", handler);
+  fireEvent.change(await comment("An"), { target: { value: "Của tôi" } });
+  server.detail = DETAIL(over);
+  await queryClient.invalidateQueries();
+  const section = screen.getByRole("region", { name: "Nhận xét" });
+  expect(
+    await within(section).findByText("Những gì chưa lưu còn trong bản nháp trên máy này."),
+  ).toBeInTheDocument();
+  expect(countDrafts(ME.account.id)).toBe(1);
+});
+
+test("a refused comment save that names the draft is not followed by a second mention", async () => {
+  const { server, handler } = primary({}, (r) => {
+    if (r.method !== "PUT") return undefined;
+    server.detail = DETAIL({ status: "submitted" });
+    return { status: 400, body: { gradebook: ["not_draft"] } };
+  });
+  await renderApp("/gradebook/7", handler);
+  fireEvent.change(await comment("An"), { target: { value: "Của tôi" } });
+  fireEvent.click(saveComments());
+  await waitFor(() => expect(screen.queryByRole("textbox")).not.toBeInTheDocument());
+  expect(screen.getAllByText(/bản nháp trên máy này/)).toHaveLength(1);
 });
 
 test("a read-only level cell names its level", async () => {
@@ -319,7 +456,11 @@ test("taking the newer comment keeps the focus on that student", async () => {
   const bao = await comment("Bảo");
   fireEvent.change(bao, { target: { value: "Của tôi" } });
   fireEvent.click(saveComments());
-  fireEvent.click(await screen.findByRole("button", { name: "Dùng nhận xét đang có, Bảo" }));
+  const take = await screen.findByRole("button", { name: "Dùng nhận xét đang có, Bảo" });
+  // The refusal moves the focus to the field first; then the person goes to the button.
+  await waitFor(() => expect(bao).toHaveFocus());
+  take.focus();
+  fireEvent.click(take);
   expect(bao).toHaveValue("Của cô Hoa");
   expect(bao).toHaveFocus();
 });
@@ -387,11 +528,8 @@ test("a Primary book of a class with no student has no empty comment section", a
 });
 
 test("a secondary book has no comment section", async () => {
-  await renderApp(
-    "/gradebook/7",
-    primary({ form: "secondary", columns: [], students: [] }).handler,
-  );
-  await screen.findByText("Chưa có học sinh nào trong lớp trong học kỳ này.");
+  await renderApp("/gradebook/7", primary(SECONDARY()).handler);
+  await score("An, TX1");
   expect(screen.queryByRole("region", { name: "Nhận xét" })).not.toBeInTheDocument();
 });
 

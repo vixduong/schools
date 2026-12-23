@@ -93,5 +93,6 @@ Qualities and competencies (slice 2); the annual rating (slice 3); the report ca
 - The app had no subject setup screen: `/setup/subjects` ("Môn học") lists the active subjects and sets the code only, beside Số tiết các môn (`school.configure`, read only for the principal board).
 - Nhận xét is a section of the gradebook page, not a tab: a hidden tab would unmount typed cells. Unsaved comments hold Nộp sổ back as unsaved cells do.
 - The draft lifecycle of the conduct page moved to `useDraftedEdits` (`lib/drafts.ts`) and `components/draft-controls.tsx`, shared with the comments. The grid keeps its own.
-- On a phone a long student name wraps in a Primary grid, so the pinned column does not cover the cells. A secondary grid is unchanged and has that problem.
+- On a phone a long student name wraps, so the pinned column does not cover the cells: in a secondary grid too (review fixes).
 - The empty texts of `/gradebook` and `/semester-locks` no longer speak of secondary classes only.
+- Review fixes: an arrow key moves on from a level select (Alt+arrow still opens it; a secondary Đ/CĐ select keeps its own arrows). The page has one leave prompt for cells and comments, and the sign-out warning counts them apart. A conflict on a level cell reads **Giữ mức của tôi** / **Dùng mức đang có**. The header words the profile's source in Vietnamese (the stored source stays in English).

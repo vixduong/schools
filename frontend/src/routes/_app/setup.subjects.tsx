@@ -1,16 +1,23 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/api/client";
 import { meQuery } from "@/api/queries";
 import type { components } from "@/api/schema";
 import { subjectsQuery } from "@/api/timetable";
-import { FormError } from "@/components/auth-page";
+import {
+  Field,
+  FormError,
+  fieldError,
+  formMessage,
+  invalidProps,
+  useFocusRefused,
+} from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { reach } from "@/lib/capabilities";
-import { NETWORK } from "@/lib/messages";
+import { FormFailure } from "@/lib/messages";
 
 export const Route = createFileRoute("/_app/setup/subjects")({ component: Screen });
 
@@ -111,6 +118,7 @@ function SubjectRow({ subject, canEdit }: { subject: Subject; canEdit: boolean }
   const [picked, setPicked] = useState<string | null>(null);
   const served = subject.primary_code ?? "";
   const code = picked ?? served;
+  const field = `primary-code-${subject.id}`;
   const save = useMutation({
     mutationFn: async () => {
       const { data, response, error } = await api.PATCH("/api/setup/subjects/{id}/", {
@@ -120,16 +128,23 @@ function SubjectRow({ subject, canEdit }: { subject: Subject; canEdit: boolean }
       if (data) return data;
       if (response.status === 400) {
         const [name] = (error as { constraint?: string[] } | undefined)?.constraint ?? [];
-        throw new Error(REFUSED[name ?? ""] ?? "Không lưu được môn học tiểu học này.");
+        throw new FormFailure(undefined, {
+          [field]: REFUSED[name ?? ""] ?? "Không lưu được môn học tiểu học này.",
+        });
       }
-      throw new Error(NETWORK);
+      throw new Error(`HTTP ${response.status}`);
     },
-    // The row follows the server again once the refetch has brought the saved code.
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: subjectsQuery.queryKey });
+    // The saved subject goes into the list first: the row follows it even if the refetch fails.
+    onSuccess: (saved) => {
+      queryClient.setQueryData(subjectsQuery.queryKey, (old) =>
+        old?.map((s) => (s.id === saved.id ? saved : s)),
+      );
       setPicked(null);
+      return queryClient.invalidateQueries({ queryKey: subjectsQuery.queryKey });
     },
   });
+  const form = useRef<HTMLFormElement>(null);
+  useFocusRefused(form, save.error);
   const changed = code !== served;
   return (
     <tr className="border-b border-border">
@@ -137,38 +152,57 @@ function SubjectRow({ subject, canEdit }: { subject: Subject; canEdit: boolean }
         {subject.name}
       </th>
       <td className="px-2 py-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
-          <NativeSelect
-            aria-label={`Môn học tiểu học của ${subject.name}`}
-            className="w-52 max-w-full"
-            value={code}
-            disabled={!canEdit || save.isPending}
-            aria-invalid={save.isError || undefined}
-            onChange={(event) => {
-              setPicked(event.target.value);
-              save.reset();
-            }}
+        <form
+          ref={form}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (changed && !save.isPending) save.mutate();
+          }}
+          // The column head names the select for the eye; its label stays for the rest.
+          className="[&_label]:sr-only"
+        >
+          <Field
+            id={field}
+            label={`Môn học tiểu học của ${subject.name}`}
+            error={fieldError(save.error, field)}
           >
-            <option value="">Chưa chọn</option>
-            {Object.entries(PRIMARY_NAMES).map(([value, name]) => (
-              <option key={value} value={value}>
-                {name}
-              </option>
-            ))}
-          </NativeSelect>
-          {canEdit && (
-            <Button
-              variant="quiet"
-              disabled={!changed || save.isPending}
-              onClick={() => save.mutate()}
-              aria-label={`Lưu môn học tiểu học của ${subject.name}`}
-            >
-              Lưu
-            </Button>
-          )}
-          {save.isSuccess && !changed && <span className="text-xs italic text-ink-3">Đã lưu</span>}
-        </div>
-        <FormError message={save.error?.message} />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+              <NativeSelect
+                id={field}
+                className="w-52 max-w-full"
+                value={code}
+                disabled={!canEdit || save.isPending}
+                {...invalidProps(save.error, field)}
+                onChange={(event) => {
+                  setPicked(event.target.value);
+                  save.reset();
+                }}
+              >
+                <option value="">Chưa chọn</option>
+                {Object.entries(PRIMARY_NAMES).map(([value, name]) => (
+                  <option key={value} value={value}>
+                    {name}
+                  </option>
+                ))}
+              </NativeSelect>
+              {canEdit && (
+                <Button
+                  type="submit"
+                  variant="quiet"
+                  disabled={!changed || save.isPending}
+                  aria-label={`Lưu môn học tiểu học của ${subject.name}`}
+                >
+                  Lưu
+                </Button>
+              )}
+              {save.isSuccess && !changed && (
+                <span className="text-xs italic text-ink-3">Đã lưu</span>
+              )}
+            </div>
+          </Field>
+        </form>
+        <FormError message={formMessage(save.error)} />
       </td>
     </tr>
   );
