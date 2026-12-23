@@ -12,11 +12,19 @@ const HOMEROOM = member("report_card.sign_class", "leave_request.approve");
 const PRINCIPAL = member("report_card.sign_principal", "gradebook.review");
 
 const sha = (id: number) => String(id).repeat(64).slice(0, 64);
+const NUMBER = (id: number) => CARD(id, "").number;
+const STATUS_OF: Record<string, string> = {
+  subject: "signing_subjects",
+  homeroom: "signing_homeroom",
+  principal: "signing_principal",
+  school: "signing_school",
+};
 const TO_CHECK = (id: number, student_name: string, over: Record<string, unknown> = {}) => ({
   id,
   sha256: sha(id),
   student: 100 + id,
   student_name,
+  number: NUMBER(id),
   subject_result: SUBJECT_RESULT(1, "Toán") as unknown,
   year_result: null as unknown,
   ...over,
@@ -54,6 +62,7 @@ const REQUEST = (status: string, id = 70) => ({
 type Server = {
   groups: ReturnType<typeof GROUP>[];
   status: string;
+  ended: Record<number, string>; // requests whose status is not `status`
   account: string | null;
   schoolAccount: string | null;
 };
@@ -73,7 +82,9 @@ async function openSign({
   put = (body) => ({ status: 200, body: { provider: "mysign", ...(body as object) } }),
   provider = true,
   path = "/sign",
+  hold,
 }: {
+  hold?: Promise<unknown>; // a card is answered only once this resolves
   me?: ReturnType<typeof member>;
   groups?: ReturnType<typeof GROUP>[];
   account?: string | null;
@@ -84,7 +95,7 @@ async function openSign({
   path?: string;
 } = {}) {
   const writes: { path: string; body: unknown }[] = [];
-  const server: Server = { groups, status: "waiting", account, schoolAccount };
+  const server: Server = { groups, status: "waiting", ended: {}, account, schoolAccount };
   const app = await renderApp(path, async (r) => {
     const { pathname } = new URL(r.url);
     if (pathname === "/api/auth/me/") return { status: 200, body: me };
@@ -92,14 +103,20 @@ async function openSign({
     if (pathname === "/api/setup/gradebooks/mine/") return { status: 200, body: [] };
     if (/report-cards\/\d+\/$/.test(pathname)) {
       const id = Number(pathname.split("/").at(-2));
-      return { status: 200, body: DETAIL(CARD(id, id === 1 ? "An" : "Bình")) };
+      await hold;
+      const step = server.groups.find((g) => g.cards.some((c) => c.id === id))?.step;
+      const status = STATUS_OF[step ?? "subject"];
+      return { status: 200, body: DETAIL(CARD(id, id === 1 ? "An" : "Bình", { status })) };
     }
     if (!/to-sign|sign(ing|er)-/.test(pathname)) return undefined;
     if (!provider) return { status: 409, body: { status: ["no_provider"] } };
     if (pathname === "/api/setup/report-cards/to-sign/")
       return { status: 200, body: server.groups };
-    if (pathname === "/api/setup/signing-requests/70/")
-      return { status: 200, body: REQUEST(server.status) };
+    const asked = /signing-requests\/(\d+)\/$/.exec(pathname);
+    if (asked) {
+      const id = Number(asked[1]);
+      return { status: 200, body: REQUEST(server.ended[id] ?? server.status, id) };
+    }
     if (r.method !== "GET") {
       const body = await r.json();
       writes.push({ path: pathname, body });
@@ -149,8 +166,8 @@ test("a subject teacher sees every value of their subject, and nothing is chosen
       .slice(1)
       .map((r) => [...r.children].slice(1).map((cell) => cell.textContent)),
   ).toEqual([
-    ["An", "6,5từ trường cũ", "8,0", "7,8"],
-    ["Bình", "—", "Đạt", "Chưa đạt"],
+    [`AnSố học bạ: ${NUMBER(1)}`, "6,5từ trường cũ", "8,0", "7,8"],
+    [`BìnhSố học bạ: ${NUMBER(2)}`, "—", "Đạt", "Chưa đạt"],
   ]);
   expect(math).toHaveTextContent("Giáo viên ghi trên học bạ: Cô Lan");
   expect(math).toHaveTextContent("Bạn ký kết quả môn Toán của những học sinh đã chọn.");
@@ -273,7 +290,7 @@ test("a waiting request is read every few seconds until it is signed, and its cl
   server.groups = [];
   await act(() => vi.advanceTimersByTimeAsync(5000));
   // The list no longer has the class, yet what became of the request is still said.
-  await waitFor(() => expect(status).toHaveTextContent("Đã ký xong"));
+  await waitFor(() => expect(status).toHaveTextContent("Đã ký xong các học bạ trong yêu cầu."));
   const ended = reads();
   await act(() => vi.advanceTimersByTimeAsync(20_000));
   expect(reads()).toBe(ended);
@@ -281,10 +298,16 @@ test("a waiting request is read every few seconds until it is signed, and its cl
   expect(within(math).queryByRole("button", { name: /^Ký/ })).not.toBeInTheDocument();
 });
 
+const NOT_DONE =
+  "Yêu cầu ký không hoàn tất. Học bạ hoặc quyền ký có thể đã thay đổi, hoặc dịch vụ ký số gặp lỗi.";
+
 test.each([
-  ["refused", /từ chối trên điện thoại/],
-  ["expired", /10 phút/],
-  ["failed", /Dịch vụ ký số không ký được/],
+  [
+    "refused",
+    "Yêu cầu ký đã bị từ chối trên điện thoại. Không học bạ nào trong yêu cầu này được ký.",
+  ],
+  ["expired", NOT_DONE],
+  ["failed", NOT_DONE],
 ])(
   "a request that ends %s says it, and Ký lại asks again for the same cards",
   async (end, words) => {
@@ -298,7 +321,6 @@ test.each([
     server.groups = [GROUP()];
     await act(() => vi.advanceTimersByTimeAsync(5000));
     await waitFor(() => expect(within(math).getByRole("status")).toHaveTextContent(words));
-    expect(within(math).getByRole("status")).toHaveTextContent("Chưa có học bạ nào được ký");
     const again = await within(math).findByRole("button", { name: "Ký lại 1 học bạ" });
     expect(pick(math, "An")).toBeChecked();
     expect(pick(math, "Bình")).not.toBeChecked();
@@ -407,6 +429,118 @@ test.each([
   fireEvent.click(signButton(math));
   expect(await within(math).findByRole("alert")).toHaveTextContent(words);
   expect(pick(math, "An")).toBeChecked(); // nothing was asked: the choice stays
+});
+
+test.each([
+  [400, { cards: ["changed"] }, /đã thay đổi từ lúc bạn mở trang/],
+  [400, { status: ["already_waiting"] }, /đang chờ ở một yêu cầu ký khác/],
+  [403, { detail: "You do not have permission to perform this action." }, /không còn quyền/],
+])(
+  "a refusal (%i %j) is still said when the list no longer has the class",
+  async (status, body, words) => {
+    const { calls } = await openSign({
+      ask: (server) => {
+        server.groups = [];
+        return { status, body };
+      },
+    });
+    const math = await group("Lớp 7A · Toán");
+    fireEvent.click(pick(math, "An"));
+    fireEvent.click(signButton(math));
+    await waitFor(() => expect(count(calls, "report-cards/to-sign/")).toBe(2));
+    const said = await screen.findByRole("alert");
+    expect(said).toHaveTextContent(words);
+    expect(said).toHaveTextContent("Hiện không còn học bạ nào ở đây để bạn ký.");
+    expect(screen.queryByText("Không có học bạ nào đang chờ bạn ký.")).not.toBeInTheDocument();
+    expect(said.parentElement).toHaveFocus(); // the button is gone
+  },
+);
+
+test("a refusal about a request still waiting is dropped once that request ends", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { server } = await openSign({
+    ask: (server) => {
+      server.groups = [GROUP({ waiting: 71, cards: [] })]; // asked from another tab
+      return { status: 400, body: { status: ["already_waiting"] } };
+    },
+  });
+  const math = await group("Lớp 7A · Toán");
+  fireEvent.click(pick(math, "An"));
+  fireEvent.click(signButton(math));
+  const status = within(math).getByRole("status");
+  await waitFor(() => expect(status).toHaveTextContent("Đang chờ bạn xác nhận"));
+  expect(within(math).getByRole("alert")).toHaveTextContent("yêu cầu ký khác");
+  server.ended[71] = "signed";
+  server.groups = [];
+  await act(() => vi.advanceTimersByTimeAsync(6000));
+  await waitFor(() => expect(status).toHaveTextContent("Đã ký xong"));
+  expect(within(math).queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a card folded while it loads stays open: no card is chosen unseen", async () => {
+  let answer = () => {};
+  const hold = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await openSign({ me: HOMEROOM, groups: [HOMEROOM_GROUP()], hold });
+  const mine = await group("Lớp 7A · Giáo viên chủ nhiệm");
+  const an = within(mine).getByRole("button", { name: "An" });
+  fireEvent.click(an);
+  fireEvent.click(an); // folds nothing: there is nothing to fold yet
+  expect(an).toHaveAttribute("aria-expanded", "true");
+  await act(async () => answer());
+  await within(mine).findByRole("table", { name: "Kết quả các môn của An" });
+  expect(pick(mine, "An")).toBeEnabled();
+  fireEvent.click(an); // shown now, so it folds, and what was seen can still be chosen
+  expect(within(mine).queryByRole("table")).not.toBeInTheDocument();
+  expect(pick(mine, "An")).toBeEnabled();
+});
+
+test("Mở tất cả leaves the keyboard on the first card", async () => {
+  await openSign({ me: HOMEROOM, groups: [HOMEROOM_GROUP()] });
+  const mine = await group("Lớp 7A · Giáo viên chủ nhiệm");
+  const all = within(mine).getByRole("button", { name: "Mở tất cả" });
+  all.focus();
+  fireEvent.click(all);
+  await within(mine).findByRole("table", { name: "Kết quả các môn của Bình" });
+  expect(all).not.toBeInTheDocument();
+  expect(within(mine).getByRole("button", { name: "An" })).toHaveFocus();
+});
+
+test("when the followed request ends, the other one still waiting is taken up", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { server, calls } = await openSign({ groups: [GROUP({ waiting: 71, cards: [] })] });
+  const math = await group("Lớp 7A · Toán");
+  const status = within(math).getByRole("status");
+  await waitFor(() => expect(status).toHaveTextContent("Đang chờ bạn xác nhận"));
+  server.ended[71] = "signed";
+  server.groups = [GROUP({ waiting: 70, cards: [] })];
+  await act(() => vi.advanceTimersByTimeAsync(6000));
+  await waitFor(() => expect(count(calls, "signing-requests/70/")).toBeGreaterThan(0));
+  expect(status).toHaveTextContent("Yêu cầu trước: Đã ký xong các học bạ trong yêu cầu.");
+  expect(status).toHaveTextContent("Đang chờ bạn xác nhận");
+  server.ended[70] = "refused";
+  server.groups = [GROUP()];
+  await act(() => vi.advanceTimersByTimeAsync(6000));
+  await waitFor(() => expect(status).toHaveTextContent("từ chối trên điện thoại"));
+  expect(status).not.toHaveTextContent("Đang chờ bạn xác nhận");
+});
+
+test("a card kept from an earlier step is read anew when opened in the next", async () => {
+  const both = member("report_card.sign_class", "report_card.sign_principal");
+  const { calls, server, queryClient } = await openSign({
+    me: both,
+    groups: [HOMEROOM_GROUP()],
+  });
+  const mine = await group("Lớp 7A · Giáo viên chủ nhiệm");
+  fireEvent.click(within(mine).getByRole("button", { name: "An" }));
+  await within(mine).findByRole("table", { name: "Kết quả các môn của An" });
+  server.groups = [HOMEROOM_GROUP({ step: "principal" })];
+  await act(() => queryClient.invalidateQueries({ queryKey: ["report-cards"] }));
+  const next = await group("Lớp 7A · Hiệu trưởng hoặc người được ủy quyền");
+  expect(count(calls, "report-cards/1/")).toBe(1);
+  fireEvent.click(await within(next).findByRole("button", { name: "An" }));
+  await waitFor(() => expect(count(calls, "report-cards/1/")).toBe(2));
 });
 
 test("the School's step without the School's account points at that account", async () => {

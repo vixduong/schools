@@ -3,6 +3,8 @@ import type {
   CardEventKind,
   CardStatus,
   NotMade,
+  CardDetail,
+  ReportCard,
   SignatureStep,
   SigningStatus,
 } from "@/api/report-cards";
@@ -51,6 +53,17 @@ export const CARD_EVENT: Record<CardEventKind, string> = {
   downloaded: "Tải tệp",
 };
 
+const signedOf = ({ subjects }: ReportCard | CardDetail) =>
+  subjects
+    .filter((s) => s.signed)
+    .map((s) => s.subject)
+    .sort()
+    .join();
+
+/** Whether an opened card still says of itself what its row does. */
+export const sameState = (row: ReportCard, card: CardDetail) =>
+  row.status === card.status && signedOf(row) === signedOf(card);
+
 /** Why a student has no card yet. */
 export function notMadeWhy({ reason, card_class }: NotMade): string {
   const words: Record<NotMade["reason"], string> = {
@@ -74,14 +87,16 @@ const REFUSED: Record<string, string> = {
 export const NO_SCHOOL_CREDENTIAL = "Trường chưa có tài khoản ký số. Nhập ở đầu trang rồi ký.";
 const CHANGED = "Học bạ đã thay đổi từ lúc bạn mở trang. Xem lại rồi ký.";
 
-/** What became of a signing request. Only `signed` signs anything. */
+const NOT_DONE =
+  "Yêu cầu ký không hoàn tất. Học bạ hoặc quyền ký có thể đã thay đổi, hoặc dịch vụ ký số gặp lỗi.";
+
+/** What became of a signing request, of the cards it names only. Only `signed` signs anything. */
 export const SIGNING_STATUS: Record<SigningStatus, string> = {
   waiting: "Đang chờ bạn xác nhận. Mở ứng dụng ký số trên điện thoại để xác nhận.",
-  signed: "Đã ký xong.",
-  refused: "Yêu cầu ký đã bị từ chối trên điện thoại. Chưa có học bạ nào được ký.",
-  expired: "Yêu cầu ký đã quá 10 phút mà chưa được xác nhận. Chưa có học bạ nào được ký.",
-  failed:
-    "Dịch vụ ký số không ký được. Chưa có học bạ nào được ký. Nếu ký lại vẫn lỗi, hãy báo nhà trường.",
+  signed: "Đã ký xong các học bạ trong yêu cầu.",
+  refused: "Yêu cầu ký đã bị từ chối trên điện thoại. Không học bạ nào trong yêu cầu này được ký.",
+  expired: NOT_DONE,
+  failed: NOT_DONE,
 };
 
 /** A refused make, revoke, signing request or signer's account in Vietnamese. */

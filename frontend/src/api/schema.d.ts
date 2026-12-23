@@ -2884,6 +2884,8 @@ export interface components {
             sha256: string;
             student: number;
             student_name: string;
+            /** Format: uuid */
+            number: string;
             subject_result: components["schemas"]["FrozenSubject"] | null;
             year_result: components["schemas"]["FrozenYear"] | null;
         };

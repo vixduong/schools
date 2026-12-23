@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { meQuery } from "@/api/queries";
 import {
@@ -34,6 +34,7 @@ import {
   cardFailure,
   NO_PROVIDER,
   notMadeWhy,
+  sameState,
   STEP_NAME,
   STEPS,
   signsCards,
@@ -168,7 +169,8 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
       });
       if (!data) throw cardFailure(response.status, error);
       const { not_made, ...cards } = data;
-      return { cards, not_made, made: cards.cards.filter((card) => !before.has(card.id)).length };
+      // The answer does not say which cards this call made: others' are new here too.
+      return { cards, not_made, made: cards.cards.some((card) => !before.has(card.id)) };
     },
     onSuccess: ({ cards }) => {
       queryClient.setQueryData(classCardsQuery(classId).queryKey, cards);
@@ -198,10 +200,7 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
         </p>
       )}
       <p role="status" className="font-semibold empty:sr-only">
-        {make.data &&
-          (make.data.made > 0
-            ? `Đã lập ${make.data.made} học bạ.`
-            : "Không có học bạ nào được lập thêm.")}
+        {make.data && (make.data.made ? "Đã lập học bạ." : "Không có học bạ nào được lập thêm.")}
       </p>
       {!!make.data?.not_made.length && (
         <div className="grid gap-1 text-sm">
@@ -274,8 +273,16 @@ function Row({
   card: ReportCard;
   canRevoke: boolean;
 }) {
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const flip = () => {
+    // A copy kept elsewhere (/sign keeps what it read) that the row has left behind is dropped.
+    const { queryKey } = reportCardQuery(card.id);
+    const kept = queryClient.getQueryData(queryKey);
+    if (!open && kept && !sameState(card, kept)) queryClient.removeQueries({ queryKey });
+    setOpen(!open);
+  };
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
   return (
     <li className="grid gap-3 py-3">
@@ -286,7 +293,7 @@ function Row({
             variant="ghost"
             className="h-auto max-w-full justify-start px-0 py-0 text-left font-semibold whitespace-normal has-[>svg]:px-0"
             aria-expanded={open}
-            onClick={() => setOpen(!open)}
+            onClick={flip}
           >
             <Chevron aria-hidden="true" className="size-4 shrink-0" />
             <span className="min-w-0 wrap-anywhere">{card.student_name}</span>
@@ -309,7 +316,7 @@ function Row({
         <Opened
           classId={classId}
           card={card}
-          canRevoke={canRevoke && card.status !== "revoked"}
+          canRevoke={canRevoke}
           returnFocus={() => toggle.current?.focus()}
         />
       )}
@@ -328,9 +335,19 @@ function Opened({
   canRevoke: boolean;
   returnFocus: () => void;
 }) {
+  const queryClient = useQueryClient();
   const detail = useQuery(reportCardQuery(card.id));
+  // The card is not read again by itself, each read being in its log; the list is, in case the
+  // card is the newer of the two.
+  const changed = !!detail.data && !detail.isFetching && !sameState(card, detail.data);
+  useEffect(() => {
+    if (changed) queryClient.invalidateQueries({ queryKey: classCardsQuery(classId).queryKey });
+  }, [changed, classId, queryClient]);
   return (
     <div className="grid gap-5 pl-6">
+      <p role="status" className="font-semibold empty:sr-only">
+        {changed && "Học bạ có thay đổi, mở lại để xem."}
+      </p>
       {detail.isPending && <p className="italic text-ink-3">Đang mở học bạ…</p>}
       {detail.isError && (
         <p role="alert" className="text-destructive">
@@ -344,6 +361,7 @@ function Opened({
           {detail.data.events && <History events={detail.data.events} />}
         </>
       )}
+      {/* Stays for a revoked card: its dialog may be saying that another person revoked it. */}
       {detail.data && canRevoke && (
         <Revoke classId={classId} card={card} returnFocus={returnFocus} />
       )}
@@ -427,7 +445,12 @@ function Revoke({
         params: { path: { id: card.id } },
         body: { reason: reason.trim() },
       });
-      if (!data) throw cardFailure(response.status, error);
+      if (!data) {
+        // Revoked by another person meanwhile: the history read here is short of that.
+        if (error?.status?.includes("wrong_state"))
+          queryClient.invalidateQueries({ queryKey: reportCardQuery(card.id).queryKey });
+        throw cardFailure(response.status, error);
+      }
       return data;
     },
     onSuccess: async (data) => {
@@ -449,18 +472,21 @@ function Revoke({
     setMissing(false);
   }
 
+  const live = card.status !== "revoked";
   const id = `revoke-reason-${card.id}`;
   const refused = missing ? "Cần ghi lý do thu hồi." : fieldError(revoke.error, "reason");
   return (
     <>
-      <Button
-        variant="destructive"
-        className="justify-self-start"
-        aria-label={`Thu hồi học bạ của ${card.student_name}`}
-        onClick={() => setAsking(true)}
-      >
-        Thu hồi
-      </Button>
+      {live && (
+        <Button
+          variant="destructive"
+          className="justify-self-start"
+          aria-label={`Thu hồi học bạ của ${card.student_name}`}
+          onClick={() => setAsking(true)}
+        >
+          Thu hồi
+        </Button>
+      )}
       <Dialog open={asking} onOpenChange={(to) => !to && !revoke.isPending && close()}>
         <DialogContent
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
@@ -497,7 +523,7 @@ function Revoke({
             </Button>
             <Button
               variant="destructive"
-              disabled={revoke.isPending}
+              disabled={revoke.isPending || !live}
               onClick={() => {
                 if (reason.trim()) return revoke.mutate();
                 setMissing(true);

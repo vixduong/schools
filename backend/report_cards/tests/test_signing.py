@@ -603,6 +603,7 @@ def test_a_subject_teacher_is_shown_only_the_part_they_sign(
         "sha256": shown("subject", "math")[1]["sha256"],
         "student": r["bao"].pk,
         "student_name": "Bao",
+        "number": card(cards["Bao"]["id"])["number"],  # the signature covers it
         "subject_result": part,
         "year_result": None,
     }

@@ -14,6 +14,7 @@ import {
   type CardDetail,
   reportCardQuery,
   type SignerCredential,
+  type SigningStatus,
   signerCredentialQuery,
   signingRequestQuery,
   type ToSign,
@@ -34,6 +35,7 @@ import {
   NO_SCHOOL_CREDENTIAL,
   SIGNING_STATUS,
   STEP_NAME,
+  STEPS,
   signsCards,
 } from "@/lib/report-cards";
 
@@ -175,10 +177,10 @@ function CredentialForm({
 
 const keyOf = (group: ToSign) => `${group.school_class}-${group.step}-${group.subject}`;
 
-/** The classes to sign. A class whose cards are all signed is no longer in the server's list; it
- * stays here until the page is left, to say what became of its request. */
+/** The classes to sign. A class whose cards are all signed, or gone with the refusal of a request,
+ * is no longer in the server's list; it stays here until the page is left, to say what happened. */
 function Groups({ groups }: { groups: ToSign[] }) {
-  const [asked, setAsked] = useState<Record<string, { request: number; group: ToSign }>>({});
+  const [asked, setAsked] = useState<Record<string, { request: number | null; group: ToSign }>>({});
   // A request left waiting is taken up again. Ids only grow, so a newer one is never replaced by
   // what an older list still says.
   const found = groups.filter((g) => (g.waiting ?? 0) > (asked[keyOf(g)]?.request ?? 0));
@@ -214,6 +216,12 @@ function Groups({ groups }: { groups: ToSign[] }) {
           onAsked={(request) =>
             setAsked((current) => ({ ...current, [keyOf(group)]: { request, group } }))
           }
+          onRefused={() =>
+            setAsked((current) => ({
+              ...current,
+              [keyOf(group)]: { request: current[keyOf(group)]?.request ?? null, group },
+            }))
+          }
         />
       ))}
     </div>
@@ -226,11 +234,13 @@ function Group({
   request,
   startsOpen,
   onAsked,
+  onRefused,
 }: {
   group: ToSign;
   request: number | null;
   startsOpen: boolean;
   onAsked: (request: number) => void;
+  onRefused: () => void;
 }) {
   const queryClient = useQueryClient();
   const id = useId();
@@ -240,16 +250,22 @@ function Group({
   const [chosen, setChosen] = useState<Record<number, string>>({});
   const [read, setRead] = useState<ReadonlySet<number>>(new Set()); // the whole cards opened
   const status = useRef<HTMLParagraphElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const refusal = useRef<HTMLDivElement>(null);
+  const [before, setBefore] = useState<SigningStatus>(); // of the request followed before this one
 
   const answer = useQuery({ ...signingRequestQuery(request ?? 0), enabled: request !== null });
   const state = request === null ? undefined : (answer.data?.status ?? "waiting");
+  // The list names one request at a time: another still waiting is taken up once this one ended.
+  const other = group.waiting;
   useEffect(() => {
-    if (!state || state === "waiting") return;
-    queryClient.invalidateQueries({ queryKey: ["report-cards"] });
-    // A card read before has the new signature the next time it is opened; no read until then.
-    if (state === "signed")
-      queryClient.invalidateQueries({ queryKey: ["report-card"], refetchType: "none" });
-  }, [state, request, queryClient]);
+    if (!state || state === "waiting" || !other || other === request) return;
+    // One known to have ended is only what a list read before then still says.
+    const known = queryClient.getQueryData(signingRequestQuery(other).queryKey)?.status;
+    if (known && known !== "waiting") return;
+    setBefore(state);
+    onAsked(other);
+  }, [state, other, request, onAsked, queryClient]);
 
   const { cards } = group;
   const whole = group.step !== "subject";
@@ -286,12 +302,34 @@ function Group({
     },
     onSuccess: (data) => {
       queryClient.setQueryData(signingRequestQuery(data.id).queryKey, data);
+      setBefore(undefined);
       onAsked(data.id);
       status.current?.focus(); // the button goes
     },
+    onError: onRefused, // before the list is read again, which may no longer have this class
     onSettled: () => queryClient.invalidateQueries({ queryKey: toSignQuery.queryKey }),
   });
 
+  const { reset } = sign;
+  useEffect(() => {
+    if (!state || state === "waiting") return;
+    reset(); // a refusal said while this request waited is old news now
+    queryClient.invalidateQueries({ queryKey: ["report-cards"] });
+    // A card read before has the new signature the next time it is opened; no read until then.
+    if (state === "signed")
+      queryClient.invalidateQueries({ queryKey: ["report-card"], refetchType: "none" });
+  }, [state, request, reset, queryClient]);
+
+  const openCards = (shown: ToSign["cards"]) => {
+    const at = STEPS.find((s) => s.step === group.step)?.status;
+    for (const card of shown) {
+      // A copy kept from an earlier step is no longer the card: read it anew.
+      const { queryKey } = reportCardQuery(card.id);
+      const kept = queryClient.getQueryData(queryKey);
+      if (!read.has(card.id) && kept && kept.status !== at) queryClient.removeQueries({ queryKey });
+    }
+    setRead(new Set([...read, ...shown.map((card) => card.id)]));
+  };
   const choose = (list: ToSign["cards"], on: boolean) =>
     setChosen((current) => {
       const next = { ...current };
@@ -302,6 +340,10 @@ function Group({
     });
   const waiting = state === "waiting";
   const listed = !waiting && cards.length > 0; // else there is nothing to open
+  const lost = !listed && sign.isError; // the cards went with the refusal, and the button with them
+  useEffect(() => {
+    if (lost) refusal.current?.focus();
+  }, [lost]);
   const title = `Lớp ${group.class_name} · ${group.subject_name ?? STEP_NAME[group.step]}`;
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
   const box = (card: ToSign["cards"][number]) => (
@@ -338,9 +380,19 @@ function Group({
       </div>
       {/* Never display: none, which takes no focus and is not announced when it fills. */}
       <p ref={status} role="status" tabIndex={-1} className="pl-6 font-semibold empty:sr-only">
+        {before && <span className="block">Yêu cầu trước: {SIGNING_STATUS[before]}</span>}
         {state && SIGNING_STATUS[state]}
         {waiting && answer.isError && " Chưa đọc được trạng thái, trang đang thử lại."}
       </p>
+      {sign.error && !(open && listed) && (
+        <div ref={refusal} tabIndex={-1} className="pl-6">
+          <FormError
+            message={`${formMessage(sign.error)}${
+              listed || waiting ? "" : " Hiện không còn học bạ nào ở đây để bạn ký."
+            }`}
+          />
+        </div>
+      )}
       {open && listed && (
         <div className="grid gap-4 pl-6 text-sm">
           <p>
@@ -361,7 +413,11 @@ function Group({
             {whole && canChoose.length < cards.length && (
               <Button
                 variant="quiet"
-                onClick={() => setRead(new Set(cards.map((card) => card.id)))}
+                onClick={() => {
+                  openCards(cards);
+                  // The button goes once all are read.
+                  list.current?.querySelector<HTMLElement>("h3 button")?.focus();
+                }}
               >
                 Mở tất cả
               </Button>
@@ -369,6 +425,7 @@ function Group({
           </div>
           {whole ? (
             <ul
+              ref={list}
               aria-label="Học sinh"
               className="grid divide-y divide-border border-y border-border"
             >
@@ -378,7 +435,7 @@ function Group({
                   name={card.student_name}
                   box={box(card)}
                   opened={read.has(card.id)}
-                  onOpen={() => setRead(new Set([...read, card.id]))}
+                  onOpen={() => openCards([card])}
                   detail={details[i]?.data}
                   failed={!!details[i]?.isError}
                 />
@@ -432,6 +489,7 @@ function SubjectResults({ group, box }: { group: ToSign; box: Box }) {
               <td className="py-1.5">{box(card)}</td>
               <th scope="row" className="py-1.5 pr-3 text-left font-normal wrap-anywhere">
                 {card.student_name}
+                <span className="block text-xs text-ink-3">Số học bạ: {card.number}</span>
                 {teachers.size > 1 && <span className="block text-ink-3">{teachersOf(card)}</span>}
               </th>
               {card.subject_result && <AverageCells result={card.subject_result} />}
@@ -444,7 +502,7 @@ function SubjectResults({ group, box }: { group: ToSign; box: Box }) {
 }
 
 /** A card whose signer signs all of it: it opens to its whole content, and only then can be
- * chosen. Folding it again keeps what was read. */
+ * chosen. It does not fold before that content is there; folding it later keeps what was read. */
 function WholeCard({
   name,
   box,
@@ -461,7 +519,7 @@ function WholeCard({
   failed: boolean;
 }) {
   const [folded, setFolded] = useState(false);
-  const open = opened && !folded;
+  const open = opened && !(folded && detail);
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
   return (
     <li className="grid gap-3 py-3">
@@ -473,7 +531,7 @@ function WholeCard({
             className="h-auto max-w-full justify-start px-0 py-0 text-left font-semibold whitespace-normal has-[>svg]:px-0"
             aria-expanded={open}
             onClick={() => {
-              setFolded(open);
+              setFolded(open && !!detail);
               if (!opened) onOpen();
             }}
           >

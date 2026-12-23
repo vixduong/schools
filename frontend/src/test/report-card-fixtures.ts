@@ -78,7 +78,8 @@ export const SNAPSHOT = (full_name: string, over: Over = {}) => ({
     conduct: { level: "good", comment: "Tiến bộ rõ", carried: false },
   },
   year: YEAR_RESULT(),
-  profile_version: { id: 3, source: "Thông tư 22/2021/TT-BGDĐT" },
+  // As migration 0004 seeds it: the database keeps it in English.
+  profile_version: { id: 3, source: "Circular 22/2021/TT-BGDĐT (20 Jul 2021)" },
   ...over,
 });
 

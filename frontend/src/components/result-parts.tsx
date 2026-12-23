@@ -72,6 +72,7 @@ export function Learning({ rating, shared = [] }: { rating: Rating; shared?: Res
         )}
       </>
     );
+  if (rating.state === "left") return "Không xếp loại: đã rời lớp trước cuối học kỳ";
   if (rating.state === "unavailable")
     return `Chưa xếp loại được: ${labelOf(UNRATED_WHY, rating.reason ?? "")}`;
   if (rating.reason === "few_scored")

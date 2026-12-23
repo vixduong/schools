@@ -122,8 +122,11 @@ The real adapter (the pilot School names its provider); certificate checks and e
 ## Deviations (Part C)
 
 - **`/sign` lets the signer choose cards.** Nothing is chosen at the start. A subject teacher sees each student's part of the subject in a table; the later signers open a card (or "Mở tất cả") before its box can be ticked. One class and step is one request; there is no "all classes".
-- **The card's number** is in what a subject teacher signs but not on their screen: `to-sign` does not give it. The later signers see it on the opened card.
-- **What became of a request** is shown while the page stays open. If it ends while the signer is away, they find only the list as it is then.
+- **The card's number** is in what a signature covers, so `to-sign` gives each card's `number`: a subject teacher reads it under the student's name ("Số học bạ"), the later signers on the opened card.
+- **What became of a request** is shown while the page stays open. If it ends while the signer is away, they find only the list as it is then. Its words are of the cards it names only; `expired` and `failed` read the same, neutrally.
+- **A refused request** is said even when the class has left the list with it. When the followed request ends and `to-sign` names another still waiting, that one is followed and the ended one is said above it ("Yêu cầu trước").
+- **An opened card that its row has moved past** (status, signed subjects) says "Học bạ có thay đổi, mở lại để xem" and is not read again until reopened.
+- **"Đã lập học bạ"** has no number: the answer of `make` does not say which cards that call made.
 - **The signers' accounts** are entered at the top of `/sign`, which has no entry in the header.
 - **"Lập học bạ" asks first**, and the students who got no card are listed with the reasons right after making, not later: the API gives them only then.
 - **No provider** is said to members who may sign. Others get 403 from `to-sign`, so their pages say nothing of it.

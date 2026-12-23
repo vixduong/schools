@@ -3,6 +3,7 @@ import { Group, Learning, Value, Year } from "@/components/result-parts";
 import { viDate } from "@/lib/attendance";
 import { conductLabel } from "@/lib/conduct";
 import { resultLabel } from "@/lib/grades";
+import { sourceName } from "@/lib/messages";
 
 /** Everything a card says, as it was frozen: whoever signs the whole card signs all of it, so
  * nothing of the snapshot is left out here. */
@@ -31,7 +32,7 @@ export function ReportCardContent({ card }: { card: CardDetail }) {
           <Value term="Lớp">{snapshot.class_name}</Value>
           <Value term="Chủ nhiệm">{snapshot.homeroom_teachers.join(", ") || "Chưa ghi"}</Value>
           <Value term="Quy định">
-            {rules.source} (bản {rules.id})
+            {sourceName(rules.source)} (bản {rules.id})
           </Value>
         </Group>
       </div>

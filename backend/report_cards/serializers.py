@@ -272,6 +272,7 @@ class CardToSignSerializer(ShownCardSerializer):
 
     student = serializers.IntegerField()
     student_name = serializers.CharField()
+    number = serializers.UUIDField()
     subject_result = SubjectResultField()
     year_result = YearResultField()
 

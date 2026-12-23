@@ -133,6 +133,7 @@ def to_sign(actor):
                     "sha256": signing.payload_sha256(card, step, subject),
                     "student": card.student_id,
                     "student_name": card.student.full_name,
+                    "number": card.number,
                     "subject_result": part,
                     "year_result": None if part else card.snapshot["year"],
                 }

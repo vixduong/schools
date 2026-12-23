@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { type Reply, renderApp } from "./render-app";
-import { CARD, DETAIL, member } from "./report-card-fixtures";
+import { CARD, DETAIL, member, SNAPSHOT } from "./report-card-fixtures";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -30,7 +30,9 @@ async function openCards({
   details = {},
   reply = () => ({ status: 200, body: {} }),
   toSign = { status: 200, body: [] },
+  server: before,
 }: {
+  server?: (server: { list: Record<string, unknown> }) => void; // before the list is answered
   me?: ReturnType<typeof member>;
   list?: Record<string, unknown>;
   details?: Record<number, Record<string, unknown>>;
@@ -48,6 +50,7 @@ async function openCards({
       writes.push(r.clone());
       return reply(server);
     }
+    before?.(server);
     if (pathname === "/api/setup/report-cards/")
       return search === "?school_class=5" ? { status: 200, body: server.list } : { status: 404 };
     const id = Number(pathname.split("/").at(-2));
@@ -161,7 +164,7 @@ test("a card is read only when opened, and shows every value of the snapshot", a
     "Năm học": "2026-2027",
     Lớp: "7A",
     "Chủ nhiệm": "Thầy Nam, Cô Mai",
-    "Quy định": "Thông tư 22/2021/TT-BGDĐT (bản 3)",
+    "Quy định": "Thông tư 22/2021/TT-BGDĐT (20/07/2021) (bản 3)",
   });
   expect(found("Học kỳ I")).toEqual({
     "Học tập": "Không học học kỳ này ở trường",
@@ -295,7 +298,8 @@ test("Lập học bạ asks first, then says how many were made and who has none
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(new URL(writes[0]?.url ?? "").pathname).toBe("/api/setup/report-cards/make/");
   expect(await writes[0]?.json()).toEqual({ school_class: 5 });
-  expect(screen.getByRole("status")).toHaveTextContent("Đã lập 1 học bạ.");
+  // The answer does not say which cards this call made: another person's are in it too.
+  expect(screen.getByRole("status")).toHaveTextContent(/^Đã lập học bạ\.$/);
   expect(items(screen.getByRole("list", { name: "Chưa lập được học bạ" }))).toEqual([
     "Chi: Chưa có kết quả học tập cả năm",
     "Dũng: Chưa có kết quả rèn luyện cả năm",
@@ -375,6 +379,100 @@ test.each([
   fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Sai" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Thu hồi" }));
   expect(await within(dialog).findByText(words)).toBeInTheDocument();
+});
+
+test("a second board member's revoke reads why it was refused, over a fresh history", async () => {
+  const { calls } = await openCards({
+    reply: (server) => {
+      // Another revoked it first.
+      server.list = LIST({ cards: [CARD(1, "An", { status: "revoked" }), CARD(2, "Bình")] });
+      return { status: 400, body: { status: ["wrong_state"] } };
+    },
+  });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  fireEvent.click(await within(an).findByRole("button", { name: "Thu hồi học bạ của An" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Sai" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Thu hồi" }));
+  await waitFor(() => expect(an).toHaveTextContent("Đã thu hồi"));
+  await waitFor(() => expect(asked(calls, "1/")).toBe(2));
+  expect(dialog).toHaveTextContent("Học bạ này đã thu hồi trước đó.");
+  expect(within(dialog).getByRole("button", { name: "Thu hồi" })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Hủy" }));
+  await waitFor(() => expect(within(an).getByRole("button", { name: "An" })).toHaveFocus());
+  expect(within(an).queryByRole("button", { name: /Thu hồi/ })).not.toBeInTheDocument();
+});
+
+const CHANGED_SINCE = "Học bạ có thay đổi, mở lại để xem.";
+
+test.each([
+  ["status", { status: "signing_homeroom" }],
+  [
+    "signed subjects",
+    {
+      subjects: [
+        { subject: 1, subject_name: "Toán", signed: true },
+        { subject: 2, subject_name: "Thể dục", signed: true },
+      ],
+    },
+  ],
+])("an opened card whose row's %s moved says so, and is read on reopening", async (_what, over) => {
+  let moved = false;
+  const { calls, queryClient } = await openCards({
+    reply: () => ({ status: 404 }),
+    list: LIST(),
+    server: (server) => {
+      if (moved) server.list = LIST({ cards: [CARD(1, "An", over), CARD(2, "Bình")] });
+    },
+  });
+  const an = await row("An");
+  const toggle = within(an).getByRole("button", { name: "An" });
+  fireEvent.click(toggle);
+  await within(an).findByRole("table");
+  expect(an).not.toHaveTextContent(CHANGED_SINCE);
+  moved = true;
+  await act(() => queryClient.invalidateQueries({ queryKey: ["report-cards"] }));
+  await waitFor(() => expect(an).toHaveTextContent(CHANGED_SINCE));
+  expect(asked(calls, "1/")).toBe(1); // no read behind their back
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  await within(an).findByRole("table");
+  expect(asked(calls, "1/")).toBe(2);
+  expect(an).not.toHaveTextContent(CHANGED_SINCE);
+});
+
+test("a copy of the card kept by /sign is read anew when the row has moved on", async () => {
+  const { calls, queryClient } = await openCards({
+    list: LIST({ cards: [CARD(1, "An", { status: "signing_homeroom" })] }),
+  });
+  const an = await row("An");
+  queryClient.setQueryData(["report-card", 1], DETAIL(CARD(1, "An")));
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  await within(an).findByRole("table");
+  expect(asked(calls, "1/")).toBe(1);
+  expect(an).not.toHaveTextContent(CHANGED_SINCE);
+});
+
+test("a card read newer than its row brings the list up to date", async () => {
+  const { calls } = await openCards({ details: { 1: { status: "signing_homeroom" } } });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  await waitFor(() => expect(asked(calls, "")).toBe(2));
+});
+
+test("a semester spent leaving the class reads so, not as missing data", async () => {
+  const semester = {
+    learning: { state: "left", reason: null, level: null, lifted: false },
+    conduct: null,
+  };
+  await openCards({
+    details: { 1: { snapshot: SNAPSHOT("An", { semester_1: semester }) } },
+  });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  const first = await within(an).findByRole("group", { name: "Học kỳ I" });
+  expect(first).toHaveTextContent("Không xếp loại: đã rời lớp trước cuối học kỳ");
 });
 
 test("the homeroom teacher reads only", async () => {

@@ -8377,6 +8377,10 @@
                     "student_name": {
                         "type": "string"
                     },
+                    "number": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
                     "subject_result": {
                         "allOf": [
                             {
@@ -8396,6 +8400,7 @@
                 },
                 "required": [
                     "id",
+                    "number",
                     "sha256",
                     "student",
                     "student_name",
