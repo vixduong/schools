@@ -112,8 +112,8 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
   const { data: me } = useSuspenseQuery(meQuery);
   const commentOnly = book.assessment === "comment_only";
   const canEnter = book.can_enter;
-  // Only a draft takes entries; a submitted or approved one locks its cells.
-  const editable = canEnter && book.status === "draft";
+  // Only a draft takes entries; a submitted or approved one locks its cells, as a semester lock does.
+  const editable = canEnter && book.status === "draft" && !book.semester_locked;
   const draftId = draftKey(me.account.id, book.id);
 
   const [edits, setEdits] = useState<Record<string, Edit>>({});
@@ -393,7 +393,8 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
                   {column.released_at ? (
                     <span className="block text-xs font-normal italic text-ink-3">đã công bố</span>
                   ) : (
-                    canEnter && (
+                    canEnter &&
+                    !book.semester_locked && (
                       <Button
                         variant="quiet"
                         className="h-auto text-xs font-normal"

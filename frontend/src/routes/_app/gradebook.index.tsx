@@ -13,6 +13,7 @@ const NO_SETUP: Record<string, string> = {
   no_subject_load:
     "Trường chưa nhập số tiết một năm của môn này ở khối này. Nhờ quản trị trường nhập ở Số tiết các môn.",
   no_profile_version: "Chưa có quy định đánh giá áp dụng cho lớp này. Hãy liên hệ nhà trường.",
+  semester_locked: "Học kỳ này của lớp đã khóa nên không mở được sổ mới.",
 };
 
 function Screen() {

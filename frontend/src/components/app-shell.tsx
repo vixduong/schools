@@ -67,6 +67,11 @@ export function AppShell() {
             <Link to="/notices" className={navLink}>
               Thông báo
             </Link>
+            {reach(me, "semester.lock") && (
+              <Link to="/semester-locks" className={navLink}>
+                Khóa học kỳ
+              </Link>
+            )}
             {reach(me, "school.configure") && (
               <>
                 <Link to="/timetable" className={navLink}>

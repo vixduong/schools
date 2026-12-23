@@ -84,3 +84,10 @@ Two rows after "Reopen a locked gradebook" in `docs/roles.md` and `matrix.py`, w
 - A column release is guarded in the database as well as in the API, and a transfer's source School and document are not: neither was named.
 - `earlier_term_open` and `later_term_locked` read the other term's own latest step (SQL `semester_own_lock`); a later term is one that starts after this one ends.
 - `POST gradebooks/` under a lock still returns a gradebook that already exists (200); only a new one is refused. An open that meets a lock being committed may get `{"constraint": [...]}` with the guard's name instead of `semester_locked`.
+
+## Deviations (Part B)
+
+- A gradebook with `semester_locked` also takes no entry, no release and no carried result on screen (`can_enter` and `can_carry` say only who may), and the API's `semester_locked` codes have their own words for an open, a step and carried results that are refused. A refused save or release keeps the general words; the refetch shows the lock.
+- The count "12/13 sổ đã duyệt" is over the subjects a lock counts (`approved`, `draft`, `submitted`, `not_opened`); a class with none reads "Chưa có môn nào cần duyệt". An opened row lists the blocking subjects, then the approved ones, then those that do not count.
+- On a phone the count and the state sit under the class name, so no table part changes its `display`.
+- **Open, for the owner**: the screen does not show `steps[].reason`, so an unlock's reason is kept but read nowhere in the app.

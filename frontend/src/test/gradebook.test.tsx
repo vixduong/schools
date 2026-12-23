@@ -472,6 +472,30 @@ test("a term with no subject load says who to ask", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("chưa nhập số tiết");
 });
 
+test("opening a gradebook of a locked semester says it is locked", async () => {
+  await renderApp("/gradebook", (r) => {
+    const { pathname } = new URL(r.url);
+    if (pathname === "/api/setup/gradebooks/mine/")
+      return {
+        status: 200,
+        body: [
+          {
+            subject: 2,
+            subject_name: "Toán",
+            school_class: 5,
+            class_name: "7A",
+            terms: [{ term: 1, term_name: "HK I", gradebook: null, status: null }],
+          },
+        ],
+      };
+    if (pathname === "/api/setup/gradebooks/" && r.method === "POST")
+      return { status: 400, body: { gradebook: ["semester_locked"] } };
+    if (pathname === "/api/auth/me/") return { status: 200, body: ME };
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /Mở sổ HK I/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Học kỳ này của lớp đã khóa");
+});
+
 // --- what survives a refetch, a left student, a pending save, leaving the page ---------------
 
 const SOMEONE_ELSE_SAVED_AN = (over: Record<string, unknown> = {}) => ({

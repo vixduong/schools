@@ -218,3 +218,39 @@ test("Mở lại says every change is logged, needs a reason, and sends it", asy
   expect(new URL(posts[0]?.url ?? "").pathname).toBe("/api/setup/gradebooks/7/reopen/");
   expect(await posts[0]?.json()).toEqual({ reason: "Nhập nhầm điểm" });
 });
+
+test("a gradebook of a locked semester says so beside its chips", async () => {
+  await openBook({ status: "approved", semester_locked: true });
+  expect(await screen.findByText("Học kỳ đã khóa")).toBeInTheDocument();
+  const chips = screen.getByRole("list", { name: "Trạng thái sổ điểm" });
+  expect(within(chips).queryByText("Học kỳ đã khóa")).not.toBeInTheDocument();
+});
+
+test("a gradebook of an open semester has no lock mark", async () => {
+  await openBook({ status: "approved" });
+  await screen.findByRole("list", { name: "Trạng thái sổ điểm" });
+  expect(screen.queryByText("Học kỳ đã khóa")).not.toBeInTheDocument();
+});
+
+test("Mở lại refused by a lock taken meanwhile says the semester is locked", async () => {
+  await openBook({ status: "approved", can: ["reopen"] }, () => ({
+    status: 400,
+    body: { status: ["semester_locked"] },
+  }));
+  fireEvent.click(await screen.findByRole("button", { name: "Mở lại" }));
+  const dialog = await screen.findByRole("dialog", { name: "Mở lại sổ điểm?" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Lý do mở lại" }), {
+    target: { value: "Nhập nhầm điểm" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Mở lại" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Học kỳ đã khóa");
+});
+
+test("a draft of a locked semester takes no entry and no release", async () => {
+  await openBook({ semester_locked: true });
+  expect(await screen.findByRole("rowheader", { name: "An" })).toBeInTheDocument();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Công bố cột/ })).not.toBeInTheDocument();
+  expect(screen.getByText("Các ô đang khoá.")).toBeInTheDocument();
+});

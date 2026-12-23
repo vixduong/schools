@@ -19,6 +19,9 @@ export type GradebookStep = components["schemas"]["Step"];
 export type StepAction = components["schemas"]["GradebookStepActionEnum"];
 export type EmptyCell = components["schemas"]["EmptyCell"];
 export type ReviewItem = components["schemas"]["ReviewItem"];
+export type SemesterLock = components["schemas"]["SemesterLock"];
+export type SemesterSubject = components["schemas"]["SemesterSubject"];
+export type SemesterAction = components["schemas"]["SemesterLockActionEnum"];
 
 export const GRADEBOOK_KEY = ["gradebook"] as const;
 
@@ -73,4 +76,13 @@ export const subjectLoadsQuery = (schoolYear: number) =>
         api.GET("/api/setup/subject-loads/", { params: { query: { school_year: schoolYear } } }),
         "subject loads",
       ),
+  });
+
+/** Every secondary class of the term's year. Under `GRADEBOOK_KEY`: a gradebook step moves a
+ * class's count, and a lock moves what its gradebooks offer. */
+export const semesterLocksQuery = (term: number) =>
+  queryOptions({
+    queryKey: [...GRADEBOOK_KEY, "semester-locks", term],
+    queryFn: () =>
+      ok(api.GET("/api/setup/semester-locks/", { params: { query: { term } } }), "semester locks"),
   });

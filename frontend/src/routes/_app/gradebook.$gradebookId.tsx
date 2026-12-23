@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { LockIcon } from "lucide-react";
 import { gradebookQuery } from "@/api/grades";
 import { GradebookGrid } from "@/components/gradebook-grid";
 import { LifecycleChips } from "@/components/gradebook-steps";
@@ -19,8 +20,14 @@ function Screen() {
       </p>
       <PageHead title="Sổ điểm" art="gradebook">
         {book.data && (
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             <LifecycleChips status={book.data.status} />
+            {book.data.semester_locked && (
+              <p className="flex items-center gap-1 text-sm font-semibold">
+                <LockIcon aria-hidden="true" className="size-4" />
+                Học kỳ đã khóa
+              </p>
+            )}
           </div>
         )}
       </PageHead>

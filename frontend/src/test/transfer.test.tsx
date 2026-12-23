@@ -294,3 +294,23 @@ test("the previous semester average is not asked for a comment-only subject", as
   expect(within(dialog).getByLabelText("TX1")).toBeInTheDocument();
   expect(within(dialog).queryByLabelText("TB học kỳ trước")).not.toBeInTheDocument();
 });
+
+test("under a semester lock the carried results dialog says so and disables Lưu", async () => {
+  await openBook({ arrival: RECORDED, can_carry: true }, undefined, { semester_locked: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập kết quả mang sang, Eve" }));
+  const dialog = await screen.findByRole("dialog", { name: /Kết quả mang sang: Eve/ });
+  expect(within(dialog).getByText("Học kỳ đã khóa, không sửa được.")).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "Lưu" })).toBeDisabled();
+});
+
+test("carried results refused by a lock taken meanwhile say the semester is locked", async () => {
+  await openBook({ arrival: RECORDED, carried: CARRIED, can_carry: true }, () => ({
+    status: 400,
+    body: { gradebook: ["semester_locked"] },
+  }));
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập kết quả mang sang, Eve" }));
+  const dialog = await screen.findByRole("dialog", { name: /Kết quả mang sang: Eve/ });
+  fireEvent.change(within(dialog).getByLabelText("TX1"), { target: { value: "9" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Học kỳ đã khóa");
+});

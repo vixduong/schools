@@ -3,6 +3,7 @@ import type {
   GradebookColumn,
   GradebookDetail,
   GradebookRow,
+  SemesterSubject,
   StepAction,
 } from "@/api/grades";
 import { FormFailure, refusal } from "@/lib/messages";
@@ -123,6 +124,7 @@ const NO_RIGHT = "Bạn không còn quyền với bước này. Tải lại tran
 const NEEDS_TEXT = "Cần ghi lý do.";
 const TOO_LONG = "Lý do tối đa 500 ký tự.";
 const RULE = "Sổ điểm không đổi được vì một quy định của hệ thống. Hãy liên hệ nhà trường.";
+const SEMESTER_LOCKED = "Học kỳ đã khóa nên không đổi được sổ. Tải lại trang để xem.";
 
 /** A refused step in Vietnamese; a missing comment or reason comes back as a field of the body. */
 export function stepFailure(status: number, body: unknown, generic: string): Error {
@@ -136,6 +138,7 @@ export function stepFailure(status: number, body: unknown, generic: string): Err
     | { status?: string[]; comment?: string[]; reason?: string[]; constraint?: string[] }
     | undefined;
   if (refused?.status?.includes("own_submission")) return new FormFailure(OWN_SUBMISSION, {});
+  if (refused?.status?.includes("semester_locked")) return new FormFailure(SEMESTER_LOCKED, {});
   if (refused?.status?.length) return new FormFailure(STALE, {});
   const text = [...(refused?.comment ?? []), ...(refused?.reason ?? [])];
   if (text.length)
@@ -180,6 +183,8 @@ export function carriedFailure(status: number, body: unknown): Error {
     | undefined;
   if (refused?.student?.length)
     return new FormFailure("Học sinh này không phải học sinh chuyển đến trong học kỳ này.", {});
+  if (refused?.gradebook?.includes("semester_locked"))
+    return new FormFailure("Học kỳ đã khóa, không sửa được.", {});
   if (refused?.gradebook?.length) return new FormFailure("Sổ đã nộp, không sửa được.", {});
   const fields: Record<string, string> = {};
   for (const name of ["source_school", "document"] as const) {
@@ -191,4 +196,46 @@ export function carriedFailure(status: number, body: unknown): Error {
       fields[`${item.kind}:${item.index}`] = CARRIED_RESULT[item.code] ?? generic;
   if (Object.keys(fields).length) return new FormFailure(undefined, fields);
   return new FormFailure(refused?.constraint?.length ? RULE : generic, {});
+}
+
+export const SEMESTER_STATE: Record<SemesterSubject["state"], string> = {
+  approved: "Đã duyệt",
+  draft: "Đang nhập",
+  submitted: "Chờ duyệt",
+  not_opened: "Chưa mở sổ",
+  unused: "Sổ trống",
+  not_taught: "Không có giáo viên dạy",
+  no_load: "Chưa nhập số tiết",
+};
+
+const SEMESTER_REFUSED: Record<string, string> = {
+  wrong_state: "Khóa học kỳ của lớp vừa đổi. Tải lại trang để xem.",
+  earlier_term_open:
+    "Học kỳ trước của năm học còn sổ đã có điểm mà chưa khóa. Khóa học kỳ đó trước.",
+  later_term_locked: "Học kỳ sau đang khóa. Mở khóa học kỳ đó trước.",
+  no_gradebook: "Lớp chưa có sổ điểm nào được duyệt trong học kỳ này nên chưa khóa được.",
+};
+
+/** A refused lock or unlock in Vietnamese. A lock refused for its subjects is not one of these:
+ * the dialog names them. */
+export function semesterFailure(status: number, body: unknown): Error {
+  const generic = "Không thực hiện được. Tải lại trang để xem.";
+  if (status === 403) {
+    const detail = (body as { detail?: string } | undefined)?.detail;
+    return new FormFailure(detail === DRF_DENIED ? NO_RIGHT : generic, {});
+  }
+  if (status !== 400) return refusal(status, body, generic);
+  const refused = body as
+    | { status?: string[]; reason?: string[]; constraint?: string[] }
+    | undefined;
+  if (refused?.constraint?.length)
+    return new FormFailure(
+      "Không làm được vì một quy định của hệ thống. Hãy liên hệ nhà trường.",
+      {},
+    );
+  if (refused?.reason?.length)
+    return new FormFailure(undefined, {
+      reason: refused.reason.includes("too_long") ? TOO_LONG : "Cần ghi lý do mở khóa.",
+    });
+  return new FormFailure(SEMESTER_REFUSED[refused?.status?.[0] ?? ""] ?? generic, {});
 }

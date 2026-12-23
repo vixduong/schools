@@ -63,7 +63,7 @@ export function TransferDialog({
   // not send the file again.
   const recorded = useRef(false);
   const hasRecord = student.arrival?.document_name != null || recorded.current;
-  const locked = book.status !== "draft";
+  const locked = book.semester_locked || book.status !== "draft";
 
   const save = useMutation({
     mutationFn: async () => {
@@ -157,7 +157,11 @@ export function TransferDialog({
               chuyển. Chúng nằm riêng, không thay điểm của trường.
             </DialogDescription>
           </DialogHeader>
-          {locked && <p className="italic text-destructive">Sổ đã nộp, không sửa được.</p>}
+          {locked && (
+            <p className="italic text-destructive">
+              {book.semester_locked ? "Học kỳ đã khóa" : "Sổ đã nộp"}, không sửa được.
+            </p>
+          )}
           <Field id="source" label="Trường cũ" error={fieldError("source_school")}>
             <Input
               id="source"
