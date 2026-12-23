@@ -20,6 +20,7 @@ ratings_migration = importlib.import_module("schools.migrations.0013_secondary_p
 primary_migration = importlib.import_module(
     "schools.migrations.0014_primary_profile_and_subject_codes"
 )
+traits_migration = importlib.import_module("schools.migrations.0016_primary_profile_traits")
 KINDS = ("lower_secondary", "upper_secondary")
 
 
@@ -131,6 +132,48 @@ def test_the_conduct_table_is_added_once_and_can_be_reverted(seeded):
     assert all("conduct" not in rules and "rounding" in rules for rules in rows())
     conduct_migration.apply(apps, None)
     assert rows() == applied
+
+
+def test_the_traits_are_added_to_primary_once_and_can_be_reverted(seeded):
+    def rows():
+        return dict(AssessmentProfileVersion.objects.values_list("level_kind", "rules"))
+
+    primary_migration.seed(apps, None)
+    before = rows()
+    traits_migration.apply(apps, None)
+    applied = rows()
+    traits_migration.apply(apps, None)  # nothing left to update
+    assert rows() == applied
+    rules = applied["primary"]
+    assert [(t["code"], t["name"]) for t in rules["traits"]] == [
+        ("patriotism", "Yêu nước"),
+        ("kindness", "Nhân ái"),
+        ("diligence", "Chăm chỉ"),
+        ("honesty", "Trung thực"),
+        ("responsibility", "Trách nhiệm"),
+        ("autonomy", "Tự chủ và tự học"),
+        ("communication", "Giao tiếp và hợp tác"),
+        ("problem_solving", "Giải quyết vấn đề và sáng tạo"),
+        ("language", "Ngôn ngữ"),
+        ("numeracy", "Tính toán"),
+        ("science", "Khoa học"),
+        ("technology", "Công nghệ"),
+        ("informatics", "Tin học"),
+        ("aesthetics", "Thẩm mĩ"),
+        ("physical", "Thể chất"),
+    ]
+    assert [t["group"] for t in rules["traits"]] == ["quality"] * 5 + ["general_competency"] * 3 + [
+        "specific_competency"
+    ] * 7
+    assert [(lv["code"], lv["name"]) for lv in rules["trait_levels"]] == [
+        ("good", "Tốt"),
+        ("met", "Đạt"),
+        ("needs_effort", "Cần cố gắng"),
+    ]
+    assert all("traits" not in applied[kind] for kind in KINDS)
+    traits_migration.revert(apps, None)
+    traits_migration.revert(apps, None)
+    assert rows() == before
 
 
 def test_primary_is_seeded_from_circular_27_2020(seeded):

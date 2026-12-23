@@ -81,8 +81,10 @@ def profile_versions(transactional_db):
 def primary_profile(profile_versions):
     """The Primary version beside the secondary ones (`profile_versions`), as in production."""
     seed = importlib.import_module("schools.migrations.0014_primary_profile_and_subject_codes")
+    traits = importlib.import_module("schools.migrations.0016_primary_profile_traits")
     with owner_role():
         seed.seed(apps, None)
+        traits.apply(apps, None)
 
 
 def teach(school, membership, subject, klass):

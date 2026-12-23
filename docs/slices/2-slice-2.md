@@ -45,3 +45,10 @@ New row **Rate qualities and competencies** (`traits.rate`): the cells of `condu
 ## Not in this slice
 
 The annual rating (slice 3); subject teachers' notes to the homeroom teacher; a student's or a peer's own assessment (Art. 6); Guardians (slice 5).
+
+## Deviations (Part A)
+
+- Audit: `student_id` is logged, not hidden. `ConductRating` hides only its level and comment (only `ConductException` hides the student), and the plan says to match it. The levels and both comments are hidden.
+- `GET traits/history/` also takes `school_class` (the permission is on the class) and answers this class's rows only, so a student's ratings by an earlier class are not listed; the sheet still shows the current one to the class the student is in.
+- Shapes: `PUT traits/` is `{term, school_class, checkpoint, ratings: [...]}`, as `conduct/`; a rating's "comments" are `qualities_comment` and `competencies_comment`; `can` is `["rate"]` or `[]`. A duplicate student answers `{"ratings": ["duplicate"]}`; an unknown code or level answers `{"constraint": ["traitrating_levels_known"]}`; a Secondary class answers `{"school_class": ["not_primary"]}`.
+- `semester-locks/`: `unrated` is now a number for a Primary class too. The lock screen reads `null` as "Primary" (hiding the conduct and class results links and the conduct warning); Part B has to tell Primary another way.

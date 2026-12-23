@@ -153,6 +153,7 @@ SPECTACULAR_SETTINGS = {
         "GradebookStepActionEnum": "grades.models.GradebookStep.Action",
         "SemesterLockActionEnum": "grades.models.SemesterLockStep.Action",
         "ConductLevelEnum": "grades.models.ConductLevel",
+        "TraitActionEnum": "grades.serializers.TRAIT_ACTIONS",
         # The conduct sheet's and the class results' year conduct share these two.
         "ConductYearStateEnum": "grades.serializers.CONDUCT_STATES",
         "ConductYearReasonEnum": "grades.serializers.CONDUCT_REASONS",

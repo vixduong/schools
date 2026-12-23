@@ -15,12 +15,12 @@ from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
 from report_cards.models import holding
-from schools.models import SchoolClass
+from schools.models import AssessmentProfileVersion, Level, SchoolClass
 from schools.views import database_rules
 
 from . import serializers
 from .conduct_views import rateable_enrollments
-from .models import ConductRating, SemesterLockStep, SemesterSubjectState
+from .models import ConductRating, SemesterLockStep, SemesterSubjectState, TraitRating
 from .views import SECONDARY, with_gradebooks
 
 LOCK, UNLOCK = SemesterLockStep.Action.LOCK, SemesterLockStep.Action.UNLOCK
@@ -69,9 +69,24 @@ def closed_of(term, classes):
         return {klass for (klass,) in cursor.fetchall()}
 
 
-def unrated_of(term, classes):
-    """{class id: its students who can be rated for the term and are not}, in one query."""
-    rated = ConductRating.objects.filter(term=term).values("student_id")
+def fully_traited(term, klass):
+    """The students whose current end-term rating has every trait of the Primary version (that of
+    `klass`, the same for every Primary class of the term's year), as a subquery."""
+    version = AssessmentProfileVersion.in_force_for(klass)
+    codes = [t["code"] for t in version.rules.get("traits", [])] if version else []
+    current = (
+        TraitRating.objects.filter(term=term, checkpoint=TraitRating.Checkpoint.END_TERM)
+        .order_by("student_id", "-id")
+        .distinct("student_id")
+    )
+    return TraitRating.objects.filter(pk__in=current.values("pk"), levels__has_keys=codes).values(
+        "student_id"
+    )
+
+
+def unrated_of(term, classes, rated):
+    """{class id: its students who can be rated for the term and are not in `rated`}, in one
+    query."""
     return dict(
         rateable_enrollments(term, timezone.localdate())
         .filter(school_class__in=classes)
@@ -92,7 +107,13 @@ def entries(request, term, classes):
     ):
         steps[step.school_class_id].append(step)
     subjects = subjects_of(term, classes)
-    unrated = unrated_of(term, classes)
+    primary = [k for k in classes if k.grade.level.kind == Level.Kind.PRIMARY]
+    secondary = [k for k in classes if k.grade.level.kind in SECONDARY]
+    unrated = unrated_of(
+        term, secondary, ConductRating.objects.filter(term=term).values("student_id")
+    )
+    if primary:
+        unrated |= unrated_of(term, primary, fully_traited(term, primary[0]))
     closed = closed_of(term, classes)
     actor = Actor.of(request)
     data = []
@@ -120,9 +141,7 @@ def entries(request, term, classes):
                 "can": [next_step]
                 if offered and can(actor, f"semester.{next_step}", klass)
                 else [],
-                "unrated": unrated.get(klass.pk, 0)
-                if klass.grade.level.kind in SECONDARY
-                else None,
+                "unrated": unrated.get(klass.pk, 0),
             }
         )
     return serializers.SemesterLockSerializer(data, many=True).data

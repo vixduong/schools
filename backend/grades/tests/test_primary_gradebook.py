@@ -913,7 +913,7 @@ def test_a_lock_waits_for_a_primary_class_closes_its_books_and_comes_off(
     assert step(ethics, "approve", BOARD).status_code == 200
     locked = lock()
     assert locked.status_code == 200, locked.content
-    assert (locked.json()["locked"], locked.json()["unrated"]) == (True, None)
+    assert (locked.json()["locked"], locked.json()["unrated"]) == (True, 3)
     held = {"gradebook": ["semester_locked"]}
     assert save(approved["id"], cells_of(approved, p["hoa"])).json() == held
     assert comment(approved, ("hoa", "x", None)).json() == held
@@ -947,12 +947,12 @@ def test_a_comment_is_not_written_in_a_locked_semester_even_in_a_draft(
     )
 
 
-def test_the_semester_locks_list_a_primary_class_without_unrated(p, approved, call, client_of):
+def test_the_semester_locks_list_counts_a_primary_classs_unrated(p, approved, call, client_of):
     listed = call(client_of(BOARD), "get", f"semester-locks/?term={p['hk1'].pk}")
     assert listed.status_code == 200, listed.content
     rows = {row["class_name"]: row for row in listed.json()}
     assert set(rows) == {"1A", "2A", "3A", "4A", "7A", "7B"}
-    assert rows["4A"]["unrated"] is None
+    assert rows["4A"]["unrated"] == 3
     assert [s["state"] for s in rows["4A"]["subjects"]] == ["approved"]
     assert rows["7A"]["unrated"] == 3
 

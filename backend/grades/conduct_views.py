@@ -25,11 +25,15 @@ from .models import ConductException, ConductRating, semester_is_locked
 from .views import SECONDARY
 
 
+def check_term(klass, term):
+    if term is not None and term.school_year_id != klass.school_year_id:
+        raise ValidationError({"term": ["not_in_class_year"]})
+
+
 def check_class(klass, term=None):
     if klass.grade.level.kind not in SECONDARY:
         raise ValidationError({"school_class": ["not_secondary"]})
-    if term is not None and term.school_year_id != klass.school_year_id:
-        raise ValidationError({"term": ["not_in_class_year"]})
+    check_term(klass, term)
 
 
 def year_terms(school_year_id):
@@ -42,6 +46,48 @@ def rateable_enrollments(term, today):
     if today < term.starts_on:
         return Enrollment.objects.none()
     return Enrollment.objects.in_force(min(today, term.ends_on))
+
+
+def current_term(terms, today):
+    """The latest started term, else the first."""
+    return next((t for t in reversed(terms) if t.starts_on <= today), terms[0])
+
+
+def term_students(klass, term, today):
+    """The students enrolled in the class during the term, by name, as the head of a sheet's rows,
+    in three queries: `rateable` is in the class on the term's day, `left_on` the day one who is
+    not left before it."""
+    periods = {}
+    for student, left_on in (
+        during(term).filter(school_class=klass).values_list("student_id", "valid_to")
+    ):
+        periods.setdefault(student, []).append(left_on)
+    rateable = set(
+        rateable_enrollments(term, today)
+        .filter(school_class=klass)
+        .values_list("student_id", flat=True)
+    )
+    found = []
+    for pk, name in (
+        Student.objects.filter(pk__in=periods)
+        .order_by("full_name", "id")
+        .values_list("id", "full_name")
+    ):
+        ends, left = periods[pk], None
+        if pk not in rateable and None not in ends and max(ends) < min(today, term.ends_on):
+            left = max(ends)
+        found.append({"id": pk, "name": name, "left_on": left, "rateable": pk in rateable})
+    return found
+
+
+def visible(row, rateable, klass):
+    """A student not rateable in the class shows only what the class itself wrote."""
+    return row if row and (rateable or row.school_class_id == klass.pk) else None
+
+
+def stale(current, expected):
+    """The row the client last saw (`expected`, its id or None) is not the current one."""
+    return (current.pk if current else None) != expected
 
 
 def arrivals(klass, first, terms):
@@ -106,9 +152,8 @@ def exception_data(exception):
 
 
 def sheet(request, term, klass):
-    """The class's students of the term with their ratings, in a fixed number of queries. A
-    student not rateable here shows only what this class itself wrote. Without `term`: of the
-    latest started one, else the first."""
+    """The class's students of the term with their ratings, in a fixed number of queries. Without
+    `term`: of the latest started one, else the first."""
     today = timezone.localdate()
     terms = year_terms(klass.school_year_id)
     actor = Actor.of(request)
@@ -123,31 +168,16 @@ def sheet(request, term, klass):
         empty = {"term": None, "locked": False, "last_term": False, "students": []}
         return serializers.ConductSheetSerializer({**head, **empty}).data
     if term is None:
-        term = next((t for t in reversed(terms) if t.starts_on <= today), terms[0])
+        term = current_term(terms, today)
     last = terms[-1].pk == term.pk
     first = terms[0] if last and len(terms) == 2 else None
-    periods = {}
-    for student, left_on in (
-        during(term).filter(school_class=klass).values_list("student_id", "valid_to")
-    ):
-        periods.setdefault(student, []).append(left_on)
-    rateable = set(
-        rateable_enrollments(term, today)
-        .filter(school_class=klass)
-        .values_list("student_id", flat=True)
-    )
-    students = (
-        Student.objects.filter(pk__in=periods)
-        .order_by("full_name", "id")
-        .values_list("id", "full_name")
-    )
-    ratings = current_ratings(terms, periods)
+    students = term_students(klass, term, today)
+    ids = [s["id"] for s in students]
+    ratings = current_ratings(terms, ids)
     exceptions, arrived, rules = {}, set(), None
     if last:
         rows = (
-            ConductException.objects.filter(
-                school_year=klass.school_year_id, student_id__in=periods
-            )
+            ConductException.objects.filter(school_year=klass.school_year_id, student_id__in=ids)
             .select_related("entered_by__account")
             .order_by("student_id", "-id")
             .distinct("student_id")
@@ -157,27 +187,11 @@ def sheet(request, term, klass):
         rules = version.rules if version else None
     if first:
         arrived = arrivals(klass, first, terms)
-    data = []
-    for pk, name in students:
-
-        def shown(row, pk=pk):
-            return row if row and (pk in rateable or row.school_class_id == klass.pk) else None
-
-        rating = shown(ratings.get((pk, term.pk)))
-        ends = periods[pk]
-        left = None
-        if pk not in rateable and None not in ends and max(ends) < min(today, term.ends_on):
-            left = max(ends)
-        entry = {
-            "id": pk,
-            "name": name,
-            "left_on": left,
-            "rateable": pk in rateable,
-            "rating": rating_data(rating) if rating else None,
-            "first_semester": None,
-            "year": None,
-        }
-        before = shown(ratings.get((pk, first.pk))) if first else None
+    for entry in students:
+        pk, rateable = entry["id"], entry["rateable"]
+        rating = visible(ratings.get((pk, term.pk)), rateable, klass)
+        entry.update(rating=rating_data(rating) if rating else None, first_semester=None, year=None)
+        before = visible(ratings.get((pk, first.pk)), rateable, klass) if first else None
         if first:
             entry["first_semester"] = {
                 "id": before.pk if before else None,
@@ -185,7 +199,7 @@ def sheet(request, term, klass):
                 "carried": bool(before and before.carried),
                 "can_carry": can_rate and pk in arrived,
             }
-        if last and pk in rateable:  # the year is of the class the student ends it in
+        if last and rateable:  # the year is of the class the student ends it in
             exception = exceptions.get(pk)
             # one entered before the current rating no longer applies
             if exception and rating and exception.entered_at <= rating.rated_at:
@@ -203,14 +217,13 @@ def sheet(request, term, klass):
                 "reason": reason,
                 "exception": exception_data(exception) if excepted else None,
             }
-        data.append(entry)
     return serializers.ConductSheetSerializer(
         {
             **head,
             "term": term.pk,
             "locked": semester_is_locked(klass.school_id, klass.pk, term.pk),
             "last_term": last,
-            "students": data,
+            "students": students,
         }
     ).data
 
@@ -309,7 +322,7 @@ class ConductView(AskedMixin, GenericAPIView):
                 code = "not_arrived"
             elif not carried and student not in rateable:
                 code = "not_in_class"
-            elif (now.pk if now else None) != given["expected"]:
+            elif stale(now, given["expected"]):
                 code = "conflict"
             if code:
                 errors.append({"student": student, "code": code})

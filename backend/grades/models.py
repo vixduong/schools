@@ -481,6 +481,58 @@ def transfer_path(instance, filename):
     return filename
 
 
+class TraitRating(TenantModel):
+    """A Primary student's qualities and competencies at a checkpoint of a term (GLOSSARY "Quality",
+    "Competency"), set by the homeroom teacher. One row holds the whole checkpoint: `levels` is
+    {trait code: level}, both of the class's profile version (`traitrating_levels_known`), and may
+    be partial. Append-only: the app role has INSERT and SELECT only; the latest row by id per
+    student x term x checkpoint is current, whatever class wrote it. Written only in a Primary class
+    (`traitrating_primary_level`), for a student in it on the term's last day, or today while it
+    runs (`traitrating_student_in_class`), and not under the semester lock
+    (`traitrating_semester_open`). The term and the class belong to `school_year` (composite
+    foreign keys). The levels and the comments are hidden from the audit log."""
+
+    class Checkpoint(models.TextChoices):
+        MID_TERM = "mid_term"
+        END_TERM = "end_term"
+
+    school_year = models.ForeignKey(
+        "schools.SchoolYear", on_delete=models.PROTECT, db_constraint=False
+    )
+    term = models.ForeignKey("schools.Term", on_delete=models.PROTECT, db_constraint=False)
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False
+    )
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    checkpoint = models.CharField(max_length=10, choices=Checkpoint)
+    levels = models.JSONField()
+    qualities_comment = models.CharField(max_length=1000, blank=True, default="")
+    competencies_comment = models.CharField(max_length=1000, blank=True, default="")
+    rated_by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    rated_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="traitrating_school_id_key"),
+            models.CheckConstraint(
+                condition=Q(checkpoint__in=["mid_term", "end_term"]),
+                name="traitrating_checkpoint_is_known",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["school", "student", "term", "checkpoint", "id"], name="traitrating_current"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.student_id}/{self.term_id}/{self.checkpoint}"
+
+
 class TransferIn(TenantModel):
     """A student's arrival from another School, as recorded by the homeroom teacher: the source
     School and the transfer document (a file in the storage backend, never served by URL).

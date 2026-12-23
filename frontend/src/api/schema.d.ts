@@ -2504,6 +2504,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/traits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET: a class's sheet for a checkpoint of a term (`traits.rate`, the principal board reads).
+         *     PUT: save ratings, all or nothing (the class's homeroom teacher).
+         */
+        get: operations["setup_traits_retrieve"];
+        /**
+         * @description GET: a class's sheet for a checkpoint of a term (`traits.rate`, the principal board reads).
+         *     PUT: save ratings, all or nothing (the class's homeroom teacher).
+         */
+        put: operations["setup_traits_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/traits/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A student's ratings of a checkpoint of a term that this class wrote, newest first. */
+        get: operations["setup_traits_history_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2877,6 +2918,12 @@ export interface components {
             result?: (components["schemas"]["ResultEnum"] | components["schemas"]["NullEnum"]) | null;
             expected: number | null;
         };
+        /**
+         * @description * `mid_term` - Mid Term
+         *     * `end_term` - End Term
+         * @enum {string}
+         */
+        CheckpointEnum: "mid_term" | "end_term";
         Child: {
             id: number;
             name: string;
@@ -4290,6 +4337,13 @@ export interface components {
         SaveSheet: {
             marks: components["schemas"]["MarkInput"][];
         };
+        /** @description `PUT traits/`. */
+        SaveTraits: {
+            term: number;
+            school_class: number;
+            checkpoint: components["schemas"]["CheckpointEnum"];
+            ratings: components["schemas"]["TraitRatingInput"][];
+        };
         SavedCell: {
             column: number;
             student: number;
@@ -4341,8 +4395,8 @@ export interface components {
          * @description A class in a term: `locked` by its own latest step, `closed` by that or a later term's,
          *     and `can`, the step this member may take from there (no lock of a closed term; not whether
          *     the gradebooks are ready). `unrated`: how many students of the
-         *     class who can be rated have no conduct rating in the term (it does not block a lock); null for a
-         *     Primary class, where conduct is not rated.
+         *     class who can be rated have no conduct rating in the term, or at Primary lack a trait in the
+         *     end-term rating (it does not block a lock).
          */
         SemesterLock: {
             school_class: number;
@@ -4817,6 +4871,95 @@ export interface components {
             subject_name: string | null;
             waiting: number | null;
             cards: components["schemas"]["CardToSign"][];
+        };
+        Trait: {
+            code: string;
+            group: string;
+            name: string;
+        };
+        /**
+         * @description * `rate` - rate
+         * @enum {string}
+         */
+        TraitActionEnum: "rate";
+        TraitError: {
+            student: number;
+            code: components["schemas"]["TraitErrorCodeEnum"];
+        };
+        /**
+         * @description * `changed_meanwhile` - changed_meanwhile
+         *     * `not_in_class` - not_in_class
+         * @enum {string}
+         */
+        TraitErrorCodeEnum: "changed_meanwhile" | "not_in_class";
+        TraitLevel: {
+            code: string;
+            name: string;
+        };
+        TraitRating: {
+            id: number;
+            levels: {
+                [key: string]: string;
+            };
+            qualities_comment: string;
+            competencies_comment: string;
+            by_name: string;
+            /** Format: date-time */
+            at: string;
+        };
+        /**
+         * @description One rating to save: a student's whole checkpoint. `levels` is {trait code: level}, both of
+         *     the class's profile version, and may be partial. `expected` is the id of the current rating as
+         *     the client last saw it (null without one).
+         */
+        TraitRatingInput: {
+            student: number;
+            expected: number | null;
+            levels: {
+                [key: string]: string;
+            };
+            /** @default  */
+            qualities_comment: string;
+            /** @default  */
+            competencies_comment: string;
+        };
+        /**
+         * @description A class's qualities and competencies at a checkpoint of a term: the students enrolled in it
+         *     during the term, by name. `traits` and `levels` are what the class's profile version asks.
+         *     `can` is the member's matrix action, whatever the lock. `terms` and `term` are as
+         *     `ConductSheetSerializer`'s.
+         */
+        TraitSheet: {
+            class_name: string;
+            term: number | null;
+            terms: components["schemas"]["ConductTerm"][];
+            checkpoint: components["schemas"]["CheckpointEnum"];
+            traits: components["schemas"]["Trait"][];
+            levels: components["schemas"]["TraitLevel"][];
+            locked: boolean;
+            can: components["schemas"]["TraitActionEnum"][];
+            students: components["schemas"]["TraitStudent"][];
+        };
+        TraitStudent: {
+            id: number;
+            name: string;
+            /** Format: date */
+            left_on: string | null;
+            rateable: boolean;
+            rating: components["schemas"]["TraitRating"] | null;
+        };
+        /**
+         * @description The 400 of `PUT traits/`: `ratings` (per row, or `duplicate`), `status`
+         *     (`semester_locked`), `school_class` (`not_primary`), `term` (`not_in_class_year`), a field
+         *     error of the body, or `constraint` (`traitrating_levels_known`: a code or level the profile
+         *     does not have).
+         */
+        TraitsRefused: {
+            ratings?: components["schemas"]["TraitError"][];
+            status?: string[];
+            school_class?: string[];
+            term?: string[];
+            constraint?: string[];
         };
         /**
          * @description `POST gradebooks/{id}/students/{student}/transfer/` (multipart). The file's type is judged by
@@ -8911,6 +9054,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyPeriod"][];
+                };
+            };
+        };
+    };
+    setup_traits_retrieve: {
+        parameters: {
+            query: {
+                checkpoint: "end_term" | "mid_term";
+                school_class: number;
+                term?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraitSheet"];
+                };
+            };
+        };
+    };
+    setup_traits_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveTraits"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaveTraits"];
+                "multipart/form-data": components["schemas"]["SaveTraits"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraitSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraitsRefused"];
+                };
+            };
+        };
+    };
+    setup_traits_history_list: {
+        parameters: {
+            query: {
+                checkpoint: "end_term" | "mid_term";
+                school_class: number;
+                student: number;
+                term: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraitRating"][];
                 };
             };
         };

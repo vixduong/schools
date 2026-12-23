@@ -79,7 +79,7 @@ The first-semester average of a student who arrived in semester 2, brought from 
 _Avoid_: Imported average, transferred average
 
 **Semester lock**:
-The principal board's closing of one term for one class. While it holds, no gradebook of that class and term is opened or changed and no conduct rating changes. It also closes the earlier terms of the same year for that class. Unlocking needs the duty that reopens gradebooks, and a reason.
+The principal board's closing of one term for one class. While it holds, no gradebook of that class and term is opened or changed and no conduct rating or rating of qualities and competencies changes. It also closes the earlier terms of the same year for that class. Unlocking needs the duty that reopens gradebooks, and a reason.
 _Avoid_: Freeze, closing the term (a term itself is not closed), khóa sổ (in English text)
 
 **Conduct rating** (kết quả rèn luyện):
@@ -145,6 +145,10 @@ _Avoid_: Mark, rank, grade
 **Checkpoint**:
 One of the four times a Primary student is assessed: the middle and the end of each term.
 _Avoid_: Exam, period (a lesson slot), milestone
+
+**Quality** (phẩm chất), **Competency** (năng lực):
+What a Primary student is rated on beside the subjects: five qualities, three general and seven specific competencies, each Tốt, Đạt or Cần cố gắng at a Checkpoint, with one comment for the qualities and one for the competencies. Codes of the levels: `good`, `met`, `needs_effort`. The list is in the Assessment Profile Version. Set by the homeroom teacher.
+_Avoid_: Trait (in UI and prose; `trait` is the code's one word for either), skill, conduct (that is Secondary)
 
 **Assessment Profile Version**:
 One dated edition of an Assessment Profile, tied to the regulation in force from its effective date; a school year is assessed under the version in force for it.

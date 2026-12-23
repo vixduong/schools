@@ -7182,6 +7182,182 @@
                     }
                 }
             }
+        },
+        "/api/setup/traits/": {
+            "get": {
+                "operationId": "setup_traits_retrieve",
+                "description": "GET: a class's sheet for a checkpoint of a term (`traits.rate`, the principal board reads).\nPUT: save ratings, all or nothing (the class's homeroom teacher).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "checkpoint",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "end_term",
+                                "mid_term"
+                            ]
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "term",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TraitSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "setup_traits_update",
+                "description": "GET: a class's sheet for a checkpoint of a term (`traits.rate`, the principal board reads).\nPUT: save ratings, all or nothing (the class's homeroom teacher).",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveTraits"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveTraits"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveTraits"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TraitSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TraitsRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/traits/history/": {
+            "get": {
+                "operationId": "setup_traits_history_list",
+                "description": "A student's ratings of a checkpoint of a term that this class wrote, newest first.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "checkpoint",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "end_term",
+                                "mid_term"
+                            ]
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "student",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "term",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/TraitRating"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -8263,6 +8439,14 @@
                     "expected",
                     "student"
                 ]
+            },
+            "CheckpointEnum": {
+                "enum": [
+                    "mid_term",
+                    "end_term"
+                ],
+                "type": "string",
+                "description": "* `mid_term` - Mid Term\n* `end_term` - End Term"
             },
             "Child": {
                 "type": "object",
@@ -12158,6 +12342,33 @@
                     "marks"
                 ]
             },
+            "SaveTraits": {
+                "type": "object",
+                "description": "`PUT traits/`.",
+                "properties": {
+                    "term": {
+                        "type": "integer"
+                    },
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "checkpoint": {
+                        "$ref": "#/components/schemas/CheckpointEnum"
+                    },
+                    "ratings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TraitRatingInput"
+                        }
+                    }
+                },
+                "required": [
+                    "checkpoint",
+                    "ratings",
+                    "school_class",
+                    "term"
+                ]
+            },
             "SavedCell": {
                 "type": "object",
                 "properties": {
@@ -12306,7 +12517,7 @@
             },
             "SemesterLock": {
                 "type": "object",
-                "description": "A class in a term: `locked` by its own latest step, `closed` by that or a later term's,\nand `can`, the step this member may take from there (no lock of a closed term; not whether\nthe gradebooks are ready). `unrated`: how many students of the\nclass who can be rated have no conduct rating in the term (it does not block a lock); null for a\nPrimary class, where conduct is not rated.",
+                "description": "A class in a term: `locked` by its own latest step, `closed` by that or a later term's,\nand `can`, the step this member may take from there (no lock of a closed term; not whether\nthe gradebooks are ready). `unrated`: how many students of the\nclass who can be rated have no conduct rating in the term, or at Primary lack a trait in the\nend-term rating (it does not block a lock).",
                 "properties": {
                     "school_class": {
                         "type": "integer"
@@ -13715,6 +13926,269 @@
                     "subject_name",
                     "waiting"
                 ]
+            },
+            "Trait": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "group": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "group",
+                    "name"
+                ]
+            },
+            "TraitActionEnum": {
+                "enum": [
+                    "rate"
+                ],
+                "type": "string",
+                "description": "* `rate` - rate"
+            },
+            "TraitError": {
+                "type": "object",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/TraitErrorCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "student"
+                ]
+            },
+            "TraitErrorCodeEnum": {
+                "enum": [
+                    "changed_meanwhile",
+                    "not_in_class"
+                ],
+                "type": "string",
+                "description": "* `changed_meanwhile` - changed_meanwhile\n* `not_in_class` - not_in_class"
+            },
+            "TraitLevel": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "name"
+                ]
+            },
+            "TraitRating": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "levels": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "qualities_comment": {
+                        "type": "string"
+                    },
+                    "competencies_comment": {
+                        "type": "string"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "at",
+                    "by_name",
+                    "competencies_comment",
+                    "id",
+                    "levels",
+                    "qualities_comment"
+                ]
+            },
+            "TraitRatingInput": {
+                "type": "object",
+                "description": "One rating to save: a student's whole checkpoint. `levels` is {trait code: level}, both of\nthe class's profile version, and may be partial. `expected` is the id of the current rating as\nthe client last saw it (null without one).",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "expected": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "levels": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "qualities_comment": {
+                        "type": "string",
+                        "default": "",
+                        "maxLength": 1000
+                    },
+                    "competencies_comment": {
+                        "type": "string",
+                        "default": "",
+                        "maxLength": 1000
+                    }
+                },
+                "required": [
+                    "expected",
+                    "levels",
+                    "student"
+                ]
+            },
+            "TraitSheet": {
+                "type": "object",
+                "description": "A class's qualities and competencies at a checkpoint of a term: the students enrolled in it\nduring the term, by name. `traits` and `levels` are what the class's profile version asks.\n`can` is the member's matrix action, whatever the lock. `terms` and `term` are as\n`ConductSheetSerializer`'s.",
+                "properties": {
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "term": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "terms": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ConductTerm"
+                        }
+                    },
+                    "checkpoint": {
+                        "$ref": "#/components/schemas/CheckpointEnum"
+                    },
+                    "traits": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Trait"
+                        }
+                    },
+                    "levels": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TraitLevel"
+                        }
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "can": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TraitActionEnum"
+                        }
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TraitStudent"
+                        }
+                    }
+                },
+                "required": [
+                    "can",
+                    "checkpoint",
+                    "class_name",
+                    "levels",
+                    "locked",
+                    "students",
+                    "term",
+                    "terms",
+                    "traits"
+                ]
+            },
+            "TraitStudent": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "left_on": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "rateable": {
+                        "type": "boolean"
+                    },
+                    "rating": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TraitRating"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "left_on",
+                    "name",
+                    "rateable",
+                    "rating"
+                ]
+            },
+            "TraitsRefused": {
+                "type": "object",
+                "description": "The 400 of `PUT traits/`: `ratings` (per row, or `duplicate`), `status`\n(`semester_locked`), `school_class` (`not_primary`), `term` (`not_in_class_year`), a field\nerror of the body, or `constraint` (`traitrating_levels_known`: a code or level the profile\ndoes not have).",
+                "properties": {
+                    "ratings": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TraitError"
+                        }
+                    },
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "term": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
             },
             "TransferInput": {
                 "type": "object",

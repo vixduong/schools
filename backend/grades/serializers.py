@@ -15,6 +15,7 @@ from .models import (
     ScoreEntry,
     SemesterLockStep,
     SemesterSubjectState,
+    TraitRating,
 )
 
 MAX_CELLS_PER_SAVE = 2000
@@ -537,8 +538,8 @@ class SemesterLockSerializer(serializers.Serializer):
     """A class in a term: `locked` by its own latest step, `closed` by that or a later term's,
     and `can`, the step this member may take from there (no lock of a closed term; not whether
     the gradebooks are ready). `unrated`: how many students of the
-    class who can be rated have no conduct rating in the term (it does not block a lock); null for a
-    Primary class, where conduct is not rated."""
+    class who can be rated have no conduct rating in the term, or at Primary lack a trait in the
+    end-term rating (it does not block a lock)."""
 
     school_class = serializers.IntegerField()
     class_name = serializers.CharField()
@@ -580,6 +581,7 @@ class SemesterRefusedSerializer(serializers.Serializer):
 MAX_RATINGS_PER_SAVE = 200
 CONDUCT_STATES = ["final", "missing", "unavailable"]
 CONDUCT_REASONS = ["no_first", "no_second", "terms", "rules"]
+TRAIT_ACTIONS = ["rate"]
 
 
 class ConductRatingInputSerializer(serializers.Serializer):
@@ -934,3 +936,104 @@ class RatingSchemeSerializer(SetupSerializer):
         instance.is_active = validated_data.get("is_active", instance.is_active)
         instance.save(update_fields=["is_active"])
         return instance
+
+
+class TraitRatingInputSerializer(serializers.Serializer):
+    """One rating to save: a student's whole checkpoint. `levels` is {trait code: level}, both of
+    the class's profile version, and may be partial. `expected` is the id of the current rating as
+    the client last saw it (null without one)."""
+
+    student = serializers.IntegerField()
+    expected = serializers.IntegerField(allow_null=True)
+    levels = serializers.DictField(child=serializers.CharField())
+    qualities_comment = serializers.CharField(max_length=1000, allow_blank=True, default="")
+    competencies_comment = serializers.CharField(max_length=1000, allow_blank=True, default="")
+
+
+class SaveTraitsSerializer(LockSemesterSerializer):
+    """`PUT traits/`."""
+
+    checkpoint = serializers.ChoiceField(choices=TraitRating.Checkpoint.choices)
+    ratings = TraitRatingInputSerializer(
+        many=True, allow_empty=False, max_length=MAX_RATINGS_PER_SAVE
+    )
+
+    def validate_ratings(self, ratings):
+        if len({r["student"] for r in ratings}) != len(ratings):
+            raise serializers.ValidationError("duplicate")
+        return ratings
+
+
+class TraitSheetQuerySerializer(ConductSheetQuerySerializer):
+    """`GET traits/?school_class=&term=&checkpoint=`; without `term`, the current one."""
+
+    checkpoint = serializers.ChoiceField(choices=TraitRating.Checkpoint.choices)
+
+
+class TraitHistoryQuerySerializer(ConductHistoryQuerySerializer):
+    """`GET traits/history/?term=&school_class=&student=&checkpoint=`."""
+
+    checkpoint = serializers.ChoiceField(choices=TraitRating.Checkpoint.choices)
+
+
+class TraitSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    group = serializers.CharField()  # `quality`, `general_competency`, `specific_competency`
+    name = serializers.CharField()
+
+
+class TraitLevelSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    name = serializers.CharField()
+
+
+class TraitRatingSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    levels = serializers.DictField(child=serializers.CharField())
+    qualities_comment = serializers.CharField(allow_blank=True)
+    competencies_comment = serializers.CharField(allow_blank=True)
+    by_name = serializers.CharField()
+    at = serializers.DateTimeField()
+
+
+class TraitStudentSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    left_on = serializers.DateField(allow_null=True)
+    rateable = serializers.BooleanField()
+    rating = TraitRatingSerializer(allow_null=True)
+
+
+class TraitSheetSerializer(serializers.Serializer):
+    """A class's qualities and competencies at a checkpoint of a term: the students enrolled in it
+    during the term, by name. `traits` and `levels` are what the class's profile version asks.
+    `can` is the member's matrix action, whatever the lock. `terms` and `term` are as
+    `ConductSheetSerializer`'s."""
+
+    class_name = serializers.CharField()
+    term = serializers.IntegerField(allow_null=True)
+    terms = ConductTermSerializer(many=True)
+    checkpoint = serializers.ChoiceField(choices=TraitRating.Checkpoint.choices)
+    traits = TraitSerializer(many=True)
+    levels = TraitLevelSerializer(many=True)
+    locked = serializers.BooleanField()
+    can = serializers.ListField(child=serializers.ChoiceField(choices=TRAIT_ACTIONS))
+    students = TraitStudentSerializer(many=True)
+
+
+class TraitErrorSerializer(serializers.Serializer):
+    student = serializers.IntegerField()
+    code = serializers.ChoiceField(choices=["changed_meanwhile", "not_in_class"])
+
+
+class TraitsRefusedSerializer(serializers.Serializer):
+    """The 400 of `PUT traits/`: `ratings` (per row, or `duplicate`), `status`
+    (`semester_locked`), `school_class` (`not_primary`), `term` (`not_in_class_year`), a field
+    error of the body, or `constraint` (`traitrating_levels_known`: a code or level the profile
+    does not have)."""
+
+    ratings = TraitErrorSerializer(many=True, required=False)
+    status = serializers.ListField(child=serializers.CharField(), required=False)
+    school_class = serializers.ListField(child=serializers.CharField(), required=False)
+    term = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
