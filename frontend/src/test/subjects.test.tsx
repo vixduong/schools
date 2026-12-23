@@ -52,7 +52,7 @@ test("the active subjects are listed, and a code is saved or cleared by its Viet
   await renderApp("/setup/subjects", subjectsApi(patches));
   expect(await select("Toán")).toHaveValue("maths");
   expect(screen.queryByText("Cũ")).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Môn học" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Thiết lập" })).toBeInTheDocument();
   expect(save("Tiếng Việt")).toBeDisabled();
   expect(screen.getAllByRole("option", { name: "Tiếng Việt" })).toHaveLength(2);
   expect(screen.getAllByRole("option", { name: "Môn khác" })).toHaveLength(2);

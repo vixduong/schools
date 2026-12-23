@@ -19,6 +19,7 @@ import { Route as AppSemesterLocksRouteImport } from './routes/_app/semester-loc
 import { Route as AppTimetableRouteImport } from './routes/_app/timetable'
 import { Route as AppGradebookIndexRouteImport } from './routes/_app/gradebook.index'
 import { Route as AppGradebookGradebookIdRouteImport } from './routes/_app/gradebook.$gradebookId'
+import { Route as AppSetupIndexRouteImport } from './routes/_app/setup.index'
 import { Route as AppSetupRatingSchemesRouteImport } from './routes/_app/setup.rating-schemes'
 import { Route as AppSetupSubjectLoadsRouteImport } from './routes/_app/setup.subject-loads'
 import { Route as AppSetupSubjectsRouteImport } from './routes/_app/setup.subjects'
@@ -75,6 +76,11 @@ const AppGradebookIndexRoute = AppGradebookIndexRouteImport.update({
 const AppGradebookGradebookIdRoute = AppGradebookGradebookIdRouteImport.update({
   id: '/gradebook/$gradebookId',
   path: '/gradebook/$gradebookId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSetupIndexRoute = AppSetupIndexRouteImport.update({
+  id: '/setup/',
+  path: '/setup/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSetupRatingSchemesRoute = AppSetupRatingSchemesRouteImport.update({
@@ -135,6 +141,7 @@ export interface FileRoutesByFullPath {
   '/setup/subjects': typeof AppSetupSubjectsRoute
   '/students/$studentId': typeof AppStudentsStudentIdRoute
   '/gradebook/': typeof AppGradebookIndexRoute
+  '/setup/': typeof AppSetupIndexRoute
   '/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
   '/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
@@ -154,6 +161,7 @@ export interface FileRoutesByTo {
   '/setup/subjects': typeof AppSetupSubjectsRoute
   '/students/$studentId': typeof AppStudentsStudentIdRoute
   '/gradebook': typeof AppGradebookIndexRoute
+  '/setup': typeof AppSetupIndexRoute
   '/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
   '/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
@@ -175,6 +183,7 @@ export interface FileRoutesById {
   '/_app/setup/subjects': typeof AppSetupSubjectsRoute
   '/_app/students/$studentId': typeof AppStudentsStudentIdRoute
   '/_app/gradebook/': typeof AppGradebookIndexRoute
+  '/_app/setup/': typeof AppSetupIndexRoute
   '/_app/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/_app/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
   '/_app/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
@@ -196,6 +205,7 @@ export interface FileRouteTypes {
     | '/setup/subjects'
     | '/students/$studentId'
     | '/gradebook/'
+    | '/setup/'
     | '/attendance/$entryId/$on'
     | '/classes/$classId/attendance'
     | '/classes/$classId/conduct'
@@ -215,6 +225,7 @@ export interface FileRouteTypes {
     | '/setup/subjects'
     | '/students/$studentId'
     | '/gradebook'
+    | '/setup'
     | '/attendance/$entryId/$on'
     | '/classes/$classId/attendance'
     | '/classes/$classId/conduct'
@@ -235,6 +246,7 @@ export interface FileRouteTypes {
     | '/_app/setup/subjects'
     | '/_app/students/$studentId'
     | '/_app/gradebook/'
+    | '/_app/setup/'
     | '/_app/attendance/$entryId/$on'
     | '/_app/classes/$classId/attendance'
     | '/_app/classes/$classId/conduct'
@@ -319,6 +331,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGradebookGradebookIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/setup/': {
+      id: '/_app/setup/'
+      path: '/setup'
+      fullPath: '/setup/'
+      preLoaderRoute: typeof AppSetupIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/setup/rating-schemes': {
       id: '/_app/setup/rating-schemes'
       path: '/setup/rating-schemes'
@@ -390,6 +409,7 @@ interface AppRouteChildren {
   AppSetupSubjectsRoute: typeof AppSetupSubjectsRoute
   AppStudentsStudentIdRoute: typeof AppStudentsStudentIdRoute
   AppGradebookIndexRoute: typeof AppGradebookIndexRoute
+  AppSetupIndexRoute: typeof AppSetupIndexRoute
   AppAttendanceEntryIdOnRoute: typeof AppAttendanceEntryIdOnRoute
   AppClassesClassIdAttendanceRoute: typeof AppClassesClassIdAttendanceRoute
   AppClassesClassIdConductRoute: typeof AppClassesClassIdConductRoute
@@ -408,6 +428,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSetupSubjectsRoute: AppSetupSubjectsRoute,
   AppStudentsStudentIdRoute: AppStudentsStudentIdRoute,
   AppGradebookIndexRoute: AppGradebookIndexRoute,
+  AppSetupIndexRoute: AppSetupIndexRoute,
   AppAttendanceEntryIdOnRoute: AppAttendanceEntryIdOnRoute,
   AppClassesClassIdAttendanceRoute: AppClassesClassIdAttendanceRoute,
   AppClassesClassIdConductRoute: AppClassesClassIdConductRoute,

@@ -100,7 +100,7 @@ test("each scheme's conditions are written in words, and a stopped one says so",
     "Khuyến học",
     "Thêm bộ mới",
   ]);
-  expect(screen.getByRole("link", { name: "Xếp loại nội bộ" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Thiết lập" })).toBeInTheDocument();
   expect(screen.getByText(/ban giám hiệu và giáo viên chủ nhiệm/)).toBeInTheDocument();
 });
 
@@ -114,7 +114,7 @@ test("the board reads the schemes without a way to change them", async () => {
 test("a member who cannot read the setup is told so, and nothing is asked", async () => {
   const { calls } = await open({ access: "" });
   expect(await screen.findByText(/không có quyền/)).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Xếp loại nội bộ" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Thiết lập" })).not.toBeInTheDocument();
   expect(calls.map((r) => new URL(r.url).pathname)).not.toContain("/api/setup/rating-schemes/");
 });
 

@@ -77,14 +77,8 @@ export function AppShell() {
                 <Link to="/timetable" className={navLink}>
                   Thời khóa biểu
                 </Link>
-                <Link to="/setup/subjects" className={navLink}>
-                  Môn học
-                </Link>
-                <Link to="/setup/subject-loads" className={navLink}>
-                  Số tiết các môn
-                </Link>
-                <Link to="/setup/rating-schemes" className={navLink}>
-                  Xếp loại nội bộ
+                <Link to="/setup" className={navLink}>
+                  Thiết lập
                 </Link>
               </>
             )}
