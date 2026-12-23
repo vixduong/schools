@@ -54,7 +54,7 @@ Migration `schools/0013` (in place, idempotent, reversible, as `0012`): `schema`
 
 ## Screen (Part B)
 
-`/classes/$classId/results`, **Kết quả lớp 7A**: term picker; one row per student: Học tập, Rèn luyện, and in the last term Cả năm (học tập, rèn luyện), Số buổi nghỉ, Kết quả (Được lên lớp, Hoàn thành chương trình, **Chờ xét lại** with its reasons in words), Danh hiệu. A row opens the student's averages per subject. "Chưa đủ dữ liệu" names the subjects. A lifted level says "đã điều chỉnh lên một mức (Điều 9.3)". Until the semester is locked a line says the results may still change. Linked from the conduct page, the teacher home and `/semester-locks`.
+`/classes/$classId/results`, **Kết quả lớp 7A**: term picker; one row per student: Học tập, Rèn luyện, and in the last term Cả năm (học tập, rèn luyện), Số buổi nghỉ, Kết quả (Được lên lớp, Hoàn thành chương trình, **Chờ xét lại** with its reasons in words), Danh hiệu. A row opens the student's averages per subject. "Chưa đủ dữ liệu" names the subjects (a `no_load` one with its cause); `few_scored` has no subject to name and is said in words. The `not_taught` subjects are listed once for the class. A lifted level says "đã điều chỉnh lên một mức (Điều 9.3)". Until the semester is locked a line says the results may still change. Linked from the conduct page, the teacher home and `/semester-locks`.
 
 ## Fixture (`backend/grades/tests/fixtures/ratings_cases.json`)
 
