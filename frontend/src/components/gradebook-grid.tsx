@@ -171,9 +171,12 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
   const labels = useMemo(() => new Map(book.columns.map((c) => [c.id, columnLabel(c)])), [book]);
 
   // Locked meanwhile (another tab or a co-teacher submitted): the typed cells cannot be saved, and
-  // the leave-page prompt must not hold them; the stored draft stays.
+  // the leave-page prompt must not hold them; the stored draft stays. Their verdicts go with them:
+  // a conflict without its typed cell would offer to save a blank over the other score.
   useEffect(() => {
-    if (!editable) setEdits((current) => (Object.keys(current).length ? {} : current));
+    if (editable) return;
+    setEdits((current) => (Object.keys(current).length ? {} : current));
+    setProblems((current) => (Object.keys(current).length ? {} : current));
   }, [editable]);
 
   const dirty = Object.keys(edits).length;
@@ -234,9 +237,9 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
         body: { cells },
       });
       if (data) return data;
-      const body = error as unknown as { cells?: unknown } | undefined;
+      const body = error as unknown as { cells?: unknown; gradebook?: string[] } | undefined;
       if (response.status === 400 && isCellErrors(body?.cells)) throw new CellsRefused(body.cells);
-      const locked = (error as { gradebook?: string[] }).gradebook?.includes("semester_locked");
+      const locked = body?.gradebook?.includes("semester_locked");
       if (response.status === 400) throw new FormFailure(locked ? SEMESTER_LOCKED : GENERIC, {});
       throw new Error(`HTTP ${response.status}`);
     },

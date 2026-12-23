@@ -988,6 +988,48 @@ test.each([
   expect(await cell("Bảo, TX1")).toHaveValue("8");
 });
 
+test("a conflict does not outlive the lock: no verdict is left to turn into a blank score", async () => {
+  const puts: Request[] = [];
+  const detail: Record<string, unknown> = {};
+  const current = {
+    entry: 95,
+    value: 9,
+    result: null,
+    entered_by_name: "Cô Hoa",
+    entered_at: "2026-11-04T15:40:00Z",
+  };
+  const { queryClient } = await renderApp(
+    "/gradebook/7",
+    gradebookApi(
+      puts,
+      () => ({
+        status: 400,
+        body: { cells: [{ column: 1, student: 12, code: "conflict", current }] },
+      }),
+      detail,
+    ),
+  );
+  fireEvent.change(await cell("Bảo, TX1"), { target: { value: "8" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  await screen.findByRole("list", { name: "Ô bị lưu trước" });
+
+  Object.assign(detail, { status: "submitted" });
+  await queryClient.invalidateQueries({ queryKey: ["gradebook", 7] });
+  await waitFor(() => expect(screen.queryByRole("textbox")).not.toBeInTheDocument());
+  Object.assign(detail, { status: "draft" });
+  await queryClient.invalidateQueries({ queryKey: ["gradebook", 7] });
+  const banner = await screen.findByRole("region", { name: "Bản nháp chưa lưu" });
+  expect(screen.queryByRole("list", { name: "Ô bị lưu trước" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Lỗi 1 ô")).not.toBeInTheDocument();
+
+  fireEvent.click(within(banner).getByRole("button", { name: "Khôi phục" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  await waitFor(() => expect(puts).toHaveLength(2));
+  expect(await puts[1]?.json()).toEqual({
+    cells: [{ column: 1, student: 12, value: 8, expected: 90 }],
+  });
+});
+
 test("a draft of a book opened while locked is offered at the unlock, not deleted", async () => {
   const key = draftKey(ME.account.id, 7);
   const stored = draftOf({ [AN_TX1]: { text: "7", expected: null } }, 60_000);

@@ -296,7 +296,7 @@ function ClassRows({ term, entry }: { term: Term; entry: SemesterLock }) {
                       <span className="font-semibold">{ACTION_LABEL[s.action]}</span>
                       <span className="text-ink-3">
                         {" "}
-                        · {s.by_name}, {stamp(s.at)}
+                        · {s.by_name}, <span className="whitespace-nowrap">{stamp(s.at)}</span>
                       </span>
                       {s.reason && (
                         <span className="block wrap-anywhere text-destructive">{s.reason}</span>
