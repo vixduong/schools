@@ -49,12 +49,12 @@ Comments and reasons are read by `scores.view` readers (the teacher, the homeroo
 
 ## Screens
 
-- **Gradebook** (`/gradebook/$gradebookId`): the mini lifecycle beside the title, three chips Đang nhập, Chờ duyệt, Đã khoá with the current one inked. The latest return comment in a red-ink box above the grid (who and when under it) until resubmitted. Actions from `can`, beside Lưu:
+- **Gradebook** (`/gradebook/$gradebookId`): the mini lifecycle beside the title, three chips Đang nhập, Chờ duyệt, Đã khóa with the current one inked. The latest return comment in a red-ink box above the grid (who and when under it) until resubmitted. Actions from `can`, beside Lưu:
   - teacher: Nộp sổ (filled, asks first; an `incomplete` answer marks the empty cells in red ink with "Chưa có điểm"); while submitted the cells lock and the action becomes Rút lại để sửa (secondary).
   - reviewer: Duyệt (filled, asks first) and Trả lại (red outline), which opens a comment field that must be filled (as Từ chối on a leave request).
   - principal board with the duty, on a locked gradebook: Mở lại (red outline), with a reason field that must be filled; the dialog says every change after it is logged.
   - The steps as a short list under the grid (Đã nộp, Đã rút lại, Trả lại, Đã duyệt, Mở lại; who, when, the comment).
-- **Teacher home**: **Cần cô xử lý** adds a pinned ticket per returned gradebook of the teacher (subject, class, term, the comment in red ink, Mở sổ) and per gradebook waiting for this member's review (subject, class, term, "Nộp bởi …", Mở sổ to review in the grid). **Hồ sơ khác của cô**: Đang nhập = draft, Chờ người khác = submitted, Đã khoá = approved.
+- **Teacher home**: **Cần cô xử lý** adds a pinned ticket per returned gradebook of the teacher (subject, class, term, the comment in red ink, Mở sổ) and per gradebook waiting for this member's review (subject, class, term, "Nộp bởi …", Mở sổ to review in the grid). **Hồ sơ khác của cô**: Đang nhập = draft, Chờ người khác = submitted, Đã khóa = approved.
 - `DESIGN.md` § Screens, Gradebook grid: drop "the lifecycle chip shows Đang nhập only until the workflow is built" and record the above.
 
 ## Not in this slice

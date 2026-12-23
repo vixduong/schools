@@ -52,7 +52,7 @@ async function openBook(
   reply: () => Reply = () => ({ status: 200, body: DETAIL() }),
 ) {
   const posts: Request[] = [];
-  await renderApp("/gradebook/7", (r) => {
+  const app = await renderApp("/gradebook/7", (r) => {
     const { pathname } = new URL(r.url);
     if (pathname === "/api/setup/gradebooks/7/") return { status: 200, body: DETAIL(detail) };
     if (pathname === "/api/auth/me/") return { status: 200, body: ME };
@@ -61,7 +61,7 @@ async function openBook(
       return reply();
     }
   });
-  return posts;
+  return Object.assign(posts, app);
 }
 
 test("a draft shows Đang nhập, with the cells open and only the buttons the server allows", async () => {
@@ -72,7 +72,7 @@ test("a draft shows Đang nhập, with the cells open and only the buttons the s
     "step",
   );
   expect(within(chips).getByText("Chờ duyệt").closest("li")).not.toHaveAttribute("aria-current");
-  expect(within(chips).getByText("Đã khoá")).toBeInTheDocument();
+  expect(within(chips).getByText("Đã khóa")).toBeInTheDocument();
   expect(await screen.findByRole("textbox", { name: "An, TX1" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Nộp sổ" })).toBeInTheDocument();
   for (const name of ["Rút lại để sửa", "Duyệt", "Trả lại", "Mở lại"])
@@ -233,10 +233,12 @@ test("a gradebook of an open semester has no lock mark", async () => {
 });
 
 test("Mở lại refused by a lock taken meanwhile says the semester is locked", async () => {
-  await openBook({ status: "approved", can: ["reopen"] }, () => ({
-    status: 400,
-    body: { status: ["semester_locked"] },
-  }));
+  const detail: Record<string, unknown> = { status: "approved", can: ["reopen"] };
+  const { queryClient } = await openBook(detail, () => {
+    // What the server answers from now on: the book is locked and offers no step.
+    Object.assign(detail, { can: [], semester_locked: true });
+    return { status: 400, body: { status: ["semester_locked"] } };
+  });
   fireEvent.click(await screen.findByRole("button", { name: "Mở lại" }));
   const dialog = await screen.findByRole("dialog", { name: "Mở lại sổ điểm?" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Lý do mở lại" }), {
@@ -244,6 +246,29 @@ test("Mở lại refused by a lock taken meanwhile says the semester is locked",
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Mở lại" }));
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Học kỳ đã khóa");
+  expect(dialog).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "Mở lại" })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Hủy" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  // Unlocked again: the button returns, the closed dialog does not.
+  Object.assign(detail, { can: ["reopen"], semester_locked: false });
+  await queryClient.invalidateQueries({ queryKey: ["gradebook", 7] });
+  expect(await screen.findByRole("button", { name: "Mở lại" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("Rút lại để sửa refused by a lock keeps its message when the button is gone", async () => {
+  const detail: Record<string, unknown> = { status: "submitted", can: ["withdraw"] };
+  await openBook(detail, () => {
+    Object.assign(detail, { can: [], semester_locked: true });
+    return { status: 400, body: { status: ["semester_locked"] } };
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Rút lại để sửa" }));
+  // Both at once: the refetch takes the button away before the refusal is rendered.
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Rút lại để sửa" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Học kỳ đã khóa");
+  });
 });
 
 test("a draft of a locked semester takes no entry and no release", async () => {
@@ -252,5 +277,5 @@ test("a draft of a locked semester takes no entry and no release", async () => {
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Công bố cột/ })).not.toBeInTheDocument();
-  expect(screen.getByText("Các ô đang khoá.")).toBeInTheDocument();
+  expect(screen.getByText("Các ô đang khóa.")).toBeInTheDocument();
 });

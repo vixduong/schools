@@ -17,7 +17,7 @@ import {
   gradebookQuery,
 } from "@/api/grades";
 import { meQuery } from "@/api/queries";
-import { FormError } from "@/components/auth-page";
+import { FormError, formMessage } from "@/components/auth-page";
 import { ReturnNote, StepActions, StepList } from "@/components/gradebook-steps";
 import { TransferDialog } from "@/components/transfer-dialog";
 import { viDate } from "@/lib/attendance";
@@ -45,11 +45,13 @@ import {
   resultLabel,
   stamp,
 } from "@/lib/grades";
-import { NETWORK } from "@/lib/messages";
+import { FormFailure, NETWORK } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 
 const GENERIC =
   "Không lưu được điểm. Danh sách lớp có thể đã thay đổi: tải lại trang rồi lưu lại; các ô bạn nhập vẫn còn.";
+const SEMESTER_LOCKED =
+  "Học kỳ đã khóa nên chưa lưu được. Các ô bạn nhập còn trong bản nháp trên máy này.";
 
 type Edit = DraftEdit;
 type Problem = {
@@ -133,18 +135,30 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
   const latest = useRef(edits);
   latest.current = edits;
 
-  // The draft of an earlier visit, offered (never applied) until the person chooses. Only the
-  // cells of students still in the class and columns of this grid can be restored.
-  const [pending, setPending] = useState<Record<string, Edit> | null>(() => {
-    const draft = editable ? readDraft(draftId) : null;
+  // The stored draft, offered (never applied) until the person chooses. Only the cells of
+  // students still in the class and columns of this grid can be restored.
+  function storedDraft() {
     const open = new Set(
       book.students
         .filter((s) => s.in_class)
         .flatMap((s) => book.columns.map((c) => keyOf(c.id, s.id))),
     );
-    const usable = Object.entries(draft ?? {}).filter(([key]) => open.has(key));
+    const usable = Object.entries(readDraft(draftId) ?? {}).filter(([key]) => open.has(key));
     return usable.length ? Object.fromEntries(usable) : null;
-  });
+  }
+  const [pending, setPending] = useState<Record<string, Edit> | null>(() =>
+    editable ? storedDraft() : null,
+  );
+  // A grid that turns writable while open (unlocked, returned) offers the draft again. Set during
+  // the render, so the effect below never sees it writable without it.
+  const [wasEditable, setWasEditable] = useState(editable);
+  if (editable !== wasEditable) {
+    setWasEditable(editable);
+    if (editable) {
+      setPending(storedDraft());
+      setFailure(undefined);
+    }
+  }
 
   const saved = useMemo(
     () =>
@@ -165,15 +179,13 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
   const dirty = Object.keys(edits).length;
   const failed = Object.keys(problems).length;
 
-  // Every change of the edits is kept in the browser until the server confirms the cells. The
-  // first run is the mount, which must not renew an old draft's age.
-  const mounted = useRef(false);
+  // Every change of the edits is kept in the browser until the server confirms the cells. Nothing
+  // is written on the mount or as the grid turns writable: the edits are empty then, and writing
+  // would renew an old draft's age or delete it.
+  const couldWrite = useRef(false);
   useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
-    if (editable) writeDraft(draftId, { ...pending, ...edits });
+    if (editable && couldWrite.current) writeDraft(draftId, { ...pending, ...edits });
+    couldWrite.current = editable;
   }, [edits, pending, editable, draftId]);
 
   useBlocker({
@@ -224,7 +236,8 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
       if (data) return data;
       const body = error as unknown as { cells?: unknown } | undefined;
       if (response.status === 400 && isCellErrors(body?.cells)) throw new CellsRefused(body.cells);
-      if (response.status === 400) throw new Error(GENERIC);
+      const locked = (error as { gradebook?: string[] }).gradebook?.includes("semester_locked");
+      if (response.status === 400) throw new FormFailure(locked ? SEMESTER_LOCKED : GENERIC, {});
       throw new Error(`HTTP ${response.status}`);
     },
     onSuccess: (data, sent) => {
@@ -261,9 +274,9 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
         setRefusedFirst(refused[0] ? keyOf(refused[0].column, refused[0].student) : null);
         setFailure(undefined);
       } else {
-        // A 400 that is no cell's verdict (a rule only the database holds) has its own words;
-        // anything else is a server or network problem, not a verdict on what was typed.
-        setFailure(error.message === GENERIC ? GENERIC : NETWORK);
+        // A 400 that is no cell's verdict (a lock, a rule only the database holds) has its own
+        // words; anything else is a server or network problem, not a verdict on what was typed.
+        setFailure(formMessage(error));
       }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: [...GRADEBOOK_KEY, book.id] }),
@@ -356,7 +369,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
 
   return (
     <div className="grid gap-4">
-      {pending && (
+      {editable && pending && (
         <section
           aria-label="Bản nháp chưa lưu"
           className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm italic text-ink-3"
@@ -650,7 +663,7 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
         <StepActions book={book} busy={dirty > 0 || save.isPending} onIncomplete={markIncomplete} />
       </div>
       {!canEnter && <p className="italic text-ink-3">Bạn chỉ xem được sổ điểm này.</p>}
-      {canEnter && !editable && <p className="italic text-ink-3">Các ô đang khoá.</p>}
+      {canEnter && !editable && <p className="italic text-ink-3">Các ô đang khóa.</p>}
       <StepList steps={book.steps} />
       <ReleaseDialog book={book} column={releasing} onClose={() => setReleasing(null)} />
       {carryingStudent && (

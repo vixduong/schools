@@ -87,7 +87,8 @@ Two rows after "Reopen a locked gradebook" in `docs/roles.md` and `matrix.py`, w
 
 ## Deviations (Part B)
 
-- A gradebook with `semester_locked` also takes no entry, no release and no carried result on screen (`can_enter` and `can_carry` say only who may), and the API's `semester_locked` codes have their own words for an open, a step and carried results that are refused. A refused save or release keeps the general words; the refetch shows the lock.
+- A gradebook with `semester_locked` also takes no entry, no release and no carried result on screen (`can_enter` and `can_carry` say only who may), and the API's `semester_locked` codes have their own words for an open, a step and carried results that are refused. A save refused by the lock says so and that the typed cells stay in the draft on this machine; a refused release keeps the general words. The refetch shows the lock. The draft is offered only while the grid takes entries, and read again when it turns writable.
 - The count "12/13 sổ đã duyệt" is over the subjects a lock counts (`approved`, `draft`, `submitted`, `not_opened`); a class with none reads "Chưa có môn nào cần duyệt". An opened row lists the blocking subjects, then the approved ones, then those that do not count.
 - On a phone the count and the state sit under the class name, so no table part changes its `display`.
-- **Open, for the owner**: the screen does not show `steps[].reason`, so an unlock's reason is kept but read nowhere in the app.
+- An opened class lists the lock's history under its subjects, oldest first: Khóa or Mở khóa, who, when, and an unlock's reason (added after review; before, nothing showed it).
+- While a lock or unlock request is in flight, its dialog cannot be closed (no Hủy, Esc or close button).

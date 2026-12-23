@@ -89,7 +89,7 @@ test("the board groups the teacher's other gradebooks by status", async () => {
     "href",
     "/gradebook/9",
   );
-  const locked = screen.getByRole("region", { name: "Đã khoá" });
+  const locked = screen.getByRole("region", { name: "Đã khóa" });
   expect(within(locked).getByText("Lý · lớp 7A · HK II")).toBeInTheDocument();
   expect(within(locked).getByRole("link", { name: "Mở sổ" })).toHaveAttribute(
     "href",

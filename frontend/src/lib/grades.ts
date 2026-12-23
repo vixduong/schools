@@ -105,7 +105,7 @@ export function stamp(iso: string): string {
 export const LIFECYCLE: { status: GradebookDetail["status"]; label: string }[] = [
   { status: "draft", label: "Đang nhập" },
   { status: "submitted", label: "Chờ duyệt" },
-  { status: "approved", label: "Đã khoá" },
+  { status: "approved", label: "Đã khóa" },
 ];
 
 /** A step as the list under the grid words it. */

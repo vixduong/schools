@@ -286,13 +286,34 @@ function ClassRows({ term, entry }: { term: Term; entry: SemesterLock }) {
                   />
                 </>
               )}
+              {entry.steps.length > 0 && (
+                <ol
+                  aria-label={`Lịch sử khóa lớp ${entry.class_name}`}
+                  className="grid gap-1 border-t border-border pt-3 text-sm"
+                >
+                  {entry.steps.map((s) => (
+                    <li key={`${s.at}-${s.action}`}>
+                      <span className="font-semibold">{ACTION_LABEL[s.action]}</span>
+                      <span className="text-ink-3">
+                        {" "}
+                        · {s.by_name}, {stamp(s.at)}
+                      </span>
+                      {s.reason && (
+                        <span className="block wrap-anywhere text-destructive">{s.reason}</span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
             </div>
           </td>
         </tr>
       )}
-      <Dialog open={ask !== undefined} onOpenChange={(to) => !to && close()}>
+      {/* A request in flight cannot be called back, so nothing offers to. */}
+      <Dialog open={ask !== undefined} onOpenChange={(to) => !to && !step.isPending && close()}>
         <DialogContent
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          showCloseButton={!step.isPending}
           // No trigger element for Radix to return to; after a lock the button may be gone.
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -341,7 +362,7 @@ function ClassRows({ term, entry }: { term: Term; entry: SemesterLock }) {
           )}
           <FormError message={failure} />
           <DialogFooter>
-            <Button variant="secondary" onClick={close}>
+            <Button variant="secondary" disabled={step.isPending} onClick={close}>
               Hủy
             </Button>
             <Button

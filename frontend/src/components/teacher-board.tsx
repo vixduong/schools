@@ -27,10 +27,10 @@ const COLUMNS: {
   },
   {
     status: "approved",
-    title: "Đã khoá",
+    title: "Đã khóa",
     pin: "locked",
     link: "Mở sổ",
-    empty: "Chưa có hồ sơ nào đã khoá.",
+    empty: "Chưa có hồ sơ nào đã khóa.",
   },
 ];
 

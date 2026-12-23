@@ -409,7 +409,7 @@ test("the teacher home lists the open gradebooks under Đang nhập", async () =
     "/gradebook/7",
   );
   expect(within(open).queryByText(/HK II/)).not.toBeInTheDocument();
-  expect(screen.getByText("Chưa có hồ sơ nào đã khoá.")).toBeInTheDocument();
+  expect(screen.getByText("Chưa có hồ sơ nào đã khóa.")).toBeInTheDocument();
 });
 
 test("the picker opens a gradebook for a term that has none and goes to its grid", async () => {
@@ -618,6 +618,35 @@ test("typed cells are dropped, with the leave-page prompt, when the gradebook lo
   expect(readDraft(draftKey(ME.account.id, 7))).toEqual({
     [AN_TX1]: { text: "7", expected: null },
   });
+});
+
+test("a save refused by a lock says so, and the typed cells stay in the draft", async () => {
+  const detail: Record<string, unknown> = {};
+  const { queryClient } = await renderApp(
+    "/gradebook/7",
+    gradebookApi(
+      [],
+      () => {
+        Object.assign(detail, { semester_locked: true });
+        return { status: 400, body: { gradebook: ["semester_locked"] } };
+      },
+      detail,
+    ),
+  );
+  fireEvent.change(await cell("An, TX1"), { target: { value: "7" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  await waitFor(() => expect(screen.queryByRole("textbox")).not.toBeInTheDocument());
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Học kỳ đã khóa nên chưa lưu được. Các ô bạn nhập còn trong bản nháp trên máy này.",
+  );
+  expect(readDraft(draftKey(ME.account.id, 7))).toEqual({
+    [AN_TX1]: { text: "7", expected: null },
+  });
+  // Unlocked: the draft is offered and the refusal is no longer true.
+  Object.assign(detail, { semester_locked: false });
+  await queryClient.invalidateQueries({ queryKey: ["gradebook", 7] });
+  expect(await screen.findByRole("region", { name: "Bản nháp chưa lưu" })).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 test("Dùng số đang có drops the typed number and shows the one the server has", async () => {
@@ -930,6 +959,47 @@ test("a reader is not offered a draft, and a draft cell of a student who left is
   await renderApp("/gradebook/7", gradebookApi([]));
   await screen.findByRole("rowheader", { name: "An" });
   expect(screen.queryByRole("region", { name: "Bản nháp chưa lưu" })).not.toBeInTheDocument();
+});
+
+test.each([
+  ["a semester lock", { semester_locked: true }, { semester_locked: false }],
+  ["a submission then returned", { status: "submitted" }, { status: "draft" }],
+])("typed cells survive %s while the grid is open", async (_name, locked, opened) => {
+  const key = draftKey(ME.account.id, 7);
+  const detail: Record<string, unknown> = {};
+  // One cell from an earlier visit, offered and left alone; another typed now.
+  localStorage.setItem(key, draftOf({ [AN_TX1]: { text: "7", expected: null } }));
+  const { queryClient } = await renderApp("/gradebook/7", gradebookApi([], undefined, detail));
+  fireEvent.change(await cell("Bảo, TX1"), { target: { value: "8" } });
+  const stored = localStorage.getItem(key);
+
+  Object.assign(detail, locked);
+  await queryClient.invalidateQueries({ queryKey: ["gradebook", 7] });
+  await waitFor(() => expect(screen.queryByRole("textbox")).not.toBeInTheDocument());
+  expect(screen.queryByRole("region", { name: "Bản nháp chưa lưu" })).not.toBeInTheDocument();
+
+  Object.assign(detail, opened);
+  await queryClient.invalidateQueries({ queryKey: ["gradebook", 7] });
+  const banner = await screen.findByRole("region", { name: "Bản nháp chưa lưu" });
+  expect(banner).toHaveTextContent("Còn 2 ô chưa lưu từ lần trước");
+  expect(localStorage.getItem(key)).toBe(stored); // read, not rewritten
+  fireEvent.click(within(banner).getByRole("button", { name: "Khôi phục" }));
+  expect(await cell("An, TX1")).toHaveValue("7");
+  expect(await cell("Bảo, TX1")).toHaveValue("8");
+});
+
+test("a draft of a book opened while locked is offered at the unlock, not deleted", async () => {
+  const key = draftKey(ME.account.id, 7);
+  const stored = draftOf({ [AN_TX1]: { text: "7", expected: null } }, 60_000);
+  localStorage.setItem(key, stored);
+  const detail: Record<string, unknown> = { semester_locked: true };
+  const { queryClient } = await renderApp("/gradebook/7", gradebookApi([], undefined, detail));
+  await screen.findByRole("rowheader", { name: "An" });
+  expect(screen.queryByRole("region", { name: "Bản nháp chưa lưu" })).not.toBeInTheDocument();
+  Object.assign(detail, { semester_locked: false });
+  await queryClient.invalidateQueries({ queryKey: ["gradebook", 7] });
+  expect(await screen.findByRole("region", { name: "Bản nháp chưa lưu" })).toBeInTheDocument();
+  expect(localStorage.getItem(key)).toBe(stored);
 });
 
 test("signing out removes this person's drafts and keeps another person's", async () => {

@@ -98,13 +98,13 @@ const ASK: Partial<Record<StepAction, Ask>> = {
   submit: {
     title: "Nộp sổ điểm?",
     description:
-      "Sau khi nộp, các ô bị khoá để chờ duyệt. Bạn vẫn rút lại để sửa được cho đến khi sổ được duyệt.",
+      "Sau khi nộp, các ô bị khóa để chờ duyệt. Bạn vẫn rút lại để sửa được cho đến khi sổ được duyệt.",
     confirm: "Nộp sổ",
   },
   approve: {
     title: "Duyệt sổ điểm?",
     description:
-      "Duyệt sẽ công bố các cột chưa công bố và khoá sổ. Sau đó chỉ người có quyền mới mở lại được.",
+      "Duyệt sẽ công bố các cột chưa công bố và khóa sổ. Sau đó chỉ người có quyền mới mở lại được.",
     confirm: "Duyệt",
   },
   return: {
@@ -220,7 +220,8 @@ export function StepActions({
   const refused = missing ? ask?.field?.missing : fieldError(step.error, "text");
   const failure = formMessage(step.error);
   const buttons = BUTTONS.filter((b) => book.can.includes(b.action));
-  if (buttons.length === 0) return null;
+  // A refused step can take its own button away: the dialog or the message stays to say why.
+  if (buttons.length === 0 && !asking && !failure) return null;
   return (
     <>
       {buttons.map((b) => (
@@ -272,7 +273,7 @@ export function StepActions({
             </Button>
             <Button
               variant={asking === "return" || asking === "reopen" ? "destructive" : "default"}
-              disabled={step.isPending}
+              disabled={step.isPending || (asking !== null && !book.can.includes(asking))}
               onClick={() => asking && send(asking)}
             >
               {ask?.confirm}

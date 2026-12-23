@@ -78,11 +78,11 @@ async function openLocks({
   me?: typeof BOARD;
   entry?: Record<string, unknown> | null;
   terms?: typeof TERMS;
-  reply?: () => Reply;
+  reply?: () => Reply | Promise<Reply>;
 } = {}) {
   const posts: Request[] = [];
   const server = { entry };
-  const app = await renderApp("/semester-locks", (r) => {
+  const app = await renderApp("/semester-locks", async (r) => {
     const { pathname } = new URL(r.url);
     if (pathname === "/api/auth/me/") return { status: 200, body: me };
     if (pathname === "/api/setup/terms/") return { status: 200, body: terms };
@@ -95,7 +95,7 @@ async function openLocks({
       return { status: 200, body: server.entry ? [server.entry] : [] };
     if (r.method === "POST" && pathname.startsWith("/api/setup/semester-locks/")) {
       posts.push(r.clone());
-      const answer = reply();
+      const answer = await reply();
       if (answer.status === 200) server.entry = answer.body as Record<string, unknown>;
       return answer;
     }
@@ -240,6 +240,40 @@ test("Mở khóa needs a reason, and sends it", async () => {
   expect(new URL(posts[0]?.url ?? "").pathname).toBe("/api/setup/semester-locks/unlock/");
   expect(await posts[0]?.json()).toEqual({ term: 2, school_class: 5, reason: "Nhập nhầm điểm" });
   expect(screen.getByRole("button", { name: "Khóa lớp 7A" })).toBeInTheDocument();
+});
+
+test("Hủy and Esc do not pretend to cancel a request in flight", async () => {
+  let finish!: (reply: Reply) => void;
+  const answer = new Promise<Reply>((resolve) => {
+    finish = resolve;
+  });
+  await openLocks({ reply: () => answer });
+  fireEvent.click(await screen.findByRole("button", { name: "Khóa lớp 7A" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Khóa học kỳ" }));
+  await waitFor(() => expect(within(dialog).getByRole("button", { name: "Hủy" })).toBeDisabled());
+  expect(within(dialog).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  finish({ status: 200, body: LOCKED() });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("an opened class shows who locked and unlocked it, when, and an unlock's reason", async () => {
+  await openLocks({
+    entry: ENTRY({ steps: [STEP("lock"), STEP("unlock", "Nhập nhầm điểm")] }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Lớp 7A" }));
+  const history = screen.getByRole("list", { name: "Lịch sử khóa lớp 7A" });
+  const [lock, unlock] = within(history).getAllByRole("listitem");
+  expect(lock).toHaveTextContent(/^Khóa · Thầy Hiệu, .*20\/12\/2026$/);
+  expect(unlock).toHaveTextContent(/^Mở khóa · Thầy Hiệu, .*20\/12\/2026Nhập nhầm điểm$/);
+});
+
+test("a class never locked shows no history", async () => {
+  await openLocks();
+  fireEvent.click(await screen.findByRole("button", { name: "Lớp 7A" }));
+  expect(screen.queryByRole("list", { name: "Lịch sử khóa lớp 7A" })).not.toBeInTheDocument();
 });
 
 test("a locked class offers nothing to a member who may not unlock it", async () => {
