@@ -954,11 +954,20 @@ function land(g) {
   farLand(g);
   ground(g);
   gate(g);
-  for (const [x, y, k] of [
-    [905, 452, 0.24],
-    [884, 456, 0.23],
-  ])
-    castShadow(g, x, y, 170 * k, 60 * k, [905, 430]);
+  // The father and his bicycle throw one shadow, from his shoes and both wheels.
+  wash(
+    g,
+    [
+      [874, 455],
+      [929, 455],
+      [938, 470],
+      [926, 478],
+      [900, 476],
+      [886, 492],
+      [868, 493],
+    ],
+    { color: "#b07b6c", a: 0.62, loose: 1, edge: 0.12, tint: ["#c98f6a", "#9a7286"] },
+  );
   building(g);
   tufts(g, -10, 840, 446, 0.6, 46);
   tufts(g, 970, 1110, 446, 0.6, 14);
@@ -969,16 +978,18 @@ function land(g) {
       [590, 640],
       [760, 640],
       [700, 720],
-      [560, 920],
-      [250, 920],
-      [470, 740],
+      [640, 790],
+      [540, 822],
+      [400, 800],
+      [500, 722],
     ],
     { color: "#b9806c", a: 0.55, loose: 6, edge: 0.1, tint: ["#d09a72", "#9a7286"] },
   );
-  castShadow(g, 1206, 530, 90, 60, [905, 395]);
+  // The drum stands in the yard, clear of the corridor.
+  castShadow(g, 1208, 560, 100, 84, [905, 395]);
   g.save();
-  g.translate(1206, 534);
-  g.scale(0.8, 0.8);
+  g.translate(1208, 562);
+  g.scale(0.84, 0.84);
   drum(g);
   g.restore();
   for (const [x, y, k] of [
@@ -1052,23 +1063,49 @@ const clump = (name) => (g) => {
   }
 };
 
-/** Leaf shade on the yard; it drifts with the canopy. */
+/** Shade of the crown, where the trunk's shadow ends, with the sun coming through the leaves. */
 function dapple(g) {
-  g.filter = "blur(2.5px)";
+  const at = (q, k) => [350 + Math.cos(q) * 420 * k, 838 + Math.sin(q) * 74 * k];
+  const shade = { color: "#b9806c", a: 0.55, edge: 0.1, tint: ["#d09a72", "#9a7286"] };
+  wash(
+    g,
+    Array.from({ length: 30 }, (_, i) => at((i / 30) * Math.PI * 2, rnd(0.8, 1.02))),
+    { ...shade, loose: 9 },
+  );
+  const leaf = (x, y, r) => {
+    g.beginPath();
+    g.ellipse(x, y, r, r * 0.36, rnd(-0.35, 0.35), 0, 7);
+    g.fill();
+  };
+  // Where the trunk's shadow (in land) comes in, one shade and not two.
+  g.globalCompositeOperation = "destination-out";
+  g.filter = "blur(5px)";
+  g.beginPath();
+  for (const p of [
+    [500, 722],
+    [700, 720],
+    [640, 790],
+    [540, 822],
+    [400, 800],
+  ])
+    g.lineTo(...p);
+  g.fill();
+  g.filter = "none";
+  g.globalCompositeOperation = "source-over";
+  // Single leaves past the rim, then holes of light, thickest toward it.
+  g.fillStyle = "#b9806c";
+  g.globalAlpha = 0.45;
+  for (let i = 0; i < 90; i++) leaf(...at(rnd(Math.PI * 2), rnd(1, 1.13)), rnd(5, 13));
+  g.globalCompositeOperation = "destination-out";
   for (let i = 0; i < 46; i++) {
-    const q = rnd(Math.PI * 2);
-    const k = Math.sqrt(rnd());
-    const [cx, cy] = [430 + Math.cos(q) * k * 410, 772 + Math.sin(q) * k * 100];
-    const near = (cy - 560) / 260;
-    for (let j = 0; j < 16; j++) {
-      const [dx, dy, r] = [rnd(-60, 60) * near, rnd(-15, 15) * near, rnd(8, 24) * near];
-      g.fillStyle = pick(["#b9806c", "#a9747a", "#c08a6a"]);
-      g.globalAlpha = rnd(0.12, 0.3);
-      g.beginPath();
-      g.ellipse(cx + dx, cy + dy, r, r * 0.34, rnd(-0.15, 0.15), 0, 7);
-      g.fill();
+    const [x, y] = at(rnd(Math.PI * 2), Math.sqrt(rnd(0.08, 1)));
+    for (let j = 0; j < 7; j++) {
+      g.globalAlpha = rnd(0.6, 1);
+      leaf(x + rnd(-34, 34), y + rnd(-9, 9), rnd(5, 15));
     }
   }
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "source-over";
 }
 
 function branch(g) {
@@ -1217,7 +1254,7 @@ export const LAYERS = {
   tree: { box: [330, 30, 640, 650], draw: trunk },
   canopyLeft: { box: [190, 0, 480, 270], draw: clump("canopyLeft") },
   canopyRight: { box: [590, 0, 450, 270], draw: clump("canopyRight") },
-  dapple: { box: [0, 600, 980, 300], draw: dapple },
+  dapple: { box: [-40, 600, 1020, 300], draw: dapple },
   walkers: {
     box: [912, 410, 120, 150],
     frames: 2,

@@ -670,7 +670,7 @@ function icon(g) {
 
 /** Hand-ruled lines the CSS stretches: a frame in ink, the same in chalk, and one stroke. */
 const frame = (color) => (g) => {
-  const line = { w: 2.7, color, dry: 0.02, wobble: 1.1 };
+  const line = { w: 2.3, color, dry: 0.02, wobble: 1.1 };
   ink(
     g,
     [
@@ -764,7 +764,7 @@ function plane(g) {
 
 export const EXTRAS = {
   icon: { box: [0, 0, 341.33, 341.33], draw: icon },
-  frame: { box: [0, 0, 480, 300], draw: frame("#2f1f17") },
+  frame: { box: [0, 0, 480, 300], draw: frame("#5a3b28") },
   "frame-chalk": { box: [0, 0, 480, 300], draw: frame("#f3f0e2") },
   stroke: { box: [0, 0, 600, 11], draw: stroke },
   swipe: { box: [0, 0, 80, 10], draw: swipe },

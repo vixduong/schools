@@ -80,6 +80,7 @@
 }
 
 .page-head { isolation: isolate; }
+.page-head::after { scale: -1 1; } /* its rule is the header's stroke: turned, so they do not break at one spot */
 .page-head::before {
   @apply o-ly;
   content: "";

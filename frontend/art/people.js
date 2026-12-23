@@ -104,6 +104,38 @@ function strands(g, from, to, n, bend = 0) {
   }
 }
 
+/** An open hand, wrist at (x, y): one outline round the palm, four fingers and the thumb. */
+function hand(g, x, y, { k = 1, turn = 0, thumb = 1 } = {}) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.scale(k, k);
+  g.lineCap = "round";
+  const lines = [
+    [-4.5, -10, -10.5, -19, 5.6],
+    [-1.6, -12, -4, -23.5, 5.8],
+    [1.6, -12, 3, -23.5, 5.8],
+    [4.5, -10, 9.5, -19.5, 5.4],
+    [6, -4, 14, -10, 6],
+    [0, 2, 0, -7, 15],
+  ];
+  for (const [color, grow] of [
+    [INK, 3.8],
+    [SKIN, 0],
+  ]) {
+    g.strokeStyle = color;
+    for (const [x0, y0, x1, y1, w] of lines) {
+      g.lineWidth = w + grow;
+      g.beginPath();
+      g.moveTo(x0 * thumb, y0);
+      g.lineTo(x1 * thumb, y1);
+      g.stroke();
+    }
+  }
+  dab(g, 0, -3, 4.5, "#f2b48c", 0.45, 0.7);
+  g.restore();
+}
+
 function leg(g, x, dx, top, sock = -30) {
   shape(
     g,
@@ -205,28 +237,14 @@ export function girl(g, wave = 0) {
     [
       [-30, -138],
       [-52, -141],
-      [h[0] - 2, h[1] + 12],
-      [h[0] + 10, h[1] + 7],
-      [-50, -158],
+      [h[0] - 6, h[1] + 10],
+      [h[0] + 8, h[1] + 2],
+      [-50, -160],
       [-24, -152],
     ],
     { fill: SKIN, a: 0.8, edge: 0.1, w: 2.1, line: INK },
   );
-  shape(
-    g,
-    [
-      [h[0] - 7, h[1] + 8],
-      [h[0] - 14, h[1] - 3],
-      [h[0] - 8, h[1] - 5],
-      [h[0] - 7, h[1] - 15],
-      [h[0] - 1, h[1] - 8],
-      [h[0] + 5, h[1] - 15],
-      [h[0] + 6, h[1] - 5],
-      [h[0] + 11, h[1] - 4],
-      [h[0] + 8, h[1] + 7],
-    ],
-    { fill: SKIN, a: 0.8, edge: 0.1, w: 1.9, line: INK },
-  );
+  hand(g, h[0], h[1] + 4, { turn: -0.4 + 0.3 * wave });
   shape(
     g,
     [
@@ -483,25 +501,14 @@ export function boy(g, hop = 0) {
       [
         [s * 28, -140],
         [s * 50, -152],
-        [x + s * 5, y + 8],
-        [x - s * 6, y + 3],
+        [x + s * 7, y + 9],
+        [x - s * 7, y + 2],
         [s * 42, -166],
         [s * 22, -152],
       ],
       { fill: SKIN, a: 0.8, edge: 0.1, w: 2.1, line: INK },
     );
-    shape(
-      g,
-      [
-        [x - s * 8, y + 6],
-        [x - s * 9, y - 7],
-        [x - s * 2, y - 14],
-        [x + s * 6, y - 11],
-        [x + s * 12, y - 3],
-        [x + s * 7, y + 8],
-      ],
-      { fill: SKIN, a: 0.8, edge: 0.1, w: 1.9, line: INK },
-    );
+    hand(g, x, y + 4, { turn: s * 0.4, thumb: -s });
     shape(
       g,
       [
@@ -699,18 +706,7 @@ export function teacher(g, wave = 0) {
     ],
     { paper: WHITE, fill: dress, a: 0.8, w: 1.9, line: INK },
   );
-  shape(
-    g,
-    [
-      [hx - 5, hy + 10],
-      [hx - 8, hy],
-      [hx - 3, hy - 9],
-      [hx + 4, hy - 9],
-      [hx + 9, hy - 1],
-      [hx + 7, hy + 9],
-    ],
-    { fill: SKIN, a: 0.8, w: 1.6, line: INK },
-  );
+  hand(g, hx + 1, hy + 8, { k: 0.72, turn: -0.15 - 0.2 * wave });
   // The register, red-brown boards with a white label.
   shape(
     g,
