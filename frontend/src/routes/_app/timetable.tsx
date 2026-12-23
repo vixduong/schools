@@ -1,5 +1,5 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useBlocker } from "@tanstack/react-router";
 import { useState } from "react";
 import { meQuery } from "@/api/queries";
 import {
@@ -49,13 +49,21 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
   const [pickedYear, setPickedYear] = useState<number>();
   const [pickedClass, setPickedClass] = useState<number>();
   const [unsaved, setUnsaved] = useState(0);
-  /** Another class or year opens another week: ask before dropping periods not saved yet. */
+  /** Another class, year or page drops the periods not saved yet: ask first. */
   const mayLeave = () =>
     unsaved === 0 || window.confirm(`${unsaved} tiết đã đổi chưa được lưu và sẽ mất. Vẫn chuyển?`);
+  useBlocker({
+    // A session that ends goes to /login whatever is unsaved.
+    shouldBlockFn: ({ next }) => next.pathname !== "/login" && !mayLeave(),
+    enableBeforeUnload: unsaved > 0,
+    disabled: unsaved === 0,
+  });
   const today = new Date().toLocaleDateString("sv"); // yyyy-mm-dd, local
-  const year =
-    pickedYear ??
-    (years.data?.find((y) => y.starts_on <= today && today <= y.ends_on) ?? years.data?.at(-1))?.id;
+  const schoolYear =
+    years.data?.find((y) =>
+      pickedYear ? y.id === pickedYear : y.starts_on <= today && today <= y.ends_on,
+    ) ?? years.data?.at(-1);
+  const year = schoolYear?.id;
   const yearClasses = classes.data?.filter((c) => c.school_year === year) ?? [];
   const schoolClass = yearClasses.some((c) => c.id === pickedClass)
     ? pickedClass
@@ -63,7 +71,8 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
 
   const periods = useQuery({ ...bellPeriodsQuery(year ?? 0), enabled: year !== undefined });
   const entries = useQuery({
-    ...classTimetableQuery(schoolClass ?? 0),
+    // Who edits gets the last planned week: saving today's over it would delete the plan.
+    ...classTimetableQuery(schoolClass ?? 0, canEdit ? schoolYear?.ends_on : undefined),
     enabled: schoolClass !== undefined,
   });
 
@@ -125,7 +134,8 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
           {yearClasses.length === 0 && classes.data && (
             <p className="italic text-ink-3">Năm học này chưa có lớp nào.</p>
           )}
-          {schoolClass !== undefined &&
+          {schoolYear &&
+            schoolClass !== undefined &&
             periods.data &&
             entries.data &&
             subjects.data &&
@@ -136,6 +146,7 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
                 key={schoolClass}
                 schoolClass={schoolClass}
                 className={yearClasses.find((c) => c.id === schoolClass)?.name ?? ""}
+                yearStartsOn={schoolYear.starts_on}
                 periods={periods.data}
                 entries={entries.data}
                 subjects={subjects.data}

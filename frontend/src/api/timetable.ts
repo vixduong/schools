@@ -58,13 +58,15 @@ export const bellPeriodsQuery = (schoolYear: number) =>
       ),
   });
 
-/** The class's entries in force today. */
-export const classTimetableQuery = (schoolClass: number) =>
+/** The class's entries in force on `on` (today when not given). */
+export const classTimetableQuery = (schoolClass: number, on?: string) =>
   queryOptions({
-    queryKey: ["timetable", "class", schoolClass],
+    queryKey: ["timetable", "class", schoolClass, ...(on ? [on] : [])],
     queryFn: () =>
       ok(
-        api.GET("/api/setup/classes/{id}/timetable/", { params: { path: { id: schoolClass } } }),
+        api.GET("/api/setup/classes/{id}/timetable/", {
+          params: { path: { id: schoolClass }, query: { on } },
+        }),
         "class timetable",
       ),
   });

@@ -5,6 +5,7 @@ import { Field } from "@/components/auth-page";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { viDate } from "@/lib/attendance";
 import { cn } from "@/lib/utils";
 
 export type Subject = components["schemas"]["Subject"];
@@ -51,6 +52,7 @@ export function TimetableSlot({
   refused,
   subjects,
   teachersOf,
+  from,
   rooms,
   counts,
   canEdit,
@@ -65,6 +67,8 @@ export function TimetableSlot({
   refused: boolean;
   subjects: Subject[];
   teachersOf: (subject: string) => Person[];
+  /** The day the week applies from, which `teachersOf` answers for. */
+  from: string;
   rooms: Room[];
   /** Periods a week per subject in the draft. */
   counts: Map<string, number>;
@@ -84,9 +88,13 @@ export function TimetableSlot({
   );
   const untaught = active.filter((s) => !offered.includes(s));
   const teachers = cell ? teachersOf(cell.subject) : [];
-  const said = cell
-    ? [names.subject, names.teacher, names.room].filter(Boolean).join(", ")
-    : "trống";
+  const said = [
+    ...(cell ? [names.subject, names.teacher || "chưa chọn giáo viên", names.room] : ["trống"]),
+    changed && "đã đổi",
+    refused && "cần sửa",
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -94,7 +102,7 @@ export function TimetableSlot({
         aria-label={`${label}: ${said}`}
         aria-invalid={refused || undefined}
         className={cn(
-          "flex h-full min-h-16 w-full cursor-pointer flex-col items-start rounded-[var(--radius-hand)] border-[1.5px] border-transparent p-2 text-left hover:bg-[var(--color-select)] data-[state=open]:border-primary data-[state=open]:bg-[var(--color-select)]",
+          "flex h-full min-h-16 scroll-mb-56 w-full cursor-pointer flex-col items-start rounded-[var(--radius-hand)] border-[1.5px] border-transparent p-2 text-left hover:bg-[var(--color-select)] data-[state=open]:border-primary data-[state=open]:bg-[var(--color-select)]",
           "aria-invalid:border-destructive aria-invalid:bg-[var(--color-error-wash)]",
           !cell && "items-center justify-center text-ink-3",
         )}
@@ -131,7 +139,7 @@ export function TimetableSlot({
                 <label
                   key={s.id}
                   className={cn(
-                    "flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-hand)] border-[1.5px] border-input px-2.5 py-1.5 text-sm leading-tight has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-popover",
+                    "relative flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-hand)] border-[1.5px] border-input px-2.5 py-1.5 text-sm leading-tight has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-popover",
                     checked
                       ? "border-primary bg-primary text-primary-foreground"
                       : "hover:bg-secondary",
@@ -155,7 +163,8 @@ export function TimetableSlot({
           </div>
           {untaught.length > 0 && (
             <p className="mt-2 text-xs text-ink-3">
-              Chưa có giáo viên ở lớp này: {untaught.map((s) => s.name).join(", ")}.
+              Chưa có giáo viên ở lớp này từ {viDate(from)}:{" "}
+              {untaught.map((s) => s.name).join(", ")}.
             </p>
           )}
         </fieldset>

@@ -90,11 +90,12 @@ const sameCell = (a?: Cell, b?: Cell) =>
 
 /** The week of one class on the blackboard: bell periods as rows, Thứ 2 to Thứ 7 as columns (one
  * day at a time on a phone). It reads as text; pressing a period opens its subject, a teacher who
- * teaches it in this class, and a room. `entries` are the ones in force today; the week is applied
+ * teaches it in this class, and a room. `entries` are the last planned week (today's for who only reads); a saved one is applied
  * from "Áp dụng từ ngày". `onUnsaved` hears how many periods differ from the last saved week. */
 export function TimetableGrid({
   schoolClass,
   className,
+  yearStartsOn,
   periods,
   entries,
   subjects,
@@ -107,6 +108,7 @@ export function TimetableGrid({
 }: {
   schoolClass: number;
   className: string;
+  yearStartsOn: string;
   periods: BellPeriod[];
   entries: TimetableEntry[];
   subjects: Subject[];
@@ -133,7 +135,14 @@ export function TimetableGrid({
   );
   const [draft, setDraft] = useState(saved);
   const [refused, setRefused] = useState<string[]>([]);
-  const [from, setFrom] = useState(tomorrow);
+  const startsOn = entries
+    .map((e) => e.valid_from)
+    .sort()
+    .at(-1); // the week on the board
+  const [picked, setFrom] = useState(
+    () => [tomorrow(), yearStartsOn, startsOn ?? ""].sort().at(-1) ?? "",
+  );
+  const from = picked || tomorrow(); // a cleared date field
   const today = new Date().getDay() || 7;
   const [day, setDay] = useState(today === 7 ? 1 : today); // the one a phone shows
 
@@ -144,6 +153,7 @@ export function TimetableGrid({
     onUnsaved(changed.size);
     return () => onUnsaved(0);
   }, [onUnsaved, changed.size]);
+  const ordered = inSchoolOrder(periods);
   const counts = new Map<string, number>();
   for (const { subject } of Object.values(draft))
     counts.set(subject, (counts.get(subject) ?? 0) + 1);
@@ -185,11 +195,14 @@ export function TimetableGrid({
     return people.filter((p) => p.status === "active" && ids.has(p.id));
   };
 
-  /** Mark the periods a save was refused for, and show the first one's day on a phone. */
+  /** Mark the periods a save was refused for. The first on the board takes the focus, so a phone
+   * must show its day. */
   function refuse(keys: string[]) {
     setRefused(keys);
-    const [weekday] = keys[0]?.split("-") ?? [];
-    if (weekday) setDay(Number(weekday));
+    const first = ordered
+      .flatMap((p) => WEEKDAYS.map((d) => ({ day: d.number, key: keyOf(d.number, p.id) })))
+      .find(({ key }) => keys.includes(key));
+    if (first) setDay(first.day);
   }
 
   const save = useMutation({
@@ -216,8 +229,14 @@ export function TimetableGrid({
         },
       });
       if (!response.ok) {
-        const clash = (error as { clash?: Clash } | undefined)?.clash;
+        const { clash, constraint } = (error ?? {}) as { clash?: Clash; constraint?: string[] };
         if (clash) refuse([keyOf(clash.weekday, clash.bell_period)]);
+        else if (constraint?.[0] === "timetableentry_teacher_teaches")
+          refuse(
+            slots
+              .filter(([, c]) => !teachersOf(c.subject).some((p) => String(p.id) === c.teacher))
+              .map(([key]) => key),
+          );
         throw replaceFailure(response.status, error, names);
       }
     },
@@ -261,7 +280,6 @@ export function TimetableGrid({
       </p>
     );
 
-  const ordered = inSchoolOrder(periods);
   const total = Object.keys(draft).length;
   return (
     <form
@@ -284,6 +302,7 @@ export function TimetableGrid({
             </h2>
             <p className="text-sm tabular-nums text-ink-3">
               {total ? `${total} tiết một tuần` : "Chưa xếp tiết nào"}
+              {startsOn && `, áp dụng từ ${viDate(startsOn)}`}
             </p>
           </div>
           <fieldset className="grid grid-cols-6 gap-1 md:hidden">
@@ -376,6 +395,7 @@ export function TimetableGrid({
                                   refused={refused.includes(key)}
                                   subjects={subjects}
                                   teachersOf={teachersOf}
+                                  from={from}
                                   rooms={rooms}
                                   counts={counts}
                                   canEdit={canEdit}
@@ -437,7 +457,7 @@ export function TimetableGrid({
                 lang="vi"
                 required
                 min={tomorrow()}
-                value={from}
+                value={picked}
                 onChange={(e) => setFrom(e.target.value)}
                 {...invalidProps(save.error, "valid_from")}
               />
