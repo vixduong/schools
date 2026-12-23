@@ -566,7 +566,8 @@ class AssessmentProfileVersion(models.Model):
              "levels": ["good", "fair", "pass", "fail"],
              "year": {"<semester 2>": {"<semester 1>": "<year>"}}}}   # all 16 pairs
 
-    `rules` shape for Primary (Circular 27/2020), whose values are in schools.0014:
+    `rules` shape for Primary (Circular 27/2020), whose values are in schools.0014 and, for
+    `traits` and `trait_levels`, schools.0016:
 
         {"schema": 1,
          "form": "primary",                  # a version without a `form` is secondary
@@ -576,7 +577,12 @@ class AssessmentProfileVersion(models.Model):
          "test_scale": {"min": 1, "max": 10, "decimals": 0},
          "tests": {"mid_term": {"<Subject.primary_code>": [<Grades with a test>]},
                    "end_term": {...}},       # a code not listed has levels only
-         "not_modelled": ["<what this shape does not capture yet>"]}
+         "not_modelled": ["<what this shape does not capture yet>"],
+         "traits": [                         # qualities and competencies, in order
+             {"code": "patriotism", "name": "<text>",
+              "group": "quality"},           # or general_competency, specific_competency
+             ...],
+         "trait_levels": [{"code": "good", "name": "<text>"}, ...]}  # best first
 
     Other Level kinds define their own shape under their own `schema` number."""
 
