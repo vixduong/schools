@@ -47,6 +47,7 @@ import { Route as AppClassesClassIdConductRouteImport } from './routes/_app/clas
 import { Route as AppClassesClassIdReportCardsRouteImport } from './routes/_app/classes.$classId.report-cards'
 import { Route as AppClassesClassIdResultsRouteImport } from './routes/_app/classes.$classId.results'
 import { Route as AppClassesClassIdTraitsRouteImport } from './routes/_app/classes.$classId.traits'
+import { Route as AppLessonsLibraryLessonIdRouteImport } from './routes/_app/lessons.library.$lessonId'
 import { Route as AppMyTestsAttemptsAttemptIdRouteImport } from './routes/_app/my-tests.attempts.$attemptId'
 import { Route as AppTestsTestIdMarkingRouteImport } from './routes/_app/tests.$testId_.marking'
 import { Route as AppTestsTestIdResultsRouteImport } from './routes/_app/tests.$testId_.results'
@@ -246,6 +247,12 @@ const AppClassesClassIdTraitsRoute = AppClassesClassIdTraitsRouteImport.update({
   path: '/classes/$classId/traits',
   getParentRoute: () => AppRoute,
 } as any)
+const AppLessonsLibraryLessonIdRoute =
+  AppLessonsLibraryLessonIdRouteImport.update({
+    id: '/lessons/library/$lessonId',
+    path: '/lessons/library/$lessonId',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppMyTestsAttemptsAttemptIdRoute =
   AppMyTestsAttemptsAttemptIdRouteImport.update({
     id: '/my-tests/attempts/$attemptId',
@@ -312,6 +319,7 @@ export interface FileRoutesByFullPath {
   '/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
+  '/lessons/library/$lessonId': typeof AppLessonsLibraryLessonIdRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
   '/tests/$testId/marking': typeof AppTestsTestIdMarkingRoute
   '/tests/$testId/results': typeof AppTestsTestIdResultsRoute
@@ -356,6 +364,7 @@ export interface FileRoutesByTo {
   '/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
+  '/lessons/library/$lessonId': typeof AppLessonsLibraryLessonIdRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
   '/tests/$testId/marking': typeof AppTestsTestIdMarkingRoute
   '/tests/$testId/results': typeof AppTestsTestIdResultsRoute
@@ -402,6 +411,7 @@ export interface FileRoutesById {
   '/_app/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/_app/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/_app/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
+  '/_app/lessons/library/$lessonId': typeof AppLessonsLibraryLessonIdRoute
   '/_app/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
   '/_app/tests/$testId_/marking': typeof AppTestsTestIdMarkingRoute
   '/_app/tests/$testId_/results': typeof AppTestsTestIdResultsRoute
@@ -448,6 +458,7 @@ export interface FileRouteTypes {
     | '/classes/$classId/report-cards'
     | '/classes/$classId/results'
     | '/classes/$classId/traits'
+    | '/lessons/library/$lessonId'
     | '/my-tests/attempts/$attemptId'
     | '/tests/$testId/marking'
     | '/tests/$testId/results'
@@ -492,6 +503,7 @@ export interface FileRouteTypes {
     | '/classes/$classId/report-cards'
     | '/classes/$classId/results'
     | '/classes/$classId/traits'
+    | '/lessons/library/$lessonId'
     | '/my-tests/attempts/$attemptId'
     | '/tests/$testId/marking'
     | '/tests/$testId/results'
@@ -537,6 +549,7 @@ export interface FileRouteTypes {
     | '/_app/classes/$classId/report-cards'
     | '/_app/classes/$classId/results'
     | '/_app/classes/$classId/traits'
+    | '/_app/lessons/library/$lessonId'
     | '/_app/my-tests/attempts/$attemptId'
     | '/_app/tests/$testId_/marking'
     | '/_app/tests/$testId_/results'
@@ -818,6 +831,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppClassesClassIdTraitsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/lessons/library/$lessonId': {
+      id: '/_app/lessons/library/$lessonId'
+      path: '/lessons/library/$lessonId'
+      fullPath: '/lessons/library/$lessonId'
+      preLoaderRoute: typeof AppLessonsLibraryLessonIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/my-tests/attempts/$attemptId': {
       id: '/_app/my-tests/attempts/$attemptId'
       path: '/my-tests/attempts/$attemptId'
@@ -892,6 +912,7 @@ interface AppRouteChildren {
   AppClassesClassIdReportCardsRoute: typeof AppClassesClassIdReportCardsRoute
   AppClassesClassIdResultsRoute: typeof AppClassesClassIdResultsRoute
   AppClassesClassIdTraitsRoute: typeof AppClassesClassIdTraitsRoute
+  AppLessonsLibraryLessonIdRoute: typeof AppLessonsLibraryLessonIdRoute
   AppMyTestsAttemptsAttemptIdRoute: typeof AppMyTestsAttemptsAttemptIdRoute
   AppTestsTestIdMarkingRoute: typeof AppTestsTestIdMarkingRoute
   AppTestsTestIdResultsRoute: typeof AppTestsTestIdResultsRoute
@@ -935,6 +956,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppClassesClassIdReportCardsRoute: AppClassesClassIdReportCardsRoute,
   AppClassesClassIdResultsRoute: AppClassesClassIdResultsRoute,
   AppClassesClassIdTraitsRoute: AppClassesClassIdTraitsRoute,
+  AppLessonsLibraryLessonIdRoute: AppLessonsLibraryLessonIdRoute,
   AppMyTestsAttemptsAttemptIdRoute: AppMyTestsAttemptsAttemptIdRoute,
   AppTestsTestIdMarkingRoute: AppTestsTestIdMarkingRoute,
   AppTestsTestIdResultsRoute: AppTestsTestIdResultsRoute,

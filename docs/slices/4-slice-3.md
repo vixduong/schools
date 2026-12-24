@@ -40,3 +40,14 @@ Sharing between Schools or groups; approval; co-editing; merging changes back; r
 - **The library holds the member's own shared lessons too**, as the bank does. Who has no bank gets 403 for the list, whoever may not read a lesson 404.
 - **Chapters**: `?chapter=` is an exact match, and no endpoint names the chapters of the library; Part B decides whether it needs one.
 - Figures and files of slice 2 are used by reference as images are, through `write_version` and the rule for images: when both slices are merged, `library_shares` belongs in `lesson_stored`.
+
+## Deviations (Part B)
+
+- **Chapters**: `GET lessons/library/chapters/?subject=&grade=` was added, by the right of the library (`question.view`): the chapters of the versions shared now, none of a draft, of a sharing that ended or of a lesson put away.
+- **Filters** are those the library has: subject, Grade, chapter and words. The bank's level, kind, "Của tôi" and "Đã cất" have no meaning here or no parameter.
+- **The first tab is "Bài soạn"**, not "Của tôi": the board and a group leader find others' lessons there. The tab is in the address (`/lessons?tab=library`), and keeps subject, Grade and words when it is changed. A shared lesson is read at `/lessons/library/$lessonId`.
+- **Only the latest version is offered** for sharing, the one on the page, though the API takes any. The dialog names its number, and that number is what is sent, also when a later one is saved elsewhere meanwhile.
+- **Who may end a sharing** has no flag: the button goes by `copies`, which only the author is given. The same tells one's own lesson ("bài của bạn" in place of the author's name).
+- **A copy says that it is one**, and whose the original is, on the page that opens after copying, a reload included. Opened later from the list it does not: the API names no original, to the copier either.
+- **One's own shared lesson** in the library also offers the copy, as the API does: neither `me` nor the library says that it is one's own.
+- **A copy whose answer was lost** is held as a new lesson is, also when the dialog is closed and opened again, until told that it is not in the list. Leaving the page forgets it, as it does for a new lesson.

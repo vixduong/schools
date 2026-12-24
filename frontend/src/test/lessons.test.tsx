@@ -33,6 +33,8 @@ const LESSON = {
   author: 3,
   author_name: "Cô Lan",
   archived: false,
+  shared_version: null as number | null,
+  copies: 0 as number | null,
   made_at: "2027-02-20T02:00:00Z",
   content: said("Phân số là gì?") as unknown,
   can: { edit: true, withdraw: true },
@@ -145,6 +147,10 @@ function api({
               : p,
           );
           return { status: 200, body: publications };
+        }
+        if (pathname.endsWith("share/")) {
+          current = { ...current, shared_version: (body.version as number) ?? null };
+          return { status: 200, body: current };
         }
         if (pathname.endsWith("/archive/")) current = { ...current, archived: true };
         else if (pathname.endsWith("/restore/")) current = { ...current, archived: false };
@@ -692,13 +698,13 @@ test.each([
 });
 
 test("the board reads the lesson and takes it back only where it may", async () => {
-  await open({ me: BOARD, lesson: { can: { edit: false, withdraw: false } } });
+  await open({ me: BOARD, lesson: { copies: null, can: { edit: false, withdraw: false } } });
   expect(screen.getByText("Phân số là gì?")).toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   for (const name of ["Giao cho lớp", "Thu hồi", "Cất đi", "Lưu bài giảng"])
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   cleanup();
-  await open({ me: BOARD, lesson: { can: { edit: false, withdraw: true } } });
+  await open({ me: BOARD, lesson: { copies: null, can: { edit: false, withdraw: true } } });
   expect(button("Thu hồi")).toBeEnabled();
 });
 
@@ -710,3 +716,165 @@ test("a class list that cannot be read is said, and nothing is given blindly", a
   expect(await screen.findByText(/^Không tải được các lớp đã giao/, {}, wait)).toBeInTheDocument();
   expect(button("Giao cho lớp")).toBeDisabled();
 }, 12000);
+
+// --- the group ------------------------------------------------------------------------------------
+
+// Hidden from the reader while a dialog is open.
+const group = () => screen.getByRole("region", { name: "Tổ chuyên môn", hidden: true });
+
+test("the version on the page is shared, by its number, and the group's version is said", async () => {
+  const { sent } = await open();
+  expect(group()).toHaveTextContent("Chưa chia sẻ. Giáo viên khác trong tổ chưa thấy bài này.");
+  await press("Chia sẻ với tổ");
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent("đọc và chép được bản 5");
+  expect(dialog).toHaveTextContent("Bản lưu sau này tổ chưa thấy");
+  expect(sent).toHaveLength(0);
+  await press("Chia sẻ bản 5");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(sent).toEqual([{ path: "/api/lessons/7/share/", body: { version: 5 } }]);
+  expect(group()).toHaveTextContent("Tổ đang thấy bản 5, bản mới nhất.");
+  expect(screen.queryByRole("button", { name: /^Chia sẻ với tổ|^Cho tổ thấy/ })).toBeNull();
+  await waitFor(() => expect(within(group()).getByRole("heading")).toHaveFocus());
+});
+
+test("the group's version stays behind the one being written until it is moved on", async () => {
+  const { sent } = await open({ lesson: { shared_version: 2, copies: 3 } });
+  expect(group()).toHaveTextContent("Tổ đang thấy bản 2. Bản đang soạn là 5.");
+  expect(group()).toHaveTextContent("Đồng nghiệp đã chép 3 lần.");
+  await press("Cho tổ thấy bản 5");
+  expect(screen.getByRole("dialog")).toHaveTextContent("thay cho bản 2");
+  await press("Chia sẻ bản 5");
+  await waitFor(() => expect(group()).toHaveTextContent("Tổ đang thấy bản 5, bản mới nhất."));
+  expect(sent.map((s) => s.body)).toEqual([{ version: 5 }]);
+});
+
+test("what is typed and not saved is not shared, and is not said to be", async () => {
+  const { sent } = await open({ lesson: { shared_version: 5 } });
+  await type("Mới");
+  expect(group()).toHaveTextContent("Phần chưa lưu thì tổ chưa thấy. Lưu bài trước khi chia sẻ.");
+  await press("Lưu bài giảng");
+  await waitFor(() => expect(group()).toHaveTextContent("Tổ đang thấy bản 5. Bản đang soạn là 6."));
+  await type("Mới nữa");
+  expect(button("Cho tổ thấy bản 6")).toBeDisabled();
+  await press("Lưu bài giảng");
+  await press("Cho tổ thấy bản 7");
+  await press("Chia sẻ bản 7");
+  await waitFor(() => expect(sent.at(-1)?.body).toEqual({ version: 7 }));
+});
+
+test("a draft on offer is not shared either", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const { history } = await open();
+  await type("Chưa xong");
+  await waitFor(() => expect(countDrafts(ME.account.id)).toBe(1));
+  act(() => history.push("/notices"));
+  await screen.findByRole("heading", { name: "Thông báo" });
+  act(() => history.push("/lessons/7"));
+  await screen.findByRole("button", { name: "Khôi phục" });
+  expect(button("Chia sẻ với tổ")).toBeDisabled();
+});
+
+test("saved elsewhere while the question is open: the version it names is the one shared", async () => {
+  const { sent, become, queryClient } = await open();
+  await press("Chia sẻ với tổ");
+  become({ number: 6, latest: 6, content: said("Từ máy khác") });
+  await act(() => queryClient.invalidateQueries());
+  expect(await screen.findByText("Bản đang soạn là 6.")).toBeInTheDocument();
+  expect(screen.getByRole("dialog")).toHaveTextContent("bản 5");
+  await press("Chia sẻ bản 5");
+  await waitFor(() => expect(group()).toHaveTextContent("Tổ đang thấy bản 5. Bản đang soạn là 6."));
+  expect(sent.map((s) => s.body)).toEqual([{ version: 5 }]);
+});
+
+test("ending it says that colleagues' copies stay as they are", async () => {
+  const { sent } = await open({ lesson: { shared_version: 5, copies: 3 } });
+  await press("Ngừng chia sẻ");
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent("3 bài đồng nghiệp đã chép vẫn còn và không đổi.");
+  expect(dialog).toHaveTextContent("Các lớp đã giao vẫn đọc được.");
+  expect(dialog).not.toHaveTextContent(/xo[áa]|thu hồi/i);
+  await press("Ngừng chia sẻ bài");
+  await waitFor(() => expect(group()).toHaveTextContent(/^Tổ chuyên mônChưa chia sẻ\./));
+  expect(sent).toEqual([{ path: "/api/lessons/7/unshare/", body: {} }]);
+  expect(group()).toHaveTextContent("Đồng nghiệp đã chép 3 lần.");
+});
+
+test.each([
+  ["Cho tổ thấy bản 5", "Chia sẻ bản 5"],
+  ["Ngừng chia sẻ", "Ngừng chia sẻ bài"],
+])("%s cannot be closed while it goes through", async (ask, confirm) => {
+  const { sent } = await open({ lesson: { shared_version: 2 }, reply: never });
+  await press(ask);
+  await press(confirm);
+  await waitFor(() => expect(button("Huỷ")).toBeDisabled());
+  expect(button(confirm)).toBeDisabled();
+  cannotClose();
+  expect(sent).toHaveLength(1);
+});
+
+test("ended with the answer lost: nothing more is pressed before the lesson is read again", async () => {
+  const { become } = await open({
+    lesson: { shared_version: 5 },
+    reply: () => ({ status: 502 }),
+  });
+  become({ shared_version: null });
+  const release = stallReads();
+  await press("Ngừng chia sẻ");
+  await press("Ngừng chia sẻ bài");
+  expect(await screen.findByText(/^Không kết nối được máy chủ/)).toBeInTheDocument();
+  expect(group()).toHaveTextContent("Tổ đang thấy bản 5"); // until the server says otherwise
+  expect(button("Ngừng chia sẻ bài")).toBeDisabled();
+  act(() => release());
+  await waitFor(() => expect(group()).toHaveTextContent("Chưa chia sẻ."));
+});
+
+test("an answer older than the last saving does not take the page back to that version", async () => {
+  await open({
+    lesson: { shared_version: 5 },
+    // Made while the saving went through.
+    reply: ({ path }) =>
+      path.endsWith("/unshare/") ? { status: 200, body: { ...LESSON, latest: 5 } } : undefined,
+  });
+  await type("Mới");
+  await press("Lưu bài giảng");
+  await waitFor(() => expect(group()).toHaveTextContent("Bản đang soạn là 6."));
+  const release = stallReads();
+  await press("Ngừng chia sẻ");
+  await press("Ngừng chia sẻ bài");
+  await waitFor(() => expect(group()).toHaveTextContent("Chưa chia sẻ."));
+  expect(classes()).toHaveTextContent("Bản đang soạn là 6.");
+  act(() => release());
+});
+
+test("a lesson put away is not seen by the group, and is again when taken back", async () => {
+  await open({ lesson: { shared_version: 2, archived: true } });
+  expect(group()).toHaveTextContent(
+    "Bài đã cất nên tổ không thấy. Lấy lại bài thì tổ lại thấy bản 2.",
+  );
+  expect(group()).not.toHaveTextContent("Tổ đang thấy");
+  expect(screen.queryByRole("button", { name: /^Cho tổ thấy/ })).not.toBeInTheDocument();
+  expect(button("Ngừng chia sẻ")).toBeEnabled();
+});
+
+test("who no longer teaches the subject ends the sharing and starts none", async () => {
+  await open({ lesson: { shared_version: 2, can: { edit: false, withdraw: false } } });
+  expect(button("Ngừng chia sẻ")).toBeEnabled();
+  expect(screen.queryByRole("button", { name: /^Cho tổ thấy/ })).not.toBeInTheDocument();
+});
+
+test("the board is told which version the group sees, and is offered nothing", async () => {
+  await open({
+    me: BOARD,
+    lesson: { shared_version: 2, copies: null, can: { edit: false, withdraw: false } },
+  });
+  expect(group()).toHaveTextContent("Tổ đang thấy bản 2.");
+  expect(group()).not.toHaveTextContent("đã chép");
+  expect(within(group()).queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getByText("Toán · khối 7 · Số hữu tỉ · Cô Lan")).toBeInTheDocument();
+});
+
+test("one's own lesson is said to be one's own", async () => {
+  await open();
+  expect(screen.getByText("Toán · khối 7 · Số hữu tỉ · bài của bạn")).toBeInTheDocument();
+});

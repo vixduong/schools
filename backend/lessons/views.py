@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from config.pagination import NewestFirst
 from online_tests.bank import folded
+from online_tests.serializers import ChapterQuerySerializer, ChaptersSerializer
 from online_tests.views import ActorView
 from permissions.actor import Actor
 from permissions.engine import can, visible_subjects
@@ -304,6 +305,24 @@ class LibraryView(LessonBaseView):
         page = self.paginate_queryset(shares.defer("version__content", "version__search_text"))
         data = serializers.LibraryItemSerializer(page, many=True).data
         return self.get_paginated_response(data)
+
+
+class LibraryChaptersView(LessonBaseView):
+    """The chapters named in the library, to filter it by."""
+
+    serializer_class = ChaptersSerializer
+
+    @extend_schema(parameters=[ChapterQuerySerializer], responses=ChaptersSerializer)
+    def get(self, request):
+        self.check_reach("question.view")
+        given = self.given(ChapterQuerySerializer, request.query_params)
+        shares = library_shares(self.actor).filter(
+            **{FILTERS[name]: value for name, value in given.items()}
+        )
+        chapters = shares.exclude(version__chapter="").order_by("version__chapter")
+        return Response(
+            {"chapters": list(chapters.values_list("version__chapter", flat=True).distinct())}
+        )
 
 
 class LibraryLessonView(LessonBaseView):

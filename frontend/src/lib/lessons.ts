@@ -1,4 +1,4 @@
-import type { Lesson, LessonPublication } from "@/api/lessons";
+import type { Lesson, LessonPublication, LibraryItem } from "@/api/lessons";
 import { viDate } from "@/lib/attendance";
 import { blankDocument, type ContentDocument, isKnown, toDocument } from "@/lib/content";
 import { documentRefused } from "@/lib/content-failures";
@@ -38,6 +38,15 @@ export const aboutLesson = (
 ): string =>
   [lesson.subject_name, `khối ${lesson.grade_number}`, lesson.chapter].filter(Boolean).join(" · ");
 
+/** The same of a shared one: "… · Cô Hoa · chia sẻ 21/02". */
+export const aboutShared = (lesson: LibraryItem): string => {
+  const { day } = schoolClock(new Date(lesson.shared_at));
+  return `${aboutLesson(lesson)} · ${lesson.author_name} · chia sẻ ${sayDay(day)}`;
+};
+
+/** Whether the member wrote it: only its author is told how often it was copied. */
+export const isMine = (lesson: Lesson) => lesson.copies !== null;
+
 /** The School's day. */
 export const schoolToday = () => schoolClock(new Date()).day;
 
@@ -64,6 +73,8 @@ export const listed = (names: string[]) => new Intl.ListFormat("vi").format(name
 const NO_RIGHT = "Bạn không còn quyền làm việc này với bài giảng. Tải lại trang để xem.";
 export const CHANGED = "Bài giảng này vừa được lưu ở nơi khác.";
 const NOT_SAVED = "Chưa lưu được bài giảng. Kiểm tra lại rồi lưu lại.";
+const NOT_COPIED = "Chưa chép được bài giảng. Kiểm tra lại rồi chép lại.";
+const NOT_SHARED = "Chưa làm được. Đóng hộp này rồi thử lại.";
 const NOT_GIVEN = "Chưa làm được. Đóng hộp này, xem lại các lớp rồi thử lại.";
 const FIELD: Record<string, string> = {
   subject: "Chọn môn.",
@@ -92,6 +103,23 @@ export function lessonFailure(status: number, body: unknown): Error {
   if (error.constraint?.includes("lesson_subject_is_active"))
     fields.subject = "Môn này đã ngừng dùng nên không soạn thêm bài được.";
   return new FormFailure(Object.keys(fields).length ? undefined : NOT_SAVED, fields);
+}
+
+/** The refusal of sharing a lesson with the group, or of ending it. */
+export const sharingFailure = (status: number, body: unknown): Error =>
+  status === 400 ? new FormFailure(NOT_SHARED, {}) : notABadRequest(status, body, NOT_SHARED);
+
+/** The refusal of a copy: nothing was made. Any other error leaves that open. */
+export function copyFailure(status: number, body: unknown): Error {
+  const error = (status === 400 && body ? body : {}) as Record<string, string[] | undefined>;
+  if (status === 404 || error.constraint?.includes("lesson_copied_from_shared"))
+    return new FormFailure("Chưa chép được: tác giả không còn chia sẻ bài này.", {});
+  if (status !== 400) return notABadRequest(status, body, NOT_COPIED);
+  const fields: Record<string, string> = {};
+  if (error.subject || error.constraint?.includes("lesson_subject_is_active"))
+    fields.subject = "Không chép vào môn này được. Chọn môn khác.";
+  if (error.grade_number) fields.grade_number = "Chọn khối.";
+  return new FormFailure(Object.keys(fields).length ? undefined : NOT_COPIED, fields);
 }
 
 /** The refusal of a publication or a withdrawal, which is of all its `classes` (their names) or of
