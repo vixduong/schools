@@ -3188,7 +3188,7 @@
         "/api/portal/children/{id}/days/": {
             "get": {
                 "operationId": "portal_children_days_retrieve",
-                "description": "The days of a month the School wrote something of, latest first: the child's log once the\nclass's day is sent, as it stands now, and the health notes at once.",
+                "description": "The days of a month the School wrote something of, latest first: the child's log once the\nclass's day is sent, as it stands now, and the health notes at once. A log sent blank says\nnothing and is left out.",
                 "parameters": [
                     {
                         "in": "path",
@@ -4087,7 +4087,7 @@
         "/api/preschool/classes/{id}/days/{on}/medicine/": {
             "get": {
                 "operationId": "preschool_classes_days_medicine_list",
-                "description": "The medicine Guardians ask to be given to the class's children on the day, with who gave it\nand when; one withdrawn since only when it was given that day.",
+                "description": "The medicine Guardians ask to be given to the class's children on the day, with who gave it\nand when; one withdrawn before that day only when it was given.",
                 "parameters": [
                     {
                         "in": "path",
@@ -4144,7 +4144,7 @@
         "/api/preschool/medicine/{id}/given/": {
             "post": {
                 "operationId": "preschool_medicine_given_create",
-                "description": "Records that the medicine of a request was given, on a day of its period, by the member.",
+                "description": "Records that the medicine of a request was given, on a day of its period, by the member. One\nwith `corrects` puts right an earlier giving of the request, once, and may say it was not.",
                 "parameters": [
                     {
                         "in": "path",
@@ -14327,7 +14327,7 @@
             },
             "ChildMedicine": {
                 "type": "object",
-                "description": "A request for the child, without which Guardian sent it, and each time it was given.",
+                "description": "A request for the child, without which Guardian sent it, and each time it was given.\n`in_force`: not withdrawn, and its sender is still a Guardian of the child today.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -14361,6 +14361,16 @@
                         ],
                         "readOnly": true
                     },
+                    "withdrawn_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "in_force": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "given": {
                         "type": "array",
                         "items": {
@@ -14374,10 +14384,12 @@
                     "from_on",
                     "given",
                     "id",
+                    "in_force",
                     "medicine",
                     "status",
                     "to_on",
-                    "when_to_give"
+                    "when_to_give",
+                    "withdrawn_at"
                 ]
             },
             "ChildMonth": {
@@ -15971,7 +15983,7 @@
             },
             "DayMedicine": {
                 "type": "object",
-                "description": "A request on one day. `in_force`: not withdrawn, and its sender is still a Guardian of the\nchild that day; else it is not given. `given`: that day (null: not yet).",
+                "description": "A request on one day. `in_force`: not withdrawn, and its sender is still a Guardian of the\nchild that day; else it is not given. `given`: recorded for that day at first or now, for a\ncorrection may have moved it to another (empty: not yet).",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -16000,6 +16012,15 @@
                     "status": {
                         "$ref": "#/components/schemas/MedicineRequestStatusEnum"
                     },
+                    "withdrawn_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "in_force": {
+                        "type": "boolean"
+                    },
                     "student": {
                         "type": "integer"
                     },
@@ -16009,16 +16030,11 @@
                     "guardian_name": {
                         "type": "string"
                     },
-                    "in_force": {
-                        "type": "boolean"
-                    },
                     "given": {
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/MedicineGiven"
-                            }
-                        ],
-                        "nullable": true
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MedicineGiven"
+                        }
                     }
                 },
                 "required": [
@@ -16032,7 +16048,8 @@
                     "student",
                     "student_name",
                     "to_on",
-                    "when_to_give"
+                    "when_to_give",
+                    "withdrawn_at"
                 ]
             },
             "DayMisfit": {
@@ -16994,6 +17011,7 @@
             },
             "HealthNote": {
                 "type": "object",
+                "description": "`corrected`: a later note, which may be of another day, corrects this one.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -17013,7 +17031,13 @@
                     },
                     "corrects": {
                         "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64",
                         "nullable": true
+                    },
+                    "corrected": {
+                        "type": "boolean",
+                        "readOnly": true
                     },
                     "by_name": {
                         "type": "string",
@@ -17022,6 +17046,7 @@
                 },
                 "required": [
                     "by_name",
+                    "corrected",
                     "corrects",
                     "id",
                     "on",
@@ -18547,7 +18572,12 @@
             },
             "MedicineGiven": {
                 "type": "object",
+                "description": "A giving as it stands. `corrected`: it replaces an earlier row, `corrects`; only then\n`was_given` may be false, for one recorded by mistake.",
                 "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
                     "on": {
                         "type": "string",
                         "format": "date"
@@ -18556,9 +18586,22 @@
                         "type": "string",
                         "format": "time"
                     },
+                    "was_given": {
+                        "type": "boolean"
+                    },
                     "note": {
                         "type": "string",
                         "maxLength": 500
+                    },
+                    "corrects": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "corrected": {
+                        "type": "boolean",
+                        "readOnly": true
                     },
                     "by_name": {
                         "type": "string",
@@ -18567,13 +18610,17 @@
                 },
                 "required": [
                     "by_name",
+                    "corrected",
+                    "corrects",
+                    "id",
                     "on",
-                    "time"
+                    "time",
+                    "was_given"
                 ]
             },
             "MedicineGivenRefused": {
                 "type": "object",
-                "description": "A field error of the body, or `constraint`: `medicinegiven_` and `not_withdrawn`,\n`not_in_the_future`, `open_for_7_days`, `in_the_period`, `student_in_class`,\n`child_is_present`, `guardian_is_linked`, `once_per_request_day`.",
+                "description": "A field error of the body, or `constraint`: `medicinegiven_` and `not_withdrawn`,\n`not_in_the_future`, `open_for_7_days`, `in_the_period`, `student_in_class`,\n`child_is_present`, `guardian_is_linked`, `first_is_given`, `once_per_request_day`; of a\ncorrection `corrects_the_requests`, `corrected_once`.",
                 "properties": {
                     "constraint": {
                         "type": "array",

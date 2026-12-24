@@ -4,7 +4,7 @@ a child's health is not a post-leave read."""
 
 from datetime import timedelta
 
-from django.db.models import Exists, OuterRef, Prefetch
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -21,8 +21,15 @@ from portal.views import get_child, may_read
 from schools.views import database_rules
 
 from . import serializers
-from .models import DayLog, DayLogRelease, HealthNote, MedicineGiven, MedicineRequest
-from .views import ask_first, latest_values, lock_child
+from .models import DayLog, DayLogRelease, HealthNote, MedicineRequest
+from .views import (
+    ask_first,
+    latest_values,
+    lock_child,
+    notes_shown,
+    requests_on,
+    sender_is_linked,
+)
 
 
 def month_param(request):
@@ -34,7 +41,10 @@ def month_param(request):
             first = DateField().run_validation(f"{raw}-01")
         except ValidationError as error:
             raise ValidationError({"month": error.detail}) from None
-    return first, (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+    try:
+        return first, (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+    except OverflowError:  # 9999-12
+        raise ValidationError({"month": ["out_of_range"]}) from None
 
 
 def child_in_care(request, pk):
@@ -47,7 +57,8 @@ def child_in_care(request, pk):
 
 class ChildDaysView(GenericAPIView):
     """The days of a month the School wrote something of, latest first: the child's log once the
-    class's day is sent, as it stands now, and the health notes at once."""
+    class's day is sent, as it stands now, and the health notes at once. A log sent blank says
+    nothing and is left out."""
 
     permission_classes = [HasMembership]
     serializer_class = serializers.ChildMonthSerializer
@@ -70,9 +81,10 @@ class ChildDaysView(GenericAPIView):
             )
             logs = DayLog.objects.filter(Exists(sent), student=child, on__range=(first, last))
             for log, now in latest_values(logs):
-                day(log.on)["log"] = now
+                if now.corrected or now.values() != DayLog().values():
+                    day(log.on)["log"] = now
         notes = HealthNote.objects.filter(student=child, on__range=(first, last))
-        for note in notes.select_related("by__account").order_by("time", "id"):
+        for note in notes_shown(notes):
             day(note.on)["health_notes"].append(note)
         body = {
             "month": f"{first:%Y-%m}",
@@ -82,10 +94,7 @@ class ChildDaysView(GenericAPIView):
 
 
 def requests_shown(child):
-    given = MedicineGiven.objects.select_related("by__account").order_by("on", "id")
-    return MedicineRequest.objects.filter(student=child).prefetch_related(
-        Prefetch("medicinegiven_set", given)
-    )
+    return requests_on(MedicineRequest.objects.filter(student=child), timezone.localdate())
 
 
 def may_ask(request, child):
@@ -117,7 +126,22 @@ class ChildMedicineView(GenericAPIView):
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         asked = body.validated_data
+        overlapping = MedicineRequest.objects.filter(
+            student=child,
+            status=MedicineRequest.Status.OPEN,
+            from_on__lte=asked["to_on"],
+            to_on__gte=asked["from_on"],
+        )
+
+        def same(requests):  # compared here: no statement holds the words before they are allowed
+            words = ("medicine", "dose", "when_to_give")
+            return [r.pk for r in requests if all(getattr(r, w) == asked[w] for w in words)]
+
         with database_rules():
+            # One whose sender is no longer a Guardian is not given: this one takes its place.
+            # First, as a giving takes the request before the child.
+            ended = same(overlapping.filter(~sender_is_linked(timezone.localdate())))
+            overlapping.filter(pk__in=ended).update(status=MedicineRequest.Status.WITHDRAWN)
             lock_child(child, asked["from_on"])
             ask_first(
                 "medicine_request_refusal",
@@ -127,15 +151,13 @@ class ChildMedicineView(GenericAPIView):
                 asked["from_on"],
                 asked["to_on"],
             )
-            same = MedicineRequest.objects.filter(
-                student=child, status=MedicineRequest.Status.OPEN, **asked
-            )
-            if same.exists():
+            if same(overlapping):
                 raise ValidationError({"constraint": ["medicinerequest_not_sent_twice"]})
             created = MedicineRequest.objects.create(
                 school=request.school, student=child, guardian=request.membership, **asked
             )
-        return Response(self.get_serializer(created).data, status=status.HTTP_201_CREATED)
+        shown = requests_shown(child).get(pk=created.pk)
+        return Response(self.get_serializer(shown).data, status=status.HTTP_201_CREATED)
 
 
 class WithdrawMedicineView(GenericAPIView):

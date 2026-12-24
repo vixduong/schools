@@ -16,7 +16,7 @@ from schools.tests.factories import make_student
 from tenancy.rls import school_scope
 from testing import A, B, enroll, make_account, member, sign_in
 
-from .conftest import AUNT, DAY, FATHER, MOTHER, OTHER, TODAY, lead
+from .conftest import AUNT, DAY, FATHER, MOTHER, OTHER, TODAY, lead, soon
 from .test_day_attendance_api import change_class
 from .test_day_log_api import BOARD, CO1, CO2, CO3, SECRET, ok, refusal
 
@@ -47,8 +47,8 @@ def withdraw(family, ask):
 @pytest.fixture
 def give(ask):
     def request(client, pk, on=TODAY, host=A, **fields):
-        body = {"on": str(on), "time": "00:00", "note": "", **fields}
-        return ask(client, f"preschool/medicine/{pk}/given/", body, host=host)
+        body = {"on": str(on), "time": "00:00", "was_given": True, "note": "", "corrects": None}
+        return ask(client, f"preschool/medicine/{pk}/given/", {**body, **fields}, host=host)
 
     return request
 
@@ -84,6 +84,8 @@ def test_a_guardian_asks_and_sees_who_gave_it_and_when(schools, family, medicine
         "to_on": last,
         **WORDS,
         "status": "open",
+        "withdrawn_at": None,
+        "in_force": True,
     }
     assert sent == {**request, "given": []}
     listed = {
@@ -91,17 +93,25 @@ def test_a_guardian_asks_and_sees_who_gave_it_and_when(schools, family, medicine
         "student": family["bong"].pk,
         "student_name": "Bông",
         "guardian_name": "Mẹ của Bông",
-        "in_force": True,
     }
-    assert ok(to_give(co1)) == [{**listed, "given": None}]
+    assert ok(to_give(co1)) == [{**listed, "given": []}]
     given = ok(give(co1, sent["id"], time="00:05", note="Uống hết"), 201)
-    assert given == {"on": str(TODAY), "time": "00:05:00", "note": "Uống hết", "by_name": CO1}
-    assert ok(to_give(co1)) == [{**listed, "given": given}]
+    assert given == {
+        "id": given["id"],
+        "on": str(TODAY),
+        "time": "00:05:00",
+        "was_given": True,
+        "note": "Uống hết",
+        "corrects": None,
+        "corrected": False,
+        "by_name": CO1,
+    }
+    assert ok(to_give(co1)) == [{**listed, "given": [given]}]
     assert stored(schools[0]) == [(sent["id"], TODAY, family["co1"].pk)]
     for parent in (mother, father):
         assert ok(medicine(parent)) == [{**request, "given": [given]}]
     # Tomorrow it is to be given again.
-    assert ok(to_give(co1, TODAY + DAY)) == [{**listed, "given": None}]
+    assert ok(to_give(co1, TODAY + DAY)) == [{**listed, "given": []}]
     assert ok(to_give(co1, TODAY + 14 * DAY)) == []
 
 
@@ -136,6 +146,23 @@ def test_a_request_is_from_today_for_at_most_14_days_of_a_preschool_child(
     ok(medicine(mother, when_to_give="sau giấc ngủ"), 201)
 
 
+def test_the_same_medicine_for_days_that_overlap_is_refused_before_it_is_written(
+    family, medicine, withdraw
+):
+    mother, father = sign_in(A, MOTHER), sign_in(A, FATHER)
+    first = ok(medicine(mother, to_on=str(TODAY + 2 * DAY)), 201)["id"]
+    with CaptureQueriesContext(connection) as queries:
+        refusal(
+            medicine(father, to_on=str(TODAY + 4 * DAY)),
+            {"constraint": ["medicinerequest_not_sent_twice"]},
+        )
+    # Not left to the database, whose log would keep the words of what it refuses.
+    assert not [q for q in queries.captured_queries if "INSERT INTO" in q["sql"]]
+    ok(medicine(father, from_on=str(TODAY + 3 * DAY), to_on=str(TODAY + 4 * DAY)), 201)
+    ok(withdraw(mother, first))
+    ok(medicine(father, to_on=str(TODAY + 2 * DAY)), 201)
+
+
 def test_medicine_is_given_only_in_the_period_to_a_child_who_is_present(
     schools, family, medicine, asked, give
 ):
@@ -163,8 +190,59 @@ def test_medicine_is_given_once_a_day_whoever_records_it(schools, family, asked,
     assert len(stored(schools[0])) == 1
 
 
+def test_a_giving_recorded_by_mistake_is_corrected_and_both_sides_are_told(
+    family, asked, medicine, withdraw, give, to_give
+):
+    mother, co1, co2 = (sign_in(A, who) for who in (MOTHER, CO1, CO2))
+
+    def shown():
+        [staff], [portal] = ok(to_give(co1)), ok(medicine(mother))
+        assert staff["given"] == portal["given"]
+        return staff["given"]
+
+    refusal(give(co1, asked, was_given=False), {"constraint": ["medicinegiven_first_is_given"]})
+    wrong = ok(give(co1, asked, note="Uống hết"), 201)
+    right = ok(give(co2, asked, time="00:01", corrects=wrong["id"]), 201)
+    assert (right["corrected"], right["by_name"]) == (True, CO2)
+    assert shown() == [right]
+    for fields, rule in (
+        ({"corrects": wrong["id"]}, "corrected_once"),
+        ({}, "once_per_request_day"),
+        ({"corrects": 999999}, "corrects_the_requests"),
+    ):
+        refusal(give(co1, asked, **fields), {"constraint": [f"medicinegiven_{rule}"]})
+    refused = give(co1, asked, corrects=2**63)
+    assert (refused.status_code, list(refused.json())) == (400, ["corrects"])
+    never = ok(give(co1, asked, was_given=False, corrects=right["id"]), 201)
+    assert (never["was_given"], shown()) == (False, [never])
+    ok(withdraw(mother, asked))
+    after = ok(give(co1, asked, corrects=never["id"]), 201)
+    assert shown() == [after]
+
+
+def test_a_giving_corrected_to_another_day_shows_on_both(
+    schools, family, medicine, give, to_give, without_rules
+):
+    co1, yesterday = sign_in(A, CO1), TODAY - DAY
+    with without_rules("medicinerequest"), school_scope(schools[0].pk):
+        asked = MedicineRequest.objects.create(
+            school=schools[0],
+            student=family["bong"],
+            guardian=family["guardian"],
+            from_on=TODAY - 2 * DAY,
+            to_on=TODAY,
+            **WORDS,
+        ).pk
+    wrong = ok(give(co1, asked), 201)["id"]
+    moved = ok(give(co1, asked, yesterday, corrects=wrong), 201)
+    for on, given in ((TODAY, [moved]), (yesterday, [moved]), (TODAY - 2 * DAY, [])):
+        assert [r["given"] for r in ok(to_give(co1, on))] == [given]
+    assert [r["given"] for r in ok(medicine(sign_in(A, MOTHER)))] == [[moved]]
+
+
 GIVE_SQL = """INSERT INTO preschool_medicinegiven
-  (school_id, request_id, "on", "time", note, by_id) VALUES (%s, %s, %s, '00:00', '', %s)"""
+  (school_id, request_id, "on", "time", was_given, note, by_id, at)
+  VALUES (%s, %s, %s, '00:00', true, '', %s, now())"""
 WITHDRAW_SQL = "UPDATE preschool_medicinerequest SET status = 'withdrawn' WHERE id = %s"
 
 
@@ -231,9 +309,9 @@ def test_a_giving_that_waited_behind_a_withdrawal_is_refused(
     app_conn,
     lock_wait,  # noqa: F811
 ):
-    co1 = sign_in(A, CO1)
+    co1, late = sign_in(A, CO1), str(soon())
     response = behind(
-        app_conn, lock_wait, schools[0], WITHDRAW_SQL, [asked], lambda: give(co1, asked)
+        app_conn, lock_wait, schools[0], WITHDRAW_SQL, [asked], lambda: give(co1, asked, time=late)
     )
     refusal(response, {"constraint": ["medicinegiven_not_withdrawn"]})
     assert stored(schools[0]) == []
@@ -332,16 +410,22 @@ def test_either_parent_withdraws_and_what_was_given_stays(
 ):
     mother, father, co1 = (sign_in(A, who) for who in (MOTHER, FATHER, CO1))
     ok(give(co1, asked), 201)
-    ungiven = ok(medicine(mother, when_to_give="sau giấc ngủ"), 201)["id"]
+    ungiven = ok(medicine(mother, dose="1", to_on=str(TODAY + DAY)), 201)["id"]
     for pk in (asked, ungiven):
         gone = ok(withdraw(father, pk))
-        assert gone["status"] == "withdrawn"
+        assert (gone["status"], gone["in_force"]) == ("withdrawn", False)
+        assert gone["withdrawn_at"]
         assert ok(withdraw(mother, pk)) == gone  # already
-    # Nothing more to give; who gave today's stays to be seen.
-    [left] = ok(to_give(co1))
-    assert (left["id"], left["status"], left["in_force"]) == (asked, "withdrawn", False)
-    assert left["given"]["by_name"] == CO1
-    refusal(give(co1, ungiven), {"constraint": ["medicinegiven_not_withdrawn"]})
+    # Nothing more to give; what was given before it is still seen, and recorded.
+    left = ok(to_give(co1))
+    assert [(r["id"], r["in_force"], len(r["given"])) for r in left] == [
+        (asked, False, 1),
+        (ungiven, False, 0),
+    ]
+    late = give(co1, ungiven, time=str(soon()))
+    refusal(late, {"constraint": ["medicinegiven_not_withdrawn"]})
+    ok(give(co1, ungiven), 201)
+    assert ok(to_give(co1, TODAY + DAY)) == []
     assert withdraw(mother, 999999).status_code == 404
 
 
@@ -358,6 +442,27 @@ def test_a_request_no_longer_holds_once_its_senders_link_has_ended(
     assert medicine(father).status_code == withdraw(father, asked).status_code == 404
     assert [r["id"] for r in ok(medicine(mother))] == [asked]
     ok(withdraw(mother, asked))
+
+
+def test_a_request_whose_senders_link_has_ended_does_not_block_the_other_parents(
+    schools, family, medicine, give, to_give
+):
+    mother, father, co1 = (sign_in(A, who) for who in (MOTHER, FATHER, CO1))
+    dead = ok(medicine(father, to_on=str(TODAY + DAY)), 201)["id"]
+    twice = {"constraint": ["medicinerequest_not_sent_twice"]}
+    refusal(medicine(mother, to_on=str(TODAY)), twice)  # still in force
+    with school_scope(schools[0].pk):
+        GuardianLink.objects.filter(membership=family["father"]).update(valid_to=TODAY - DAY)
+
+    def shown():
+        return {r["id"]: (r["status"], r["in_force"]) for r in ok(medicine(mother))}
+
+    assert shown() == {dead: ("open", False)}
+    assert medicine(mother, to_on=str(TODAY + 14 * DAY)).status_code == 400
+    assert shown() == {dead: ("open", False)}  # a refused one replaces nothing
+    new = ok(medicine(mother, to_on=str(TODAY)), 201)["id"]
+    assert shown() == {dead: ("withdrawn", False), new: ("open", True)}
+    ok(give(co1, new), 201)
 
 
 def test_who_reaches_a_medicine_request(
@@ -450,7 +555,8 @@ def test_no_word_of_a_request_reaches_the_audit_log_a_notice_a_log_line_or_a_ref
         ("preschool_medicinerequest", "update", family["guardian"].pk),
     ]
     for event in events:
-        assert not {*WORDS, "note"} & set(event.details), event.details
+        hidden = {*WORDS, "note", "was_given", "student_id"}
+        assert not hidden & set(event.details), event.details
     assert not [r for r in caplog.records if SECRET in JsonFormatter().format(r)]
 
 

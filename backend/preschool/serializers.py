@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from notices.serializers import MAX_ID
 from timetable.serializers import SheetLeaveSerializer
 
 from .models import DayAttendance, DayLog, HealthNote, MedicineGiven, MedicineRequest
@@ -102,12 +103,15 @@ class StaffLogSerializer(ShownLogSerializer):
 
 
 class HealthNoteSerializer(serializers.ModelSerializer):
-    corrects = serializers.IntegerField(source="corrects_id", allow_null=True)
+    """`corrected`: a later note, which may be of another day, corrects this one."""
+
+    corrects = serializers.IntegerField(source="corrects_id", allow_null=True, max_value=MAX_ID)
+    corrected = serializers.BooleanField(read_only=True)
     by_name = serializers.CharField(source="by.account.display_name", read_only=True)
 
     class Meta:
         model = HealthNote
-        fields = ["id", "on", "time", "text", "corrects", "by_name"]
+        fields = ["id", "on", "time", "text", "corrects", "corrected", "by_name"]
 
 
 class LogSheetStudentSerializer(serializers.Serializer):
@@ -178,32 +182,50 @@ class HealthNoteRefusedSerializer(serializers.Serializer):
 
 
 class MedicineGivenSerializer(serializers.ModelSerializer):
+    """A giving as it stands. `corrected`: it replaces an earlier row, `corrects`; only then
+    `was_given` may be false, for one recorded by mistake."""
+
+    corrects = serializers.IntegerField(source="corrects_id", allow_null=True, max_value=MAX_ID)
+    corrected = serializers.BooleanField(read_only=True)
     by_name = serializers.CharField(source="by.account.display_name", read_only=True)
 
     class Meta:
         model = MedicineGiven
-        fields = ["on", "time", "note", "by_name"]
+        fields = ["id", "on", "time", "was_given", "note", "corrects", "corrected", "by_name"]
+        extra_kwargs = {"was_given": {"required": True}}
 
 
 class MedicineGivenRefusedSerializer(serializers.Serializer):
     """A field error of the body, or `constraint`: `medicinegiven_` and `not_withdrawn`,
     `not_in_the_future`, `open_for_7_days`, `in_the_period`, `student_in_class`,
-    `child_is_present`, `guardian_is_linked`, `once_per_request_day`."""
+    `child_is_present`, `guardian_is_linked`, `first_is_given`, `once_per_request_day`; of a
+    correction `corrects_the_requests`, `corrected_once`."""
 
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
 
 
-REQUEST_FIELDS = ["id", "from_on", "to_on", "medicine", "dose", "when_to_give", "status"]
+REQUEST_FIELDS = [
+    "id",
+    "from_on",
+    "to_on",
+    "medicine",
+    "dose",
+    "when_to_give",
+    "status",
+    "withdrawn_at",
+    "in_force",
+]
 
 
 class DayMedicineSerializer(serializers.ModelSerializer):
     """A request on one day. `in_force`: not withdrawn, and its sender is still a Guardian of the
-    child that day; else it is not given. `given`: that day (null: not yet)."""
+    child that day; else it is not given. `given`: recorded for that day at first or now, for a
+    correction may have moved it to another (empty: not yet)."""
 
     student_name = serializers.CharField(source="student.full_name")
     guardian_name = serializers.CharField(source="guardian.account.display_name")
     in_force = serializers.BooleanField()
-    given = MedicineGivenSerializer(allow_null=True)
+    given = MedicineGivenSerializer(many=True)
 
     class Meta:
         model = MedicineRequest
@@ -212,7 +234,6 @@ class DayMedicineSerializer(serializers.ModelSerializer):
             "student",
             "student_name",
             "guardian_name",
-            "in_force",
             "given",
         ]
 
@@ -231,9 +252,11 @@ class ChildMonthSerializer(serializers.Serializer):
 
 
 class ChildMedicineSerializer(serializers.ModelSerializer):
-    """A request for the child, without which Guardian sent it, and each time it was given."""
+    """A request for the child, without which Guardian sent it, and each time it was given.
+    `in_force`: not withdrawn, and its sender is still a Guardian of the child today."""
 
-    given = MedicineGivenSerializer(source="medicinegiven_set", many=True, read_only=True)
+    in_force = serializers.BooleanField(read_only=True)
+    given = MedicineGivenSerializer(source="givings", many=True, read_only=True)
 
     class Meta:
         model = MedicineRequest

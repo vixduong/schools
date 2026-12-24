@@ -1,10 +1,12 @@
 from datetime import timedelta
 
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import RangeOperators
 from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 
-from schools.models import TenantModel
+from schools.models import TenantModel, _daterange
 
 
 class DayAttendance(TenantModel):
@@ -222,23 +224,23 @@ class MedicineRequest(TenantModel):
     dose = models.CharField(max_length=150)
     when_to_give = models.CharField(max_length=200)
     status = models.CharField(max_length=10, choices=Status, default=Status.OPEN)
+    withdrawn_at = models.DateTimeField(null=True, editable=False)  # set by the trigger
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["school", "id"], name="medicinerequest_school_id_key"),
-            # Sent twice by one tap too many, it would be given twice.
-            models.UniqueConstraint(
-                fields=[
-                    "school",
-                    "student",
-                    "from_on",
-                    "to_on",
-                    "medicine",
-                    "dose",
-                    "when_to_give",
+            # The same words open twice for one day would be given twice.
+            ExclusionConstraint(
+                name="medicinerequest_not_sent_twice",
+                expressions=[
+                    ("school", RangeOperators.EQUAL),
+                    ("student", RangeOperators.EQUAL),
+                    ("medicine", RangeOperators.EQUAL),
+                    ("dose", RangeOperators.EQUAL),
+                    ("when_to_give", RangeOperators.EQUAL),
+                    (_daterange("from_on", "to_on"), RangeOperators.OVERLAPS),
                 ],
                 condition=Q(status="open"),
-                name="medicinerequest_not_sent_twice",
             ),
             models.CheckConstraint(
                 condition=Q(status__in=["open", "withdrawn"]),
@@ -262,26 +264,56 @@ class MedicineRequest(TenantModel):
     def __str__(self):
         return f"{self.student_id} {self.from_on}"
 
+    def givings(self, on=None):
+        """The givings as they stand: of each, the last row that corrects it. With a day, those
+        recorded for it at first or now."""
+        rows = sorted(self.medicinegiven_set.all(), key=lambda row: row.pk)
+        correction = {row.corrects_id: row for row in rows}
+        found = []
+        for first in rows:
+            if first.corrects_id is None:
+                last = first
+                while last.pk in correction:
+                    last = correction[last.pk]
+                if on in (None, first.on, last.on):
+                    found.append(last)
+        return sorted(found, key=lambda row: (row.on, row.pk))
+
 
 class MedicineGiven(TenantModel):
     """Who gave the medicine of a request, on which day and when: once a day (one given twice a day
-    is two requests). Only ever added."""
+    is two requests). Only ever added: a correction is a new row naming the one it corrects, once,
+    and may say that it was not given (trigger `medicinegiven_rules`). The last one counts."""
 
     request = models.ForeignKey(MedicineRequest, on_delete=models.PROTECT, db_constraint=False)
     on = models.DateField()
     time = models.TimeField()
+    was_given = models.BooleanField(default=True)  # false only in a correction
     note = models.CharField(max_length=500, blank=True, default="")
+    corrects = models.ForeignKey(
+        "self", on_delete=models.PROTECT, db_constraint=False, null=True, related_name="+"
+    )
     by = models.ForeignKey(
         "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
     )
+    at = models.DateTimeField(default=timezone.now)  # when it was recorded
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["school", "id"], name="medicinegiven_school_id_key"),
             models.UniqueConstraint(
-                fields=["school", "request", "on"], name="medicinegiven_once_per_request_day"
+                fields=["school", "request", "on"],
+                condition=Q(corrects__isnull=True),
+                name="medicinegiven_once_per_request_day",
+            ),
+            models.UniqueConstraint(
+                fields=["school", "corrects"], name="medicinegiven_corrected_once"
             ),
         ]
 
     def __str__(self):
         return f"{self.request_id} {self.on}"
+
+    @property
+    def corrected(self):
+        return self.corrects_id is not None

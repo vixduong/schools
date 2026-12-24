@@ -25,6 +25,14 @@ def _as_app_role(as_app_role):
     """Every test here runs as the NOBYPASSRLS app role."""
 
 
+def soon():
+    """An hour of today just after now, which a phone's clock may show."""
+    later = timezone.localtime() + timedelta(minutes=2)
+    if later.date() != TODAY:
+        pytest.skip("no later hour is left in this day")
+    return later.time().replace(microsecond=0)
+
+
 def lead(school, email, klass):
     """A homeroom teacher of the class, in force since a month."""
     account = make_account(email, display_name=email)

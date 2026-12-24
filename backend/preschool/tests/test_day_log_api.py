@@ -251,6 +251,19 @@ def test_a_change_after_the_sending_is_a_correction_the_family_is_told_of(
         assert DayLogCorrection.objects.count() == 2
 
 
+def test_a_blank_log_is_not_shown_to_the_family_until_it_is_corrected(family, log, send, days):
+    co1, mother = sign_in(A, CO1), sign_in(A, MOTHER)
+    draft = ok(log(co1, {"bong": GOOD}))
+    ok(log(co1, {"bong": BLANK}, seen=draft))
+    sent = ok(send(co1))
+    assert ok(days(mother))["days"] == []
+    awake = {**BLANK, "sleep_minutes": 0}
+    seen = ok(log(co1, {"bong": awake}, seen=sent))
+    assert values_of(today_of(ok(days(mother)))["log"]) == awake
+    ok(log(co1, {"bong": BLANK}, seen=seen))
+    assert today_of(ok(days(mother)))["log"]["corrected"] is True  # taken back
+
+
 def test_a_log_follows_a_child_whose_class_changed_since(schools, family, log, send, days):
     """Bông's log is a draft in Mầm, then a move to Chồi from today is recorded."""
     co1, co3, mother = sign_in(A, CO1), sign_in(A, CO3), sign_in(A, MOTHER)
@@ -392,6 +405,7 @@ def test_a_health_note_shows_at_once_and_is_corrected_by_another(family, log, no
         "time": "00:00:00",
         "text": "Sốt 38 độ",
         "corrects": None,
+        "corrected": False,
         "by_name": CO1,
     }
     ok(log(co1, {"bong": GOOD}))  # a draft: the note does not wait for it, nor give it away
@@ -402,12 +416,27 @@ def test_a_health_note_shows_at_once_and_is_corrected_by_another(family, log, no
         note(co1, text="Sốt 39 độ", corrects=first["id"]),
         {"constraint": ["healthnote_corrected_once"]},
     )
-    assert today_of(ok(days(mother)))["health_notes"] == [first, second]
+    both = [{**first, "corrected": True}, second]
+    assert today_of(ok(days(mother)))["health_notes"] == both
+    assert ok(log(co2))["students"][0]["health_notes"] == both
+    refused = note(co1, corrects=2**63)
+    assert (refused.status_code, list(refused.json())) == (400, ["corrects"])
     # By the principal board too, never naming another child's note.
     ok(note(sign_in(A, BOARD), text="Đã gọi mẹ"), 201)
     refusal(
         note(co1, "dau", corrects=first["id"]), {"constraint": ["healthnote_corrects_the_childs"]}
     )
+
+
+def test_a_health_note_corrected_on_another_day_says_so_on_its_own(family, log, note, days):
+    co1, mother, yesterday = sign_in(A, CO1), sign_in(A, MOTHER), TODAY - DAY
+    first = ok(note(co1, on=str(yesterday)), 201)
+    ok(note(co1, corrects=first["id"]), 201)
+    corrected = [{**first, "corrected": True}]
+    assert ok(log(co1, on=yesterday))["students"][0]["health_notes"] == corrected
+    month = ok(days(mother, month=f"{yesterday:%Y-%m}"))
+    [day] = [day for day in month["days"] if day["on"] == str(yesterday)]
+    assert day["health_notes"] == corrected
 
 
 NOTE_SQL = """INSERT INTO preschool_healthnote
@@ -522,8 +551,9 @@ def test_a_month_is_asked_for_and_a_bad_one_is_refused(family, note, days):
     before = f"{TODAY - 7 * DAY:%Y-%m}"
     assert [day["on"] for day in ok(days(mother, month=before))["days"]] == [str(TODAY - 7 * DAY)]
     assert ok(days(mother, month="2019-02")) == {"month": "2019-02", "days": []}
-    for bad in ("2026", "2026-13", "nay", "2026-01-05"):
-        assert list(days(mother, month=bad).json()) == ["month"], bad
+    for bad in ("2026", "2026-13", "nay", "2026-01-05", "9999-12"):
+        refused = days(mother, month=bad)
+        assert (refused.status_code, list(refused.json())) == (400, ["month"]), bad
 
 
 def test_no_text_or_value_reaches_the_audit_log_a_notice_a_log_line_or_a_refused_statement(
@@ -559,6 +589,8 @@ def test_no_text_or_value_reaches_the_audit_log_a_notice_a_log_line_or_a_refused
     for event in events:
         assert not {*BLANK, "text"} & set(event.details), event.details
         assert SECRET not in json.dumps(event.details, ensure_ascii=False)
+        if event.target_table == "preschool_healthnote":
+            assert "student_id" not in event.details
     assert mail.outbox == []
     assert not [r for r in caplog.records if SECRET in JsonFormatter().format(r)]
 

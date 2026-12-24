@@ -9,6 +9,7 @@ from django.db import IntegrityError, ProgrammingError, connection
 from django.utils import timezone
 
 from preschool.models import (
+    DayAttendance,
     DayLog,
     DayLogCorrection,
     DayLogRelease,
@@ -20,7 +21,7 @@ from schools.models import GuardianLink, SchoolYear
 from tenancy.rls import school_scope
 from testing import owner_role
 
-from .conftest import DAY, TODAY
+from .conftest import DAY, TODAY, soon
 
 MORNING = time(0, 0)  # of today, always past
 MODELS = (DayLog, DayLogCorrection, DayLogRelease, HealthNote, MedicineRequest, MedicineGiven)
@@ -45,7 +46,7 @@ def add(schools, family):
 
         def note(self, student, on, at=MORNING, **fields):
             return HealthNote.objects.create(
-                student=f[student], on=on, time=at, text="Sốt nhẹ", **by, **fields
+                student=f[student], on=on, time=at, **by, **{"text": "Sốt nhẹ", **fields}
             )
 
         def request(self, student="bong", first=TODAY, last=None, who="guardian", **fields):
@@ -59,8 +60,8 @@ def add(schools, family):
                 **{**words, **fields},
             )
 
-        def given(self, request, on=TODAY, at=MORNING):
-            return MedicineGiven.objects.create(request=request, on=on, time=at, **by)
+        def given(self, request, on=TODAY, at=MORNING, **fields):
+            return MedicineGiven.objects.create(request=request, on=on, time=at, **by, **fields)
 
     return Add()
 
@@ -120,12 +121,12 @@ def test_nothing_happened_at_an_hour_that_has_not_come(add, in_a, refused):
     refused("healthnote_not_in_the_future", lambda: add.note("bong", TODAY, later.time()))
     request = in_a(add.request)
     refused("medicinegiven_not_in_the_future", lambda: add.given(request, at=later.time()))
-    soon = timezone.localtime() + timedelta(minutes=2)
-    if soon.date() == TODAY:
-        in_a(lambda: add.note("bong", TODAY, soon.time()))
+    in_a(lambda: add.note("bong", TODAY, soon()))
 
 
-def test_a_log_has_known_values(add, refused):
+def test_a_log_and_its_correction_have_known_values(add, in_a, refused):
+    sent = in_a(lambda: add.log("dau", TODAY))
+    in_a(lambda: add.release(TODAY))
     for field, value, rule in (
         ("meal", "half", "meal_is_known"),
         ("sleep_minutes", 301, "sleep_at_most_300_minutes"),
@@ -133,6 +134,7 @@ def test_a_log_has_known_values(add, refused):
         ("mood", "sad", "mood_is_known"),
     ):
         refused(f"daylog_{rule}", lambda f=field, v=value: add.log("bong", TODAY, **{f: v}))
+        refused(f"daylogcorrection_{rule}", lambda f=field, v=value: add.correction(sent, **{f: v}))
 
 
 def test_a_child_has_one_log_a_day_and_a_class_is_sent_once(add, in_a, refused):
@@ -164,6 +166,7 @@ def test_a_log_older_than_7_days_no_longer_changes(add, in_a, refused, without_r
 
 
 def test_a_health_note_is_corrected_once_by_a_note_of_the_same_child(add, in_a, refused):
+    refused("healthnote_text_not_blank", lambda: add.note("bong", TODAY, text=" "))
     first = in_a(lambda: add.note("bong", TODAY))
     refused("healthnote_corrects_the_childs", lambda: add.note("dau", TODAY, corrects=first))
     second = in_a(lambda: add.note("bong", TODAY, corrects=first))
@@ -181,6 +184,8 @@ def test_a_medicine_request_is_from_today_for_14_days_by_a_guardian_of_the_child
         refused("medicinerequest_guardian_is_linked", lambda w=who: add.request(who=w))
     refused("medicinerequest_words_not_blank", lambda: add.request(dose="  "))
     refused("medicinerequest_sent_open", lambda: add.request(status="withdrawn"))
+    refused("medicinerequest_sent_open", lambda: add.request(withdrawn_at=timezone.now()))
+    refused("medicinerequest_student_in_class", lambda: add.request("ech"))
     in_a(
         lambda: GuardianLink.objects.create(
             school=family["an"].school,
@@ -192,7 +197,21 @@ def test_a_medicine_request_is_from_today_for_14_days_by_a_guardian_of_the_child
     )
     refused("medicinerequest_preschool_class", lambda: add.request("an"))
     in_a(lambda: add.request(last=TODAY + 13 * DAY))
-    refused("medicinerequest_not_sent_twice", lambda: add.request(last=TODAY + 13 * DAY))
+    in_a(lambda: SchoolYear.objects.filter(pk=family["year"].pk).update(ends_on=TODAY - DAY))
+    refused("medicinerequest_inside_school_year", lambda: add.request("cun", who="other"))
+
+
+def test_the_same_medicine_is_open_once_for_a_day(add, in_a, refused):
+    asked = in_a(lambda: add.request(last=TODAY + 2 * DAY))
+    for first, last in ((TODAY, TODAY + 2 * DAY), (TODAY, TODAY + 4 * DAY), (TODAY + 2 * DAY,) * 2):
+        refused(
+            "medicinerequest_not_sent_twice",
+            lambda f=first, t=last: add.request(first=f, last=t, who="father"),
+        )
+    in_a(lambda: add.request(dose="10 ml"))
+    in_a(lambda: add.request(first=TODAY + 3 * DAY))
+    in_a(lambda: MedicineRequest.objects.filter(pk=asked.pk).update(status="withdrawn"))
+    in_a(lambda: add.request(last=TODAY + 2 * DAY))
 
 
 def test_medicine_is_given_once_a_day_in_the_period_to_a_child_who_is_present(
@@ -202,6 +221,10 @@ def test_medicine_is_given_once_a_day_in_the_period_to_a_child_who_is_present(
         asked = in_a(lambda: add.request(first=TODAY - 2 * DAY, last=TODAY))
         absent = in_a(lambda: add.request("cun", who="other"))
         untaken = in_a(lambda: add.request("cun", first=TODAY - DAY, who="other"))
+        old = in_a(lambda: add.request(first=TODAY - 8 * DAY, dose="1"))
+        before = in_a(lambda: add.request("dau", first=TODAY - 4 * DAY))
+    refused("medicinegiven_open_for_7_days", lambda: add.given(old, TODAY - 8 * DAY))
+    refused("medicinegiven_student_in_class", lambda: add.given(before, TODAY - 4 * DAY))
     refused("medicinegiven_in_the_period", lambda: add.given(asked, TODAY - 3 * DAY))
     refused("medicinegiven_not_in_the_future", lambda: add.given(asked, TODAY + DAY))
     refused("medicinegiven_child_is_present", lambda: add.given(absent))
@@ -210,13 +233,52 @@ def test_medicine_is_given_once_a_day_in_the_period_to_a_child_who_is_present(
     refused("medicinegiven_once_per_request_day", lambda: add.given(asked, at=time(0, 1)))
 
 
+def test_a_giving_is_corrected_once_by_another_of_the_same_request(
+    add, in_a, refused, without_rules
+):
+    with without_rules("medicinerequest"):
+        asked = in_a(lambda: add.request(first=TODAY - DAY, last=TODAY))
+    other = in_a(lambda: add.request(dose="1"))
+    refused("medicinegiven_first_is_given", lambda: add.given(asked, was_given=False))
+    first, elsewhere = in_a(lambda: (add.given(asked), add.given(other)))
+    refused("medicinegiven_corrects_the_requests", lambda: add.given(asked, corrects=elsewhere))
+    moved = in_a(lambda: add.given(asked, TODAY - DAY, corrects=first))
+    refused("medicinegiven_corrected_once", lambda: add.given(asked, corrects=first))
+    for on in (TODAY - DAY, TODAY):  # where it went, and where it is corrected instead
+        refused("medicinegiven_once_per_request_day", lambda d=on: add.given(asked, d))
+    in_a(lambda: add.given(asked, was_given=False, corrects=moved))
+    in_a(lambda: add.given(asked, TODAY - DAY))
+
+
+def test_a_correction_keeps_the_day_and_the_time_and_asks_nothing_else(
+    add, in_a, refused, family, without_rules
+):
+    with without_rules("medicinerequest"):
+        asked = in_a(lambda: add.request(first=TODAY - 8 * DAY, last=TODAY))
+    todays = in_a(lambda: add.request(dose="1"))
+    first, second = in_a(lambda: (add.given(asked), add.given(todays)))
+    for on, rule in ((TODAY + DAY, "not_in_the_future"), (TODAY - 8 * DAY, "open_for_7_days")):
+        refused(f"medicinegiven_{rule}", lambda d=on: add.given(asked, d, corrects=first))
+    refused("medicinegiven_in_the_period", lambda: add.given(todays, TODAY - DAY, corrects=second))
+    in_a(
+        lambda: (
+            DayAttendance.objects.filter(student=family["bong"]).update(status="absent_excused"),
+            GuardianLink.objects.filter(student=family["bong"]).update(valid_to=TODAY - 9 * DAY),
+            MedicineRequest.objects.filter(pk=asked.pk).update(status="withdrawn"),
+        )
+    )
+    in_a(lambda: add.given(asked, at=soon(), corrects=first))
+
+
 def test_no_medicine_after_a_withdrawal_or_once_the_senders_link_has_ended(
     add, in_a, refused, family
 ):
     asked = in_a(add.request)
     fathers = in_a(lambda: add.request(who="father", when_to_give="sau giấc ngủ"))
     in_a(lambda: MedicineRequest.objects.filter(pk=asked.pk).update(status="withdrawn"))
-    refused("medicinegiven_not_withdrawn", lambda: add.given(asked))
+    assert in_a(lambda: MedicineRequest.objects.get(pk=asked.pk).withdrawn_at)
+    refused("medicinegiven_not_withdrawn", lambda: add.given(asked, at=soon()))
+    in_a(lambda: add.given(asked))  # before it
     refused(
         "medicinerequest_withdrawn_for_good",
         lambda: MedicineRequest.objects.filter(pk=asked.pk).update(status="open"),
@@ -237,10 +299,12 @@ def test_what_a_family_relies_on_is_only_added(add, in_a, schools):
         (correction, {"note": "x"}),
         (note, {"text": "x"}),
         (given, {"note": "x"}),
+        (given, {"was_given": False}),
         (request, {"medicine": "x"}),
         (request, {"dose": "x"}),
         (request, {"when_to_give": "x"}),
         (request, {"to_on": TODAY}),
+        (request, {"withdrawn_at": timezone.now()}),
     ]
     for row, change in changes:
         found = type(row).objects.filter(pk=row.pk)
@@ -268,7 +332,8 @@ def test_another_school_sees_none_of_it(schools, add, in_a):
 
 
 def test_going_back_stops_before_the_logs_are_dropped(add, in_a):
-    note = in_a(lambda: add.note("bong", TODAY))
+    note, given = in_a(lambda: (add.note("bong", TODAY), add.given(add.request())))
+    in_a(lambda: add.given(given.request, corrects=given))
     with owner_role():
         try:
             with pytest.raises(IntegrityError, match="grade_number_in_1_to_12"):
@@ -276,3 +341,4 @@ def test_going_back_stops_before_the_logs_are_dropped(add, in_a):
         finally:
             call_command("migrate", verbosity=0)
     assert in_a(lambda: HealthNote.objects.filter(pk=note.pk).exists())
+    assert in_a(lambda: MedicineGiven.objects.filter(corrects=given).exists())

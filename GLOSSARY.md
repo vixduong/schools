@@ -83,7 +83,7 @@ What happened to a Preschool child's health on a day, at a time, seen by the Gua
 _Avoid_: Incident, medical record
 
 **Medicine request**:
-A Guardian's request that the School give a child one medicine once a day, over at most 14 days, in the Guardian's words. Its words never change: a mistake is withdrawn and sent again. Each giving is recorded with who gave it and when.
+A Guardian's request that the School give a child one medicine once a day, over at most 14 days, in the Guardian's words. Its words never change: a mistake is withdrawn and sent again. Each giving is recorded with who gave it and when; one recorded by mistake is corrected by a new one.
 _Avoid_: Prescription, medicine order
 
 ### Assessment

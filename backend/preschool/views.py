@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.db import connection
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -201,6 +201,14 @@ def sent_classes(logs, on):
     return set(held.filter(on=on).values_list("school_class_id", flat=True))
 
 
+def notes_shown(notes):
+    """In the order of the day, each with whether a later note, of any day, corrects it."""
+    later = HealthNote.objects.filter(corrects=OuterRef("pk"))
+    return (
+        notes.annotate(corrected=Exists(later)).select_related("by__account").order_by("time", "id")
+    )
+
+
 class DayLogView(ClassDayView):
     """The daily log of a Preschool class: GET its children that day (and anyone with a log in it
     who has left the class since) with their attendance, log and health notes of the day; PUT the
@@ -226,11 +234,7 @@ class DayLogView(ClassDayView):
         notes = {pk: [] for pk in ids}
         # A child who has left the class since is another's: their health is not read here.
         readable = visible_students(actor, "child_health.view").filter(pk__in=ids)
-        for note in (
-            HealthNote.objects.filter(student__in=readable, on=on)
-            .select_related("by__account")
-            .order_by("time", "id")
-        ):
+        for note in notes_shown(HealthNote.objects.filter(student__in=readable, on=on)):
             notes[note.student_id].append(note)
         if any(notes.values()):
             audit.record("child_health.view", klass, {"on": on})
@@ -396,12 +400,33 @@ class HealthNotesView(GenericAPIView):
             created = HealthNote.objects.create(
                 school=request.school, student=child, by=request.membership, **note
             )
+        created.corrected = False
         return Response(self.get_serializer(created).data, status=status.HTTP_201_CREATED)
+
+
+def sender_is_linked(on):
+    """Of a medicine request: who sent it is a Guardian of the child on that day."""
+    return Exists(
+        GuardianLink.objects.filter(
+            Q(valid_to__isnull=True) | Q(valid_to__gte=on),
+            membership=OuterRef("guardian"),
+            student=OuterRef("student"),
+            valid_from__lte=on,
+        )
+    )
+
+
+def requests_on(requests, on):
+    """With what `givings` reads and `in_force`: whether the request holds on that day."""
+    given = MedicineGiven.objects.select_related("by__account")
+    return requests.annotate(
+        in_force=Q(sender_is_linked(on), status=MedicineRequest.Status.OPEN)
+    ).prefetch_related(Prefetch("medicinegiven_set", given))
 
 
 class DayMedicineView(ClassDayView):
     """The medicine Guardians ask to be given to the class's children on the day, with who gave it
-    and when; one withdrawn since only when it was given that day."""
+    and when; one withdrawn before that day only when it was given."""
 
     permission_classes = [HasMembership, Can("child_health.view", class_in_url)]
     serializer_class = serializers.DayMedicineSerializer
@@ -417,35 +442,28 @@ class DayMedicineView(ClassDayView):
         in_class = Enrollment.objects.in_force(on).filter(school_class=klass).values("student")
         # A child who has left the class since is another's.
         children = visible_students(Actor.of(request), "child_health.view").filter(pk__in=in_class)
-        given = {
-            row.request_id: row
-            for row in MedicineGiven.objects.filter(
-                on=on, request__student__in=children
-            ).select_related("by__account")
-        }
-        link = GuardianLink.objects.filter(
-            Q(valid_to__isnull=True) | Q(valid_to__gte=on),
-            membership=OuterRef("guardian"),
-            student=OuterRef("student"),
-            valid_from__lte=on,
+        of_day = MedicineRequest.objects.filter(
+            student__in=children, from_on__lte=on, to_on__gte=on
         )
-        open_ = Q(status=MedicineRequest.Status.OPEN, from_on__lte=on, to_on__gte=on)
-        requests = list(
-            MedicineRequest.objects.filter(open_ | Q(pk__in=given), student__in=children)
-            .annotate(linked=Exists(link))
+        requests = []
+        for asked in (
+            requests_on(of_day, on)
             .select_related("student", "guardian__account")
             .order_by("student__full_name", "student_id", "id")
-        )
-        for asked in requests:
-            asked.given = given.get(asked.pk)
-            asked.in_force = asked.status == MedicineRequest.Status.OPEN and asked.linked
+        ):
+            asked.given = asked.givings(on)
+            withdrawn = asked.withdrawn_at and timezone.localdate(asked.withdrawn_at)
+            # Withdrawn that day or later, what was given before it can still be recorded.
+            if asked.given or withdrawn is None or withdrawn >= on:
+                requests.append(asked)
         if requests:
             audit.record("child_health.view", klass, {"on": on})
         return Response(self.get_serializer(requests, many=True).data)
 
 
 class MedicineGivenView(GenericAPIView):
-    """Records that the medicine of a request was given, on a day of its period, by the member."""
+    """Records that the medicine of a request was given, on a day of its period, by the member. One
+    with `corrects` puts right an earlier giving of the request, once, and may say it was not."""
 
     permission_classes = [
         HasMembership,
@@ -470,7 +488,15 @@ class MedicineGivenView(GenericAPIView):
         with database_rules():
             # Two givings take turns, and so do one and a withdrawal.
             asked = MedicineRequest.objects.select_for_update(no_key=True).get(pk=pk)
-            ask_first("medicine_given_refusal", asked.school_id, pk, given["on"], given["time"])
+            ask_first(
+                "medicine_given_refusal",
+                asked.school_id,
+                pk,
+                given["on"],
+                given["time"],
+                given["was_given"],
+                given["corrects_id"],
+            )
             created = MedicineGiven.objects.create(
                 school=request.school, request=asked, by=request.membership, **given
             )

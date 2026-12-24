@@ -1123,7 +1123,8 @@ export interface paths {
         };
         /**
          * @description The days of a month the School wrote something of, latest first: the child's log once the
-         *     class's day is sent, as it stands now, and the health notes at once.
+         *     class's day is sent, as it stands now, and the health notes at once. A log sent blank says
+         *     nothing and is left out.
          */
         get: operations["portal_children_days_retrieve"];
         put?: never;
@@ -1420,7 +1421,7 @@ export interface paths {
         };
         /**
          * @description The medicine Guardians ask to be given to the class's children on the day, with who gave it
-         *     and when; one withdrawn since only when it was given that day.
+         *     and when; one withdrawn before that day only when it was given.
          */
         get: operations["preschool_classes_days_medicine_list"];
         put?: never;
@@ -1440,7 +1441,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Records that the medicine of a request was given, on a day of its period, by the member. */
+        /**
+         * @description Records that the medicine of a request was given, on a day of its period, by the member. One
+         *     with `corrects` puts right an earlier giving of the request, once, and may say it was not.
+         */
         post: operations["preschool_medicine_given_create"];
         delete?: never;
         options?: never;
@@ -4792,7 +4796,10 @@ export interface components {
             class_name: string;
             columns: components["schemas"]["ReleasedCell"][];
         };
-        /** @description A request for the child, without which Guardian sent it, and each time it was given. */
+        /**
+         * @description A request for the child, without which Guardian sent it, and each time it was given.
+         *     `in_force`: not withdrawn, and its sender is still a Guardian of the child today.
+         */
         ChildMedicine: {
             readonly id: number;
             /** Format: date */
@@ -4803,6 +4810,9 @@ export interface components {
             dose: string;
             when_to_give: string;
             readonly status: components["schemas"]["MedicineRequestStatusEnum"];
+            /** Format: date-time */
+            readonly withdrawn_at: string | null;
+            readonly in_force: boolean;
             readonly given: components["schemas"]["MedicineGiven"][];
         };
         ChildMonth: {
@@ -5319,7 +5329,8 @@ export interface components {
         };
         /**
          * @description A request on one day. `in_force`: not withdrawn, and its sender is still a Guardian of the
-         *     child that day; else it is not given. `given`: that day (null: not yet).
+         *     child that day; else it is not given. `given`: recorded for that day at first or now, for a
+         *     correction may have moved it to another (empty: not yet).
          */
         DayMedicine: {
             readonly id: number;
@@ -5331,11 +5342,13 @@ export interface components {
             dose: string;
             when_to_give: string;
             status?: components["schemas"]["MedicineRequestStatusEnum"];
+            /** Format: date-time */
+            readonly withdrawn_at: string | null;
+            in_force: boolean;
             student: number;
             student_name: string;
             guardian_name: string;
-            in_force: boolean;
-            given: components["schemas"]["MedicineGiven"] | null;
+            given: components["schemas"]["MedicineGiven"][];
         };
         DayMisfit: {
             missing: number[];
@@ -5641,6 +5654,7 @@ export interface components {
             /** @default false */
             unanswered_ok: boolean;
         };
+        /** @description `corrected`: a later note, which may be of another day, corrects this one. */
         HealthNote: {
             readonly id: number;
             /** Format: date */
@@ -5648,7 +5662,9 @@ export interface components {
             /** Format: time */
             time: string;
             text: string;
+            /** Format: int64 */
             corrects: number | null;
+            readonly corrected: boolean;
             readonly by_name: string;
         };
         /**
@@ -6168,18 +6184,28 @@ export interface components {
          * @enum {string}
          */
         MealEnum: "all" | "most" | "some" | "none";
+        /**
+         * @description A giving as it stands. `corrected`: it replaces an earlier row, `corrects`; only then
+         *     `was_given` may be false, for one recorded by mistake.
+         */
         MedicineGiven: {
+            readonly id: number;
             /** Format: date */
             on: string;
             /** Format: time */
             time: string;
+            was_given: boolean;
             note?: string;
+            /** Format: int64 */
+            corrects: number | null;
+            readonly corrected: boolean;
             readonly by_name: string;
         };
         /**
          * @description A field error of the body, or `constraint`: `medicinegiven_` and `not_withdrawn`,
          *     `not_in_the_future`, `open_for_7_days`, `in_the_period`, `student_in_class`,
-         *     `child_is_present`, `guardian_is_linked`, `once_per_request_day`.
+         *     `child_is_present`, `guardian_is_linked`, `first_is_given`, `once_per_request_day`; of a
+         *     correction `corrects_the_requests`, `corrected_once`.
          */
         MedicineGivenRefused: {
             constraint?: string[];
