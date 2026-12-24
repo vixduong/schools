@@ -1,3 +1,5 @@
+import { BLOCK_ATTRIBUTES, isBlock, isKnownBlock, storedUrl } from "@/lib/blocks";
+
 /** Rich content as the server keeps it (`backend/content/schema.py`, ADR 0005): JSON of listed nodes
  * and marks, never HTML. */
 export type ContentNode = {
@@ -16,7 +18,7 @@ export const MAX_LINK_LENGTH = 2000;
 export type Profile = "question" | "lesson";
 
 /** Every node, with the attributes it must have. */
-const NODES: Record<string, Record<string, "string" | "number">> = {
+const NODES: Record<string, Record<string, string>> = {
   doc: {},
   paragraph: {},
   text: {},
@@ -33,6 +35,7 @@ const NODES: Record<string, Record<string, "string" | "number">> = {
   image: { id: "number", alt: "string" },
   heading: { level: "number" },
   callout: { tone: "string" },
+  ...BLOCK_ATTRIBUTES,
 };
 const MARKS = new Set(["bold", "italic", "underline", "subscript", "superscript"]);
 
@@ -54,7 +57,7 @@ export function linkHost(href: unknown): string | undefined {
   return Number(port) > 65535 ? undefined : host;
 }
 
-export const imageUrl = (id: number) => `/api/content/images/${id}/`;
+export const imageUrl = (id: number) => storedUrl("images", id);
 
 export const blankDocument = (): ContentDocument => ({
   v: 1,
@@ -77,6 +80,7 @@ export function isKnown(node: ContentNode, profile: Profile = "question"): boole
     Object.entries(NODES[node.type] ?? {}).every(
       ([name, type]) => typeof node.attrs?.[name] === type,
     ) &&
+    (!isBlock(node.type) || isKnownBlock(node.type, node.attrs)) &&
     (node.marks ?? []).every(
       (mark) =>
         MARKS.has(mark.type) ||
@@ -86,12 +90,25 @@ export function isKnown(node: ContentNode, profile: Profile = "question"): boole
   );
 }
 
+/** A block's source with its keys in one order: the database gives them back in its own. */
+function ordered(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(ordered);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([key, inner]) => [key, ordered(inner)]),
+  );
+}
+
 /** With the listed attributes only, always in one order, so that two can be compared as text. */
 function cleaned({ type, text, attrs, marks, content }: ContentNode): ContentNode {
   const names = Object.keys(NODES[type] ?? {});
   return {
     type,
-    ...(names.length > 0 && { attrs: Object.fromEntries(names.map((n) => [n, attrs?.[n]])) }),
+    ...(names.length > 0 && {
+      attrs: Object.fromEntries(names.map((n) => [n, ordered(attrs?.[n])])),
+    }),
     ...(text !== undefined && { text }),
     ...(marks?.length && {
       marks: marks.map((mark) => ({
@@ -119,5 +136,6 @@ export function toDocument(root: ContentNode): ContentDocument {
 export const plainText = (node: ContentNode): string =>
   (node.text ?? String(node.attrs?.latex ?? "")) + (node.content ?? []).map(plainText).join(" ");
 
-export const isEmpty = (node: ContentNode): boolean =>
-  !plainText(node).trim() && !JSON.stringify(node).includes('"type":"image"');
+const hasPicture = ({ type, content }: ContentNode): boolean =>
+  type === "image" || isBlock(type) || (content ?? []).some(hasPicture);
+export const isEmpty = (node: ContentNode): boolean => !plainText(node).trim() && !hasPicture(node);

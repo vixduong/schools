@@ -12,6 +12,18 @@ export const FILE_REFUSED: Record<string, string> = {
   unsupported_type: "Tệp này không phải hình PNG, JPEG hoặc WebP, hoặc đã hỏng.",
 };
 
+export const MAX_MOLECULE_BYTES = 1024 * 1024;
+export const MOLECULE_REFUSED: Record<string, string> = {
+  required: "Chọn một tệp phân tử hoặc dán nội dung của tệp.",
+  too_large: "Tệp phân tử lớn hơn 1 MB. Chọn tệp nhỏ hơn.",
+  unsupported_type: "Đây không phải tệp PDB hoặc SDF, hoặc tệp đã hỏng.",
+};
+export const FIGURE_REFUSED: Record<string, string> = {
+  too_large: "Hình quá nặng nên không lưu được. Bớt hình vẽ rồi thử lại.",
+  too_complex: "Hình có quá nhiều nét nên không lưu được. Bớt hình vẽ rồi thử lại.",
+  empty: "Bảng chưa có gì. Thêm hình, trục hoặc lưới rồi thử lại.",
+};
+
 const NOT_CONTENT =
   "Phần này có nội dung không lưu được. Xóa phần vừa dán hoặc vừa thêm rồi lưu lại.";
 const TOO_LONG = "Nội dung quá dài. Bỏ bớt rồi lưu lại.";
@@ -22,6 +34,11 @@ const DOCUMENT: Record<string, string> = {
   bad_link:
     "Có liên kết không dùng được. Địa chỉ phải bắt đầu bằng https:// và không có khoảng trắng.",
   image_not_found: "Có hình không dùng được ở đây. Xóa hình rồi thêm lại bằng nút Hình ảnh.",
+  figure_not_found: "Có hình vẽ không dùng được ở đây. Xóa hình rồi thêm lại bằng nút Chèn hình.",
+  file_not_found: "Có phân tử 3D không dùng được ở đây. Xóa hình rồi thêm lại bằng nút Chèn hình.",
+  bad_text: "Chữ trên hình có ký tự không dùng được. Mở hình đó, sửa chữ rồi lưu lại.",
+  bad_expression: "Có đồ thị viết sai công thức hàm số. Mở hình đó, sửa công thức rồi lưu lại.",
+  too_many_elements: "Một hình có quá nhiều phần. Mở hình đó, bớt đi rồi lưu lại.",
   latex_command:
     "Công thức dùng lệnh không được phép (liên kết, hình hoặc tự đặt lệnh). Sửa công thức rồi lưu lại.",
   latex_too_long: "Một công thức dài hơn 2.000 ký tự. Tách thành nhiều công thức.",
@@ -41,13 +58,19 @@ function notABadRequest(status: number, body: unknown, generic: string): Error {
   return refusal(status, body, generic);
 }
 
-export function uploadFailure(status: number, body: unknown): Error {
+/** The refusal of an upload in `words` by its code, under `field` where the form has one for it. */
+export function uploadFailure(
+  status: number,
+  body: unknown,
+  refused: Record<string, string>,
+  field?: string,
+): Error {
   if (status !== 400) return notABadRequest(status, body, NO_UPLOAD);
   const [code = ""] = (body as { file?: string[] } | undefined)?.file ?? [];
-  const words = FILE_REFUSED[code];
-  return words
-    ? new FormFailure(undefined, { "image-file": words })
-    : new FormFailure(NO_UPLOAD, {});
+  const words = refused[code] ?? NO_UPLOAD;
+  return field && refused[code]
+    ? new FormFailure(undefined, { [field]: words })
+    : new FormFailure(words, {});
 }
 
 const NOT_SAVED = "Chưa lưu được câu hỏi. Kiểm tra lại rồi lưu lại.";

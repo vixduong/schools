@@ -5,6 +5,7 @@ import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table
 import { findWrapping } from "@tiptap/pm/transform";
 import StarterKit from "@tiptap/starter-kit";
 import { BAD_FORMULA, formulaBox, formulaHtml } from "@/components/content/formula";
+import { BLOCK_ATTRIBUTES, isKnownBlock, type Label, snapshotUrl } from "@/lib/blocks";
 import { imageUrl, isTone, linkHost, type Profile, type Tone, TONES } from "@/lib/content";
 
 /** A formula: its LaTeX, drawn by KaTeX. Copied out it is the LaTeX as text. */
@@ -60,6 +61,51 @@ const Image = Node.create({
   renderHTML: ({ node }) => ["img", { src: imageUrl(node.attrs.id), alt: node.attrs.alt }],
 });
 
+/** A subject block: its picture here, its source beside it so that it can be cut and pasted whole. */
+const subjectBlock = (name: string) =>
+  Node.create({
+    name,
+    group: "block",
+    atom: true,
+    draggable: true,
+    addAttributes: () =>
+      Object.fromEntries(
+        Object.keys(BLOCK_ATTRIBUTES[name] ?? {}).map((key) => [key, { rendered: false }]),
+      ),
+    parseHTML: () => [
+      {
+        tag: `figure[data-block="${name}"]`,
+        priority: 60, // before the picture in it
+        getAttrs: (element) => {
+          try {
+            const attrs = JSON.parse(element.getAttribute("data-attrs") ?? "");
+            return isKnownBlock(name, attrs) && attrs;
+          } catch {
+            return false;
+          }
+        },
+      },
+    ],
+    renderHTML: ({ node: { attrs } }) => {
+      const labels: Label[] = attrs.labels ?? [];
+      return [
+        "figure",
+        { "data-block": name, "data-attrs": JSON.stringify(attrs) },
+        [
+          "div",
+          { class: "block-picture" },
+          ["img", { src: snapshotUrl(name, attrs), alt: attrs.alt }],
+          ...labels.map(({ x, y }, i) => [
+            "span",
+            { class: "block-mark", style: `left:${x * 100}%;top:${y * 100}%` },
+            String(i + 1),
+          ]),
+        ],
+        ...(labels.length ? [["ol", {}, ...labels.map(({ text }) => ["li", {}, text])]] : []),
+      ];
+    },
+  });
+
 /** No cell is merged or sized: a table's plugin needs the three, so they are always the defaults. */
 const plainCell = {
   addAttributes: () => ({
@@ -90,6 +136,7 @@ const common = [
   formula("mathInline", false),
   formula("mathBlock", true),
   Image,
+  ...Object.keys(BLOCK_ATTRIBUTES).map(subjectBlock),
 ];
 
 /** A lesson's document: headings and callouts are of a group of their own, so that no list, cell or
@@ -240,6 +287,7 @@ export function pasted(
   for (const element of math) element.replaceChildren();
   const stays = (element: Element) =>
     OURS.test(element.getAttribute("src") ?? "") ||
+    !!element.closest("[data-block]") ||
     (profile === "lesson" &&
       (element.matches(`${HEADINGS}, ${CALLOUTS}`)
         ? !inside && !element.parentElement?.closest(`li, td, th, ${CALLOUTS}`)

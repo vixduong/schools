@@ -56,3 +56,17 @@ Answers read from a block; GeoGebra, Desmos, PhET; animations; editing someone e
 - **Uses per version: a table each** (`QuestionVersionFigure`, `QuestionVersionFile`, `LessonVersionFigure`, `LessonVersionFile`), so that each keeps a foreign key with the School. None is audited, as `ContentImage` and its tables.
 - **Who may upload**: `question.author`, as images. **Paths**: `/api/content/figures/` and `/api/content/files/`.
 - `content/schema.py`'s small checks moved to `content/checks.py`, which `blocks.py` and `expressions.py` use too.
+
+## Deviations (Part B)
+
+- **`molecule` (Ketcher) is stopped, as the plan asks: it needs a looser CSP.** Its chemistry is Indigo, compiled to WebAssembly. Under `script-src 'self'` Chrome refuses it ("WebAssembly.instantiate() … violates … script-src 'self'"): it needs `'wasm-unsafe-eval'`. No Ketcher package is in the app, and **Công thức cấu tạo** is not in the menu. A `molecule` node that is already stored is shown by its snapshot, kept as it is, and not opened or edited. Seen with ketcher-react and ketcher-standalone 3.21.0 (Apache-2.0); Indigo's wasm alone is 11.9 MB (7.6 MB without its drawing), and the packages take 387 MB in `node_modules`. To decide: whether `'wasm-unsafe-eval'` is allowed. **The app sends no CSP for its own pages yet**: the check was made with `script-src 'self'` set by hand.
+- **Libraries and sizes** (their own chunks, minified, then gzip): JSXGraph 1.14.4 (MIT or LGPL-3.0-or-later; used under MIT), 1,043 kB, 261 kB; 3Dmol.js 3.0.0 (BSD-3-Clause), 614 kB, 177 kB. Both are loaded by **Mở hình tương tác** or by a dialog of the editor, never by a page that shows a snapshot. Both hold an `eval` that is not reached: the built app ran both, and the dialogs, under `script-src 'self'` without it.
+- **The curve of a function is a JSXGraph `curve` with our closure**, not a `functiongraph`: that one passes its own `"x"` through JessieCode, which is `eval`.
+- **Beside the board's forms is its snapshot as it will be saved**, drawn again at each change, not a board to pull at: what is seen is what is stored. A board with a fault keeps the last right picture and says so.
+- **The snapshot of a board**: 640 px wide, on light paper in dark mode too, in the light tokens' colours written out, since a picture has no tokens. Its shape is that of the `box`, between 1:2 and 2:1; beyond that the two axes have different scales. Arrowheads are paths.
+- **Ids are made by the editor**, not typed: points A, B…, sliders a, b…. Points and sliders are put before what is made of them, and one that is in use is not removed.
+- **A question shows blocks only**: no **Mở hình tương tác** there, for a student or a teacher.
+- **The labels of an image** are numbers on the picture and a list under it, so that nothing is cut at 375. The plan has the words on the picture too.
+- **The editor of an option or a statement has no Chèn hình**: its line of tools has no room for a word. A block that is in one is shown and kept. A test's instructions have none either, as they take no image.
+- **A molecule is a file or pasted text**; its dialog has no preview. 3Dmol.js draws no ribbon from an SDF, and a style that draws nothing is said and not saved.
+- **A student's browser gets a block's source with the picture** (the function of a board, the head of a molecule file): the API sends the document whole, also during a test. The page shows none of it. Whether a test should send the snapshot and the description only is a decision for the backend.

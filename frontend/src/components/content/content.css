@@ -31,8 +31,52 @@
 .content .tableWrapper {
   overflow-x: auto;
 }
+/* A subject block. Its picture has a light ground of its own: it is drawn in dark ink. */
+.content figure {
+  display: grid;
+  gap: 0.5em;
+  justify-items: start;
+}
+.block-picture {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+[data-block="molecule"] .block-picture {
+  background: white;
+}
+/* The number of a label, on whatever the picture is there. */
+.block-mark {
+  position: absolute;
+  translate: -50% -50%;
+  min-width: 1.6em;
+  padding-inline: 0.3em;
+  border: 1.5px solid var(--color-accent-ink);
+  border-radius: 1em;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+}
+/* What a library draws in; it says none of this itself. */
+.block-live {
+  overflow: hidden;
+  background: #fefcf7;
+  border: 1px solid var(--color-muted);
+  border-radius: var(--radius-control);
+}
+.block-live text {
+  user-select: none;
+}
+.content .block-live [tabindex]:focus-visible {
+  outline: 2px solid #433889; /* the light mode's accent, as the ground is */
+  outline-offset: 3px;
+}
+
 /* On the keyboard's way while it scrolls: the ring inside, where the text's own box cuts none of it. */
-.content [tabindex="0"]:focus-visible {
+.content :is([tabindex="0"], figure button):focus-visible {
   outline-offset: -2px;
 }
 .content table {
