@@ -103,6 +103,26 @@ const LEFT_OUT: [selector: string, name: string][] = [
   ["s, strike, del", "chữ gạch ngang"],
 ];
 
+/** Blank cells where a merged one reached, so that the others keep their columns. */
+function splitMergedCells(table: HTMLTableElement) {
+  const rows = [...table.rows];
+  const blankLike = (cell: HTMLTableCellElement) =>
+    document.createElement(cell.localName) as HTMLTableCellElement;
+  // Across first: each blank reaches as far down as its cell, and down is then one column each.
+  for (const cell of rows.flatMap((row) => [...row.cells]))
+    for (let n = 1; n < cell.colSpan; n++) {
+      const blank = blankLike(cell);
+      blank.rowSpan = cell.rowSpan;
+      cell.after(blank);
+    }
+  rows.forEach((row, r) =>
+    [...row.cells].forEach((cell, column) => {
+      for (const below of rows.slice(r + 1, r + cell.rowSpan))
+        below.insertBefore(blankLike(cell), below.cells[column] ?? null);
+    }),
+  );
+}
+
 /** Pasted HTML as the editor may read it, and what of it the schema has no place for. Fonts and
  * colours are not named: every paste from Word has them. */
 export function pasted(html: string): { html: string; leftOut: string[] } {
@@ -115,5 +135,7 @@ export function pasted(html: string): { html: string; leftOut: string[] } {
       (element) => !OURS.test(element.getAttribute("src") ?? ""),
     ),
   ).map(([, name]) => name);
-  return { html: math.length ? body.innerHTML : html, leftOut };
+  const tables = body.querySelectorAll("table");
+  tables.forEach(splitMergedCells);
+  return { html: math.length || tables.length ? body.innerHTML : html, leftOut };
 }

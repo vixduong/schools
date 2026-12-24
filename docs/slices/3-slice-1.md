@@ -98,6 +98,6 @@ Tests, attempts and grading (slices 2 to 4); drag to resize, merged table cells,
 - **Subjects**: no endpoint names a teacher's subjects (`/api/setup/subjects/` needs `school.configure`). The names come from the member's gradebooks; the filter Môn adds the subjects of the questions on the first page, and all active ones for who may read them.
 - **Đã cất** is one more filter, so that an archived question can be found and taken back. Copy, archive and restore are buttons on the question's page.
 - **Not on the screen**: the search `q` and the earlier versions, which the Screen section does not name.
-- **Editor**: typing "1. " or "**" formats nothing. Tables get buttons to add and delete rows and columns. A paste is reduced to the schema and says what was left out: pictures, drawn formulas, links and headings; merged cells are split.
+- **Editor**: typing "1. " or "**" formats nothing. Tables get buttons to add and delete rows and columns. A paste is reduced to the schema and says what was left out: pictures, drawn formulas, links and headings; a merged cell is split, its text in the first cell and blank ones after it. A list from Word stays as lines with their bullets, since Word writes no list.
 - **A draft on the device** is restored or dropped before writing goes on.
 - **Formulas**: the box clips with `contain: paint`, since `overflow` would move an inline formula off its line. jsdom draws nothing, so this was checked in Chrome and has no test in the suite.

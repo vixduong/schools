@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ContentEditor } from "@/components/content/content-editor";
-import type { ContentDocument, ContentNode } from "@/lib/content";
+import { type ContentDocument, type ContentNode, plainText } from "@/lib/content";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -91,6 +91,21 @@ test("a paste from Word is reduced to the schema and says what was left out", ()
   expect(screen.getByRole("status")).toHaveTextContent(
     "Khi dán đã bỏ: hình, liên kết, cỡ chữ của đề mục. Thêm hình bằng nút Hình ảnh.",
   );
+});
+
+test("a pasted table with merged cells keeps every text in its own column", () => {
+  const { box, last } = open(documentOf({ type: "paragraph" }));
+  paste(
+    box,
+    '<table><tr><th rowspan="2">Chất</th><th colspan="2">Muối</th><th>Màu</th></tr>' +
+      "<tr><th>Tan</th><th>Không tan</th><th>Nền</th></tr></table>",
+  );
+  const table = last()?.content?.find((node) => node.type === "table");
+  expect(table?.content?.map((row) => row.content?.map((cell) => plainText(cell)))).toEqual([
+    ["Chất", "Muối", "", "Màu"],
+    ["", "Tan", "Không tan", "Nền"],
+  ]);
+  expect(screen.getByRole("status")).toHaveTextContent("ô gộp");
 });
 
 test("a paste that loses nothing says nothing, and a picture alone is said", () => {
