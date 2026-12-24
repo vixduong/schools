@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { later } from "./grading-fixtures";
-import { ME, type Reply, renderApp, stallReads } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -130,6 +130,21 @@ test("after a lost answer no state is claimed until it is read again", async () 
     expect(within(zalo).getByRole("status")).toHaveTextContent("Bạn đang đồng ý nhận tin."),
   );
   expect(within(zalo).getByRole("alert")).toBeInTheDocument();
+});
+
+test("when the network goes with the answer, the state before it is not claimed", async () => {
+  await open();
+  const zalo = await channel("Zalo");
+  goOffline();
+  fireEvent.click(within(zalo).getByRole("button", { name: "Đồng ý nhận tin Zalo" }));
+  expect(await within(zalo).findByRole("alert")).toHaveTextContent("chưa rõ đã đổi hay chưa");
+  // It may have been recorded: neither yes nor no.
+  await waitFor(() =>
+    expect(within(zalo).getByRole("status")).toHaveTextContent(
+      "Chưa xem lại được trạng thái. Tải lại trang để xem.",
+    ),
+  );
+  expect(zalo).not.toHaveTextContent("Bạn chưa đồng ý");
 });
 
 test("a refused yes says why", async () => {

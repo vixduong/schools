@@ -70,7 +70,7 @@ export function ChannelConsents() {
             key={consent.channel}
             consent={consent}
             agrees={agrees}
-            unread={consents.isError}
+            unread={consents.isError || consents.isPaused}
           />
         ))}
       </ul>
@@ -85,7 +85,7 @@ function Consent({
 }: {
   consent: ChannelConsent;
   agrees: boolean;
-  unread: boolean; // the last read failed
+  unread: boolean; // the last read failed, or waits for the network
 }) {
   const queryClient = useQueryClient();
   const { queryKey } = channelConsentsQuery;

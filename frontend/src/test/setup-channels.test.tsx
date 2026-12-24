@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { later } from "./grading-fixtures";
-import { ME, type Reply, renderApp, stallReads } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 beforeEach(() => {
   // 1 December at the School, still November in UTC.
@@ -74,6 +74,8 @@ const SENDS = [
     estimated_cost: 42600,
     cost: 42600,
     messages: { ...NONE, delivered: 140, failed: 2 },
+    // The API sends no such thing; were it to, it would not be shown.
+    to: [{ name: "Phạm Văn Kín", phone: "0912000101" }],
   },
 ];
 
@@ -183,7 +185,7 @@ test.each(["", "2.00", "2,5", "1.0000", "-5", "1e6", "abc", "1.000.000.001"])(
 );
 
 test.each([
-  ["0", "Hạn mức 0 đ thì không gửi được tin nào."],
+  ["0", "Hạn mức 0 đ thì không gửi thêm được thông báo nào."],
   ["30000", "Tháng này đã dùng 42.600 đ nên không gửi thêm được."],
 ])("a limit of %s says what it stops", async (text, says) => {
   await open();
@@ -245,6 +247,23 @@ test("after a lost answer the change is not said to be done, and is held until i
   expect(region).toHaveTextContent("Đang bật");
   release();
   await waitFor(() => expect(confirm).toBeEnabled());
+});
+
+test("when the network goes with the answer, the settings shown are said to be old", async () => {
+  await open();
+  const region = await zalo();
+  goOffline();
+  fireEvent.click(within(region).getByRole("button", { name: "Tắt Zalo" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Tắt Zalo" }));
+  await within(dialog).findByRole("alert");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Huỷ" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(
+    await screen.findByText(
+      "Chưa đọc lại được dữ liệu nên các số dưới đây có thể đã cũ. Kiểm tra mạng rồi tải lại trang.",
+    ),
+  ).toBeVisible();
 });
 
 test.each([
@@ -312,6 +331,7 @@ test("the ledger names each send by month, its results and cost, and never to wh
   expect(
     screen.getByText("Chi phí các lần gửi trong tháng: Zalo 42.600 đ, SMS 0 đ."),
   ).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/Phạm Văn Kín|\d{7,}/);
   // The School's month, not the browser's or UTC's.
   const month = screen.getByRole("combobox", { name: "Tháng" });
   expect(month).toHaveDisplayValue("Tháng 12/2026");

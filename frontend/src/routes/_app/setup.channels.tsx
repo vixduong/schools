@@ -75,9 +75,15 @@ function Channels({ canEdit }: { canEdit: boolean }) {
         art="notices"
       />
       {settings.isPending && <p className="italic text-ink-3">Đang tải…</p>}
-      {settings.isError && (
+      {settings.isError && !settings.data && (
         <p role="alert" className="text-destructive">
           Không tải được dữ liệu. Kiểm tra mạng rồi tải lại trang.
+        </p>
+      )}
+      {settings.data && (settings.isError || settings.isPaused) && (
+        <p role="alert" className="text-destructive">
+          Chưa đọc lại được dữ liệu nên các số dưới đây có thể đã cũ. Kiểm tra mạng rồi tải lại
+          trang.
         </p>
       )}
       {settings.data && (
@@ -208,7 +214,7 @@ function wording({ channel, monthly_limit: limit, used }: ChannelSetting, change
   if ("monthly_limit" in change) {
     const to = change.monthly_limit;
     let effect = "";
-    if (to === 0) effect = " Hạn mức 0 đ thì không gửi được tin nào.";
+    if (to === 0) effect = " Hạn mức 0 đ thì không gửi thêm được thông báo nào.";
     else if (to <= used) effect = ` Tháng này đã dùng ${dong(used)} nên không gửi thêm được.`;
     if (to < limit) effect += " Tin đang chờ vẫn được gửi. Muốn bỏ các tin đó thì tắt kênh.";
     return {
