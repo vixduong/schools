@@ -261,6 +261,14 @@ def test_one_written_question_across_the_class(world, scope, call, sat, mark):
     assert {(r["student"], r["student_name"]) for r in hidden.json()["answers"]} == {(None, None)}
     for pupil in names.values():
         assert pupil.full_name not in hidden.content.decode()
+    # Nor does the reply to a mark given from that page say whose answer it was.
+    marks = f"tests/{test.pk}/attempts/{attempts['student'].pk}/marks/"
+    body = {"marks": [{"item": item.pk, "points": "2", "comment": "", "expected": None}]}
+    reply = call("chem", "put", f"{marks}?hide_names=1", body)
+    assert (reply.json()["student"], reply.json()["student_name"]) == (None, None)
+    assert names["student"].full_name not in reply.content.decode()
+    named = call("chem", "put", marks, body).json()
+    assert named["student_name"] == names["student"].full_name
     for wrong, code in (({"item": other.pk}, 404), ({"school_class": 999_999}, 404)):
         response = call("chem", "get", f"tests/{test.pk}/marking/", **{**query, **wrong})
         assert response.status_code == code
@@ -338,7 +346,7 @@ def test_a_corrected_key_marks_every_attempt_again_but_not_over_a_person(
     mark(attempts["binh"], {"single_choice": "0.02"}, comment="Cho một phần")
     response = correct(test, "single_choice", {"option": "aaaaaaaa"})
     assert response.status_code == 200, response.content
-    assert response.json()["changed"] == 2
+    assert (response.json()["changed"], response.json()["person_differs"]) == (2, 1)
     with scope():
         point = Decimal("0.05")
         assert choice_marks(attempts) == {
@@ -364,6 +372,21 @@ def test_a_corrected_key_marks_every_attempt_again_but_not_over_a_person(
     assert back.json()["changed"] == 2
     with scope():
         assert choice_marks(attempts)["student"] == (point, False)
+
+
+def test_a_comment_alone_holds_the_mark_and_the_correction_says_so(scope, sat, mark, correct):
+    """A mark with a comment is a person's, though its points are the app's: it stays, and the
+    author hears how many stay with other points than the corrected key gives."""
+    test, attempts = sat
+    mark(attempts["mate"], {"single_choice": "0"}, comment="Xem lại bài 3")
+    done = correct(test, "single_choice", {"option": "aaaaaaaa"}).json()
+    assert (done["changed"], done["person_differs"]) == (2, 1)
+    with scope():
+        assert choice_marks(attempts)["mate"] == (0, True)
+    back = correct(
+        test, "single_choice", {"option": "bbbbbbbb"}, expected=done["correction"]
+    ).json()
+    assert back["person_differs"] == 0
 
 
 def test_other_kinds_of_key_mark_again_too(scope, sat, correct):

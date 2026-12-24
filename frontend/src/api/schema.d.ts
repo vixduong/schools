@@ -537,12 +537,14 @@ export interface paths {
         };
         /**
          * @description Mark questions of an attempt, all or none: a new mark for each that differs from the one that
-         *     counts. `expected` is the id of the mark the teacher saw (null: none).
+         *     counts. `expected` is the id of the mark the teacher saw (null: none). `hide_names` for who
+         *     marks a question across the class without them: the reply has none either.
          */
         get: operations["online_tests_tests_attempts_marks_list"];
         /**
          * @description Mark questions of an attempt, all or none: a new mark for each that differs from the one that
-         *     counts. `expected` is the id of the mark the teacher saw (null: none).
+         *     counts. `expected` is the id of the mark the teacher saw (null: none). `hide_names` for who
+         *     marks a question across the class without them: the reply has none either.
          */
         put: operations["online_tests_tests_attempts_marks_update"];
         post?: never;
@@ -582,16 +584,18 @@ export interface paths {
         /**
          * @description A class's released results and a column of its gradebook. GET: what a push would do to each
          *     student's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry
-         *     of each cell as the page showed it, and any other refuses it all (`cells`, as a save); a cell
-         *     that holds something else is written only when its student is in `replace`.
+         *     of each cell and the result as the page showed them, and any other refuses it all (`cells`, as a
+         *     save); a cell that holds something else, or that a result carried from the previous School
+         *     fills, is written only when its student is in `replace`.
          */
         get: operations["online_tests_tests_classes_push_retrieve"];
         put?: never;
         /**
          * @description A class's released results and a column of its gradebook. GET: what a push would do to each
          *     student's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry
-         *     of each cell as the page showed it, and any other refuses it all (`cells`, as a save); a cell
-         *     that holds something else is written only when its student is in `replace`.
+         *     of each cell and the result as the page showed them, and any other refuses it all (`cells`, as a
+         *     save); a cell that holds something else, or that a result carried from the previous School
+         *     fills, is written only when its student is in `replace`.
          */
         post: operations["online_tests_tests_classes_push_create"];
         delete?: never;
@@ -5241,6 +5245,7 @@ export interface components {
             correction: number;
             answer: components["schemas"]["Answer"];
             changed: number;
+            person_differs: number;
         };
         /**
          * @description `answer` `does_not_fit`, `status` `wrong_state` (not published), `expected`
@@ -5849,11 +5854,14 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["QuestionItem"][];
         };
-        /** @description A finished attempt for its teacher. */
+        /**
+         * @description A finished attempt for its teacher. The student is null in the reply to a mark given with
+         *     `hide_names`.
+         */
         Paper: {
             id: number;
-            student: number;
-            student_name: string;
+            student: number | null;
+            student_name: string | null;
             number: number;
             /** Format: date-time */
             submitted_at: string;
@@ -6383,7 +6391,8 @@ export interface components {
         /**
          * @description A student's result and cell, and what a push does: `write` it; nothing, for it holds the
          *     `same`; nothing unless the student is in `replace`, for it `differs` (a cell that was cleared
-         *     too); nothing, for there is `no_result` to write or the student is `not_in_class`.
+         *     too, and one that a result `carried` from the previous School fills); nothing, for there is
+         *     `no_result` to write or the student is `not_in_class`.
          */
         PushLine: {
             student: number;
@@ -6393,6 +6402,7 @@ export interface components {
             entry: number | null;
             /** Format: double */
             value: number | null;
+            carried: boolean;
             outcome: components["schemas"]["OutcomeEnum"];
         };
         /** @description `GET tests/{id}/classes/{class}/push/`, and what is left after a push. */
@@ -6971,9 +6981,12 @@ export interface components {
             /** Format: double */
             score: number;
         };
+        /** @description A line of the preview as the page showed it. */
         SeenCell: {
             student: number;
             entry: number | null;
+            /** Format: double */
+            result: number | null;
         };
         /**
          * @description A class in a term: `locked` by its own latest step, `closed` by that or a later term's,
@@ -8600,7 +8613,9 @@ export interface operations {
     };
     online_tests_tests_attempts_marks_update: {
         parameters: {
-            query?: never;
+            query?: {
+                hide_names?: boolean;
+            };
             header?: never;
             path: {
                 attempt: number;

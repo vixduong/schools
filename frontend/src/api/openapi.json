@@ -1387,7 +1387,7 @@
         "/api/online-tests/tests/{id}/attempts/{attempt}/marks/": {
             "get": {
                 "operationId": "online_tests_tests_attempts_marks_list",
-                "description": "Mark questions of an attempt, all or none: a new mark for each that differs from the one that\ncounts. `expected` is the id of the mark the teacher saw (null: none).",
+                "description": "Mark questions of an attempt, all or none: a new mark for each that differs from the one that\ncounts. `expected` is the id of the mark the teacher saw (null: none). `hide_names` for who\nmarks a question across the class without them: the reply has none either.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1432,7 +1432,7 @@
             },
             "put": {
                 "operationId": "online_tests_tests_attempts_marks_update",
-                "description": "Mark questions of an attempt, all or none: a new mark for each that differs from the one that\ncounts. `expected` is the id of the mark the teacher saw (null: none).",
+                "description": "Mark questions of an attempt, all or none: a new mark for each that differs from the one that\ncounts. `expected` is the id of the mark the teacher saw (null: none). `hide_names` for who\nmarks a question across the class without them: the reply has none either.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1441,6 +1441,14 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "hide_names",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
                     },
                     {
                         "in": "path",
@@ -1552,7 +1560,7 @@
         "/api/online-tests/tests/{id}/classes/{school_class}/push/": {
             "get": {
                 "operationId": "online_tests_tests_classes_push_retrieve",
-                "description": "A class's released results and a column of its gradebook. GET: what a push would do to each\nstudent's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry\nof each cell as the page showed it, and any other refuses it all (`cells`, as a save); a cell\nthat holds something else is written only when its student is in `replace`.",
+                "description": "A class's released results and a column of its gradebook. GET: what a push would do to each\nstudent's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry\nof each cell and the result as the page showed them, and any other refuses it all (`cells`, as a\nsave); a cell that holds something else, or that a result carried from the previous School\nfills, is written only when its student is in `replace`.",
                 "parameters": [
                     {
                         "in": "query",
@@ -1615,7 +1623,7 @@
             },
             "post": {
                 "operationId": "online_tests_tests_classes_push_create",
-                "description": "A class's released results and a column of its gradebook. GET: what a push would do to each\nstudent's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry\nof each cell as the page showed it, and any other refuses it all (`cells`, as a save); a cell\nthat holds something else is written only when its student is in `replace`.",
+                "description": "A class's released results and a column of its gradebook. GET: what a push would do to each\nstudent's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry\nof each cell and the result as the page showed them, and any other refuses it all (`cells`, as a\nsave); a cell that holds something else, or that a result carried from the previous School\nfills, is written only when its student is in `replace`.",
                 "parameters": [
                     {
                         "in": "path",
@@ -15651,13 +15659,17 @@
                     },
                     "changed": {
                         "type": "integer"
+                    },
+                    "person_differs": {
+                        "type": "integer"
                     }
                 },
                 "required": [
                     "answer",
                     "changed",
                     "correction",
-                    "item"
+                    "item",
+                    "person_differs"
                 ]
             },
             "KeyRefused": {
@@ -17433,16 +17445,18 @@
             },
             "Paper": {
                 "type": "object",
-                "description": "A finished attempt for its teacher.",
+                "description": "A finished attempt for its teacher. The student is null in the reply to a mark given with\n`hide_names`.",
                 "properties": {
                     "id": {
                         "type": "integer"
                     },
                     "student": {
-                        "type": "integer"
+                        "type": "integer",
+                        "nullable": true
                     },
                     "student_name": {
-                        "type": "string"
+                        "type": "string",
+                        "nullable": true
                     },
                     "number": {
                         "type": "integer"
@@ -18776,7 +18790,7 @@
             },
             "PushLine": {
                 "type": "object",
-                "description": "A student's result and cell, and what a push does: `write` it; nothing, for it holds the\n`same`; nothing unless the student is in `replace`, for it `differs` (a cell that was cleared\ntoo); nothing, for there is `no_result` to write or the student is `not_in_class`.",
+                "description": "A student's result and cell, and what a push does: `write` it; nothing, for it holds the\n`same`; nothing unless the student is in `replace`, for it `differs` (a cell that was cleared\ntoo, and one that a result `carried` from the previous School fills); nothing, for there is\n`no_result` to write or the student is `not_in_class`.",
                 "properties": {
                     "student": {
                         "type": "integer"
@@ -18806,11 +18820,15 @@
                         "exclusiveMinimum": true,
                         "nullable": true
                     },
+                    "carried": {
+                        "type": "boolean"
+                    },
                     "outcome": {
                         "$ref": "#/components/schemas/OutcomeEnum"
                     }
                 },
                 "required": [
+                    "carried",
                     "entry",
                     "outcome",
                     "result",
@@ -20498,6 +20516,7 @@
             },
             "SeenCell": {
                 "type": "object",
+                "description": "A line of the preview as the page showed it.",
                 "properties": {
                     "student": {
                         "type": "integer"
@@ -20505,10 +20524,20 @@
                     "entry": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "result": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true,
+                        "nullable": true
                     }
                 },
                 "required": [
                     "entry",
+                    "result",
                     "student"
                 ]
             },

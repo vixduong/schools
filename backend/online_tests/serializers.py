@@ -397,11 +397,12 @@ class PaperItemSerializer(KeyedItemSerializer):
 
 
 class PaperSerializer(serializers.Serializer):
-    """A finished attempt for its teacher."""
+    """A finished attempt for its teacher. The student is null in the reply to a mark given with
+    `hide_names`."""
 
     id = serializers.IntegerField()
-    student = serializers.IntegerField(source="student_id")
-    student_name = serializers.CharField(source="student.full_name")
+    student = serializers.IntegerField(source="student_id", allow_null=True)
+    student_name = serializers.CharField(source="student.full_name", allow_null=True)
     number = serializers.IntegerField()
     submitted_at = serializers.DateTimeField()
     result = serializers.DecimalField(**RESULT, allow_null=True)  # null: a question has no mark
@@ -439,10 +440,13 @@ class MarksRefusedSerializer(serializers.Serializer):
     marks = MarkRefusedSerializer(many=True)
 
 
-class MarkingQuerySerializer(serializers.Serializer):
+class HideNamesSerializer(serializers.Serializer):
+    hide_names = serializers.BooleanField(required=False, default=False)
+
+
+class MarkingQuerySerializer(HideNamesSerializer):
     item = serializers.IntegerField(**ROW_ID)
     school_class = serializers.IntegerField(**ROW_ID)
-    hide_names = serializers.BooleanField(required=False, default=False)
 
 
 class MarkingAnswerSerializer(serializers.Serializer):
@@ -475,6 +479,8 @@ class KeyCorrectedSerializer(serializers.Serializer):
     correction = serializers.IntegerField()
     answer = AnswerField()
     changed = serializers.IntegerField()  # how many attempts have other points for it now
+    # How many keep a person's mark, were it only a comment, that is not what this key gives.
+    person_differs = serializers.IntegerField()
 
 
 class KeyRefusedSerializer(serializers.Serializer):
@@ -507,13 +513,15 @@ class PushQuerySerializer(serializers.Serializer):
 class PushLineSerializer(serializers.Serializer):
     """A student's result and cell, and what a push does: `write` it; nothing, for it holds the
     `same`; nothing unless the student is in `replace`, for it `differs` (a cell that was cleared
-    too); nothing, for there is `no_result` to write or the student is `not_in_class`."""
+    too, and one that a result `carried` from the previous School fills); nothing, for there is
+    `no_result` to write or the student is `not_in_class`."""
 
     student = serializers.IntegerField()
     student_name = serializers.CharField()
     result = serializers.DecimalField(**RESULT, allow_null=True)
     entry = serializers.IntegerField(allow_null=True)  # `expected` of the push
     value = serializers.DecimalField(**RESULT, allow_null=True)
+    carried = serializers.BooleanField()  # `value` is the previous School's, not an entry
     outcome = serializers.ChoiceField(choices=PUSH_OUTCOMES)
 
 
@@ -528,8 +536,11 @@ class PushPreviewSerializer(serializers.Serializer):
 
 
 class SeenCellSerializer(serializers.Serializer):
+    """A line of the preview as the page showed it."""
+
     student = serializers.IntegerField()
     entry = serializers.IntegerField(allow_null=True)
+    result = serializers.DecimalField(**RESULT, allow_null=True)
 
 
 class PushSerializer(serializers.Serializer):

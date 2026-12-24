@@ -103,22 +103,27 @@ def _mark(ended: list[int]) -> None:
     )
 
 
-def mark_again(item: OnlineTestItem, correction: KeyCorrection) -> int:
+def mark_again(item: OnlineTestItem, correction: KeyCorrection) -> tuple[int, int]:
     """By the corrected key, every attempt that has ended, where the points differ and no person has
-    marked. How many. The test is locked: no attempt starts meanwhile; those that run are locked
-    here, for one that is ending may have read the old key."""
+    marked. (How many; how many a person's mark holds at other points.) The test is locked: no
+    attempt starts meanwhile; those that run are locked here, for one that is ending may have read
+    the old key."""
     attempts = Attempt.objects.filter(test=item.test_id).order_by("pk")
     attempts = attempts.select_for_update(no_key=True).values_list("pk", "status")
     ended = [pk for pk, status in attempts if status == Attempt.Status.SUBMITTED]
     given, marks = latest_answers(ended, [item.pk]), latest_marks(ended, item=item)
-    new = []
+    new, person_differs = [], 0
     for attempt in ended:
         now = marks.get((attempt, item.pk))
         mark = _marked(attempt, item, correction, given.get((attempt, item.pk)))
-        if now is None or (now.by_id is None and now.points != mark.points):
+        if now and now.points == mark.points:
+            continue
+        if now and now.by_id:
+            person_differs += 1
+        else:
             new.append(mark)
     ItemMark.objects.bulk_create(new)
-    return len(new)
+    return len(new), person_differs
 
 
 def latest_answers(

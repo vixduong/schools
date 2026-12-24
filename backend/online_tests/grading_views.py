@@ -10,7 +10,14 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 
 from grades.models import GradebookColumn
-from grades.views import GradebookCellsView, current_entries, describe, pair_of, roster
+from grades.views import (
+    GradebookCellsView,
+    current_carried,
+    current_entries,
+    describe,
+    pair_of,
+    roster,
+)
 from permissions.engine import can
 from schools.models import Subject
 from schools.views import database_rules
@@ -73,7 +80,7 @@ class GradingView(TestAttemptsView):
             raise PermissionDenied
         return found
 
-    def paper(self, attempt):
+    def paper(self, attempt, named=True):
         """The attempt with each answer beside its key and its mark."""
         items = with_keys(OnlineTestItem.objects.filter(test=attempt.test_id))
         given = latest_answers([attempt.pk], [item.pk for item in items])
@@ -85,7 +92,10 @@ class GradingView(TestAttemptsView):
         ((sitting,),) = sittings_of(Attempt.objects.filter(pk=attempt.pk)).values()
         attempt.items, attempt.result = items, sitting.result
         attempt.unmarked = sitting.unmarked
-        return Response(serializers.PaperSerializer(attempt).data)
+        body = serializers.PaperSerializer(attempt).data
+        if not named:
+            body |= {"student": None, "student_name": None}
+        return Response(body)
 
 
 class PaperView(GradingView):
@@ -103,16 +113,19 @@ class PaperView(GradingView):
 
 class MarksView(GradingView):
     """Mark questions of an attempt, all or none: a new mark for each that differs from the one that
-    counts. `expected` is the id of the mark the teacher saw (null: none)."""
+    counts. `expected` is the id of the mark the teacher saw (null: none). `hide_names` for who
+    marks a question across the class without them: the reply has none either."""
 
     serializer_class = serializers.PaperSerializer
 
     @extend_schema(
+        parameters=[serializers.HideNamesSerializer],
         request=serializers.GiveMarksSerializer,
         responses={200: serializers.PaperSerializer, 400: serializers.MarksRefusedSerializer},
     )
     def put(self, request, pk, attempt):
         attempt = self.sat(pk, attempt)
+        hidden = self.given(serializers.HideNamesSerializer, request.query_params)["hide_names"]
         rows = self.given(serializers.GiveMarksSerializer, request.data)["marks"]
         items = OnlineTestItem.objects.filter(test=attempt.test_id).select_related(
             "question_version"
@@ -154,7 +167,7 @@ class MarksView(GradingView):
                 body = serializers.MarksRefusedSerializer({"marks": wrong}).data
                 return Response(body, status=status.HTTP_400_BAD_REQUEST)
             ItemMark.objects.bulk_create(new)
-        return self.paper(attempt)
+        return self.paper(attempt, named=not hidden)
 
 
 class MarkingView(GradingView):
@@ -234,8 +247,14 @@ class CorrectKeyView(GradingView):
                 reason=data["reason"],
                 by=request.membership,
             )
-            changed = mark_again(item, correction)
-        body = {"item": item.pk, "correction": correction.pk, "answer": answer, "changed": changed}
+            changed, person_differs = mark_again(item, correction)
+        body = {
+            "item": item.pk,
+            "correction": correction.pk,
+            "answer": answer,
+            "changed": changed,
+            "person_differs": person_differs,
+        }
         return Response(serializers.KeyCorrectedSerializer(body).data)
 
 
@@ -293,8 +312,9 @@ class WithdrawReleaseView(ReleaseView):
 class PushView(GradingView):
     """A class's released results and a column of its gradebook. GET: what a push would do to each
     student's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry
-    of each cell as the page showed it, and any other refuses it all (`cells`, as a save); a cell
-    that holds something else is written only when its student is in `replace`."""
+    of each cell and the result as the page showed them, and any other refuses it all (`cells`, as a
+    save); a cell that holds something else, or that a result carried from the previous School
+    fills, is written only when its student is in `replace`."""
 
     serializer_class = serializers.PushPreviewSerializer
 
@@ -328,26 +348,34 @@ class PushView(GradingView):
         students, in_class = roster(column.gradebook, timezone.localdate())
         entries = current_entries(column.gradebook).filter(column=column)
         cells = {e.student_id: e for e in entries.select_related("entered_by__account")}
+        carried = {
+            student: row
+            for student, rows in current_carried(column.gradebook).items()
+            for row in rows
+            if (row.kind, row.index) == (column.kind, column.index)
+        }
         lines = []
         for student, name in students:
             if student not in in_class and student not in sat:
                 continue
             now, result = cells.get(student), results.get(student)
+            brought = carried.get(student) if now is None or now.value is None else None
             if student not in in_class:
                 outcome = "not_in_class"
             elif result is None:
                 outcome = "no_result"
-            elif now is None:
+            elif now is None and brought is None:
                 outcome = "write"
             else:  # a cell someone cleared was edited too
-                outcome = "same" if now.value == result else "differs"
+                outcome = "same" if now and now.value == result else "differs"
             lines.append(
                 {
                     "student": student,
                     "student_name": name,
                     "result": result,
                     "entry": now and now.pk,
-                    "value": now and now.value,
+                    "value": brought.value if brought else now and now.value,
+                    "carried": brought is not None,
                     "outcome": outcome,
                     "cell": now,
                 }
@@ -391,7 +419,7 @@ class PushView(GradingView):
             column = self.column(test, klass, data["column"])
             if column.gradebook_id != data["gradebook"]:
                 raise ValidationError({"column": ["does_not_fit"]})
-            seen = {row["student"]: row["entry"] for row in data["expected"]}
+            seen = {row["student"]: (row["entry"], row["result"]) for row in data["expected"]}
             lines = [
                 line
                 for line in self.lines(test, klass, column)
@@ -405,7 +433,7 @@ class PushView(GradingView):
                     "current": line["cell"] and describe(line["cell"]),
                 }
                 for line in lines
-                if line["student"] not in seen or seen[line["student"]] != line["entry"]
+                if seen.get(line["student"]) != (line["entry"], line["result"])
             ]
             written = {
                 line["student"]: line["result"]
@@ -424,7 +452,7 @@ class PushView(GradingView):
                             "student": student,
                             "value": str(result),
                             "result": None,
-                            "expected": seen[student],
+                            "expected": seen[student][0],
                         }
                         for student, result in written.items()
                     ],

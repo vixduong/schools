@@ -728,6 +728,7 @@ STAFF_ONLY = {
     "GiveMarksSerializer",
     "MarkRefusedSerializer",
     "MarksRefusedSerializer",
+    "HideNamesSerializer",
     "MarkingQuerySerializer",
     "MarkingAnswerSerializer",
     "MarkingSerializer",

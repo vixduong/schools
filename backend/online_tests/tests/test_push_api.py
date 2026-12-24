@@ -8,7 +8,7 @@ import pytest
 from django.db import connection
 
 from audit.models import AuditEvent
-from grades.models import GradebookColumn, ScoreEntry, SemesterLockStep
+from grades.models import CarriedResult, GradebookColumn, ScoreEntry, SemesterLockStep
 from online_tests.models import ItemMark, ScorePush, ScorePushRow
 from schools.models import Enrollment
 from schools.tests.factories import make_student
@@ -19,8 +19,32 @@ from .conftest import DAY, TODAY, as_if, behind, over, pupil_of, reopened, sit
 pytestmark = pytest.mark.usefixtures("as_app_role")
 
 
+SEEN = ("student", "entry", "result")
+RESULTS = {"student": 7.5, "mate": 3.3, "absent": None}
+
+
 def told(response):
     return response.status_code, response.json()
+
+
+def empty(ready):
+    """What the page showed while no cell held anything."""
+    return [
+        {"student": ready["pupils"][name].pk, "entry": None, "result": result}
+        for name, result in RESULTS.items()
+    ]
+
+
+def without_rules(scope, model, **fields):
+    """A row its table's triggers would refuse here."""
+    triggers = f"ALTER TABLE {model._meta.db_table} {{}} TRIGGER USER"
+    with owner_role():
+        with scope(), connection.cursor() as cursor:
+            cursor.execute(triggers.format("DISABLE"))
+        with scope():
+            model.objects.create(**fields)
+        with scope(), connection.cursor() as cursor:
+            cursor.execute(triggers.format("ENABLE"))
 
 
 @pytest.fixture
@@ -72,7 +96,7 @@ def push(world, call, ready):
         path = f"tests/{ready['test'].pk}/classes/{world[klass].pk}/push/"
         if expected is None:
             rows = call("chem", "get", path, column=column.pk).json()["students"]
-            expected = [{"student": r["student"], "entry": r["entry"]} for r in rows]
+            expected = [{key: row[key] for key in SEEN} for row in rows]
         body = {
             "gradebook": column.gradebook_id,
             "column": column.pk,
@@ -196,7 +220,7 @@ def test_a_cell_changed_since_the_preview_refuses_the_whole_push(
     scope, ready, call, world, push, cells, type_in
 ):
     pupils = ready["pupils"]
-    seen = [{"student": pupil.pk, "entry": None} for pupil in pupils.values()]
+    seen = empty(ready)
     type_in("mate", 9)
     for replace in ([], ["mate"], ["student", "mate"]):
         refused = push(expected=seen, replace=replace)
@@ -248,7 +272,7 @@ def test_two_teachers_at_once_the_second_is_told(
 ):
     client_of("chem")
     column, pupil = ready["columns"]["regular", 1], ready["pupils"]["mate"]
-    seen = [{"student": p.pk, "entry": None} for p in ready["pupils"].values()]
+    seen = empty(ready)
     sql = """INSERT INTO grades_scoreentry
         (school_id, column_id, student_id, value, entered_by_id, entered_at)
         VALUES (%s, %s, %s, 9, %s, clock_timestamp())"""
@@ -259,6 +283,79 @@ def test_two_teachers_at_once_the_second_is_told(
     assert response.status_code == 400
     assert [e["code"] for e in response.json()["cells"]] == ["conflict"]
     assert cells() == {"mate": ["9.0"]}
+
+
+def test_a_result_that_is_not_the_one_on_the_page_refuses_the_whole_push(
+    ready, preview, mark, push, cells
+):
+    page = empty(ready)
+    mark(ready["attempts"]["mate"], {"written": "2"})
+    refused = push(expected=page)
+    assert refused.status_code == 400
+    ((error,),) = [refused.json()["cells"]]
+    assert (error["student"], error["code"]) == (ready["pupils"]["mate"].pk, "conflict")
+    assert cells() == {}
+    assert push().status_code == 200
+    assert cells() == {"student": ["7.5"], "mate": ["6.7"]}
+
+
+def test_a_mark_that_changes_while_the_push_runs_is_not_missed(
+    world, scope, ready, client_of, push, cells, app_conn, lock_wait
+):
+    """Its teacher holds the test: the push waits, and reads the results after it."""
+    client_of("chem")
+    test, attempt = ready["test"], ready["attempts"]["mate"]
+    with scope():
+        item = test.onlinetestitem_set.get()
+    held = "SELECT 1 FROM online_tests_onlinetest WHERE id = %s FOR NO KEY UPDATE"
+    then = """INSERT INTO online_tests_itemmark
+        (school_id, attempt_id, item_id, points, comment, by_id) VALUES (%s, %s, %s, 2, '', %s)"""
+    page = empty(ready)
+    response = behind(
+        app_conn,
+        lock_wait,
+        world["school"],
+        held,
+        [test.pk],
+        lambda: push(expected=page),
+        then=(then, [world["school"].pk, attempt.pk, item.pk, world["chem"].pk]),
+    )
+    assert response.status_code == 400
+    assert [e["code"] for e in response.json()["cells"]] == ["conflict"]
+    assert cells() == {}
+
+
+def test_a_result_carried_from_another_school_is_not_written_over_silently(
+    world, scope, ready, preview, push, cells, type_in
+):
+    """The student arrived with it: the average counts it while the cell is empty."""
+    pupil = ready["pupils"]["mate"]
+    without_rules(
+        scope,
+        CarriedResult,
+        school=world["school"],
+        student=pupil,
+        term=world["term"],
+        subject=world["CHEM"],
+        kind="regular",
+        index=1,
+        value=8,
+        entered_by=world["chem"],
+    )
+
+    def carried():
+        rows = preview(raw=True).json()["students"]
+        return {row["student"]: row["carried"] for row in rows}[pupil.pk]
+
+    assert (preview()["mate"], carried()) == ((3.3, 8.0, "differs"), True)
+    assert preview(("regular", 2))["mate"] == (3.3, None, "write")  # another column's
+    assert push().status_code == 200
+    assert cells() == {"student": ["7.5"]}
+    assert push(replace=["mate"]).status_code == 200
+    assert cells()["mate"] == ["3.3"]
+    assert (preview()["mate"], carried()) == ((3.3, 3.3, "same"), False)
+    type_in("mate", None)  # and the average counts it again
+    assert (preview()["mate"], carried()) == ((3.3, 8.0, "differs"), True)
 
 
 # --- who is in the class --------------------------------------------------------------------------
@@ -307,21 +404,16 @@ def test_a_book_that_is_no_draft_refuses_as_it_does_a_save(world, scope, ready, 
         assert told(push()) == (400, {"gradebook": ["not_draft"]}), status
     as_if(book, status="draft")
     # A lock without its rules, which want every book of the class approved.
-    triggers = "ALTER TABLE grades_semesterlockstep {} TRIGGER USER"
-    with owner_role():
-        with scope(), connection.cursor() as cursor:
-            cursor.execute(triggers.format("DISABLE"))
-        with scope():
-            SemesterLockStep.objects.create(
-                school=world["school"],
-                school_year=world["7A"].school_year,
-                term=world["term"],
-                school_class=world["7A"],
-                action="lock",
-                by=world["board"],
-            )
-        with scope(), connection.cursor() as cursor:
-            cursor.execute(triggers.format("ENABLE"))
+    without_rules(
+        scope,
+        SemesterLockStep,
+        school=world["school"],
+        school_year=world["7A"].school_year,
+        term=world["term"],
+        school_class=world["7A"],
+        action="lock",
+        by=world["board"],
+    )
     assert told(push()) == (400, {"gradebook": ["semester_locked"]})
     assert cells() == {}
 
@@ -400,7 +492,7 @@ def test_a_class_of_45_takes_no_more_queries_than_one_of_three(
         body = {
             "gradebook": column.gradebook_id,
             "column": column.pk,
-            "expected": [{"student": r["student"], "entry": r["entry"]} for r in rows],
+            "expected": [{key: row[key] for key in SEEN} for row in rows],
             "replace": [],
         }
         return [
