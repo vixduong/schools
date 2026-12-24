@@ -28,7 +28,8 @@ import {
 type Step =
   | { step: "submit" | "take-back" | "copy" }
   | { step: "approve" | "publish"; expected: number }
-  | { step: "return" | "withdraw"; words: string };
+  | { step: "return" | "withdraw"; words: string }
+  | { step: "close"; expected: number; school_class: number };
 
 function send(id: number, asked: Step) {
   const params = { path: { id } };
@@ -55,6 +56,11 @@ function send(id: number, asked: Step) {
       return api.POST("/api/online-tests/tests/{id}/withdraw/", {
         params,
         body: { reason: asked.words },
+      });
+    case "close":
+      return api.POST("/api/online-tests/tests/{id}/close/", {
+        params,
+        body: { expected: asked.expected, school_class: asked.school_class },
       });
   }
 }
@@ -86,8 +92,15 @@ const ASK = {
     words: "Lý do rút bài",
     missing: "Cần ghi lý do rút bài.",
   },
+  close: {
+    title: "Đóng bài sớm?",
+    said: (_: OnlineTestDetail, schoolClass?: TestClass) =>
+      `Lớp ${schoolClass?.school_class_name} hết giờ ngay. Bài đang làm được thu với những gì đã trả lời; học sinh chưa làm thì không bắt đầu được nữa.`,
+    confirm: "Đóng bài",
+  },
 };
-type Asking = { step: keyof typeof ASK; version: number };
+type TestClass = OnlineTestDetail["classes"][number];
+type Asking = { step: keyof typeof ASK; version: number; schoolClass?: TestClass };
 
 /** What may be done with a test now, and the test as a student would see it. */
 export function TestActions({
@@ -127,9 +140,9 @@ export function TestActions({
   const held = step.isPending || (step.isError && isFetching);
   const now = (name: "submit" | "take-back") => () => step.mutate({ step: name });
   // The version on screen when it was asked, not what a later reading brings.
-  const ask = (name: Asking["step"]) => () => {
+  const ask = (name: Asking["step"], schoolClass?: TestClass) => () => {
     step.reset();
-    setAsking({ step: name, version: test.version });
+    setAsking({ step: name, version: test.version, schoolClass });
   };
 
   return (
@@ -185,9 +198,24 @@ export function TestActions({
             Rút bài
           </Button>
         )}
+        {/* Every class: which one is open now is the server's to say, not this device's clock's. */}
+        {can.close &&
+          test.classes.map((schoolClass) => (
+            <Button
+              key={schoolClass.school_class}
+              variant="destructive"
+              disabled={held || unsaved}
+              onClick={ask("close", schoolClass)}
+            >
+              Đóng sớm lớp {schoolClass.school_class_name}
+            </Button>
+          ))}
       </div>
       {unsaved && (can.submit || can.publish) && (
         <p className="text-sm text-ink-3">Lưu các thay đổi trước khi nộp hoặc phát hành.</p>
+      )}
+      {unsaved && can.close && (
+        <p className="text-sm text-ink-3">Lưu hoặc bỏ các thay đổi trước khi đóng sớm.</p>
       )}
       {!asking && <FormError message={formMessage(step.error)} />}
       {asking && (
@@ -211,7 +239,7 @@ export function TestActions({
 
 function StepDialog({
   test,
-  asking: { step, version },
+  asking: { step, version, schoolClass },
   held,
   pending,
   error,
@@ -241,6 +269,11 @@ function StepDialog({
             if (held) return;
             if (step === "approve" || step === "publish")
               return onSend({ step, expected: version });
+            if (step === "close")
+              return (
+                schoolClass &&
+                onSend({ step, expected: version, school_class: schoolClass.school_class })
+              );
             if (words.trim()) return onSend({ step, words: words.trim() });
             setMissing(true);
             field.current?.focus();
@@ -248,7 +281,7 @@ function StepDialog({
         >
           <DialogHeader>
             <DialogTitle>{asked.title}</DialogTitle>
-            <DialogDescription>{asked.said(test)}</DialogDescription>
+            <DialogDescription>{asked.said(test, schoolClass)}</DialogDescription>
           </DialogHeader>
           {"words" in asked && (
             <Field id="step-words" label={asked.words} error={missing ? asked.missing : undefined}>

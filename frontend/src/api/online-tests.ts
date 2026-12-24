@@ -8,6 +8,7 @@ import { ok } from "./timetable";
 
 export type TestStatus = components["schemas"]["OnlineTestStatusEnum"];
 export type TestKind = components["schemas"]["OnlineTestKindEnum"];
+export type StudentAttempts = components["schemas"]["StudentAttempts"];
 export type OnlineTest = components["schemas"]["OnlineTest"];
 export type ChosenQuestion = Rich<components["schemas"]["ChosenQuestion"]> & {
   solution: ContentDocument | null;
@@ -42,6 +43,17 @@ export const testQuery = (id: number) =>
         api.GET("/api/online-tests/tests/{id}/", { params: { path: { id } } }),
         "test",
       )) as OnlineTestDetail,
+  });
+
+/** Per class, how far each student is with it. */
+export const testAttemptsQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...TESTS_KEY, id, "attempts"],
+    queryFn: () =>
+      ok(
+        api.GET("/api/online-tests/tests/{id}/attempts/", { params: { path: { id } } }),
+        "test attempts",
+      ),
   });
 
 /** The periodic tests that wait for this member, oldest first. */

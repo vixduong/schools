@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { reach } from "@/lib/capabilities";
 import {
   clearDrafts,
+  countAttemptDrafts,
   countCommentDrafts,
   countDrafts,
   countQuestionDrafts,
@@ -48,8 +49,9 @@ export function AppShell() {
     const ratings = countRatingDrafts(me.account.id);
     const questions = countQuestionDrafts(me.account.id);
     const tests = countTestDrafts(me.account.id);
-    const cells = waiting - comments - ratings.parts - questions - tests.parts;
-    const unsaved = unsavedText(cells, comments, ratings.students, questions, tests.tests);
+    const answers = countAttemptDrafts(me.account.id);
+    const cells = waiting - comments - ratings.parts - questions - tests.parts - answers;
+    const unsaved = unsavedText(cells, comments, ratings.students, questions, tests.tests, answers);
     if (
       waiting > 0 &&
       !window.confirm(`Còn ${unsaved} chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?`)
@@ -103,6 +105,11 @@ export function AppShell() {
                   Bài kiểm tra
                 </Link>
               </>
+            )}
+            {reach(me, "tests.take") && (
+              <Link to="/my-tests" className={navLink}>
+                Bài kiểm tra
+              </Link>
             )}
             <Link to="/notices" className={navLink}>
               Thông báo

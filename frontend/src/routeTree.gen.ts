@@ -24,6 +24,7 @@ import { Route as AppActivitiesActivityIdRouteImport } from './routes/_app/activ
 import { Route as AppActivitiesNewRouteImport } from './routes/_app/activities.new'
 import { Route as AppGradebookIndexRouteImport } from './routes/_app/gradebook.index'
 import { Route as AppGradebookGradebookIdRouteImport } from './routes/_app/gradebook.$gradebookId'
+import { Route as AppMyTestsIndexRouteImport } from './routes/_app/my-tests.index'
 import { Route as AppQuestionsIndexRouteImport } from './routes/_app/questions.index'
 import { Route as AppQuestionsQuestionIdRouteImport } from './routes/_app/questions.$questionId'
 import { Route as AppQuestionsNewRouteImport } from './routes/_app/questions.new'
@@ -40,6 +41,7 @@ import { Route as AppClassesClassIdConductRouteImport } from './routes/_app/clas
 import { Route as AppClassesClassIdReportCardsRouteImport } from './routes/_app/classes.$classId.report-cards'
 import { Route as AppClassesClassIdResultsRouteImport } from './routes/_app/classes.$classId.results'
 import { Route as AppClassesClassIdTraitsRouteImport } from './routes/_app/classes.$classId.traits'
+import { Route as AppMyTestsAttemptsAttemptIdRouteImport } from './routes/_app/my-tests.attempts.$attemptId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -113,6 +115,11 @@ const AppGradebookIndexRoute = AppGradebookIndexRouteImport.update({
 const AppGradebookGradebookIdRoute = AppGradebookGradebookIdRouteImport.update({
   id: '/gradebook/$gradebookId',
   path: '/gradebook/$gradebookId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMyTestsIndexRoute = AppMyTestsIndexRouteImport.update({
+  id: '/my-tests/',
+  path: '/my-tests/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppQuestionsIndexRoute = AppQuestionsIndexRouteImport.update({
@@ -199,6 +206,12 @@ const AppClassesClassIdTraitsRoute = AppClassesClassIdTraitsRouteImport.update({
   path: '/classes/$classId/traits',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMyTestsAttemptsAttemptIdRoute =
+  AppMyTestsAttemptsAttemptIdRouteImport.update({
+    id: '/my-tests/attempts/$attemptId',
+    path: '/my-tests/attempts/$attemptId',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -222,6 +235,7 @@ export interface FileRoutesByFullPath {
   '/tests/$testId': typeof AppTestsTestIdRoute
   '/activities/': typeof AppActivitiesIndexRoute
   '/gradebook/': typeof AppGradebookIndexRoute
+  '/my-tests/': typeof AppMyTestsIndexRoute
   '/questions/': typeof AppQuestionsIndexRoute
   '/setup/': typeof AppSetupIndexRoute
   '/tests/': typeof AppTestsIndexRoute
@@ -231,6 +245,7 @@ export interface FileRoutesByFullPath {
   '/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
+  '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
 }
 export interface FileRoutesByTo {
   '/activate': typeof ActivateRoute
@@ -254,6 +269,7 @@ export interface FileRoutesByTo {
   '/tests/$testId': typeof AppTestsTestIdRoute
   '/activities': typeof AppActivitiesIndexRoute
   '/gradebook': typeof AppGradebookIndexRoute
+  '/my-tests': typeof AppMyTestsIndexRoute
   '/questions': typeof AppQuestionsIndexRoute
   '/setup': typeof AppSetupIndexRoute
   '/tests': typeof AppTestsIndexRoute
@@ -263,6 +279,7 @@ export interface FileRoutesByTo {
   '/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
+  '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -288,6 +305,7 @@ export interface FileRoutesById {
   '/_app/tests/$testId': typeof AppTestsTestIdRoute
   '/_app/activities/': typeof AppActivitiesIndexRoute
   '/_app/gradebook/': typeof AppGradebookIndexRoute
+  '/_app/my-tests/': typeof AppMyTestsIndexRoute
   '/_app/questions/': typeof AppQuestionsIndexRoute
   '/_app/setup/': typeof AppSetupIndexRoute
   '/_app/tests/': typeof AppTestsIndexRoute
@@ -297,6 +315,7 @@ export interface FileRoutesById {
   '/_app/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/_app/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/_app/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
+  '/_app/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -322,6 +341,7 @@ export interface FileRouteTypes {
     | '/tests/$testId'
     | '/activities/'
     | '/gradebook/'
+    | '/my-tests/'
     | '/questions/'
     | '/setup/'
     | '/tests/'
@@ -331,6 +351,7 @@ export interface FileRouteTypes {
     | '/classes/$classId/report-cards'
     | '/classes/$classId/results'
     | '/classes/$classId/traits'
+    | '/my-tests/attempts/$attemptId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/activate'
@@ -354,6 +375,7 @@ export interface FileRouteTypes {
     | '/tests/$testId'
     | '/activities'
     | '/gradebook'
+    | '/my-tests'
     | '/questions'
     | '/setup'
     | '/tests'
@@ -363,6 +385,7 @@ export interface FileRouteTypes {
     | '/classes/$classId/report-cards'
     | '/classes/$classId/results'
     | '/classes/$classId/traits'
+    | '/my-tests/attempts/$attemptId'
   id:
     | '__root__'
     | '/_app'
@@ -387,6 +410,7 @@ export interface FileRouteTypes {
     | '/_app/tests/$testId'
     | '/_app/activities/'
     | '/_app/gradebook/'
+    | '/_app/my-tests/'
     | '/_app/questions/'
     | '/_app/setup/'
     | '/_app/tests/'
@@ -396,6 +420,7 @@ export interface FileRouteTypes {
     | '/_app/classes/$classId/report-cards'
     | '/_app/classes/$classId/results'
     | '/_app/classes/$classId/traits'
+    | '/_app/my-tests/attempts/$attemptId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -511,6 +536,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGradebookGradebookIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/my-tests/': {
+      id: '/_app/my-tests/'
+      path: '/my-tests'
+      fullPath: '/my-tests/'
+      preLoaderRoute: typeof AppMyTestsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/questions/': {
       id: '/_app/questions/'
       path: '/questions'
@@ -623,6 +655,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppClassesClassIdTraitsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/my-tests/attempts/$attemptId': {
+      id: '/_app/my-tests/attempts/$attemptId'
+      path: '/my-tests/attempts/$attemptId'
+      fullPath: '/my-tests/attempts/$attemptId'
+      preLoaderRoute: typeof AppMyTestsAttemptsAttemptIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -646,6 +685,7 @@ interface AppRouteChildren {
   AppTestsTestIdRoute: typeof AppTestsTestIdRoute
   AppActivitiesIndexRoute: typeof AppActivitiesIndexRoute
   AppGradebookIndexRoute: typeof AppGradebookIndexRoute
+  AppMyTestsIndexRoute: typeof AppMyTestsIndexRoute
   AppQuestionsIndexRoute: typeof AppQuestionsIndexRoute
   AppSetupIndexRoute: typeof AppSetupIndexRoute
   AppTestsIndexRoute: typeof AppTestsIndexRoute
@@ -655,6 +695,7 @@ interface AppRouteChildren {
   AppClassesClassIdReportCardsRoute: typeof AppClassesClassIdReportCardsRoute
   AppClassesClassIdResultsRoute: typeof AppClassesClassIdResultsRoute
   AppClassesClassIdTraitsRoute: typeof AppClassesClassIdTraitsRoute
+  AppMyTestsAttemptsAttemptIdRoute: typeof AppMyTestsAttemptsAttemptIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -677,6 +718,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTestsTestIdRoute: AppTestsTestIdRoute,
   AppActivitiesIndexRoute: AppActivitiesIndexRoute,
   AppGradebookIndexRoute: AppGradebookIndexRoute,
+  AppMyTestsIndexRoute: AppMyTestsIndexRoute,
   AppQuestionsIndexRoute: AppQuestionsIndexRoute,
   AppSetupIndexRoute: AppSetupIndexRoute,
   AppTestsIndexRoute: AppTestsIndexRoute,
@@ -686,6 +728,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppClassesClassIdReportCardsRoute: AppClassesClassIdReportCardsRoute,
   AppClassesClassIdResultsRoute: AppClassesClassIdResultsRoute,
   AppClassesClassIdTraitsRoute: AppClassesClassIdTraitsRoute,
+  AppMyTestsAttemptsAttemptIdRoute: AppMyTestsAttemptsAttemptIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

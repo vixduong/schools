@@ -9,6 +9,7 @@ import { ContentEditor } from "@/components/content/content-editor";
 import { ContentView } from "@/components/content/content-view";
 import { DraftBanner } from "@/components/draft-controls";
 import { TestActions } from "@/components/online-test-actions";
+import { TestAttempts } from "@/components/online-test-attempts";
 import { EditClasses, TestClasses } from "@/components/online-test-classes";
 import { TestFields } from "@/components/online-test-fields";
 import { PartForm, type TestPart, useTestPart } from "@/components/online-test-part";
@@ -220,6 +221,14 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
           )}
         </div>
       </Part>
+
+      {test.status === "published" && (
+        <Part id="attempts" title="Học sinh làm bài">
+          <div className="grid max-w-3xl gap-6">
+            <TestAttempts test={test.id} />
+          </div>
+        </Part>
+      )}
 
       {test.steps.length > 0 && (
         <Part id="steps" title="Lịch sử">

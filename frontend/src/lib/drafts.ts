@@ -1,8 +1,9 @@
 import { useBlocker } from "@tanstack/react-router";
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 
-/** Unsaved gradebook cells, conduct and trait ratings, questions and online tests kept in this browser, so a crash or an
- * expired session loses nothing. One entry per member and gradebook, or class and term (an Account
+/** Unsaved gradebook cells, conduct and trait ratings, questions, online tests and the answers to
+ * them kept in this browser, so a crash or an expired session loses nothing. One entry per member
+ * and gradebook, or class and term (an Account
  * has one Membership per School, and the host is the School). A part leaves the draft when the
  * server confirms it, also after its screen has gone; a draft untouched for a week is dropped; an
  * explicit sign-out removes the member's drafts (school computers are shared). */
@@ -36,6 +37,10 @@ export const questionDraftKey = (account: number, question: number | `new-${stri
 
 /** An online test's unsaved fields, questions and classes, each a part of its own. */
 export const testDraftKey = (account: number, test: number) => `${prefixOf(account)}test-${test}`;
+
+/** The answers of an attempt the server has not taken, each a part (lib/attempts.ts). */
+export const attemptDraftKey = (account: number, attempt: number) =>
+  `${prefixOf(account)}attempt-${attempt}`;
 
 /** Moves the newest new question left unsaved, if there is one, under `key`, to be offered there.
  * Calling it again does nothing. */
@@ -80,13 +85,14 @@ export function readDraft(key: string): Record<string, DraftEdit> | null {
 }
 
 /** Keep `edits` as the draft; none left removes it. Storage that is full or off is no error: the
- * draft is a safety net. */
-export function writeDraft(key: string, edits: Record<string, DraftEdit>) {
+ * draft is a safety net. False when it could not be kept. */
+export function writeDraft(key: string, edits: Record<string, DraftEdit>): boolean {
   try {
     if (Object.keys(edits).length === 0) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify({ at: Date.now(), edits }));
+    return true;
   } catch {
-    // nothing to do: the draft is a safety net
+    return false;
   }
 }
 
@@ -141,15 +147,17 @@ function storedOr<T>(none: T, read: () => T): T {
   }
 }
 
+/** Signed out since `openedAt`, from this tab or another: what that removed stays removed. */
+export const signedOutSince = (openedAt: number) =>
+  storedOr(0, () => Number(localStorage.getItem(signedOutKey()))) >= openedAt;
+
 /** Leaving says the draft is kept, and another tab on the same draft writes only its own over it:
  * the typed parts are written again, beside what is stored. Returns that write, for the screen's
  * router blocker; a tab closed or reloaded is listened for here. */
 export function useKeptOnLeave(key: string, edits: Draft, pending: Draft | null) {
   const [openedAt] = useState(Date.now);
   function keep() {
-    // Signed out since, from another tab: what that removed stays removed.
-    const signedOutAt = storedOr(0, () => Number(localStorage.getItem(signedOutKey())));
-    if (!Object.keys(edits).length || signedOutAt >= openedAt) return;
+    if (!Object.keys(edits).length || signedOutSince(openedAt)) return;
     writeDraft(key, { ...readDraft(key), ...pending, ...edits });
   }
   useEffect(() => {
@@ -284,6 +292,10 @@ export function countTestDrafts(account: number) {
   return { parts: countParts(drafts), tests: drafts.filter((k) => readDraft(k)).length };
 }
 
+/** The answers among them that a test has not taken. */
+export const countAttemptDrafts = (account: number) =>
+  countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}attempt-`)));
+
 /** The conduct, quality and competency drafts, which the sign-out warning counts by student: how
  * many parts they hold, and of how many students. */
 export function countRatingDrafts(account: number) {
@@ -302,6 +314,7 @@ export const unsavedText = (
   students = 0,
   questions = 0,
   tests = 0,
+  answers = 0,
 ) =>
   new Intl.ListFormat("vi").format(
     [
@@ -310,6 +323,7 @@ export const unsavedText = (
       students && `đánh giá của ${students} học sinh`,
       questions && `${questions} câu hỏi`,
       tests && `${tests} bài kiểm tra`,
+      answers && `${answers} câu trả lời bài kiểm tra`,
     ].filter((named) => typeof named === "string"),
   );
 

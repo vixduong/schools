@@ -71,3 +71,16 @@ Grading written answers, results, release (slice 4); extra time; make-up sitting
 - **The five-minute task** is a command, `manage.py end_attempts`, for the deploy's scheduler: the repo's queue has no schedule. Nothing runs it yet; until it does, an attempt ends when someone reads it.
 - **The teacher's list** shows, per class, its students of today and whoever sat the test there and has left, as far as the reader may see the students (`visible_students`).
 - **One save** is 25 queries (23 before the review fixes) whatever the test's size, half of them the session and who the member is; median 196 ms on a developer's machine under heavy load. 200 savings a minute were not tried at once.
+
+## Deviations (Part B)
+
+- **The ticket on the student's home** is on `/guardian`, under the page's head: that is where a student lands after signing in. It and the link in the menu show with `tests.take`.
+- **Starting** asks first, in a dialog that says the minutes and when the window closes: the clock cannot be stopped.
+- **Saving**: 1 second after the last change and on leaving a field, and at the latest every 10 seconds while someone types without a pause. A saving that hears nothing for 8 seconds (longer for a large one) counts as failed and is tried again as it was, every 3 seconds and when the network is back. A long queue goes in parts, well under the server's 1 MiB. "Chưa lưu" is said until the server has taken everything.
+- **The clock** is the server's `now` carried on by the browser's running clock (`performance.now`), never by its time of day. The attempt is read again each minute and after a sleep, which is also how an early close is heard when nothing is being typed.
+- **At the deadline** the page does not hand in by itself: it sends what is typed, closes the fields and reads the attempt until the server says it has ended. Answers that came too late are named, and are kept on the device until the sign-out or for a week.
+- **Two devices**: a question answered elsewhere holds back only itself, and handing in. Until the student chooses, the other device's answer counts, and the page says so.
+- **Offline**: typing goes on and a refresh loses nothing, but the page itself opens again only with a network (the app has no service worker). The kept answers are sent when the attempt is next opened.
+- **Flags** are kept in the tab (`sessionStorage`), not on the server: another device does not show them.
+- **Signing out** counts the answers not sent yet and removes them, like the other drafts.
+- **The teacher's page** lists who sat the test when it is published, and has "Đóng sớm" for each class. The button is there whether the window is open or not, since the device's clock does not say; the server's `not_open` is said in words. It waits while the page has unsaved changes.
