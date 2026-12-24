@@ -6825,7 +6825,7 @@
         "/api/setup/channels/{channel}/": {
             "patch": {
                 "operationId": "setup_channels_partial_update",
-                "description": "Turn a channel on or off and set its monthly limit. The price, the template and the\nsender's name are the platform operator's (`manage.py set_channel`).",
+                "description": "Turn a channel on or off and set its monthly limit. Turning it off skips the messages still\nqueued, so that none goes out when it is on again. The price, the template and the sender's\nname are the platform operator's (`manage.py set_channel`).",
                 "parameters": [
                     {
                         "in": "path",
@@ -15614,7 +15614,7 @@
             },
             "ChannelRefused": {
                 "type": "object",
-                "description": "400 or 409. `status`: `no_provider` (409), `off`, `already_sent`; `estimated_cost`:\n`changed` since it was shown; `recipients`: `none`; `constraint`: a rule of the database.",
+                "description": "400 or 409. `status`: `no_provider` (409), `off`, `already_sent`; `estimated_cost`,\n`recipients` and `monthly_limit`: `changed` since it was shown; `recipients` also `none`;\n`constraint`: a rule of the database.",
                 "properties": {
                     "status": {
                         "type": "array",
@@ -15629,6 +15629,12 @@
                         }
                     },
                     "recipients": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "monthly_limit": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -22525,7 +22531,7 @@
             },
             "PatchedChangeChannel": {
                 "type": "object",
-                "description": "`PATCH channels/<channel>/`: what is given changes.",
+                "description": "`PATCH channels/<channel>/`: what is given changes. `shown_limit` is the monthly limit as it\nwas shown: asked for with a new one, compared whenever it is given.",
                 "properties": {
                     "enabled": {
                         "type": "boolean"
@@ -22533,6 +22539,10 @@
                     "monthly_limit": {
                         "type": "integer",
                         "maximum": 1000000000,
+                        "minimum": 0
+                    },
+                    "shown_limit": {
+                        "type": "integer",
                         "minimum": 0
                     }
                 }
@@ -26296,10 +26306,15 @@
                     "estimated_cost": {
                         "type": "integer",
                         "minimum": 0
+                    },
+                    "recipients": {
+                        "type": "integer",
+                        "minimum": 0
                     }
                 },
                 "required": [
-                    "estimated_cost"
+                    "estimated_cost",
+                    "recipients"
                 ]
             },
             "SendRefused": {

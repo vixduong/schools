@@ -12,15 +12,18 @@ import { meQuery } from "@/api/queries";
 import { FormError } from "@/components/auth-page";
 import { Button } from "@/components/ui/button";
 import { reach } from "@/lib/capabilities";
-import { CHANGE_LOST, CHANNEL } from "@/lib/channels";
+import { CHANGE_LOST, CHANNEL, readFailure } from "@/lib/channels";
 import { DRF_DENIED } from "@/lib/grades";
 import { FormFailure, refusal } from "@/lib/messages";
 
 function consentFailure(status: number, body: unknown): Error {
+  const generic = "Chưa đổi được. Tải lại trang rồi thử lại.";
+  if (status !== 403) return refusal(status, body, generic);
   const denied = (body as { detail?: string } | undefined)?.detail === DRF_DENIED;
-  if (status === 403 && denied)
-    return new FormFailure("Bạn không còn quyền với việc này. Tải lại trang để xem.", {});
-  return refusal(status, body, "Chưa đổi được. Tải lại trang rồi thử lại.");
+  return new FormFailure(
+    denied ? "Bạn không còn quyền với việc này. Tải lại trang để xem." : generic,
+    {},
+  );
 }
 
 /** Messages on the paid channels, which a Guardian agrees to for themself, not for a child. Whoever
@@ -29,6 +32,7 @@ export function ChannelConsents() {
   const { data: me } = useSuspenseQuery(meQuery);
   const agrees = reach(me, "channel.consent") === "write";
   const consents = useQuery(channelConsentsQuery);
+  const unread = readFailure(consents);
   // Stays after the last one is taken back, to say that it was.
   const [gave, setGave] = useState(false);
   if (!gave && consents.data?.some((consent) => consent.given)) setGave(true);
@@ -51,6 +55,13 @@ export function ChannelConsents() {
           </dd>
         </div>
         <div>
+          <dt>Cho học sinh nào</dt>
+          <dd>
+            Lựa chọn của bạn dùng chung cho mọi học sinh liên kết với tài khoản này. Mỗi tin chỉ nêu
+            tên một học sinh, kể cả khi thông báo dành cho nhiều em.
+          </dd>
+        </div>
+        <div>
           <dt>Gửi đến số nào</dt>
           <dd>
             Số điện thoại của tài khoản bạn đang dùng. Nhà trường đưa số này cho dịch vụ gửi tin.
@@ -58,20 +69,15 @@ export function ChannelConsents() {
           </dd>
         </div>
       </dl>
-      {consents.isPending && <p className="italic text-ink-3">Đang tải…</p>}
-      {consents.isError && (
+      {consents.isPending && !unread && <p className="italic text-ink-3">Đang tải…</p>}
+      {unread && (
         <p role="alert" className="text-destructive">
-          Không tải được các đồng ý đã cho. Kiểm tra mạng rồi tải lại trang.
+          Không tải được các đồng ý đã cho. {unread}
         </p>
       )}
       <ul className="divide-y divide-border">
         {consents.data?.map((consent) => (
-          <Consent
-            key={consent.channel}
-            consent={consent}
-            agrees={agrees}
-            unread={consents.isError || consents.isPaused}
-          />
+          <Consent key={consent.channel} consent={consent} agrees={agrees} unread={!!unread} />
         ))}
       </ul>
     </section>
@@ -147,8 +153,9 @@ function Consent({
           // Not `disabled`: it would drop the keyboard focus.
           aria-disabled={busy || undefined}
           className="aria-disabled:opacity-50"
-          onClick={() => {
-            if (busy || sending.current) return;
+          onClick={(event) => {
+            // The second press of a double click would take back what the first one agreed to.
+            if (event.detail > 1 || busy || sending.current) return;
             sending.current = true;
             change.mutate(!given);
           }}

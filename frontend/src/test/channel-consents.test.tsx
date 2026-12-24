@@ -24,12 +24,14 @@ function consentApi({
   rows = { now: [row("zalo", false), row("sms", false)] },
   puts = [],
   answer,
+  read,
 }: {
   me?: unknown;
   children?: unknown[];
   rows?: { now: { channel: string; connected: boolean; given: boolean }[] };
   puts?: Put[];
   answer?: () => Reply | Promise<Reply>;
+  read?: number; // the status of a refused read
 } = {}) {
   return async (r: Request) => {
     const { pathname } = new URL(r.url);
@@ -43,6 +45,7 @@ function consentApi({
       rows.now = rows.now.map((c) => (c.channel === channel ? { ...c, ...body } : c));
       return { status: 200, body: rows.now.find((c) => c.channel === channel) };
     }
+    if (pathname === "/api/portal/channels/" && read) return { status: read };
     if (pathname === "/api/portal/channels/")
       return { status: 200, body: structuredClone(rows.now) };
   };
@@ -60,6 +63,8 @@ test("a Guardian reads what is sent and to which number before agreeing to one c
     "Tên trường, tên gọi của học sinh, câu “có thông báo mới từ nhà trường” và địa chỉ trang của trường.",
     "Không có tiêu đề hay nội dung thông báo.",
     "Số điện thoại của tài khoản bạn đang dùng.",
+    "Lựa chọn của bạn dùng chung cho mọi học sinh liên kết với tài khoản này.",
+    "Mỗi tin chỉ nêu tên một học sinh, kể cả khi thông báo dành cho nhiều em.",
   ])
     expect(region).toHaveTextContent(text);
   const zalo = await channel("Zalo");
@@ -93,16 +98,32 @@ test("a consent is shown taken back only once the server says so", async () => {
   expect(puts).toEqual([{ path: "/api/portal/channels/zalo/", body: { given: false } }]);
 });
 
+test("the second press of a double click does not take back what the first one agreed to", async () => {
+  const puts: Put[] = [];
+  await open({ puts });
+  const zalo = await channel("Zalo");
+  const button = within(zalo).getByRole("button", { name: "Đồng ý nhận tin Zalo" });
+  fireEvent.click(button, { detail: 1 });
+  await waitFor(() => expect(button).toHaveTextContent("Thôi nhận tin Zalo"));
+  await waitFor(() => expect(button).not.toHaveAttribute("aria-disabled"));
+  fireEvent.click(button, { detail: 2 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(puts.map((put) => put.body)).toEqual([{ given: true }]);
+});
+
 test("a withdrawal the server did not take is not shown as one", async () => {
+  const slow = later();
   await open({
     rows: { now: [row("zalo", true), row("sms", false)] },
-    answer: () => ({ status: 200, body: row("zalo", true) }),
+    answer: () => slow.reply,
   });
   const zalo = await channel("Zalo");
-  fireEvent.click(within(zalo).getByRole("button", { name: "Thôi nhận tin Zalo" }));
-  await waitFor(() =>
-    expect(within(zalo).getByRole("button")).not.toHaveAttribute("aria-disabled"),
-  );
+  const button = within(zalo).getByRole("button", { name: "Thôi nhận tin Zalo" });
+  stallReads(); // what is shown is the answer's, not a later read's
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "true"));
+  slow.answer({ status: 200, body: row("zalo", true) });
+  await waitFor(() => expect(button).not.toHaveAttribute("aria-disabled"));
   expect(within(zalo).getByRole("status")).toHaveTextContent("Bạn đang đồng ý nhận tin.");
 });
 
@@ -124,6 +145,7 @@ test("after a lost answer no state is claimed until it is read again", async () 
   );
   expect(within(zalo).getByRole("status")).toHaveTextContent(/^Đang xem lại/);
   fireEvent.click(button);
+  await new Promise((resolve) => setTimeout(resolve, 50)); // a second PUT would be out by now
   expect(puts).toHaveLength(1);
   release();
   await waitFor(() =>
@@ -159,6 +181,29 @@ test("a refused yes says why", async () => {
   expect(await within(zalo).findByRole("alert")).toHaveTextContent(
     "Bạn không còn quyền với việc này. Tải lại trang để xem.",
   );
+});
+
+test("a refusal that is not the member's right is no lost answer either", async () => {
+  await open({ answer: () => ({ status: 403, body: { detail: "CSRF Failed" } }) });
+  const zalo = await channel("Zalo");
+  fireEvent.click(within(zalo).getByRole("button", { name: "Đồng ý nhận tin Zalo" }));
+  expect(await within(zalo).findByRole("alert")).toHaveTextContent(
+    "Chưa đổi được. Tải lại trang rồi thử lại.",
+  );
+});
+
+test("a refused read is not blamed on the network", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await open({ read: 403 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    const alert = await within(await block()).findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được các đồng ý đã cho.");
+    expect(alert).toHaveTextContent("Bạn không còn quyền xem phần này");
+    expect(alert).not.toHaveTextContent("mạng");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("without a provider nothing is sent and it says so; a consent given before can still be taken back", async () => {

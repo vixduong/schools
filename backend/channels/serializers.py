@@ -24,10 +24,17 @@ class ChannelSettingSerializer(serializers.Serializer):
 
 
 class ChangeChannelSerializer(serializers.Serializer):
-    """`PATCH channels/<channel>/`: what is given changes."""
+    """`PATCH channels/<channel>/`: what is given changes. `shown_limit` is the monthly limit as it
+    was shown: asked for with a new one, compared whenever it is given."""
 
     enabled = serializers.BooleanField(required=False)
     monthly_limit = serializers.IntegerField(required=False, min_value=0, max_value=MAX_LIMIT)
+    shown_limit = serializers.IntegerField(required=False, min_value=0)
+
+    def validate(self, attrs):
+        if "monthly_limit" in attrs and "shown_limit" not in attrs:
+            raise serializers.ValidationError({"shown_limit": ["required"]})
+        return attrs
 
 
 class MessageCountsSerializer(serializers.Serializer):
@@ -98,15 +105,18 @@ class SendOnChannelSerializer(serializers.Serializer):
     """`POST notices/<id>/channels/<channel>/`: the estimate the sender was shown."""
 
     estimated_cost = serializers.IntegerField(min_value=0)
+    recipients = serializers.IntegerField(min_value=0)
 
 
 class ChannelRefusedSerializer(serializers.Serializer):
-    """400 or 409. `status`: `no_provider` (409), `off`, `already_sent`; `estimated_cost`:
-    `changed` since it was shown; `recipients`: `none`; `constraint`: a rule of the database."""
+    """400 or 409. `status`: `no_provider` (409), `off`, `already_sent`; `estimated_cost`,
+    `recipients` and `monthly_limit`: `changed` since it was shown; `recipients` also `none`;
+    `constraint`: a rule of the database."""
 
     status = serializers.ListField(child=serializers.CharField(), required=False)
     estimated_cost = serializers.ListField(child=serializers.CharField(), required=False)
     recipients = serializers.ListField(child=serializers.CharField(), required=False)
+    monthly_limit = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
 
 

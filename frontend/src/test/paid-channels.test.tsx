@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { NoticeChannel } from "@/api/channels";
+import { peopleText } from "@/lib/channels";
 import { later } from "./grading-fixtures";
-import { ME, type Reply, renderApp, stallReads } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -136,7 +138,10 @@ test("a send is asked for only after the people, those left out, the highest cos
   fireEvent.click(confirmButton(dialog));
   await waitFor(() =>
     expect(posts).toEqual([
-      { path: "/api/setup/notices/9/channels/zalo/", body: { estimated_cost: 42600 } },
+      {
+        path: "/api/setup/notices/9/channels/zalo/",
+        body: { estimated_cost: 42600, recipients: 142 },
+      },
     ]),
   );
 });
@@ -189,6 +194,11 @@ test.each([
     "Giá hoặc số người nhận vừa đổi nên chưa gửi tin nào. Xem số mới rồi gửi.",
   ],
   [
+    "a list that changed at the same cost",
+    { status: 400, body: { recipients: ["changed"] } },
+    "Giá hoặc số người nhận vừa đổi nên chưa gửi tin nào. Xem số mới rồi gửi.",
+  ],
+  [
     "a channel turned off",
     { status: 400, body: { status: ["off"] } },
     "Kênh này vừa bị tắt nên chưa gửi tin nào.",
@@ -234,21 +244,57 @@ test.each([
   expect(posts).toHaveLength(1);
 });
 
-test("figures that change while they are being confirmed cannot be sent", async () => {
+test.each([
+  // Fewer people at a higher price: the cost is the same.
+  ["people and the price", { recipients: 71, price: 600 }],
+  ["rest of the limit", { remaining: 157000 }],
+  ["people without a number", { without_number: 10 }],
+  ["people who did not agree", { not_agreed: 13 }],
+])("when the %s change while they are being confirmed nothing can be sent", async (_name, over) => {
   const rows = { now: [ZALO, SMS] as unknown[] };
   const posts: Post[] = [];
   const { dialog, queryClient } = await openDialog({ rows, posts });
   fireEvent.click(await zaloButton(dialog));
-  // Fewer people at a higher price: the cost alone, which the server compares, is the same.
-  rows.now = [{ ...ZALO, recipients: 71, price: 600 }, SMS];
+  rows.now = [{ ...ZALO, ...over }, SMS];
   await queryClient.invalidateQueries();
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-    "Giá hoặc số người nhận vừa đổi. Quay lại để xem số mới.",
+    "Các số vừa đổi. Quay lại để xem số mới.",
   );
   expect(confirmButton(dialog)).toBeDisabled();
   fireEvent.click(within(dialog).getByRole("button", { name: "Quay lại" }));
-  expect(dialog).toHaveTextContent("71 phụ huynh sẽ nhận");
+  expect(dialog).toHaveTextContent(peopleText({ ...ZALO, ...over } as NoticeChannel));
+  expect(await zaloButton(dialog)).toBeEnabled();
   expect(posts).toEqual([]);
+});
+
+test("neither button sends while the figures are read again", async () => {
+  const { dialog, queryClient } = await openDialog({ rows: { now: [ZALO, SMS] } });
+  const first = await zaloButton(dialog);
+  let release = stallReads();
+  void queryClient.invalidateQueries();
+  await waitFor(() => expect(first).toBeDisabled());
+  release();
+  await waitFor(() => expect(first).toBeEnabled());
+  fireEvent.click(first);
+  release = stallReads();
+  void queryClient.invalidateQueries();
+  await waitFor(() => expect(confirmButton(dialog)).toBeDisabled());
+  release();
+  await waitFor(() => expect(confirmButton(dialog)).toBeEnabled());
+});
+
+test("neither button sends while the network is gone, and the reason is said", async () => {
+  const { dialog, queryClient } = await openDialog({ rows: { now: [ZALO, SMS] } });
+  fireEvent.click(await zaloButton(dialog));
+  goOffline();
+  void queryClient.invalidateQueries();
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Không tải được số người nhận và chi phí. Kiểm tra mạng rồi mở lại.",
+  );
+  expect(confirmButton(dialog)).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Quay lại" }));
+  expect(await zaloButton(dialog)).toBeDisabled();
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("Kiểm tra mạng rồi mở lại.");
 });
 
 test("after a lost answer nothing is sent again before the server tells what became of it", async () => {
@@ -361,6 +407,34 @@ test.each([
   expect(within(dialog).queryByRole("button", { name: /^Gửi/ })).not.toBeInTheDocument();
 });
 
+test.each([
+  ["not connected any more", { connected: false }, "Trường chưa kết nối dịch vụ gửi tin."],
+  ["off", { enabled: false }, "Kênh đang tắt. Ban giám hiệu bật được ở phần Thiết lập."],
+])("a channel that is %s says so also while messages wait", async (_name, over, text) => {
+  const { dialog } = await openDialog({
+    rows: {
+      now: [
+        { ...ZALO, ...over, send: SEND },
+        { ...ZALO, channel: "sms" },
+      ],
+    },
+  });
+  expect(await within(dialog).findByText("142 tin đang chờ gửi")).toBeInTheDocument();
+  expect(within(dialog).getByRole("region", { name: "Zalo" })).toHaveTextContent(text);
+});
+
+test("a send whose messages were all skipped does not say that it waits", async () => {
+  // As it is from the turning off until its next turn, in the morning.
+  const off = { ...SEND, cost: 0, messages: { ...NONE, skipped: 142 } };
+  const { dialog } = await openDialog({
+    rows: { now: [{ ...ZALO, enabled: false, send: off }, SMS] },
+  });
+  expect(await within(dialog).findByText("Đã xử lý hết các tin")).toBeInTheDocument();
+  expect(dialog).toHaveTextContent("142 tin bị bỏ qua, không tính tiền");
+  expect(dialog).toHaveTextContent("Chi phí tính đến nay 0 đ.");
+  expect(dialog).not.toHaveTextContent("Đang chờ gửi");
+});
+
 test("a send that fits exactly is offered", async () => {
   const { dialog } = await openDialog({ rows: { now: [{ ...ZALO, remaining: 42600 }, SMS] } });
   expect(await zaloButton(dialog)).toBeEnabled();
@@ -417,6 +491,20 @@ test("figures that cannot be read are said so, and nothing can be sent", async (
   }
 });
 
+test("a refused read is not blamed on the network", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { dialog } = await openDialog({ rows: { now: 403 } });
+    await vi.advanceTimersByTimeAsync(20_000);
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được số người nhận và chi phí.");
+    expect(alert).toHaveTextContent("Bạn không còn quyền xem phần này");
+    expect(alert).not.toHaveTextContent("mạng");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("figures of an earlier look are not sent when they cannot be read again", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
@@ -430,6 +518,24 @@ test("figures of an earlier look are not sent when they cannot be read again", a
       "Không tải được số người nhận và chi phí. Kiểm tra mạng rồi mở lại.",
     );
     expect(await zaloButton(dialog)).toBeDisabled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a confirmation is not given on figures that could not be read again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const rows = { now: [ZALO, SMS] as unknown[] | number };
+    const { dialog, queryClient } = await openDialog({ rows });
+    fireEvent.click(await zaloButton(dialog));
+    rows.now = 500;
+    void queryClient.invalidateQueries();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Không tải được số người nhận và chi phí. Kiểm tra mạng rồi mở lại.",
+    );
+    expect(confirmButton(dialog)).toBeDisabled();
   } finally {
     vi.useRealTimers();
   }

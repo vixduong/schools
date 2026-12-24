@@ -2,6 +2,7 @@
 ledger, a Guardian's own yes or no, and who may see or do any of it."""
 
 import threading
+import time
 from io import StringIO
 
 import pytest
@@ -12,6 +13,9 @@ from django_tasks_db.models import DBTaskResult
 
 from audit.models import AuditEvent
 from channels.models import ChannelConsent, ChannelSend, ChannelSetting, Message
+from channels.providers import NotNow, Sent
+from channels.sending import guardians
+from channels.tasks import send_messages
 from schools.models import Student
 from tenancy.rls import school_scope
 from testing import A, B, make_account, member, owner_role, sign_in
@@ -41,11 +45,11 @@ def call(paid):
 
 @pytest.fixture
 def ask(paid, call):
-    """`ask("hr_7a", "7A", 400)`: send that notice on Zalo, having been shown 400 đồng."""
+    """`ask("hr_7a", "7A", 400)`: send that notice on Zalo, having been shown 400 đồng for two."""
 
-    def post(who, notice, cost, channel="zalo"):
+    def post(who, notice, cost, channel="zalo", recipients=2):
         path = f"notices/{paid['notices'][notice].pk}/channels/{channel}/"
-        return call(who, "post", path, {"estimated_cost": cost})
+        return call(who, "post", path, {"estimated_cost": cost, "recipients": recipients})
 
     return post
 
@@ -73,7 +77,8 @@ def test_the_board_sets_the_limit_and_the_switch_and_the_school_admin_reads(call
         "remaining": 1000,
     }
     assert [row["channel"] for row in rows] == ["zalo", "sms"]
-    changed = call("board", "patch", "channels/zalo/", {"monthly_limit": 50_000})
+    raised = {"monthly_limit": 50_000, "shown_limit": 1000}
+    changed = call("board", "patch", "channels/zalo/", raised)
     assert (changed.status_code, changed.json()["monthly_limit"]) == (200, 50_000)
     assert changed.json()["enabled"] is True
     off = call("board", "patch", "channels/zalo/", {"enabled": False}).json()
@@ -92,7 +97,8 @@ def test_who_reads_and_who_changes_the_settings_and_the_ledger(call):
         expected = 200 if who in reads else 403
         assert call(who, "get", "channels/").status_code == expected, who
         assert call(who, "get", "channels/usage/").status_code == expected, who
-        changed = call(who, "patch", "channels/zalo/", {"monthly_limit": 1}).status_code
+        body = {"monthly_limit": 1, "shown_limit": 1000}
+        changed = call(who, "patch", "channels/zalo/", body).status_code
         assert changed == (200 if who == "board" else 403), who
 
 
@@ -103,11 +109,24 @@ def test_who_reads_and_who_changes_the_settings_and_the_ledger(call):
         ({"monthly_limit": 1_000_000_001}, "monthly_limit"),
         ({"monthly_limit": None}, "monthly_limit"),
         ({"enabled": "maybe"}, "enabled"),
+        ({"monthly_limit": 500}, "shown_limit"),
+        ({"monthly_limit": 500, "shown_limit": None}, "shown_limit"),
     ],
 )
 def test_a_setting_is_validated(call, body, field):
     response = call("board", "patch", "channels/zalo/", body)
     assert (response.status_code, list(response.json())) == (400, [field])
+
+
+def test_a_limit_that_is_not_the_one_shown_any_more_is_not_confirmed(call, change_setting, scope):
+    change_setting(monthly_limit=2000)  # someone else's, since the screen was read
+    for body in ({"monthly_limit": 500}, {"enabled": True}):
+        refused = call("board", "patch", "channels/zalo/", {**body, "shown_limit": 1000})
+        assert (refused.status_code, refused.json()) == (400, {"monthly_limit": ["changed"]}), body
+    with scope():
+        assert ChannelSetting.objects.get(channel="zalo").monthly_limit == 2000
+    again = call("board", "patch", "channels/zalo/", {"monthly_limit": 500, "shown_limit": 2000})
+    assert (again.status_code, again.json()["monthly_limit"]) == (200, 500)
 
 
 def test_the_price_and_the_template_are_not_the_boards_to_change(call, scope):
@@ -122,6 +141,113 @@ def test_an_unknown_channel_is_not_found(paid, call, ask):
     assert call("board", "patch", "channels/fax/", {"enabled": True}).status_code == 404
     assert ask("hr_7a", "7A", 400, "fax").status_code == 404
     assert call("g_an", "put", "/api/portal/channels/fax/", {"given": True}).status_code == 404
+
+
+# --- turning a channel off ------------------------------------------------------------------------
+
+
+@pytest.fixture
+def run(paid):
+    return lambda send: send_messages.func(school_id=paid["school"].pk, send_id=send)
+
+
+@pytest.fixture
+def results(scope):
+    def read(send):
+        with scope():
+            rows = Message.objects.filter(send=send).order_by("id")
+            return list(rows.values_list("status", "error_code", "cost"))
+
+    return read
+
+
+SKIPPED = ("skipped", "channel_off", 0)
+
+
+def test_messages_waiting_when_a_channel_is_turned_off_do_not_go_out_once_it_is_on_again(
+    scope, call, ask, run, results, provider, clock
+):
+    clock(21)
+    send = ask("hr_7a", "7A", 400).json()["id"]
+    sms = ask("hr_7a", "7A", 600, "sms").json()["id"]
+    run(send)  # it is night: they wait
+    off = call("board", "patch", "channels/zalo/", {"enabled": False})
+    assert (off.status_code, off.json()["used"], off.json()["remaining"]) == (200, 0, 1000)
+    assert results(send) == [SKIPPED] * 2
+    assert results(sms) == [("queued", "", 300)] * 2
+    assert call("board", "patch", "channels/zalo/", {"enabled": True}).status_code == 200
+    clock(7, days=1)
+    run(send)
+    assert provider.sent == []
+    assert results(send) == [SKIPPED] * 2
+    with scope():
+        assert ChannelSend.objects.get(pk=send).status == "done"
+
+
+def test_a_message_a_worker_holds_while_the_channel_is_turned_off_goes_out_and_no_other(
+    call, ask, run, results, provider, monkeypatch
+):
+    send = ask("hr_7a", "7A", 400).json()["id"]
+    call("board", "get", "channels/")  # signed in before the race
+    found = {}
+
+    def turn_off():
+        try:
+            found["off"] = call("board", "patch", "channels/zalo/", {"enabled": False}).status_code
+        finally:
+            connections.close_all()
+
+    turning = threading.Thread(target=turn_off)
+
+    def waits_for_this_worker():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT count(*) FROM pg_locks"
+                " WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+            )
+            return cursor.fetchone()[0] > 0
+
+    def held(notice, **only):
+        """The worker has locked its message and read that the channel is on."""
+        if turning.ident is None:
+            turning.start()
+            until = time.monotonic() + 10
+            while not waits_for_this_worker():
+                assert turning.is_alive() and time.monotonic() < until, "it did not wait"
+                time.sleep(0.02)
+        return guardians(notice, **only)
+
+    def answer(handed):
+        turning.join(20)  # the message is committed as handed over: the turning off goes on
+        return Sent("ref")
+
+    monkeypatch.setattr("channels.tasks.guardians", held)
+    provider.answer = staticmethod(answer)
+    try:
+        run(send)
+    finally:
+        turning.join(20)
+    assert found == {"off": 200}
+    assert results(send) == [("sent", "", 200), SKIPPED]
+    assert len(provider.sent) == 1
+
+
+def test_a_message_not_taken_while_the_channel_is_turned_off_does_not_wait_for_it_to_be_on(
+    call, ask, run, results, provider
+):
+    send = ask("hr_7a", "7A", 400).json()["id"]
+
+    def answer(handed):
+        call("board", "patch", "channels/zalo/", {"enabled": False})
+        return NotNow()
+
+    provider.answer = staticmethod(answer)
+    run(send)
+    assert results(send) == [SKIPPED] * 2
+    call("board", "patch", "channels/zalo/", {"enabled": True})
+    provider.answer = staticmethod(lambda handed: Sent("ref"))
+    run(send)
+    assert len(provider.sent) == 1
 
 
 # --- the estimate ---------------------------------------------------------------------------------
@@ -258,7 +384,7 @@ def test_a_notice_is_paid_for_once_on_a_channel_also_when_asked_twice_at_once(pa
             gate.wait()
             response = client.post(
                 f"/api/setup/notices/{paid['notices']['7A'].pk}/channels/zalo/",
-                {"estimated_cost": 400},
+                {"estimated_cost": 400, "recipients": 2},
                 content_type="application/json",
                 HTTP_HOST=A,
             )
@@ -287,15 +413,34 @@ def test_a_send_whose_price_or_people_changed_since_it_was_shown_is_refused(
             school=paid["school"], membership=paid["m"]["g_an"], channel="sms", given=False
         )
     response = ask("hr_7a", "7A", 600, "sms")
-    assert (response.status_code, response.json()) == (400, {"estimated_cost": ["changed"]})
+    both = {"recipients": ["changed"], "estimated_cost": ["changed"]}
+    assert (response.status_code, response.json()) == (400, both)
     assert count(scope, ChannelSend) == [1]
 
 
-@pytest.mark.parametrize("body", [{}, {"estimated_cost": None}, {"estimated_cost": -1}])
-def test_the_estimate_shown_is_asked_for(paid, call, body):
+def test_fewer_people_at_a_higher_price_are_not_those_that_were_confirmed(
+    paid, scope, ask, change_setting
+):
+    change_setting(price=400)
+    with scope():
+        ChannelConsent.objects.create(
+            school=paid["school"], membership=paid["m"]["g_an"], channel="zalo", given=False
+        )
+    response = ask("hr_7a", "7A", 400)  # as shown: 2 at 200 đồng
+    assert (response.status_code, response.json()) == (400, {"recipients": ["changed"]})
+    assert count(scope, ChannelSend) == [0]
+    assert ask("hr_7a", "7A", 400, recipients=1).status_code == 201
+
+
+@pytest.mark.parametrize("field", ["estimated_cost", "recipients"])
+@pytest.mark.parametrize("wrong", ["missing", None, -1])
+def test_the_estimate_shown_is_asked_for(paid, call, field, wrong):
     path = f"notices/{paid['notices']['7A'].pk}/channels/zalo/"
+    body = {"estimated_cost": 400, "recipients": 2, field: wrong}
+    if wrong == "missing":
+        del body[field]
     response = call("hr_7a", "post", path, body)
-    assert (response.status_code, list(response.json())) == (400, ["estimated_cost"])
+    assert (response.status_code, list(response.json())) == (400, [field])
 
 
 def test_a_send_to_nobody_or_on_a_channel_that_is_off_is_refused(paid, scope, ask, change_setting):
@@ -352,7 +497,7 @@ def test_another_schools_notice_send_or_ledger_is_never_reached(schools, paid, s
     client = sign_in(B, "board-b@example.com")
     path = f"/api/setup/notices/{paid['notices']['school'].pk}/channels/"
     assert client.get(path, HTTP_HOST=B).status_code == 404
-    body = {"estimated_cost": 400}
+    body = {"estimated_cost": 400, "recipients": 2}
     posted = client.post(f"{path}zalo/", body, content_type="application/json", HTTP_HOST=B)
     assert posted.status_code == 404
     assert client.get("/api/setup/channels/usage/", HTTP_HOST=B).json() == []
@@ -418,9 +563,9 @@ def test_a_guardian_agrees_and_takes_it_back_themself(paid, scope, call, ask):
     with scope():
         rows = ChannelConsent.objects.filter(membership=paid["m"]["g_binh"])
         assert [r.given for r in rows] == [True]
-    assert ask("board", "school", 600).json()["recipients"] == 3
+    assert ask("board", "school", 600, recipients=3).json()["recipients"] == 3
     call("g_an", "put", f"{PORTAL}zalo/", {"given": False})
-    assert ask("hr_7a", "7A", 200).json()["recipients"] == 1
+    assert ask("hr_7a", "7A", 200, recipients=1).json()["recipients"] == 1
     given = [row["given"] for row in call("g_an", "get", PORTAL).json()]
     assert given == [False, True]
 
@@ -439,7 +584,8 @@ def test_an_adapter_that_cannot_be_built_blocks_no_answer_and_no_withdrawal(
     assert [row["connected"] for row in call("board", "get", "channels/").json()] == [True, True]
     path = f"notices/{paid['notices']['7A'].pk}/channels/"
     assert [row["connected"] for row in call("hr_7a", "get", path).json()] == [True, True]
-    assert ask("hr_7a", "7A", 200).status_code == 201  # it waits, as for a worker without one
+    # It waits, as for a worker without one.
+    assert ask("hr_7a", "7A", 200, recipients=1).status_code == 201
 
 
 def test_only_a_linked_guardian_agrees_and_for_nobody_else(paid, scope, call):

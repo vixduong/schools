@@ -9,6 +9,19 @@ export const NOT_CONNECTED = "Trường chưa kết nối dịch vụ gửi tin.
 export const CHANGE_LOST = "Không nhận được trả lời của máy chủ nên chưa rõ đã đổi hay chưa.";
 export const MAX_LIMIT = 1_000_000_000;
 
+type Read = { fetchStatus: string; isError: boolean; isPaused: boolean; error: Error | null };
+
+/** Money is asked for on figures as the server has them now: not while they are read again, wait for
+ * the network or could not be read. */
+export const isFresh = (read: Read) => read.fetchStatus === "idle" && !read.isError;
+
+/** Why a read did not come and what to do, when it did not: a refused one is not the network's. */
+export function readFailure(read: Read, then = "tải lại trang"): string | undefined {
+  if (read.isError && read.error?.cause === 403)
+    return "Bạn không còn quyền xem phần này hoặc đã đăng xuất. Tải lại trang để kiểm tra.";
+  return read.isError || read.isPaused ? `Kiểm tra mạng rồi ${then}.` : undefined;
+}
+
 /** 1342 as "1.342". */
 export const grouped = (count: number) => count.toLocaleString("vi-VN");
 /** 42600 as "42.600 đ", never broken over two lines. */
@@ -95,5 +108,12 @@ export function settingFailure(status: number, body: unknown): Error {
   }
   if (status === 409)
     return new FormFailure("Trường chưa kết nối dịch vụ gửi tin nên chưa đổi được.", {});
-  return status === 400 ? new FormFailure(generic, {}) : refusal(status, body, generic);
+  if (status !== 400) return refusal(status, body, generic);
+  const refused = body as { monthly_limit?: string[] } | undefined;
+  return new FormFailure(
+    refused?.monthly_limit?.[0] === "changed"
+      ? "Hạn mức vừa được đổi nên chưa lưu. Đóng để xem số mới rồi hãy đổi lại."
+      : generic,
+    {},
+  );
 }

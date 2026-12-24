@@ -89,8 +89,8 @@ function settingsApi({
   answer,
 }: {
   access?: "read" | "write";
-  rows?: { now: Record<string, unknown>[] };
-  sends?: unknown[];
+  rows?: { now: Record<string, unknown>[] | number }; // or the status of a refused read
+  sends?: unknown[] | number;
   patches?: Patch[];
   answer?: () => Reply | Promise<Reply>;
 } = {}) {
@@ -98,17 +98,21 @@ function settingsApi({
     const { pathname, searchParams } = new URL(r.url);
     if (pathname === "/api/auth/me/") return { status: 200, body: member(access) };
     if (pathname === "/api/setup/channels/usage/")
-      return { status: 200, body: searchParams.get("month") === "2026-12" ? sends : [] };
+      return typeof sends === "number"
+        ? { status: sends }
+        : { status: 200, body: searchParams.get("month") === "2026-12" ? sends : [] };
     if (r.method === "PATCH") {
       const body = JSON.parse(await r.clone().text());
       patches.push({ path: pathname, body });
-      if (answer) return answer();
+      if (answer || typeof rows.now === "number") return answer?.();
       const channel = pathname.split("/").at(-2);
       rows.now = rows.now.map((row) => (row.channel === channel ? { ...row, ...body } : row));
       return { status: 200, body: rows.now.find((row) => row.channel === channel) };
     }
     if (pathname === "/api/setup/channels/")
-      return { status: 200, body: structuredClone(rows.now) };
+      return typeof rows.now === "number"
+        ? { status: rows.now }
+        : { status: 200, body: structuredClone(rows.now) };
   };
 }
 
@@ -140,7 +144,7 @@ test("a channel shows its price, limit, use and rest in đồng, and one without
   expect(within(sms).queryByRole("button")).not.toBeInTheDocument();
 });
 
-test("a limit is changed after both amounts were read, and alone", async () => {
+test("a limit is changed after both amounts were read, with the one that was shown", async () => {
   const patches: Patch[] = [];
   await open({ patches });
   const region = await askLimit("2.000.000");
@@ -150,7 +154,10 @@ test("a limit is changed after both amounts were read, and alone", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: /^Đổi thành 2\.000\.000\sđ$/ }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(patches).toEqual([
-    { path: "/api/setup/channels/zalo/", body: { monthly_limit: 2000000 } },
+    {
+      path: "/api/setup/channels/zalo/",
+      body: { monthly_limit: 2000000, shown_limit: 200000 },
+    },
   ]);
   expect(value(region, "Hạn mức tháng")).toHaveTextContent(/^2.000.000 đ$/);
   expect(within(region).getByRole("status")).toHaveTextContent("Đã lưu.");
@@ -158,6 +165,98 @@ test("a limit is changed after both amounts were read, and alone", async () => {
   await waitFor(() =>
     expect(within(region).getByRole("button", { name: "Đổi hạn mức Zalo" })).toHaveFocus(),
   );
+});
+
+test("a limit that someone else changes meanwhile does not change under the question", async () => {
+  const patches: Patch[] = [];
+  const rows = { now: [ZALO, SMS] as Record<string, unknown>[] };
+  const { queryClient } = await open({
+    patches,
+    rows,
+    answer: () => ({ status: 400, body: { monthly_limit: ["changed"] } }),
+  });
+  const region = await askLimit("2.000.000");
+  const dialog = await screen.findByRole("dialog");
+  rows.now = [{ ...ZALO, monthly_limit: 500000 }, SMS];
+  await queryClient.invalidateQueries();
+  await waitFor(() => expect(value(region, "Hạn mức tháng")).toHaveTextContent(/^500.000 đ$/));
+  expect(dialog).toHaveTextContent("Từ 200.000 đ thành 2.000.000 đ.");
+  fireEvent.click(within(dialog).getByRole("button", { name: /^Đổi thành/ }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Hạn mức vừa được đổi nên chưa lưu. Đóng để xem số mới rồi hãy đổi lại.",
+  );
+  expect(patches.map((p) => p.body)).toEqual([{ monthly_limit: 2000000, shown_limit: 200000 }]);
+});
+
+test("a channel is turned on with the limit that was shown", async () => {
+  const patches: Patch[] = [];
+  await open({ patches, rows: { now: [{ ...ZALO, enabled: false }, SMS] } });
+  fireEvent.click(within(await zalo()).getByRole("button", { name: "Bật Zalo" }));
+  const dialog = await screen.findByRole("dialog", { name: "Bật Zalo?" });
+  expect(dialog).toHaveTextContent("tối đa 200.000 đ mỗi tháng");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Bật Zalo" }));
+  await waitFor(() =>
+    expect(patches.map((p) => p.body)).toEqual([{ enabled: true, shown_limit: 200000 }]),
+  );
+});
+
+test("a change is held while the settings are read again", async () => {
+  const { queryClient } = await open();
+  await askLimit("2.000.000");
+  const dialog = await screen.findByRole("dialog");
+  const confirm = within(dialog).getByRole("button", { name: /^Đổi thành/ });
+  expect(confirm).toBeEnabled();
+  const release = stallReads();
+  void queryClient.invalidateQueries();
+  await waitFor(() => expect(confirm).toBeDisabled());
+  release();
+  await waitFor(() => expect(confirm).toBeEnabled());
+});
+
+test("a change is held while the network is gone, and the reason is said", async () => {
+  const { queryClient } = await open();
+  await askLimit("2.000.000");
+  const dialog = await screen.findByRole("dialog");
+  goOffline();
+  void queryClient.invalidateQueries();
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Chưa đọc lại được số đang có nên chưa đổi được. Kiểm tra mạng rồi tải lại trang.",
+  );
+  expect(within(dialog).getByRole("button", { name: /^Đổi thành/ })).toBeDisabled();
+});
+
+test.each([
+  [500, "Kiểm tra mạng rồi tải lại trang."],
+  [403, "Bạn không còn quyền xem phần này"],
+])("a change is held after a read that failed with %d", async (status, text) => {
+  vi.useFakeTimers({ now: new Date("2026-11-30T18:00:00Z"), shouldAdvanceTime: true });
+  const rows = { now: [ZALO, SMS] as Record<string, unknown>[] | number };
+  const { queryClient } = await open({ rows });
+  await askLimit("2.000.000");
+  const dialog = await screen.findByRole("dialog");
+  rows.now = status;
+  void queryClient.invalidateQueries();
+  await vi.advanceTimersByTimeAsync(20_000);
+  const alert = await within(dialog).findByRole("alert");
+  expect(alert).toHaveTextContent("Chưa đọc lại được số đang có nên chưa đổi được.");
+  expect(alert).toHaveTextContent(text);
+  expect(within(dialog).getByRole("button", { name: /^Đổi thành/ })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Huỷ" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const page = await screen.findByText(/^Chưa đọc lại được dữ liệu nên các số dưới đây/);
+  expect(page).toHaveTextContent(text);
+});
+
+test("a refused read is not blamed on the network", async () => {
+  vi.useFakeTimers({ now: new Date("2026-11-30T18:00:00Z"), shouldAdvanceTime: true });
+  await open({ rows: { now: 403 }, sends: 403 });
+  await vi.advanceTimersByTimeAsync(20_000);
+  const alerts = await screen.findAllByRole("alert");
+  expect(alerts).toHaveLength(2); // the settings and the ledger
+  for (const alert of alerts) {
+    expect(alert).toHaveTextContent("Bạn không còn quyền xem phần này");
+    expect(alert).not.toHaveTextContent("mạng");
+  }
 });
 
 test("a change that is not confirmed changes nothing", async () => {
@@ -329,7 +428,7 @@ test("the ledger names each send by month, its results and cost, and never to wh
   expect(done).toHaveTextContent("2 tin không gửi được hoặc chưa rõ kết quả");
   expect(done).toHaveTextContent("Chi phí tính đến nay 42.600 đ.");
   expect(
-    screen.getByText("Chi phí các lần gửi trong tháng: Zalo 42.600 đ, SMS 0 đ."),
+    screen.getByText("Chi phí tối đa của các lần gửi trong tháng: Zalo 42.600 đ, SMS 0 đ."),
   ).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent(/Phạm Văn Kín|\d{7,}/);
   // The School's month, not the browser's or UTC's.

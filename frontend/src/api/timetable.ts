@@ -6,9 +6,12 @@ export type BellPeriod = components["schemas"]["BellPeriod"];
 export type MyPeriod = components["schemas"]["MyPeriod"];
 export type TimetableEntry = components["schemas"]["TimetableEntry"];
 
-export async function ok<T>(request: Promise<{ data?: T }>, what: string): Promise<T> {
-  const { data } = await request;
-  if (!data) throw new Error(what);
+export async function ok<T>(
+  request: Promise<{ data?: T; response: Response }>,
+  what: string,
+): Promise<T> {
+  const { data, response } = await request;
+  if (!data) throw new Error(what, { cause: response.status });
   return data;
 }
 

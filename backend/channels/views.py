@@ -23,7 +23,14 @@ from permissions.matrix import Scope
 from schools.views import database_rules
 
 from . import providers, serializers
-from .models import Channel, ChannelConsent, ChannelSend, ChannelSetting, Message
+from .models import (
+    CHANNEL_OFF,
+    Channel,
+    ChannelConsent,
+    ChannelSend,
+    ChannelSetting,
+    Message,
+)
 from .sending import agreed, estimates, reserve, used
 from .tasks import send_messages
 
@@ -94,8 +101,9 @@ class ChannelsView(GenericAPIView):
 
 
 class ChannelView(GenericAPIView):
-    """Turn a channel on or off and set its monthly limit. The price, the template and the
-    sender's name are the platform operator's (`manage.py set_channel`)."""
+    """Turn a channel on or off and set its monthly limit. Turning it off skips the messages still
+    queued, so that none goes out when it is on again. The price, the template and the sender's
+    name are the platform operator's (`manage.py set_channel`)."""
 
     permission_classes = [HasMembership, Can("channel.configure")]
     serializer_class = serializers.ChannelSettingSerializer
@@ -108,11 +116,25 @@ class ChannelView(GenericAPIView):
         rows = ChannelSetting.objects.filter(channel=known(channel))
         body = serializers.ChangeChannelSerializer(data=request.data, partial=True)
         body.is_valid(raise_exception=True)
-        if body.validated_data:
-            rows.update(**body.validated_data)
+        change = body.validated_data
+        shown = change.pop("shown_limit", None)
+        with database_rules():
+            # Before the messages, as a send locks them.
+            setting = rows.select_for_update(no_key=True).first()
+            if setting is None:
+                raise no_provider()
+            if shown not in (None, setting.monthly_limit):
+                raise ValidationError({"monthly_limit": ["changed"]})
+            if change:
+                rows.update(**change)
+            if change.get("enabled") is False:
+                # Waits for a message that a worker holds. `status` is asked of the row itself, not
+                # through a join: it is then asked again, and one handed over meanwhile is left.
+                Message.objects.filter(
+                    send__in=ChannelSend.objects.filter(channel=channel),
+                    status=Message.Status.QUEUED,
+                ).update(status=Message.Status.SKIPPED, error_code=CHANNEL_OFF, cost=0)
         setting = rows.first()
-        if setting is None:
-            raise no_provider()
         return Response(self.get_serializer(described(request.school, channel, setting)).data)
 
 
@@ -223,8 +245,10 @@ class NoticeChannelSendView(NoticeChannelBase):
             cost = estimate.cost(setting.price)
             if not estimate.parts:
                 raise ValidationError({"recipients": ["none"]})
-            if cost != body.validated_data["estimated_cost"]:
-                raise ValidationError({"estimated_cost": ["changed"]})
+            now = {"estimated_cost": cost, "recipients": len(estimate.parts)}
+            changed = [name for name in now if now[name] != body.validated_data[name]]
+            if changed:
+                raise ValidationError({name: ["changed"] for name in changed})
             within = reserve(school, channel, cost)
             send = ChannelSend.objects.create(
                 school=school,
