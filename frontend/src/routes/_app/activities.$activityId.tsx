@@ -18,6 +18,7 @@ import {
 import { api } from "@/api/client";
 import { meQuery } from "@/api/queries";
 import { ActivityForm } from "@/components/activity-form";
+import { AdjustPointsDialog } from "@/components/activity-points";
 import { Field, FormError, fieldError, formMessage } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ import {
   removalFailure,
 } from "@/lib/activities";
 import { viDate } from "@/lib/attendance";
+import { schoolClock } from "@/lib/timetable";
 
 export const Route = createFileRoute("/_app/activities/$activityId")({ component: Screen });
 
@@ -184,7 +186,13 @@ function Detail({ activity }: { activity: Activity }) {
   );
 }
 
+/** Whether the session's day has come, by the School's day. */
+const hasCome = (session: { on: string }) => session.on <= schoolClock(new Date()).day;
+
 function About({ activity }: { activity: Activity }) {
+  // Whoever sees every participant is whoever takes attendance: the API has no field of its own.
+  const takes = !activity.own_class_only && activity.status !== "draft";
+  const { points, sessions_needed: needed } = activity;
   const facts: [string, React.ReactNode][] = [
     ["Địa điểm", activity.place],
     ["Đăng ký đến hết ngày", viDate(activity.registers_until)],
@@ -192,6 +200,12 @@ function About({ activity }: { activity: Activity }) {
     ["Người phụ trách", activity.lead_name],
     ["Ra ngoài khuôn viên trường", activity.off_grounds ? "Có" : "Không"],
     ["Phụ huynh đồng ý", activity.needs_consent ? "Cần" : "Không cần"],
+    [
+      "Điểm hoạt động",
+      points
+        ? `${points} điểm, khi có mặt ${needed ? `ít nhất ${needed} buổi` : "đủ các buổi"}`
+        : "Không có",
+    ],
   ];
   return (
     <div className="grid max-w-3xl gap-4">
@@ -205,7 +219,22 @@ function About({ activity }: { activity: Activity }) {
             {activity.sessions?.length ? (
               <ul>
                 {activity.sessions.map((session) => (
-                  <li key={session.id}>{sessionText(session)}</li>
+                  <li key={session.id} className="flex flex-wrap gap-x-4 py-1">
+                    {sessionText(session)}
+                    {takes && hasCome(session) && (
+                      <Link
+                        to="/activities/$activityId/sessions/$sessionId"
+                        params={{
+                          activityId: String(activity.id),
+                          sessionId: String(session.id),
+                        }}
+                        aria-label={`Điểm danh, ${sessionText(session)}`}
+                        className="underline underline-offset-4"
+                      >
+                        Điểm danh
+                      </Link>
+                    )}
+                  </li>
                 ))}
               </ul>
             ) : (
@@ -262,12 +291,20 @@ function Participants({
 }) {
   const rows = useQuery(registrationsQuery(activity.id));
   const removes = activity.can_manage && activity.status !== "cancelled";
+  // Points come with a session attended; a cancelled activity keeps those it gave.
+  const adjusts = activity.can_manage && !!activity.sessions?.some(hasCome);
+  const [adjusting, setAdjusting] = useState<Registration>();
+  const [saved, setSaved] = useState<string>();
+  const adjuster = useRef<HTMLElement>(null);
   return (
     <section aria-labelledby="participants" className="grid max-w-3xl gap-3">
       <h2 id="participants" className="font-serif text-2xl font-bold">
         Học sinh đăng ký
       </h2>
       <p className="tabular-nums">{countsOf(activity)}</p>
+      <p role="status" className="empty:sr-only">
+        {saved}
+      </p>
       {rows.isPending && <p className="italic text-ink-3">Đang tải…</p>}
       {rows.isError && (
         <p role="alert" className="text-destructive">
@@ -301,21 +338,49 @@ function Participants({
                       <span className="block text-sm">Phụ huynh đã rút lại đồng ý</span>
                     )}
                   </span>
-                  {removes && isLive(row) && !row.left && (
-                    <Button
-                      variant="quiet"
-                      aria-label={`Rút tên ${row.student_name}`}
-                      onClick={(event) => onRemove(row, event.currentTarget)}
-                    >
-                      Rút tên
-                    </Button>
-                  )}
+                  <span className="flex shrink-0 gap-x-3 empty:hidden">
+                    {adjusts && row.status === "accepted" && !row.left && (
+                      <Button
+                        variant="quiet"
+                        aria-haspopup="dialog"
+                        aria-label={`Sửa điểm ${row.student_name}`}
+                        onClick={(event) => {
+                          adjuster.current = event.currentTarget;
+                          setSaved(undefined);
+                          setAdjusting(row);
+                        }}
+                      >
+                        Sửa điểm
+                      </Button>
+                    )}
+                    {removes && isLive(row) && !row.left && (
+                      <Button
+                        variant="quiet"
+                        aria-label={`Rút tên ${row.student_name}`}
+                        onClick={(event) => onRemove(row, event.currentTarget)}
+                      >
+                        Rút tên
+                      </Button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
           </div>
         );
       })}
+      {adjusting && (
+        <AdjustPointsDialog
+          activity={activity}
+          row={adjusting}
+          onSaved={(points) => {
+            setSaved(`Đã lưu: ${adjusting.student_name} có ${points} điểm của hoạt động này.`);
+            setAdjusting(undefined);
+          }}
+          onClose={() => setAdjusting(undefined)}
+          onClosed={() => adjuster.current?.focus()}
+        />
+      )}
     </section>
   );
 }
@@ -330,7 +395,7 @@ function about(
     case "open":
       return [
         `Mở đăng ký “${title}”?`,
-        "Học sinh và phụ huynh sẽ thấy và đăng ký được. Mở rồi thì không đổi được hoạt động dành cho ai và nội dung phụ huynh đồng ý.",
+        "Học sinh và phụ huynh sẽ thấy và đăng ký được. Mở rồi thì không đổi được hoạt động dành cho ai, điểm hoạt động và nội dung phụ huynh đồng ý.",
       ];
     case "close":
       return [

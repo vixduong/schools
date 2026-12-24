@@ -211,6 +211,13 @@ function Item({
       <p role="status" className="font-semibold wrap-anywhere empty:sr-only">
         {state}
       </p>
+      {/* 0 may be a session not taken yet: nothing to say. */}
+      {!!registration?.sessions_present && (
+        <p className="tabular-nums">
+          Có mặt {registration.sessions_present}/{sessions.length} buổi, {registration.points} điểm
+          hoạt động.
+        </p>
+      )}
       {activity.status !== "cancelled" && over && undecided && (
         <p className="text-sm text-ink-3">Đã hết hạn đăng ký.</p>
       )}

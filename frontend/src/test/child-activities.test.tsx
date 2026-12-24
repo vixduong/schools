@@ -427,3 +427,34 @@ test("another child has another block: no dialog or message goes with the choice
   await item();
   expect(within(await block()).queryByRole("alert")).not.toBeInTheDocument();
 });
+
+test("each child has their own attendance and points", async () => {
+  const sessions = [1, 2, 3].map((id) => ({
+    id,
+    on: `2026-10-0${id}`,
+    starts_at: "08:00:00",
+    ends_at: "11:00:00",
+  }));
+  const of = (sessions_present: number, points: number) =>
+    ACTIVITY({
+      status: "closed",
+      sessions,
+      registration: REGISTRATION({ sessions_present, points }),
+    });
+  await renderApp("/guardian", family({ 11: [of(2, 5)], 12: [of(1, 0)] }).handler);
+  expect(await item()).toHaveTextContent("Có mặt 2/3 buổi, 5 điểm hoạt động.");
+  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await waitFor(async () =>
+    expect(await item()).toHaveTextContent("Có mặt 1/3 buổi, 0 điểm hoạt động."),
+  );
+  expect(await block()).not.toHaveTextContent("5 điểm");
+});
+
+test("without a session attended nothing is said: it may not have been taken yet", async () => {
+  await renderApp(
+    "/guardian",
+    family({ 11: [ACTIVITY({ registration: REGISTRATION() })] }).handler,
+  );
+  expect(await item()).toHaveTextContent("Đã có chỗ.");
+  expect(await item()).not.toHaveTextContent(/Có mặt|điểm/);
+});

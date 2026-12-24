@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { classPointsQuery, type StudentPoints } from "@/api/activities";
 import { api } from "@/api/client";
 import {
   type ConductLevel,
@@ -12,6 +13,7 @@ import {
   GRADEBOOK_KEY,
 } from "@/api/grades";
 import { meQuery } from "@/api/queries";
+import { StudentActivities } from "@/components/activity-points";
 import { Field, FormError, fieldError, formMessage } from "@/components/auth-page";
 import { ConflictChoice } from "@/components/draft-controls";
 import { PageHead } from "@/components/page-head";
@@ -38,6 +40,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { viDate } from "@/lib/attendance";
+import { reach } from "@/lib/capabilities";
 import {
   CONDUCT_LEVELS,
   conductFailure,
@@ -162,6 +165,13 @@ function Sheet({
 }) {
   const { data: me } = useSuspenseQuery(meQuery);
   const editable = sheet.can_rate && !sheet.locked;
+  // For the teacher to read beside the ratings: nothing of it goes into them, and the sheet does
+  // not wait for it.
+  const points = useQuery({
+    ...classPointsQuery(classId, term.id),
+    enabled: !!reach(me, "activity.view_participants"),
+  });
+  const tookPart = points.data?.students.some((s) => s.activities.length > 0);
   const [excepting, setExcepting] = useState<ConductStudent | null>(null);
   const state = useRatingSheet<ConductSheet, Part, Problem>({
     draftId: conductDraftKey(me.account.id, classId, term.id),
@@ -192,6 +202,16 @@ function Sheet({
 
   return (
     <>
+      {tookPart && (
+        <p className="text-sm text-ink-3">
+          Hoạt động và điểm hoạt động để tham khảo, không tự xếp loại rèn luyện.
+        </p>
+      )}
+      {points.isError && !points.data && (
+        <p className="text-sm text-ink-3">
+          Không tải được điểm hoạt động. Vẫn xếp loại được như thường.
+        </p>
+      )}
       <RatingForm state={state} locked={sheet.locked} canRate={sheet.can_rate}>
         {sheet.students.map((student) => (
           <Row
@@ -215,6 +235,9 @@ function Sheet({
             onDiscard={(parts) => state.discard(student.id, parts)}
             onKeepMine={() => state.keepMine(student)}
             onExcept={() => setExcepting(student)}
+            activities={
+              tookPart ? points.data?.students.find((s) => s.id === student.id) : undefined
+            }
           />
         ))}
       </RatingForm>
@@ -250,6 +273,7 @@ function Row({
   onDiscard,
   onKeepMine,
   onExcept,
+  activities,
 }: {
   refs: Map<number, HTMLLIElement>;
   student: ConductStudent;
@@ -266,6 +290,7 @@ function Row({
   onDiscard: (parts: Part[]) => void;
   onKeepMine: () => void;
   onExcept: () => void;
+  activities: StudentPoints | undefined;
 }) {
   const { name, rating, first_semester: first, year } = student;
   const typed = (part: Part) => edits[keyOf(student.id, part)]?.text ?? saved(student, part).value;
@@ -431,6 +456,8 @@ function Row({
             Bỏ thay đổi
           </Button>
         )}
+        {/* Last: after a refusal the first button of a row takes the focus. */}
+        {activities && <StudentActivities {...activities} />}
       </div>
     </li>
   );
