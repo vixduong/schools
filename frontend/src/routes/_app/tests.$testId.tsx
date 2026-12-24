@@ -156,7 +156,12 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
             {test.shuffle_options ? "có" : "không"} xáo trộn phương án
           </p>
         )}
-        {test.instructions && <ContentView document={test.instructions} />}
+        {test.instructions && (
+          <div className="grid gap-1">
+            <p className="text-sm font-semibold">Lời dặn học sinh</p>
+            <ContentView document={test.instructions} />
+          </div>
+        )}
       </Part>
 
       <Part id="items" title="Câu hỏi">

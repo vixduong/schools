@@ -336,6 +336,40 @@ test("a save from elsewhere keeps what was typed and asks which to keep", async 
   await waitFor(() => expect(sent[0]?.body).toMatchObject({ expected: 9 }));
 });
 
+test("one's own saving does not take a part typed over somebody else's", async () => {
+  const { sent, become, queryClient } = await open();
+  await enter("Tên bài", "Tên mới");
+  await enter("Điểm câu 1", "2");
+  become({ version: 9 });
+  await act(() => queryClient.invalidateQueries());
+  await press("Giữ của tôi, thông tin");
+  await press("Lưu thông tin");
+  await waitFor(() => expect(sent[0]?.body).toMatchObject({ expected: 9 }));
+  await waitFor(() => expect(screen.getByLabelText("Tên bài")).toBeEnabled());
+  // The questions were typed over version 3, which was never saved over here.
+  expect(screen.getByText(/vừa được lưu ở nơi khác/)).toBeInTheDocument();
+  expect(button("Lưu danh sách câu")).toBeDisabled();
+});
+
+test.each([
+  ["Nộp duyệt", "submit", { ...CAN, submit: true }, "draft"],
+  ["Lấy lại để sửa", "take-back", { ...NONE, take_back: true }, "submitted"],
+] as const)("%s is sent at once", async (ask, path, can, status) => {
+  const { sent } = await open({ test: { status, can: can as typeof CAN } });
+  await press(ask);
+  await waitFor(() =>
+    expect(sent).toEqual([
+      { method: "POST", path: `/api/online-tests/tests/7/${path}/`, body: {} },
+    ]),
+  );
+});
+
+test("a copy opens as the new test", async () => {
+  const { history } = await open({ reply: () => ({ status: 201, body: { ...TEST, id: 9 } }) });
+  await press("Sao chép");
+  await waitFor(() => expect(history.location.pathname).toBe("/tests/9"));
+});
+
 test("untouched times go back exactly as received, a typed one is School time", async () => {
   vi.stubEnv("TZ", "America/New_York");
   const { sent } = await open();

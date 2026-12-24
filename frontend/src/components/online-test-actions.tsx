@@ -61,7 +61,7 @@ const ASK = {
   publish: {
     title: "Phát hành bài?",
     said: (test: OnlineTestDetail) =>
-      `Học sinh của lớp ${test.classes.map((c) => c.school_class_name).join(", ") || "(chưa có)"} sẽ thấy bài và làm trong giờ mở của lớp mình. Sau đó không sửa được câu hỏi, điểm hay thời gian làm bài; chỉ lùi được giờ đóng.`,
+      `Học sinh ${test.classes.length ? `của lớp ${test.classes.map((c) => c.school_class_name).join(", ")}` : "các lớp được giao"} sẽ thấy bài và làm trong giờ mở của lớp mình. Sau đó không sửa được câu hỏi, điểm hay thời gian làm bài; chỉ lùi được giờ đóng.`,
     confirm: "Phát hành ngay",
   },
   return: {
