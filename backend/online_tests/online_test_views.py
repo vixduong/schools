@@ -2,29 +2,34 @@
 member may not read is a 404. The status moves only by a step (`OnlineTestStep`); the database holds
 the moves and what fits, and answers by the name of the rule."""
 
-from django.db.models import F, OuterRef, Prefetch, Q, Subquery
+from django.db.models import F, Max, OuterRef, Prefetch, Q, Subquery
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from config.pagination import NewestFirst
-from permissions.actor import Actor
+from permissions.actor import Actor, TeachingPair
 from permissions.engine import can, visible_pairs, visible_students, visible_subjects
 from schools.models import Enrollment
 from schools.views import database_rules
 
 from . import serializers
-from .attempts import CLOCK, end_overdue
+from .attempts import CLOCK, corrections, end_overdue
 from .bank import readable_questions
 from .models import (
     Attempt,
+    ItemMark,
+    KeyCorrection,
     OnlineTest,
     OnlineTestClass,
     OnlineTestItem,
     OnlineTestStep,
     QuestionVersion,
+    ScorePush,
+    ScorePushRow,
 )
+from .results import best, releases, sittings_of
 from .views import ActorView
 
 Status = OnlineTest.Status
@@ -118,6 +123,10 @@ class OnlineTestView(ActorView):
             "copy": writes and test.subject.is_active,
         }
 
+    def grades(self, test, klass):
+        """May the member mark, release and push the class's attempts at the test?"""
+        return can(self.actor, "tests.grade", TeachingPair(test.subject, klass))
+
     def answer(self, pk, status_code=status.HTTP_200_OK):
         test = self.found(pk)
         newest = QuestionVersion.objects.filter(
@@ -128,6 +137,10 @@ class OnlineTestView(ActorView):
             .annotate(newest_version=Subquery(newest.values("pk")[:1]))
             .order_by("position")
         )
+        corrected = corrections([item.pk for item in test.items])
+        for item in test.items:
+            if found := corrected.get(item.pk):  # the key in force
+                item.question_version.answer = found.answer
         if not can(self.actor, "question.view", test.subject):
             for item in test.items:
                 item.question_version.answer = item.question_version.solution = None
@@ -411,11 +424,15 @@ class CloseView(OnlineTestView):
 
 class TestAttemptsView(OnlineTestView):
     """Who sits the test: per class, its students of today and whoever sat it there and has left,
-    with their attempts in whichever class. Nothing of what they answered."""
+    with their attempts in whichever class. `grading`, for who marks the class (else null): the
+    results, what waits for a mark, the release and the pushes into the gradebook."""
 
     @extend_schema(responses=serializers.ClassAttemptsSerializer(many=True))
     def get(self, request, pk):
-        test = self.found(pk)
+        rows = self.rows(self.found(pk))
+        return Response(serializers.ClassAttemptsSerializer(rows, many=True).data)
+
+    def rows(self, test):
         attempts = Attempt.objects.filter(test=test)
         end_overdue(attempts)
         given = [row.school_class_id for row in test.classes]
@@ -429,6 +446,11 @@ class TestAttemptsView(OnlineTestView):
             taken.setdefault(attempt.student_id, []).append(attempt)
         students = visible_students(self.actor).filter(pk__in=set().union(*shown.values()))
         students = list(students.order_by("full_name", "pk").values_list("pk", "full_name"))
+        marked = [row for row in test.classes if self.grades(test, row.school_class)]
+        sittings = sittings_of(attempts) if marked else {}
+        sat_by = {student: sat for (_, student), sat in sittings.items()}
+        for row, grading in self.gradings(test, marked, sat_by):
+            row.grading = grading
         for row in test.classes:
             row.students = [
                 {
@@ -437,12 +459,83 @@ class TestAttemptsView(OnlineTestView):
                     "state": sat[-1].status if sat else "not_started",
                     "attempts_used": len(sat),
                     "submitted_at": sat[-1].submitted_at if sat else None,
+                    "grading": self.student_grading(sat_by.get(student, []))
+                    if row in marked
+                    else None,
                 }
                 for student, name in students
                 if student in shown[row.school_class_id]
                 for sat in [taken.get(student, [])]
             ]
-        return Response(serializers.ClassAttemptsSerializer(test.classes, many=True).data)
+        return test.classes
+
+    @staticmethod
+    def student_grading(sittings):
+        counts = best(sittings)
+        return {
+            "result": counts and counts.result,
+            "unmarked": sum(sitting.unmarked for sitting in sittings),
+            "attempts": [
+                {
+                    "id": sitting.attempt.pk,
+                    "number": sitting.attempt.number,
+                    "submitted_at": sitting.attempt.submitted_at,
+                    "result": sitting.result,
+                    "unmarked": sitting.unmarked,
+                }
+                for sitting in sittings
+            ],
+        }
+
+    @staticmethod
+    def gradings(test, classes, sat_by):
+        """(class, its release in force and its latest push into each column, with whose result
+        is no longer the one that was pushed)."""
+        if not classes:
+            return
+        given = releases([test.pk])
+        marks = ItemMark.objects.filter(attempt__test=test).values_list("attempt__school_class")
+        marked_at = dict(marks.annotate(latest=Max("at")))
+        keyed_at = KeyCorrection.objects.filter(item__test=test).aggregate(at=Max("at"))["at"]
+        pushes = ScorePush.objects.filter(test=test).select_related("column", "by__account")
+        pushes = pushes.order_by("column", "-pk").distinct("column")
+        pushed = {}
+        held = ScorePushRow.objects.filter(push__test=test)
+        held = held.order_by("push__column", "student", "-pk").distinct("push__column", "student")
+        for column, student, result in held.values_list("push__column", "student", "result"):
+            counts = best(sat_by.get(student, []))
+            if counts is None or counts.result != result:
+                pushed.setdefault(column, []).append(student)
+        pushes = list(pushes)
+        for row in classes:
+            release = given.get((test.pk, row.school_class_id))
+            yield (
+                row,
+                {
+                    "release": release
+                    and {
+                        "at": release.at,
+                        "by_name": release.by.account.display_name,
+                        "show_answers": release.show_answers,
+                        "changed_after": any(
+                            at and at > release.at
+                            for at in (marked_at.get(row.school_class_id), keyed_at)
+                        ),
+                    },
+                    "pushes": [
+                        {
+                            "column": push.column_id,
+                            "kind": push.column.kind,
+                            "index": push.column.index,
+                            "at": push.at,
+                            "by_name": push.by.account.display_name,
+                            "changed": pushed.get(push.column_id, []),
+                        }
+                        for push in pushes
+                        if push.school_class_id == row.school_class_id
+                    ],
+                },
+            )
 
 
 class CopyTestView(OnlineTestView):

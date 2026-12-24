@@ -163,6 +163,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/online-tests/items/{id}/correct-key/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Another key for a question of a published test, by its author: every attempt that has ended
+         *     is marked again, but not over a person's mark. `expected` is the correction that was seen.
+         */
+        get: operations["online_tests_items_correct_key_list"];
+        put?: never;
+        /**
+         * @description Another key for a question of a published test, by its author: every attempt that has ended
+         *     is marked again, but not over a person's mark. `expected` is the correction that was seen.
+         */
+        post: operations["online_tests_items_correct_key_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online-tests/my-attempts/{id}/": {
         parameters: {
             query?: never;
@@ -257,6 +281,26 @@ export interface paths {
          *     one. A refusal is answered, not raised: that would undo the ending of an overdue attempt.
          */
         post: operations["online_tests_my_tests_attempts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/my-tests/{id}/result/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The student's released result: the attempt that counts, question by question. What was asked
+         *     and answered, the key and the solutions only if the teacher shows them (docs/phase-3.md Q9).
+         */
+        get: operations["online_tests_my_tests_result_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -455,10 +499,52 @@ export interface paths {
         };
         /**
          * @description Who sits the test: per class, its students of today and whoever sat it there and has left,
-         *     with their attempts in whichever class. Nothing of what they answered.
+         *     with their attempts in whichever class. `grading`, for who marks the class (else null): the
+         *     results, what waits for a mark, the release and the pushes into the gradebook.
          */
         get: operations["online_tests_tests_attempts_list"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/attempts/{attempt}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A finished attempt for its teacher: the answers beside the key, and the marks. */
+        get: operations["online_tests_tests_attempts_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/attempts/{attempt}/marks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Mark questions of an attempt, all or none: a new mark for each that differs from the one that
+         *     counts. `expected` is the id of the mark the teacher saw (null: none).
+         */
+        get: operations["online_tests_tests_attempts_marks_list"];
+        /**
+         * @description Mark questions of an attempt, all or none: a new mark for each that differs from the one that
+         *     counts. `expected` is the id of the mark the teacher saw (null: none).
+         */
+        put: operations["online_tests_tests_attempts_marks_update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -480,6 +566,76 @@ export interface paths {
          */
         put: operations["online_tests_tests_classes_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/classes/{school_class}/push/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A class's released results and a column of its gradebook. GET: what a push would do to each
+         *     student's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry
+         *     of each cell as the page showed it, and any other refuses it all (`cells`, as a save); a cell
+         *     that holds something else is written only when its student is in `replace`.
+         */
+        get: operations["online_tests_tests_classes_push_retrieve"];
+        put?: never;
+        /**
+         * @description A class's released results and a column of its gradebook. GET: what a push would do to each
+         *     student's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry
+         *     of each cell as the page showed it, and any other refuses it all (`cells`, as a save); a cell
+         *     that holds something else is written only when its student is in `replace`.
+         */
+        post: operations["online_tests_tests_classes_push_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/classes/{school_class}/release/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Show a class its results, with the answers or without; again to change that. The database
+         *     says when (`onlinetestrelease_rules`).
+         */
+        get: operations["online_tests_tests_classes_release_list"];
+        put?: never;
+        /**
+         * @description Show a class its results, with the answers or without; again to change that. The database
+         *     says when (`onlinetestrelease_rules`).
+         */
+        post: operations["online_tests_tests_classes_release_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/classes/{school_class}/withdraw-release/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Hide a class's results again. What went into the gradebook stays there. */
+        get: operations["online_tests_tests_classes_withdraw_release_list"];
+        put?: never;
+        /** @description Hide a class's results again. What went into the gradebook stays there. */
+        post: operations["online_tests_tests_classes_withdraw_release_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -539,6 +695,23 @@ export interface paths {
          *     is a draft again, unless the list is the one it has.
          */
         put: operations["online_tests_tests_items_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/marking/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One written question across a class, with the names or without (then in no order of them). */
+        get: operations["online_tests_tests_marking_retrieve"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -823,6 +996,23 @@ export interface paths {
          *     gradebooks for now.
          */
         get: operations["portal_children_scores_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/test-results/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The latest first. A child outside the member's reach is a 404. */
+        get: operations["portal_children_test_results_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4186,6 +4376,14 @@ export interface components {
             name: string;
             locked: boolean;
         };
+        /** @description All a Guardian sees of a test. `date`: the day the attempt that counts was handed in. */
+        ChildTestResult: {
+            title: string;
+            /** Format: date */
+            readonly date: string;
+            /** Format: double */
+            result: number;
+        };
         /**
          * @description A consent for the child, without who gave it. `in_force`: not withdrawn, and its giver might
          *     still give it today. Until it is withdrawn no other is given for the same School.
@@ -4260,6 +4458,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** @description `grading`, here and of each student, is null for who does not mark the class. */
         ClassAttempts: {
             school_class: number;
             school_class_name: string;
@@ -4268,6 +4467,7 @@ export interface components {
             /** Format: date-time */
             closes_at: string;
             students: components["schemas"]["StudentAttempts"][];
+            grading: components["schemas"]["ClassGrading"] | null;
         };
         /**
          * @description A class's cards, revoked ones included, by the student's name. `locked`: the year's last
@@ -4279,6 +4479,10 @@ export interface components {
             locked: boolean;
             can: components["schemas"]["ReportCardActionEnum"][];
             cards: components["schemas"]["Card"][];
+        };
+        ClassGrading: {
+            release: components["schemas"]["Released"] | null;
+            pushes: components["schemas"]["Pushed"][];
         };
         /**
          * @description A class's results in a term: the subjects a rating waits for (those that count, and
@@ -4509,6 +4713,15 @@ export interface components {
         Copy: {
             subject: number;
             grade_number: number;
+        };
+        /**
+         * @description `POST items/{id}/correct-key/`: the key in the shape of the question's kind, by the options'
+         *     own ids.
+         */
+        CorrectKey: {
+            answer: components["schemas"]["Answer"];
+            reason: string;
+            expected: number | null;
         };
         /**
          * @description The account name at the School's signing provider, never a password, PIN or key; null when
@@ -4776,6 +4989,18 @@ export interface components {
          * @enum {string}
          */
         GenderEnum: "male" | "female";
+        GiveMark: {
+            /** Format: int64 */
+            item: number;
+            /** Format: decimal */
+            points: string;
+            comment: string;
+            expected: number | null;
+        };
+        /** @description `PUT tests/{id}/attempts/{attempt}/marks/`. */
+        GiveMarks: {
+            marks: components["schemas"]["GiveMark"][];
+        };
         /**
          * @description * `guardian` - Guardian
          *     * `self` - Self
@@ -5001,6 +5226,51 @@ export interface components {
          * @enum {string}
          */
         InvitationStatusEnum: "pending" | "accepted" | "revoked" | "expired";
+        ItemMark: {
+            id: number;
+            /** Format: decimal */
+            points: string;
+            comment: string;
+            /** @description Null: the app */
+            readonly by_name: string | null;
+            /** Format: date-time */
+            at: string;
+        };
+        KeyCorrected: {
+            item: number;
+            correction: number;
+            answer: components["schemas"]["Answer"];
+            changed: number;
+        };
+        /**
+         * @description `answer` `does_not_fit`, `status` `wrong_state` (not published), `expected`
+         *     `changed_meanwhile`, or `reason`'s own error.
+         */
+        KeyRefused: {
+            answer?: string[];
+            status?: string[];
+            expected?: string[];
+            reason?: string[];
+        };
+        /**
+         * @description A question of a test beside its key: `answer` is the one in force, `correction` the id of the
+         *     correction that gave it (`expected` of the next one; null: the question's own key).
+         */
+        KeyedItem: {
+            id: number;
+            kind: components["schemas"]["QuestionKindEnum"];
+            content: {
+                [key: string]: unknown;
+            };
+            options: components["schemas"]["Option"][];
+            /** Format: decimal */
+            points: string;
+            answer: components["schemas"]["Answer"];
+            correction: number | null;
+            solution: {
+                [key: string]: unknown;
+            } | null;
+        };
         Lead: {
             id: number;
             name: string;
@@ -5145,6 +5415,41 @@ export interface components {
             note: string;
             student: number;
         };
+        /** @description `comment_required`: a mark of the app is changed with the reason. */
+        MarkRefused: {
+            item: number;
+            code: components["schemas"]["MarkRefusedCodeEnum"];
+            current: components["schemas"]["ItemMark"] | null;
+        };
+        /**
+         * @description * `changed_meanwhile` - changed_meanwhile
+         *     * `too_many_points` - too_many_points
+         *     * `comment_required` - comment_required
+         * @enum {string}
+         */
+        MarkRefusedCodeEnum: "changed_meanwhile" | "too_many_points" | "comment_required";
+        /** @description `GET tests/{id}/marking/`: a written question and what each attempt of the class answered. */
+        Marking: {
+            item: components["schemas"]["KeyedItem"];
+            answers: components["schemas"]["MarkingAnswer"][];
+        };
+        MarkingAnswer: {
+            attempt: number;
+            student: number | null;
+            student_name: string | null;
+            number: number;
+            given: (string | {
+                [key: string]: boolean;
+            }) | null;
+            mark: components["schemas"]["ItemMark"] | null;
+        };
+        /**
+         * @description The 400 of a marking: each mark that is refused (none is saved); or `item_not_found`,
+         *     `duplicate`, or a field's own errors, as DRF gives them.
+         */
+        MarksRefused: {
+            marks: components["schemas"]["MarkRefused"][];
+        };
         Me: {
             account: components["schemas"]["Account"];
             school: components["schemas"]["School"];
@@ -5195,6 +5500,42 @@ export interface components {
             room_name?: string;
             readonly attendance: components["schemas"]["AttendanceResult"] | null;
         };
+        /**
+         * @description `GET my-tests/{id}/result/`: the student's attempt that counts, its questions in the order
+         *     they saw.
+         */
+        MyResult: {
+            id: number;
+            title: string;
+            subject_name: string;
+            number: number;
+            /** Format: date-time */
+            submitted_at: string;
+            /** Format: double */
+            result: number;
+            show_answers: boolean;
+            items: components["schemas"]["MyResultItem"][];
+        };
+        /** @description The last five are null unless the teacher shows the answers. `key` as `AnswerSerializer`. */
+        MyResultItem: {
+            kind: components["schemas"]["QuestionKindEnum"];
+            /** Format: decimal */
+            points: string;
+            /** Format: decimal */
+            earned: string;
+            comment: string;
+            content: {
+                [key: string]: unknown;
+            } | null;
+            options: components["schemas"]["Option"][] | null;
+            given: (string | {
+                [key: string]: boolean;
+            }) | null;
+            key: components["schemas"]["Answer"] | null;
+            solution: {
+                [key: string]: unknown;
+            } | null;
+        };
         MyTerm: {
             term: number;
             term_name: string;
@@ -5220,6 +5561,7 @@ export interface components {
             closes_at: string;
             state: components["schemas"]["StudentTestStateEnum"];
             running: number | null;
+            released: boolean;
         };
         Named: {
             id: number;
@@ -5439,6 +5781,15 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * @description * `write` - write
+         *     * `same` - same
+         *     * `differs` - differs
+         *     * `no_result` - no_result
+         *     * `not_in_class` - not_in_class
+         * @enum {string}
+         */
+        OutcomeEnum: "write" | "same" | "differs" | "no_result" | "not_in_class";
         Overview: {
             class_name: string;
             students: components["schemas"]["OverviewStudent"][];
@@ -5497,6 +5848,42 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["QuestionItem"][];
+        };
+        /** @description A finished attempt for its teacher. */
+        Paper: {
+            id: number;
+            student: number;
+            student_name: string;
+            number: number;
+            /** Format: date-time */
+            submitted_at: string;
+            /** Format: double */
+            result: number | null;
+            unmarked: number;
+            items: components["schemas"]["PaperItem"][];
+        };
+        /**
+         * @description A question of a test beside its key: `answer` is the one in force, `correction` the id of the
+         *     correction that gave it (`expected` of the next one; null: the question's own key).
+         */
+        PaperItem: {
+            id: number;
+            kind: components["schemas"]["QuestionKindEnum"];
+            content: {
+                [key: string]: unknown;
+            };
+            options: components["schemas"]["Option"][];
+            /** Format: decimal */
+            points: string;
+            answer: components["schemas"]["Answer"];
+            correction: number | null;
+            solution: {
+                [key: string]: unknown;
+            } | null;
+            given: (string | {
+                [key: string]: boolean;
+            }) | null;
+            mark: components["schemas"]["ItemMark"] | null;
         };
         /**
          * @description `IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs
@@ -5985,6 +6372,59 @@ export interface components {
          * @enum {string}
          */
         PromotionResultEnum: "promoted" | "completed" | "pending" | "unavailable";
+        Push: {
+            /** Format: int64 */
+            gradebook: number;
+            /** Format: int64 */
+            column: number;
+            expected: components["schemas"]["SeenCell"][];
+            replace?: number[];
+        };
+        /**
+         * @description A student's result and cell, and what a push does: `write` it; nothing, for it holds the
+         *     `same`; nothing unless the student is in `replace`, for it `differs` (a cell that was cleared
+         *     too); nothing, for there is `no_result` to write or the student is `not_in_class`.
+         */
+        PushLine: {
+            student: number;
+            student_name: string;
+            /** Format: double */
+            result: number | null;
+            entry: number | null;
+            /** Format: double */
+            value: number | null;
+            outcome: components["schemas"]["OutcomeEnum"];
+        };
+        /** @description `GET tests/{id}/classes/{class}/push/`, and what is left after a push. */
+        PushPreview: {
+            gradebook: number;
+            column: number;
+            kind: components["schemas"]["ColumnKindEnum"];
+            index: number;
+            students: components["schemas"]["PushLine"][];
+        };
+        /**
+         * @description The 400 of a save of the gradebook, nothing written; or `column` `does_not_fit` or
+         *     `nothing_to_push`; or `status` `not_released`.
+         */
+        PushRefused: {
+            cells?: components["schemas"]["CellError"][];
+            request?: string[];
+            gradebook?: string[];
+            constraint?: string[];
+            column?: string[];
+            status?: string[];
+        };
+        /** @description The latest push into a column; `changed`: the students whose result is another one now. */
+        Pushed: {
+            column: number;
+            kind: components["schemas"]["ColumnKindEnum"];
+            index: number;
+            /** Format: date-time */
+            at: string;
+            by_name: string;
+            changed: number[];
+        };
         /**
          * @description The one serializer that gives an answer and a solution: for staff who read the bank, never
          *     for a student's endpoint.
@@ -6181,6 +6621,11 @@ export interface components {
          * @enum {string}
          */
         RelationEnum: "mother" | "father" | "grandparent" | "other";
+        /** @description `POST tests/{id}/classes/{class}/release/`: also the questions, the key and the solutions? */
+        Release: {
+            /** @default false */
+            show_answers: boolean;
+        };
         /**
          * @description The 400 of a release: `column` (`incomplete`, with the enrolled `students` the column still
          *     lacks a score for, or `already_released`), `gradebook` (`not_draft`, `semester_locked`) or
@@ -6191,6 +6636,20 @@ export interface components {
             students?: components["schemas"]["StudentName"][];
             gradebook?: string[];
             constraint?: string[];
+        };
+        /**
+         * @description `onlinetestrelease_window_open`, `onlinetestrelease_attempt_running`,
+         *     `onlinetestrelease_unmarked`, or `onlinetestrelease_not_released` (nothing to withdraw).
+         */
+        ReleaseTestRefused: {
+            constraint: string[];
+        };
+        Released: {
+            /** Format: date-time */
+            at: string;
+            by_name: string;
+            show_answers: boolean;
+            changed_after: boolean;
         };
         /**
          * @description A released column with the child's current entry (value and result null when empty or
@@ -6381,6 +6840,15 @@ export interface components {
             semester: components["schemas"]["Average"];
             year: components["schemas"]["Average"] | null;
         };
+        Sat: {
+            id: number;
+            number: number;
+            /** Format: date-time */
+            submitted_at: string;
+            /** Format: double */
+            result: number | null;
+            unmarked: number;
+        };
         SaveAnswer: {
             /** Format: int64 */
             item: number;
@@ -6502,6 +6970,10 @@ export interface components {
             subjects: number;
             /** Format: double */
             score: number;
+        };
+        SeenCell: {
+            student: number;
+            entry: number | null;
         };
         /**
          * @description A class in a term: `locked` by its own latest step, `closed` by that or a later term's,
@@ -6822,6 +7294,7 @@ export interface components {
             attempts_used: number;
             /** Format: date-time */
             submitted_at: string | null;
+            grading: components["schemas"]["StudentGrading"] | null;
         };
         /** @description A student's current comment in a Primary gradebook; a blank `text` is a cleared one. */
         StudentComment: {
@@ -6830,6 +7303,16 @@ export interface components {
             by_name: string;
             /** Format: date-time */
             at: string;
+        };
+        /**
+         * @description `result` of the attempt that counts; null while there is none, or one that waits for a mark
+         *     could still be better. `unmarked` counts the questions of all their attempts.
+         */
+        StudentGrading: {
+            /** Format: double */
+            result: number | null;
+            unmarked: number;
+            attempts: components["schemas"]["Sat"][];
         };
         /**
          * @description The list hides all but the last 3 digits of `national_id`; the full value is only on
@@ -7457,6 +7940,60 @@ export interface operations {
             };
         };
     };
+    online_tests_items_correct_key_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassAttempts"][];
+                };
+            };
+        };
+    };
+    online_tests_items_correct_key_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectKey"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyCorrected"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyRefused"];
+                };
+            };
+        };
+    };
     online_tests_my_attempts_retrieve: {
         parameters: {
             query?: never;
@@ -7596,6 +8133,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TakeRefused"];
+                };
+            };
+        };
+    };
+    online_tests_my_tests_result_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyResult"];
                 };
             };
         };
@@ -7996,6 +8554,84 @@ export interface operations {
             };
         };
     };
+    online_tests_tests_attempts_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Paper"];
+                };
+            };
+        };
+    };
+    online_tests_tests_attempts_marks_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassAttempts"][];
+                };
+            };
+        };
+    };
+    online_tests_tests_attempts_marks_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiveMarks"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Paper"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarksRefused"];
+                };
+            };
+        };
+    };
     online_tests_tests_classes_update: {
         parameters: {
             query?: never;
@@ -8025,6 +8661,180 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_classes_push_retrieve: {
+        parameters: {
+            query: {
+                column: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+                school_class: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_classes_push_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                school_class: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Push"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_classes_release_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                school_class: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassAttempts"][];
+                };
+            };
+        };
+    };
+    online_tests_tests_classes_release_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                school_class: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Release"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassAttempts"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_classes_withdraw_release_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                school_class: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassAttempts"][];
+                };
+            };
+        };
+    };
+    online_tests_tests_classes_withdraw_release_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                school_class: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassAttempts"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseTestRefused"];
                 };
             };
         };
@@ -8112,6 +8922,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_marking_retrieve: {
+        parameters: {
+            query: {
+                hide_names?: boolean;
+                item: number;
+                school_class: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Marking"];
                 };
             };
         };
@@ -8521,6 +9356,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChildScores"];
+                };
+            };
+        };
+    };
+    portal_children_test_results_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildTestResult"][];
                 };
             };
         };

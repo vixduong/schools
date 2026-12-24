@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import attempt_views, online_test_views, views
+from . import attempt_views, grading_views, online_test_views, views
 
 urlpatterns = [
     path("questions/", views.QuestionsView.as_view(), name="questions"),
@@ -33,7 +33,39 @@ urlpatterns = [
         online_test_views.TestAttemptsView.as_view(),
         name="test-attempts",
     ),
+    path(
+        "tests/<int:pk>/attempts/<int:attempt>/",
+        grading_views.PaperView.as_view(),
+        name="test-attempt",
+    ),
+    path(
+        "tests/<int:pk>/attempts/<int:attempt>/marks/",
+        grading_views.MarksView.as_view(),
+        name="test-attempt-marks",
+    ),
+    path("tests/<int:pk>/marking/", grading_views.MarkingView.as_view(), name="test-marking"),
+    path(
+        "items/<int:pk>/correct-key/",
+        grading_views.CorrectKeyView.as_view(),
+        name="item-correct-key",
+    ),
+    path(
+        "tests/<int:pk>/classes/<int:school_class>/release/",
+        grading_views.ReleaseView.as_view(),
+        name="test-release",
+    ),
+    path(
+        "tests/<int:pk>/classes/<int:school_class>/withdraw-release/",
+        grading_views.WithdrawReleaseView.as_view(),
+        name="test-withdraw-release",
+    ),
+    path(
+        "tests/<int:pk>/classes/<int:school_class>/push/",
+        grading_views.PushView.as_view(),
+        name="test-push",
+    ),
     path("my-tests/", attempt_views.MyTestsView.as_view(), name="my-tests"),
+    path("my-tests/<int:pk>/result/", attempt_views.MyResultView.as_view(), name="my-test-result"),
     path("my-tests/<int:pk>/attempts/", attempt_views.StartView.as_view(), name="my-test-start"),
     path("my-attempts/<int:pk>/", attempt_views.AttemptView.as_view(), name="my-attempt"),
     path(

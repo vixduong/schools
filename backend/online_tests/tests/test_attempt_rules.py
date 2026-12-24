@@ -55,11 +55,6 @@ def refused(world):
 
 
 @pytest.fixture
-def scope(world):
-    return lambda: school_scope(world["school"].pk)
-
-
-@pytest.fixture
 def running(world, scope, open_test):
     """`running()`: a published test and the attempt its student of 7A is in."""
 

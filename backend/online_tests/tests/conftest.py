@@ -6,13 +6,22 @@ from datetime import datetime, time, timedelta
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from accounts.models import Membership, RoleAssignment
 from content.tests.pictures import picture
-from grades.tests.conftest import behind, lock_wait, second_conn  # noqa: F401
+from grades.models import Gradebook, GradebookColumn
+from grades.tests.conftest import (  # noqa: F401
+    behind,
+    lock_wait,
+    profile_versions,
+    second_conn,
+)
+from online_tests.attempts import end
 from online_tests.models import (
     Attempt,
+    AttemptAnswer,
     OnlineTest,
     OnlineTestClass,
     OnlineTestItem,
@@ -20,7 +29,7 @@ from online_tests.models import (
     Question,
     QuestionVersion,
 )
-from schools.models import Student, Term
+from schools.models import AssessmentProfileVersion, Enrollment, Student, Term
 from schools.tests.factories import (
     make_class,
     make_group,
@@ -444,3 +453,209 @@ def past_deadline(attempt, seconds):
     """That attempt, so many seconds past its deadline."""
     deadline = timezone.now() - seconds * SECOND
     as_if(attempt, started_at=deadline - 45 * MINUTE, deadline=deadline)
+
+
+@pytest.fixture
+def scope(world):
+    return lambda: school_scope(world["school"].pk)
+
+
+@pytest.fixture
+def opened(scope, open_test):
+    """`opened(attempts=2)`: `open_test` in a scope of its own."""
+
+    def make(**fields):
+        with scope():
+            return open_test(**fields)
+
+    return make
+
+
+@pytest.fixture
+def mates(world):
+    """Two more students who sign in: `mate` of 7A and `binh` of 7B."""
+    school = world["school"]
+    for name, klass in (("mate", "7A"), ("binh", "7B")):
+        account = make_account(f"{name}@example.com", display_name=name.title())
+        with school_scope(school.pk):
+            world[name] = Membership.objects.create(school=school, account=account)
+            pupil = make_student(school, name.title())
+            enroll(school, pupil, world[klass])
+            Student.objects.filter(pk=pupil.pk).update(membership=world[name])
+    return world
+
+
+@pytest.fixture
+def start(call):
+    """`start(test)`: the student starts it; what the API gives."""
+
+    def post(test, who="student", code=201):
+        response = call(who, "post", f"my-tests/{test.pk}/attempts/")
+        assert response.status_code == code, response.content
+        return response.json()
+
+    return post
+
+
+@pytest.fixture
+def put(call):
+    """`put(attempt, {"written": "Bài làm"}, seq=2)`: saves answers by the question's kind, from a
+    device that has the answer before (`base`)."""
+
+    def save(attempt, answers, seq=1, who="student", base=None):
+        ids = {item["kind"]: item["id"] for item in attempt["items"]}
+        rest = {"seq": seq, "base": seq - 1 if base is None else base}
+        body = [{"item": ids[kind], "answer": a, **rest} for kind, a in answers.items()]
+        return call(who, "put", f"my-attempts/{attempt['id']}/answers/", {"answers": body})
+
+    return save
+
+
+@pytest.fixture
+def submit(call):
+    def post(attempt, who="student", **body):
+        return call(who, "post", f"my-attempts/{attempt['id']}/submit/", body)
+
+    return post
+
+
+@pytest.fixture
+def move(world, scope):
+    """`move()`: the student is in 7B from today."""
+
+    def change():
+        with scope():
+            pupil = pupil_of(world)
+            rows = Enrollment.objects.filter(student=pupil)
+            rows.update(valid_to=TODAY - DAY, reason_ended="class_change")
+            Enrollment.objects.create(
+                school=world["school"],
+                student=pupil,
+                school_year=world["7B"].school_year,
+                school_class=world["7B"],
+                valid_from=TODAY,
+                reason_started="class_change",
+            )
+
+    return change
+
+
+@pytest.fixture
+def queries_of(call):
+    """`queries_of("chem", "get", path)`: how many queries the request takes."""
+
+    def count(*request, **query):
+        with CaptureQueriesContext(connection) as queries:
+            response = call(*request, **query)
+        assert response.status_code == 200, response.content
+        return len(queries)
+
+    return count
+
+
+# --- marking, release and push --------------------------------------------------------------------
+
+
+def sit(test, klass, student, answers):
+    """A finished attempt with these answers by the question's kind, marked by the app. In a
+    scope."""
+    attempt = begin(test, klass, student)
+    items = test.onlinetestitem_set.select_related("question_version")
+    AttemptAnswer.objects.bulk_create(
+        AttemptAnswer(
+            school=test.school,
+            attempt=attempt,
+            item=item,
+            answer=answers[item.question_version.kind],
+            seq=1,
+        )
+        for item in items
+        if item.question_version.kind in answers
+    )
+    end([attempt.pk], "student")
+    attempt.refresh_from_db()
+    return attempt
+
+
+def _windows(test, opens_at, closes_at):
+    with school_scope(test.school_id):
+        windows = list(test.onlinetestclass_set.all())
+    for window in windows:
+        as_if(window, opens_at=timezone.now() + opens_at, closes_at=timezone.now() + closes_at)
+
+
+def over(test):
+    """Every window of the test is over."""
+    _windows(test, -3 * HOUR, -HOUR)
+
+
+def reopened(test):
+    """And open again, as if it were earlier."""
+    _windows(test, -HOUR, 3 * HOUR)
+
+
+@pytest.fixture
+def mark(call):
+    """`mark(attempt, {"written": "2.5"}, comment="Tốt")`: a teacher marks questions of an attempt
+    by their kind, from what the page shows unless `expected` is given."""
+
+    def put(attempt, points, who="chem", comment="", **expected):
+        page = f"tests/{attempt.test_id}/attempts/{attempt.pk}/"
+        items = {item["kind"]: item for item in call("chem", "get", page).json()["items"]}
+        marks = [
+            {
+                "item": items[kind]["id"],
+                "points": value,
+                "comment": comment,
+                "expected": items[kind]["mark"] and items[kind]["mark"]["id"],
+                **expected,
+            }
+            for kind, value in points.items()
+        ]
+        return call(who, "put", f"{page}marks/", {"marks": marks})
+
+    return put
+
+
+@pytest.fixture
+def release(world, call):
+    """`release(test, "7B", show_answers=True)`; `undo=True` withdraws it."""
+
+    def post(test, klass="7A", who="chem", undo=False, show_answers=False, **query):
+        path = f"tests/{test.pk}/classes/{world[klass].pk}/"
+        path += "withdraw-release/" if undo else "release/"
+        return call(who, "post", path, {} if undo else {"show_answers": show_answers}, **query)
+
+    return post
+
+
+@pytest.fixture
+def chem_book(world, profile_versions, scope):  # noqa: F811
+    """`chem_book(klass="7B", term="HK II")`: a draft gradebook as bare rows; its columns by (kind,
+    index)."""
+
+    def make(klass="7A", subject="CHEM", term="HK I"):
+        school, klass = world["school"], world[klass]
+        year = klass.school_year
+        with scope():
+            days = {"starts_on": year.ends_on - DAY, "ends_on": year.ends_on}
+            book = Gradebook.objects.create(
+                school=school,
+                school_year=year,
+                term=Term.objects.get_or_create(
+                    school=school, school_year=year, name=term, defaults=days
+                )[0],
+                subject=world[subject],
+                school_class=klass,
+                profile_version=AssessmentProfileVersion.objects.get(level_kind="lower_secondary"),
+                opened_by=world["chem"],
+            )
+            kinds = [("regular", 1), ("regular", 2), ("mid_term", 1), ("end_term", 1)]
+            return {
+                (kind, index): GradebookColumn.objects.create(
+                    school=school, gradebook=book, kind=kind, index=index
+                )
+                for kind, index in kinds
+            }
+
+    return make

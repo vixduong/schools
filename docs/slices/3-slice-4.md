@@ -39,6 +39,22 @@ Done when a pushed column holds the released scores and follows the gradebook wo
 2. Backend: a hand-computed fixture for results and rounding (2.25, 7.949…, 7.95, thirds) written before the code; best attempt with one unmarked; key correction with person-given marks; release refused in each case; JSON of the student and the Guardian with and without `show_answers`; push into each state of a book, a wrong column, a changed cell, twice, two teachers at once, a student who left; another teacher, class, School; audit; RLS; query counts for a class of 45.
 3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed.
 
+## Deviations (Part A)
+
+- **Best attempt, whichever class** (after slice 3's review: attempts count per student): a student's result is the best of all their attempts at the test. It is shown and pushed only when **every** class they sat it in has been released; otherwise a release of 7B would show or push a result that 7A's teacher has not finished.
+- **Who marks**: whoever holds `tests.grade` today for the subject × the class the attempt was sat in. That is the plan's "author or another subject teacher", except an author who no longer teaches that class, who marks nothing there. The principal board and the group leader see the list of slice 3 without results (`grading` is null).
+- **The key** is corrected by the author alone, while they still write for the subject: it changes every class's results. The correction has the answer in the shape of the question's kind, by the options' own ids. The question in the bank keeps its own answer: the author corrects it there by a new version, and until then a copy of the test has the old key.
+- **Marked again** means a new mark only where the points change and where no person gave the mark. An attempt that runs is marked by the corrected key when it ends.
+- **A mark over the app's** needs a comment (`comment_required`); one on a written answer does not. The student reads both. A mark is refused with the marks of the same request, none saved. `expected` is the id of the mark that was seen; one that says what already counts writes nothing.
+- **A blank written answer** also waits for a person's mark: nothing gives 0 by itself.
+- **Release**: `onlinetestrelease_window_open`, `_attempt_running`, `_unmarked`, `_not_released` are the database's. While a class is released its window opens no more (`onlinetestclass_released`): withdraw first. Another release changes `show_answers`.
+- **Without the answers** a student sees neither the questions nor their own answers: per question its kind, points, what they earned and the comment. Q9 has questions and answers shown together. With them, the images of the question and its solution are readable too.
+- **`show_answers` is per class**: releasing 7A with the answers while 7B has not sat the test yet gives 7B the key. The plan allows it and nothing warns; the screen (Part B) should.
+- **A Guardian's date** is the day the attempt that counts was handed in.
+- **The push** refuses whole when any cell is not as the page showed it (`cells`, code `conflict`, as a save of the gradebook), and when it would write nothing (`nothing_to_push`). A cell the teacher has cleared `differs`: it was edited. A column that does not fit is `{"column": ["does_not_fit"]}`, results not released `{"status": ["not_released"]}`. The gradebook's save was made callable (`GradebookCellsView.save`); its rules did not change.
+- **`ScorePushRow`** is also kept for a cell that held the `same`: it is now one of the test's. `changed` on the class page names the students whose result is no longer the one last pushed for them.
+- **`GET tests/<id>/marking/`** takes the class as well (`?item=&school_class=&hide_names=`): marking is per class. With the names hidden the answers come in the order they were started, without the student's id; the attempt's id is there, for the mark.
+
 ## Not in this slice
 
 Item statistics; rubrics; comments on a place in a written answer; a second marker; appeals; results of a test for Primary.

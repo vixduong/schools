@@ -224,6 +224,22 @@ _Avoid_: Releasing (of scores or results), sending, assigning
 One sitting of an Online test by one student: its start, its deadline, the order they saw, their answers. It ends once, handed in by the student or by its time.
 _Avoid_: Submission, session, try, bài làm (in English text)
 
+**Result** (of an Online test):
+What a student's best Attempt comes to on a scale of 10, with one decimal. Worked out from the marks whenever it is read, never stored; there is none while a written answer that could change it has no mark. It is not a score: that is what the gradebook holds.
+_Avoid_: Score, grade, điểm (in English text)
+
+**Release of results**:
+What shows a class its Results, with the answers or without, once its window is over and everything is marked; it can be withdrawn. A Guardian sees the Result only.
+_Avoid_: Publishing (of the test), release of scores (that is a gradebook's)
+
+**Key correction**:
+Another right answer for a question of a published Online test, given by its author with a reason. Every Attempt is marked again by it, but not where a person gave the mark.
+_Avoid_: Edit, new version (that is a Question's)
+
+**Score push**:
+A teacher's writing of a class's released Results into one column of its gradebook, as their own save of it. Later changes of a Result do not follow by themselves.
+_Avoid_: Sync, export, import
+
 ### Activities
 
 **Activity**:

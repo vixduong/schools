@@ -18,7 +18,9 @@ from .attempts import (
     drawn_layout,
     end,
     end_overdue,
+    hold_for_start,
     latest_answers,
+    overdue,
     own_attempts,
     takes_tests,
     unanswered,
@@ -31,6 +33,7 @@ from .models import (
     OnlineTestItem,
     QuestionVersion,
 )
+from .results import latest_marks, released_attempts, released_results
 from .views import ActorView
 
 RUNNING = Attempt.Status.RUNNING
@@ -115,7 +118,10 @@ class MyTestsView(TakingView):
             kept = rows.get(window.test_id)
             if kept is None or (sits_here, in_class) > kept[0]:
                 rows[window.test_id] = ((sits_here, in_class), window)
+        released = {test for test, _ in released_attempts(mine)}
         data = [window for _, window in rows.values()]
+        for window in data:
+            window.released = window.test_id in released
         return Response(serializers.MyTestSerializer(data, many=True).data)
 
 
@@ -133,7 +139,9 @@ class StartView(TakingView):
     )
     def post(self, request, pk):
         mine = own_attempts(self.actor).filter(test=pk)
-        end_overdue(mine)
+        if overdue(mine).exists():
+            hold_for_start(pk)
+            end_overdue(mine)
         if running := mine.filter(status=RUNNING).first():
             return self.answer(running.pk)
         given = OnlineTestClass.objects.filter(
@@ -265,3 +273,44 @@ class HandInView(TakingView):
                 return Response({"unanswered": missing}, status=status.HTTP_400_BAD_REQUEST)
         end([pk], Attempt.SubmittedBy.STUDENT)
         return self.answer(pk)
+
+
+class MyResultView(TakingView):
+    """The student's released result: the attempt that counts, question by question. What was asked
+    and answered, the key and the solutions only if the teacher shows them (docs/phase-3.md Q9)."""
+
+    serializer_class = serializers.MyResultSerializer
+
+    @extend_schema(responses=serializers.MyResultSerializer)
+    def get(self, request, pk):
+        found = next(iter(released_results(own_attempts(self.actor).filter(test=pk))), None)
+        if found is None:
+            raise NotFound
+        attempt = self.found(found.sitting.attempt.pk)
+        shown = found.show_answers
+        items = asked_items(attempt, with_key=shown)
+        marks = latest_marks([attempt.pk])
+        body = {
+            "id": found.test.pk,
+            "title": found.test.title,
+            "subject_name": found.test.subject.name,
+            "number": attempt.number,
+            "submitted_at": attempt.submitted_at,
+            "result": found.sitting.result,
+            "show_answers": shown,
+            "items": [
+                {
+                    "kind": item.question_version.kind,
+                    "points": item.points,
+                    "earned": marks[attempt.pk, item.pk].points,
+                    "comment": marks[attempt.pk, item.pk].comment,
+                    "content": item.question_version.content if shown else None,
+                    "options": item.options if shown else None,
+                    "given": item.given if shown else None,
+                    "key": item.key if shown else None,
+                    "solution": item.question_version.solution if shown else None,
+                }
+                for item in items
+            ],
+        }
+        return Response(serializers.MyResultSerializer(body).data)

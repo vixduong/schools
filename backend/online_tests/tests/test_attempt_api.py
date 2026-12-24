@@ -11,13 +11,13 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from accounts.models import Membership, RoleAssignment
+from accounts.models import RoleAssignment
 from online_tests.attempts import end
 from online_tests.models import Attempt, AttemptAnswer, ItemMark, QuestionVersionImage
-from schools.models import Enrollment, GuardianLink, Student, Term
+from schools.models import Enrollment, GuardianLink, Term
 from schools.tests.factories import make_student
 from tenancy.rls import school_scope
-from testing import A, B, enroll, make_account, owner_role, sign_in
+from testing import A, B, enroll, owner_role, sign_in
 
 from .conftest import (
     CHOICE,
@@ -52,70 +52,6 @@ def constraint(name):
 
 def told(response):
     return response.status_code, response.json()
-
-
-@pytest.fixture
-def scope(world):
-    return lambda: school_scope(world["school"].pk)
-
-
-@pytest.fixture
-def opened(scope, open_test):
-    """`opened(attempts=2)`: `open_test` in a scope of its own."""
-
-    def make(**fields):
-        with scope():
-            return open_test(**fields)
-
-    return make
-
-
-@pytest.fixture
-def mates(world):
-    """Two more students who sign in: `mate` of 7A and `binh` of 7B."""
-    school = world["school"]
-    for name, klass in (("mate", "7A"), ("binh", "7B")):
-        account = make_account(f"{name}@example.com", display_name=name.title())
-        with school_scope(school.pk):
-            world[name] = Membership.objects.create(school=school, account=account)
-            pupil = make_student(school, name.title())
-            enroll(school, pupil, world[klass])
-            Student.objects.filter(pk=pupil.pk).update(membership=world[name])
-    return world
-
-
-@pytest.fixture
-def start(call):
-    """`start(test)`: the student starts it; what the API gives."""
-
-    def post(test, who="student", code=201):
-        response = call(who, "post", f"my-tests/{test.pk}/attempts/")
-        assert response.status_code == code, response.content
-        return response.json()
-
-    return post
-
-
-@pytest.fixture
-def put(call):
-    """`put(attempt, {"written": "Bài làm"}, seq=2)`: saves answers by the question's kind, from a
-    device that has the answer before (`base`)."""
-
-    def save(attempt, answers, seq=1, who="student", base=None):
-        ids = {item["kind"]: item["id"] for item in attempt["items"]}
-        rest = {"seq": seq, "base": seq - 1 if base is None else base}
-        body = [{"item": ids[kind], "answer": a, **rest} for kind, a in answers.items()]
-        return call(who, "put", f"my-attempts/{attempt['id']}/answers/", {"answers": body})
-
-    return save
-
-
-@pytest.fixture
-def submit(call):
-    def post(attempt, who="student", **body):
-        return call(who, "post", f"my-attempts/{attempt['id']}/submit/", body)
-
-    return post
 
 
 def saved(response):
@@ -615,27 +551,6 @@ def test_a_student_who_left_takes_no_test(world, scope, opened, start, call):
         assert call("student", "get", path).status_code == 403
 
 
-@pytest.fixture
-def move(world, scope):
-    """`move()`: the student is in 7B from today."""
-
-    def change():
-        with scope():
-            pupil = pupil_of(world)
-            rows = Enrollment.objects.filter(student=pupil)
-            rows.update(valid_to=TODAY - DAY, reason_ended="class_change")
-            Enrollment.objects.create(
-                school=world["school"],
-                student=pupil,
-                school_year=world["7B"].school_year,
-                school_class=world["7B"],
-                valid_from=TODAY,
-                reason_started="class_change",
-            )
-
-    return change
-
-
 def test_an_attempt_counts_in_whichever_class_it_was_sat(
     world, scope, opened, start, submit, call, move
 ):
@@ -705,6 +620,7 @@ def test_the_list_says_when_and_nothing_of_the_questions(scope, opened, call):
         "attempts_used": 0,
         "state": "open",
         "running": None,
+        "released": False,
     }
 
 
@@ -730,7 +646,7 @@ def test_the_teachers_pages_stay_closed_to_a_student(opened, call):
 # Every name a student's endpoint may use, and nothing else.
 LIST_KEYS = {
     "id", "title", "subject_name", "kind", "instructions", "minutes", "attempts", "attempts_used",
-    "opens_at", "closes_at", "state", "running",
+    "opens_at", "closes_at", "state", "running", "released",
 }  # fmt: skip
 ATTEMPT_KEYS = {
     "id", "title", "subject_name", "instructions", "number", "status", "started_at", "deadline",
@@ -918,6 +834,10 @@ def test_the_teacher_sees_who_sits_and_who_is_done(
         absent = make_student(world["school"], "Vang")
         enroll(world["school"], absent, world["7A"])
         sitting, finished = pupil_of(world), pupil_of(world, "mate")
+    nothing = {"result": None, "unmarked": 0, "attempts": []}
+    sat = {"id": done["id"], "number": 1, "submitted_at": submitted}
+    waits = {"result": None, "unmarked": 1}  # the written answer
+    waits["attempts"] = [{**sat, **waits}]
     for who in ("chem", "board", "gl_science"):
         response = call(who, "get", path)
         assert response.status_code == 200, who
@@ -930,11 +850,12 @@ def test_the_teacher_sees_who_sits_and_who_is_done(
                 "state": state,
                 "attempts_used": used,
                 "submitted_at": at,
+                "grading": grading if who == "chem" else None,  # who teaches 7A
             }
-            for pupil, state, used, at in (
-                (sitting, "running", 1, None),
-                (finished, "submitted", 1, submitted),
-                (absent, "not_started", 0, None),
+            for pupil, state, used, at, grading in (
+                (sitting, "running", 1, None, nothing),
+                (finished, "submitted", 1, submitted, waits),
+                (absent, "not_started", 0, None, nothing),
             )
         ]
     for who in ("chem2", "maths", "student", "mate", "nobody"):

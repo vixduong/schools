@@ -390,11 +390,14 @@ class AttemptAnswer(TenantModel):
 
 
 class ItemMark(TenantModel):
-    """The points of one question in one attempt, append-only. `by` is null for the app, which marks
-    the objective kinds once, when the attempt ends (`attempts.end`); a written answer waits for
-    its teacher. Four decimals, a quarter of 0.05 points: a result is rounded once, at its end.
-    That it fits the question is the trigger `itemmark_rules`. Audited without the points: the
-    School admin reads the log and sees no scores (docs/roles.md, Least data)."""
+    """The points of one question in one attempt, append-only; the latest counts. `by` is null for
+    the app, which marks the objective kinds once, when the attempt ends (`attempts.end`), and
+    again by a `correction` of the key, but never over a person's mark. A written answer waits for
+    its teacher; a teacher who corrects an objective mark says why in the `comment`, which the
+    student reads. The app's points have four decimals, a quarter of 0.05 points, a person's two: a
+    result is rounded once, at its end. The trigger `itemmark_rules` holds all this and dates the
+    row. Audited without the points and the comment: the School admin reads the log and sees no
+    scores (docs/roles.md, Least data)."""
 
     attempt = models.ForeignKey(Attempt, on_delete=models.PROTECT, db_constraint=False)
     item = models.ForeignKey(
@@ -410,17 +413,144 @@ class ItemMark(TenantModel):
         related_name="+",
     )
     at = models.DateTimeField(db_default=NOW)
+    comment = models.CharField(max_length=1000, blank=True, default="")
+    # The one whose key marked it; null: the question's own key, or a person.
+    correction = models.ForeignKey(
+        "online_tests.KeyCorrection",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        db_constraint=False,
+        related_name="+",
+    )
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["school", "id"], name="itemmark_school_id_key"),
             models.UniqueConstraint(
                 fields=["school", "attempt", "item"],
-                condition=Q(by__isnull=True),
+                condition=Q(by__isnull=True, correction__isnull=True),
                 name="itemmark_once_by_the_app",
+            ),
+            models.UniqueConstraint(
+                fields=["school", "attempt", "item", "correction"],
+                condition=Q(correction__isnull=False),
+                name="itemmark_once_by_a_correction",
             ),
             models.CheckConstraint(condition=Q(points__gte=0), name="itemmark_points_from_0"),
         ]
 
     def __str__(self):
         return f"{self.attempt_id}/{self.item_id}: {self.points}"
+
+
+class KeyCorrection(TenantModel):
+    """Another key for a question of a published test, append-only: the latest one marks, in place
+    of the version's own `answer` (whose shape it has), which never changes. It marks again every
+    attempt that has ended (`attempts.mark_again`), and those that end later. The trigger
+    `keycorrection_rules` holds that the test is published and the answer fits the question.
+    Audited without the answer and the reason."""
+
+    item = models.ForeignKey(OnlineTestItem, on_delete=models.PROTECT, db_constraint=False)
+    answer = models.JSONField()
+    reason = models.CharField(max_length=500)
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(db_default=NOW)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="keycorrection_school_id_key"),
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="keycorrection_reason_not_blank"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.item_id}: {self.pk}"
+
+
+class OnlineTestRelease(TenantModel):
+    """The results of a test shown to a class (GLOSSARY "Release of results"), or withdrawn again,
+    append-only: the latest row of the class counts. `show_answers`: its students also see the
+    questions, the key and the solutions. Released only once the class's window is over and every
+    question of every attempt there has its mark; while it holds, the window opens no more (triggers
+    `onlinetestrelease_rules`, `onlinetestclass_released`). Audited."""
+
+    test = models.ForeignKey(OnlineTest, on_delete=models.PROTECT, db_constraint=False)
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    show_answers = models.BooleanField(default=False)
+    withdrawn = models.BooleanField(default=False)
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(db_default=NOW)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school", "id"], name="onlinetestrelease_school_id_key"
+            ),
+            models.CheckConstraint(
+                condition=Q(withdrawn=False) | Q(show_answers=False),
+                name="onlinetestrelease_withdrawn_shows_nothing",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.test_id}: {self.school_class_id}"
+
+
+class ScorePush(TenantModel):
+    """One push of a class's released results into a column of its gradebook, append-only. The
+    column is of the test's subject, class, term and kind (trigger `scorepush_rules`). The scores
+    were written as a teacher's save writes them (`GradebookCellsView.save`). Audited."""
+
+    test = models.ForeignKey(OnlineTest, on_delete=models.PROTECT, db_constraint=False)
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    column = models.ForeignKey(
+        "grades.GradebookColumn", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(db_default=NOW)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="scorepush_school_id_key"),
+        ]
+
+    def __str__(self):
+        return f"{self.test_id}: column {self.column_id}"
+
+
+class ScorePushRow(TenantModel):
+    """What a push left in one student's cell: the result and the entry that holds it, new or there
+    already (trigger `scorepushrow_fits`). Append-only. Not copied into the audit log, as score
+    entries."""
+
+    push = models.ForeignKey(ScorePush, on_delete=models.PROTECT, db_constraint=False)
+    student = models.ForeignKey(
+        "schools.Student", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    result = models.DecimalField(max_digits=3, decimal_places=1)
+    entry = models.ForeignKey(
+        "grades.ScoreEntry", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="scorepushrow_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "push", "student"], name="scorepushrow_once_per_student"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.push_id}: {self.student_id}"

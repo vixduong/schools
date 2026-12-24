@@ -64,7 +64,7 @@ def _accepted(value) -> str | None:
     return value.strip()
 
 
-def _fitted_answer(kind: str, ids: dict[str, str], answer) -> dict | None:
+def fitted_answer(kind: str, ids: dict[str, str], answer) -> dict | None:
     """`answer` in the shape of its kind (`QuestionVersion`) with the options' new ids, or None.
     The trigger `questionversion_answer_fits` holds the same."""
     if not isinstance(answer, dict):
@@ -109,7 +109,7 @@ def write_version(actor: Actor, question: Question, number: int, data: dict) -> 
     }
     if len(ids) != len(options):
         raise ValidationError({"options": ["duplicate"]})
-    answer = _fitted_answer(kind, ids, data["answer"])
+    answer = fitted_answer(kind, ids, data["answer"])
     if answer is None:
         raise ValidationError({"answer": ["does_not_fit"]})
 
