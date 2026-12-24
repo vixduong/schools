@@ -93,5 +93,6 @@ The supplementary assessment and the principal's decision (P4); "Miễn" (P6); a
 - The results page takes a Primary class's name, terms and trait level names from `GET traits/` (the conduct sheet refuses the class, and the results carry none of these), so it needs `traits.rate` beside `conduct.rate`; `/semester-locks` shows the link to members with both.
 - The award switch is the house checkbox: there is no switch component.
 - A Primary class has no report card link until slice 4.
-- Words the plan does not give: before the last term the page says the rating comes in the last one; a student with no year in the last term reads "Không xếp loại ở lớp này"; unrated traits are said once for the class only when every student lacks the very same ones, and more than three are counted, not named.
+- Words the plan does not give: before the last term the page says the rating comes in the last one; a student with no year in the last term who did not leave (the term has not started, or their place starts later) reads "Chưa có xếp loại cả năm"; unrated traits are said once for the class only when every student lacks the very same ones, and more than three are counted, not named.
 - A subject in `not_taught` is said with its term ("không có giáo viên dạy trong HK II"): one taught in semester 1 only did have a teacher.
+- The absences read "Số buổi nghỉ tại trường": the Primary answer has no `arrived_on`, so the page cannot say that a student who came during the year has only this School's counted.

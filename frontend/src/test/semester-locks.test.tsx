@@ -323,6 +323,17 @@ test("the lock dialog warns a Primary class in its own words", async () => {
   expect(dialog).not.toHaveTextContent("rèn luyện");
 });
 
+test("a Primary class's results link needs both rating actions", async () => {
+  await openLocks({
+    me: member("semester.lock", "traits.rate"),
+    entry: ENTRY({ class_name: "4A", level_kind: "primary" }),
+  });
+  expect(
+    await screen.findByRole("link", { name: "Phẩm chất và năng lực lớp 4A" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Kết quả lớp 4A" })).not.toBeInTheDocument();
+});
+
 test("a year with no secondary class says so", async () => {
   await openLocks({ entry: null });
   expect(await screen.findByText(/Chưa có lớp Trung học nào/)).toBeInTheDocument();

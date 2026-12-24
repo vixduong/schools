@@ -95,8 +95,8 @@ async function open({
   sheet = { status: 200, body: SHEET } as Reply,
   path = "/classes/5/results",
 }: {
-  results?: (term: string | null) => Reply;
-  award?: (body: unknown) => Reply;
+  results?: (term: string | null) => Reply | Promise<Reply>;
+  award?: (body: unknown) => Reply | Promise<Reply>;
   sheet?: Reply;
   path?: string;
 } = {}) {
@@ -128,6 +128,7 @@ const items = (element: HTMLElement) =>
     .map((li) => li.textContent);
 const classNote = (title: string) => screen.queryByRole("group", { name: title });
 const SWITCH = "Đề nghị danh hiệu Tiêu biểu, An";
+const READ = [...GRADEBOOK_KEY, "class-results"];
 
 test("a Primary class shows each student's year, in the server's current term", async () => {
   const { calls } = await open({
@@ -151,12 +152,12 @@ test("a Primary class shows each student's year, in the server's current term", 
       .map((url) => url.searchParams.toString()),
   ).toEqual(["term=2&school_class=5"]);
   expect(value(an, "Xếp loại")).toHaveTextContent(/^Hoàn thành xuất sắc$/);
-  expect(value(an, "Số buổi nghỉ")).toHaveTextContent(/^0$/);
+  expect(value(an, "Số buổi nghỉ tại trường")).toHaveTextContent(/^0$/);
   expect(value(an, "Kết quả")).toHaveTextContent(/^Được lên lớp$/);
   expect(value(an, "Danh hiệu")).toHaveTextContent(/^Học sinh Xuất sắc$/);
   const binh = await row("Bình");
   expect(value(binh, "Xếp loại")).toHaveTextContent(/^Hoàn thành$/);
-  expect(value(binh, "Số buổi nghỉ")).toHaveTextContent(/^3$/);
+  expect(value(binh, "Số buổi nghỉ tại trường")).toHaveTextContent(/^3$/);
   expect(value(binh, "Kết quả")).toHaveTextContent(/^Hoàn thành chương trình$/);
   expect(value(binh, "Danh hiệu")).toHaveTextContent(/^Không có$/);
   expect(value(await row("Chi"), "Xếp loại")).toHaveTextContent(/^Chưa hoàn thành$/);
@@ -336,7 +337,7 @@ test.each([
 
 test("a student with no year in the last term is not left blank", async () => {
   await open({ results: shows({ students: [STUDENT(1, "An", { year: null })] }) });
-  expect(await row("An")).toHaveTextContent("Không xếp loại ở lớp này");
+  expect(await row("An")).toHaveTextContent("Chưa có xếp loại cả năm");
 });
 
 test("a Primary class whose sheets both refuse says the failure", async () => {
@@ -348,22 +349,43 @@ test("a Primary class whose sheets both refuse says the failure", async () => {
   expect(screen.queryByText("Đang tải…")).not.toBeInTheDocument();
 }, 15_000);
 
-/** An, who may be given the award, as the server holds it: `server.year`. */
+/** A reply held back until `release`. */
+function hold() {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+}
+/** Long enough for a request that should not go out to have gone. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** An, who may be given the award, as the server holds it: `server.year`. A read or a save waits
+ * for `server.read` or `server.save`; `server.down` fails the reads. */
 async function openAward(over: Record<string, unknown> = {}) {
   const server = {
     locked: true,
     year: YEAR({ can_award: true, ...over }) as Record<string, unknown> | null,
+    left_on: null as string | null,
+    read: undefined as Promise<void> | undefined,
+    save: undefined as Promise<void> | undefined,
+    down: false,
     reply: (): Reply => ({ status: 200, body: server.year }),
   };
   const app = await open({
-    results: () => ({
-      status: 200,
-      body: RESULTS({
-        locked: server.locked,
-        students: [STUDENT(1, "An", { year: server.year })],
-      }),
-    }),
-    award: (body) => {
+    results: async () => {
+      await server.read;
+      if (server.down) return { status: 500 };
+      return {
+        status: 200,
+        body: RESULTS({
+          locked: server.locked,
+          students: [STUDENT(1, "An", { year: server.year, left_on: server.left_on })],
+        }),
+      };
+    },
+    award: async (body) => {
+      await server.save;
       const { given } = body as { given: boolean };
       const answer = server.reply();
       if (answer.status === 200)
@@ -422,6 +444,8 @@ test.each([
     const { server, calls, queryClient } = await openAward();
     server.reply = () => {
       server.year = after && { ...server.year, ...after };
+      // Gone from the class by its end: the list says when the student left.
+      if (after === null) server.left_on = "2027-05-01";
       return { status: 400, body: refused };
     };
     const box = await screen.findByRole("checkbox", { name: SWITCH });
@@ -430,17 +454,19 @@ test.each([
     const asked = (path: string) => calls.filter((r) => new URL(r.url).pathname === path).length;
     const asks = () => asked("/api/setup/class-results/");
     await waitFor(() => expect(asks()).toBe(2));
+    await waitFor(() => expect(queryClient.isFetching({ queryKey: READ })).toBe(0));
     const an = await row("An");
-    await waitFor(() =>
-      after === null
-        ? expect(within(an).queryByRole("group", { name: "Cả năm" })).not.toBeInTheDocument()
-        : expect(within(an).queryByRole("checkbox")?.getAttribute("aria-busy")).not.toBe("true"),
-    );
+    if (after === null)
+      await waitFor(() =>
+        expect(within(an).queryByRole("group", { name: "Cả năm" })).not.toBeInTheDocument(),
+      );
     expect(await within(an).findByRole("alert")).toHaveTextContent(message);
-    // The keyboard is not dropped when the switch it was on goes.
-    const kept =
-      within(an).queryByRole("checkbox") ?? within(an).getByRole("button", { name: "An" });
-    await waitFor(() => expect(kept).toHaveFocus());
+    // The keyboard is not dropped when the switch it was on goes, or the name stops being a button.
+    const kept = () =>
+      after === null
+        ? within(an).getByText("An")
+        : (within(an).queryByRole("checkbox") ?? within(an).getByRole("button", { name: "An" }));
+    await waitFor(() => expect(kept()).toHaveFocus());
 
     // Nor is the refusal lost when the sheets are asked again, the refused conduct sheet among them.
     const sheets = asked("/api/setup/conduct/");
@@ -459,6 +485,84 @@ test("an award that failed for another reason is not shown as given", async () =
   expect(await within(an).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
   expect(screen.getByRole("checkbox", { name: SWITCH })).not.toBeChecked();
 });
+
+const busy = () => screen.getByRole("checkbox", { name: SWITCH }).getAttribute("aria-busy");
+const press = () => fireEvent.click(screen.getByRole("checkbox", { name: SWITCH }));
+
+test("two clicks while a save is held send one request", async () => {
+  const { server, sent } = await openAward();
+  await screen.findByRole("checkbox", { name: SWITCH });
+  const save = hold();
+  server.save = save.held;
+  press();
+  press(); // at once, before the screen knows it is saving
+  await waitFor(() => expect(busy()).toBe("true"));
+  press();
+  await settle();
+  save.release();
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: SWITCH })).toBeChecked());
+  expect(sent).toHaveLength(1);
+});
+
+test("a saved award takes the next press while the list is still being read", async () => {
+  const { server, sent } = await openAward();
+  await screen.findByRole("checkbox", { name: SWITCH });
+  const read = hold();
+  server.read = read.held;
+  press();
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: SWITCH })).toBeChecked());
+  await waitFor(() => expect(busy()).not.toBe("true"));
+  press();
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toMatchObject({ given: false, expected: 11 });
+  read.release();
+});
+
+test("a refusal is said at once, and no press goes out before the list is read again", async () => {
+  const { server, sent } = await openAward();
+  await screen.findByRole("checkbox", { name: SWITCH });
+  const read = hold();
+  server.read = read.held;
+  server.reply = () => {
+    server.year = { ...server.year, award: "outstanding", award_id: 9 };
+    return { status: 400, body: { student: ["changed_meanwhile"] } };
+  };
+  press();
+  expect(await within(await row("An")).findByRole("alert")).toHaveTextContent("Người khác");
+  expect(busy()).toBe("true");
+  press();
+  await settle();
+  expect(sent).toHaveLength(1);
+  read.release();
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: SWITCH })).toBeChecked());
+  await waitFor(() => expect(busy()).not.toBe("true"));
+  server.reply = () => ({ status: 200, body: server.year });
+  press();
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toMatchObject({ given: false, expected: 9 });
+});
+
+test("while the list cannot be read after a failed save, a press reads it again and sends nothing", async () => {
+  const { server, sent, calls } = await openAward();
+  await screen.findByRole("checkbox", { name: SWITCH });
+  const reads = () =>
+    calls.filter((r) => new URL(r.url).pathname === "/api/setup/class-results/").length;
+  server.down = true;
+  server.reply = () => ({ status: 500 });
+  press();
+  await waitFor(() => expect(busy()).toBe("true"));
+  // The read retries before it gives up.
+  await waitFor(() => expect(busy()).not.toBe("true"), { timeout: 10_000 });
+  const failed = reads();
+  server.down = false;
+  press();
+  await waitFor(() => expect(reads()).toBe(failed + 1));
+  expect(sent).toHaveLength(1);
+  await waitFor(() => expect(busy()).not.toBe("true"));
+  server.reply = () => ({ status: 200, body: server.year });
+  press();
+  await waitFor(() => expect(sent).toHaveLength(2));
+}, 20_000);
 
 test("a member who may not enter the award reads it, and when it can be entered", async () => {
   await open({

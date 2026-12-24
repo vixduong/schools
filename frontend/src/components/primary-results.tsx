@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/client";
@@ -147,7 +147,13 @@ function Row({
   const left = student.left_on !== null;
   const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   const { queryKey } = classResultsQuery(classId, term);
-  const nameButton = useRef<HTMLButtonElement>(null);
+  const reading = useIsFetching({ queryKey }) > 0;
+  const nameRef = useRef<HTMLElement | null>(null); // the button, or the text once left
+  const keepName = (element: HTMLElement | null) => {
+    nameRef.current = element;
+  };
+  // Set at the press: the screen knows of a save only a moment later.
+  const sending = useRef(false);
   const noYear = results.is_last_term && !year && !left;
   // Here, not beside the switch: a refetch after a refusal may take the switch, or the year, away.
   const award = useMutation({
@@ -167,25 +173,41 @@ function Row({
             }
           : old,
       ),
-    // Done or refused, the list is the server's word.
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+    // Done or refused, the list is the server's word. Not awaited: the answer is said at once.
+    onSettled: () => {
+      sending.current = false;
+      queryClient.invalidateQueries({ queryKey });
+    },
   });
-  // A refusal can take the switch away from under the keyboard: asked again as each goes.
+  function give(given: boolean) {
+    if (sending.current) return;
+    // After a refusal or a lost answer the list may name an old entry until it is read again.
+    if (award.isError && queryClient.getQueryState(queryKey)?.isInvalidated) {
+      if (!reading) queryClient.invalidateQueries({ queryKey });
+      return;
+    }
+    sending.current = true;
+    award.mutate(given);
+  }
+  // A refusal can take the switch, or the name's button, from under the keyboard: asked again as
+  // each goes.
   const mayGive = year?.can_award;
   const gone = year === null;
   useEffect(() => {
-    if (award.isError && document.activeElement === document.body) nameButton.current?.focus();
-  }, [award.isError, mayGive, gone]);
+    if (award.isError && document.activeElement === document.body) nameRef.current?.focus();
+  }, [award.isError, mayGive, gone, left]);
 
   return (
     <li className="grid gap-2 py-4 lg:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] lg:gap-x-4">
       <div>
         <h2 className="font-sans font-semibold wrap-anywhere">
           {left ? (
-            <span className="pl-6 text-sm">{name}</span>
+            <span ref={keepName} tabIndex={-1} className="pl-6 text-sm">
+              {name}
+            </span>
           ) : (
             <Button
-              ref={nameButton}
+              ref={keepName}
               variant="ghost"
               className="h-auto max-w-full justify-start px-0 py-0 text-left font-semibold whitespace-normal has-[>svg]:px-0"
               aria-expanded={expanded}
@@ -202,13 +224,13 @@ function Row({
       </div>
       {(year || noYear || award.isError) && (
         <div className="grid content-start gap-2 pl-6 text-sm lg:pl-0">
-          {noYear && <p className="italic text-ink-3">Không xếp loại ở lớp này</p>}
+          {noYear && <p className="italic text-ink-3">Chưa có xếp loại cả năm</p>}
           {year && (
             <Group id={`year-${id}`} title="Cả năm">
               <Value term="Xếp loại">
                 <Rating year={year} traits={results.traits} shared={shared} />
               </Value>
-              <Value term="Số buổi nghỉ">
+              <Value term="Số buổi nghỉ tại trường">
                 <span className="tabular-nums">{year.absent_sessions}</span>
               </Value>
               <Value term="Kết quả">
@@ -225,8 +247,8 @@ function Row({
                     name={name}
                     year={year}
                     locked={results.locked}
-                    pending={award.isPending}
-                    onGive={(given) => award.mutate(given)}
+                    pending={award.isPending || (award.isError && reading)}
+                    onGive={give}
                   />
                 </Value>
               )}
@@ -285,7 +307,7 @@ function Award({
             aria-busy={pending}
             checked={year.award === "outstanding"}
             // Not disabled while saving: the keyboard would lose its place.
-            onCheckedChange={(to) => !pending && onGive(to === true)}
+            onCheckedChange={(to) => onGive(to === true)}
           />
           <label htmlFor={box}>
             Đề nghị danh hiệu <span className="whitespace-nowrap">Tiêu biểu</span>
