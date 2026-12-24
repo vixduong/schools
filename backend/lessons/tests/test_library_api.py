@@ -238,7 +238,9 @@ def test_the_editor_is_told_which_version_is_shared(call, written, saved, share,
     assert lesson["shared_version"] is None
     saved(lesson)
     assert share(lesson, version=1).json()["shared_version"] == 1
-    share(lesson, version=1)  # again: nothing changes
+    (row,) = call("chem2", "get", "lessons/library/").json()["results"]
+    share(lesson, version=1)  # again: nothing changes, nor its day
+    assert call("chem2", "get", "lessons/library/").json()["results"] == [row]
     for who in ("chem", "gl_science"):
         found = call(who, "get", path).json()
         assert (found["number"], found["shared_version"]) == (2, 1), who
@@ -344,6 +346,7 @@ def test_who_copied_is_told_to_nobody_and_the_author_sees_how_many(call, shared,
     lesson = shared()
     assert lesson["copies"] == 0
     copies = [copied(lesson), copied(lesson, who="physics", subject="PHYS")]
+    copied(lesson, who="chem", grade_number=8)  # the author's own is no colleague's
     path = f"lessons/{lesson['id']}/"
     assert call("chem", "get", path).json()["copies"] == 2
     for who in ("board", "gl_science"):  # they read the lesson and its copies

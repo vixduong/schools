@@ -382,9 +382,9 @@ def test_the_audit_log_says_who_wrote_and_gave_and_not_what(
         ("lessons_lessonpublication", "update", given.pk),
         ("lessons_lesson", "update", lesson.pk),
     ]
-    assert (details[0]["author_id"], details[1]["title"]) == (world["chem"].pk, "Axit")
-    assert not {"content", "search_text"} & details[1].keys()
-    assert "mật" not in str(details) and "bi mat" not in str(details)
+    assert (details[0]["author_id"], details[1]["made_by_id"]) == (world["chem"].pk,) * 2
+    assert not {"title", "chapter", "content", "search_text"} & details[1].keys()
+    assert not [word for word in ("mật", "bi mat", "Axit") if word in str(details)]
     assert details[2]["school_class_id"] == world["7A"].pk
     assert set(details[3]) == {"withdrawn_at", "withdrawn_by_id"}
     assert set(details[4]) == {"archived_at"}
@@ -397,10 +397,12 @@ def test_the_audit_log_says_who_shared_and_not_who_copied(
         version = raw_version(raw_lesson())
         share = raw_share(version)
         copy = raw_lesson(author="chem2", copied_from=version)
+        written = raw_version(copy, chapter="Chương 1", made_by=world["chem2"])
         LessonShare.objects.filter(pk=share.pk).update(ended_at=timezone.now())
         events = AuditEvent.objects.filter(target_table="lessons_lessonshare").order_by("id")
         shares = [(e.action, e.target_id, e.details) for e in events]
         made = AuditEvent.objects.get(target_table="lessons_lesson", target_id=copy.pk).details
+        said = AuditEvent.objects.get(target_table="lessons_lessonversion", target_id=written.pk)
     assert [(action, pk) for action, pk, _ in shares] == [
         ("insert", share.pk),
         ("update", share.pk),
@@ -409,3 +411,6 @@ def test_the_audit_log_says_who_shared_and_not_who_copied(
     assert set(shares[1][2]) == {"ended_at"}
     assert made["author_id"] == world["chem2"].pk
     assert "copied_from_id" not in made
+    # The same title and chapter in two lessons would say it too.
+    assert (said.details["lesson_id"], said.details["number"]) == (copy.pk, 1)
+    assert not {"title", "chapter"} & said.details.keys()

@@ -106,7 +106,7 @@ class LessonBaseView(ActorView):
         shares = lesson.lessonshare_set.filter(ended_at__isnull=True)
         version.shared_version = shares.values_list("version__number", flat=True).first()
         mine = lesson.author_id == self.actor.membership.pk
-        copies = Lesson.objects.filter(copied_from__lesson=lesson)
+        copies = Lesson.objects.filter(copied_from__lesson=lesson).exclude(author=lesson.author_id)
         version.copies = copies.count() if mine else None
         version.can = {"edit": self.may_edit(lesson), "withdraw": self.may_withdraw(lesson)}
         return Response(serializers.LessonSerializer(version).data, status=status_code)
