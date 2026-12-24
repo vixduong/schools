@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { File as NodeFile } from "node:buffer";
-import { goOffline, ME, type Reply, renderApp, withAverages } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, stallReads, withAverages } from "./render-app";
 
 // Node's File: the FormData the client builds is undici's, which refuses jsdom's File.
 const pdf = (content: string) =>
@@ -186,6 +186,21 @@ test("a connection lost once the document is sent is said, not waited out", asyn
   fireEvent.change(within(dialog).getByLabelText("Hồ sơ chuyển"), {
     target: { files: [pdf("%PDF-1.7")] },
   });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+});
+
+test("a failed document is said before the gradebook is read again", async () => {
+  await openBook({ arrival: ARRIVAL, can_carry: true }, () => ({ status: 500 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập kết quả mang sang, Eve" }));
+  const dialog = await screen.findByRole("dialog", { name: /Kết quả mang sang: Eve/ });
+  fireEvent.change(within(dialog).getByLabelText("Trường cũ"), {
+    target: { value: "THCS Lê Lợi" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Hồ sơ chuyển"), {
+    target: { files: [pdf("%PDF-1.7")] },
+  });
+  stallReads();
   fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });

@@ -9,7 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { DRAFT_LIFETIME_MS, draftKey, readDraft } from "@/lib/drafts";
-import { goOffline, ME, type Reply, renderApp, withAverages } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, stallReads, withAverages } from "./render-app";
 
 // Role queries walk a whole grid in jsdom, which is slow.
 configure({ asyncUtilTimeout: 4000 });
@@ -305,6 +305,19 @@ test("a release pressed offline is said in Vietnamese", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Công bố cột TX1" }));
   const dialog = await screen.findByRole("dialog", { name: "Công bố cột TX1?" });
   goOffline();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Công bố" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+});
+
+test("a failed release is said before the gradebook is read again", async () => {
+  await renderApp("/gradebook/7", (r) => {
+    if (new URL(r.url).pathname === "/api/setup/gradebooks/7/columns/1/release/")
+      return { status: 500 };
+    return gradebookApi([])(r);
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Công bố cột TX1" }));
+  const dialog = await screen.findByRole("dialog", { name: "Công bố cột TX1?" });
+  stallReads();
   fireEvent.click(within(dialog).getByRole("button", { name: "Công bố" }));
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });
