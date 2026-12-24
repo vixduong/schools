@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import online_test_views, views
+from . import attempt_views, online_test_views, views
 
 urlpatterns = [
     path("questions/", views.QuestionsView.as_view(), name="questions"),
@@ -27,4 +27,21 @@ urlpatterns = [
         "tests/<int:pk>/withdraw/", online_test_views.WithdrawView.as_view(), name="test-withdraw"
     ),
     path("tests/<int:pk>/copy/", online_test_views.CopyTestView.as_view(), name="test-copy"),
+    path("tests/<int:pk>/close/", online_test_views.CloseView.as_view(), name="test-close"),
+    path(
+        "tests/<int:pk>/attempts/",
+        online_test_views.TestAttemptsView.as_view(),
+        name="test-attempts",
+    ),
+    path("my-tests/", attempt_views.MyTestsView.as_view(), name="my-tests"),
+    path("my-tests/<int:pk>/attempts/", attempt_views.StartView.as_view(), name="my-test-start"),
+    path("my-attempts/<int:pk>/", attempt_views.AttemptView.as_view(), name="my-attempt"),
+    path(
+        "my-attempts/<int:pk>/answers/",
+        attempt_views.AnswersView.as_view(),
+        name="my-attempt-answers",
+    ),
+    path(
+        "my-attempts/<int:pk>/submit/", attempt_views.HandInView.as_view(), name="my-attempt-submit"
+    ),
 ]

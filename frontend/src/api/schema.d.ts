@@ -134,8 +134,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description An image, to its uploader and to whoever may read content that uses it; for anyone else it
-         *     does not exist.
+         * @description An image, to its uploader and to whoever may read content that uses it, a student while they
+         *     sit a test that shows it; for anyone else it does not exist.
          */
         get: operations["content_images_retrieve"];
         put?: never;
@@ -157,6 +157,103 @@ export interface paths {
         get: operations["online_tests_chapters_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/my-attempts/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description An attempt, with its questions while it runs. */
+        get: operations["online_tests_my_attempts_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/my-attempts/{id}/answers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Save answers, all or none, and hear which one counts for each question. One that comes late
+         *     or twice is no error: what is not `taken` was overtaken by another, or came after the end.
+         */
+        put: operations["online_tests_my_attempts_answers_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/my-attempts/{id}/submit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Hand an attempt in. With questions unanswered it is refused once, naming them, until
+         *     `unanswered_ok`; one that has ended stays as it ended.
+         */
+        post: operations["online_tests_my_attempts_submit_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/my-tests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The student's online tests: those published to their class, and those they sat in a class
+         *     they have left. Of the questions it says nothing, not even how many there are.
+         */
+        get: operations["online_tests_my_tests_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/my-tests/{id}/attempts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Start an attempt (201), or go on with the one that is running (200): a double press starts
+         *     one.
+         */
+        post: operations["online_tests_my_tests_attempts_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -346,6 +443,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/online-tests/tests/{id}/attempts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Who sits the test: per class, its students of today and whoever sat it there and has left.
+         *     Nothing of what they answered.
+         */
+        get: operations["online_tests_tests_attempts_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online-tests/tests/{id}/classes/": {
         parameters: {
             query?: never;
@@ -360,6 +477,26 @@ export interface paths {
          */
         put: operations["online_tests_tests_classes_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description End the open window of one class now. Who is sitting the test there has the ten seconds of
+         *     any deadline left to send what they typed (`onlinetestclass_cuts`).
+         */
+        post: operations["online_tests_tests_close_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3550,6 +3687,12 @@ export interface components {
             readonly source: string;
             readonly rules: unknown;
         };
+        /**
+         * @description * `running` - Running
+         *     * `submitted` - Submitted
+         * @enum {string}
+         */
+        AttemptStatusEnum: "running" | "submitted";
         /** @description What a taken period shows on the teacher's home. */
         AttendanceResult: {
             absent: number;
@@ -4057,6 +4200,15 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        ClassAttempts: {
+            school_class: number;
+            school_class_name: string;
+            /** Format: date-time */
+            opens_at: string;
+            /** Format: date-time */
+            closes_at: string;
+            students: components["schemas"]["StudentAttempts"][];
+        };
         /**
          * @description A class's cards, revoked ones included, by the student's name. `locked`: the year's last
          *     term is locked for the class. `can`: what this member may do now; `revoke` is for the cards
@@ -4082,6 +4234,12 @@ export interface components {
             not_taught: components["schemas"]["SemesterSubject"][];
             students: components["schemas"]["StudentResults"][];
             schemes?: components["schemas"]["ResultScheme"][];
+        };
+        /** @description `POST tests/{id}/close/`: the class whose open window ends now. */
+        CloseTest: {
+            expected: number;
+            /** Format: int64 */
+            school_class: number;
         };
         Column: {
             readonly id: number;
@@ -4568,6 +4726,11 @@ export interface components {
             /** Format: date */
             valid_to?: string | null;
         };
+        /** @description `POST my-attempts/{id}/submit/`. */
+        HandIn: {
+            /** @default false */
+            unanswered_ok: boolean;
+        };
         /** @description A period the class held on a day, and whether its sheet was taken. */
         HeldPeriod: {
             /** Format: date */
@@ -4905,6 +5068,25 @@ export interface components {
             status: (components["schemas"]["GradebookStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             returned: boolean;
         };
+        /** @description A test as its student sees it before starting: nothing of its questions. */
+        MyTest: {
+            id: number;
+            title: string;
+            subject_name: string;
+            kind: components["schemas"]["OnlineTestKindEnum"];
+            instructions: {
+                [key: string]: unknown;
+            } | null;
+            minutes: number;
+            attempts: number;
+            attempts_used: number;
+            /** Format: date-time */
+            opens_at: string;
+            /** Format: date-time */
+            closes_at: string;
+            state: components["schemas"]["StudentTestStateEnum"];
+            running: number | null;
+        };
         Named: {
             id: number;
             name: string;
@@ -5011,6 +5193,7 @@ export interface components {
             review: boolean;
             publish: boolean;
             withdraw: boolean;
+            close: boolean;
             copy: boolean;
         };
         OnlineTestClass: {
@@ -5058,8 +5241,9 @@ export interface components {
         OnlineTestKindEnum: "regular" | "mid_term" | "end_term";
         /**
          * @description The 400 of an edit or a step: a field's own error; `instructions` as a question's content, or
-         *     `image_not_allowed`; `items` `question_not_found`; `classes` `duplicate`; `status`
-         *     `wrong_state`; `expected` `changed_meanwhile`; or `constraint`: `onlinetest_frozen`,
+         *     `image_not_allowed`; `items` `question_not_found`; `classes` `duplicate`; `school_class`
+         *     `not_open`; `status` `wrong_state`; `expected` `changed_meanwhile`; or `constraint`:
+         *     `onlinetest_frozen`, `onlinetest_has_attempts` (a student has started: it is closed instead),
          *     `onlinetest_periodic_once`, `onlinetest_without_items`, `onlinetest_without_classes`,
          *     `onlinetest_window_over`, `onlinetestitem_fits`, `onlinetestitem_question_once`,
          *     `onlinetestclass_fits`, `onlinetestclass_taught`, `onlinetestclass_outside_term`,
@@ -5070,6 +5254,7 @@ export interface components {
             instructions?: string[];
             items?: unknown;
             classes?: unknown;
+            school_class?: string[];
             status?: string[];
             expected?: string[];
             constraint?: string[];
@@ -6059,6 +6244,19 @@ export interface components {
             semester: components["schemas"]["Average"];
             year: components["schemas"]["Average"] | null;
         };
+        SaveAnswer: {
+            /** Format: int64 */
+            item: number;
+            answer: (string | {
+                [key: string]: boolean;
+            }) | null;
+            /** Format: int64 */
+            seq: number;
+        };
+        /** @description `PUT my-attempts/{id}/answers/`. */
+        SaveAnswers: {
+            answers: components["schemas"]["SaveAnswer"][];
+        };
         SaveCarried: {
             results: components["schemas"]["CarriedInput"][];
         };
@@ -6097,6 +6295,19 @@ export interface components {
             school_class: number;
             checkpoint: components["schemas"]["CheckpointEnum"];
             ratings: components["schemas"]["TraitRatingInput"][];
+        };
+        Saved: {
+            status: components["schemas"]["AttemptStatusEnum"];
+            /** Format: date-time */
+            deadline: string;
+            /** Format: date-time */
+            now: string;
+            answers: components["schemas"]["SavedAnswer"][];
+        };
+        SavedAnswer: {
+            item: number;
+            seq: number;
+            taken: boolean;
         };
         SavedCell: {
             column: number;
@@ -6449,6 +6660,22 @@ export interface components {
             readonly status: components["schemas"]["StudentStatusEnum"];
             readonly scheduled_change: components["schemas"]["ScheduledChange"] | null;
         };
+        /**
+         * @description * `not_started` - not_started
+         *     * `running` - running
+         *     * `submitted` - submitted
+         * @enum {string}
+         */
+        StudentAttemptStateEnum: "not_started" | "running" | "submitted";
+        /** @description How far a student is, for the teacher; `submitted_at` is of the last attempt. */
+        StudentAttempts: {
+            student: number;
+            student_name: string;
+            state: components["schemas"]["StudentAttemptStateEnum"];
+            attempts_used: number;
+            /** Format: date-time */
+            submitted_at: string | null;
+        };
         /** @description A student's current comment in a Primary gradebook; a blank `text` is a cleared one. */
         StudentComment: {
             id: number;
@@ -6517,6 +6744,13 @@ export interface components {
             readonly recorded_by: number;
         };
         /**
+         * @description * `upcoming` - upcoming
+         *     * `open` - open
+         *     * `done` - done
+         * @enum {string}
+         */
+        StudentTestStateEnum: "upcoming" | "open" | "done";
+        /**
          * @description `IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs
          *     from the stored one answers 400 `{"<field>": ["immutable"]}` (the same value is accepted, so a
          *     client may PUT the whole row back).
@@ -6559,6 +6793,12 @@ export interface components {
             periods_per_year: number;
         };
         /**
+         * @description * `student` - Student
+         *     * `time` - Time
+         * @enum {string}
+         */
+        SubmittedByEnum: "student" | "time";
+        /**
          * @description Let the platform operator in, read only, from now for `hours` (1 to 72). Never edited:
          *     `revoke/` ends it early.
          */
@@ -6575,6 +6815,54 @@ export interface components {
             /** Format: date-time */
             readonly revoked_at: string | null;
             readonly revoked_by: number | null;
+        };
+        /**
+         * @description An attempt, for its student. `now` is the server's clock, which `deadline` goes by. Its
+         *     questions are given while it runs; once it has ended `items` is empty.
+         */
+        Take: {
+            id: number;
+            title: string;
+            subject_name: string;
+            instructions: {
+                [key: string]: unknown;
+            } | null;
+            number: number;
+            status: components["schemas"]["AttemptStatusEnum"];
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            deadline: string;
+            /** Format: date-time */
+            submitted_at: string | null;
+            submitted_by: components["schemas"]["SubmittedByEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: date-time */
+            now: string;
+            items: components["schemas"]["TakeItem"][];
+        };
+        TakeItem: {
+            id: number;
+            kind: components["schemas"]["QuestionKindEnum"];
+            content: {
+                [key: string]: unknown;
+            };
+            options: components["schemas"]["Option"][];
+            /** Format: decimal */
+            points: string;
+            given: (string | {
+                [key: string]: boolean;
+            }) | null;
+            seq: number;
+        };
+        /**
+         * @description The 400 of a start, a saving or a handing in: `answers` `item_not_found` or `does_not_fit`;
+         *     `unanswered`, the questions without an answer; or `constraint`: `attempt_in_window`,
+         *     `attempt_limit`, `attempt_student_in_class`, `attempt_test_published`.
+         */
+        TakeRefused: {
+            answers?: unknown;
+            unanswered?: number[];
+            constraint?: string[];
         };
         TeachingPair: {
             subject: number;
@@ -7022,6 +7310,149 @@ export interface operations {
             };
         };
     };
+    online_tests_my_attempts_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Take"];
+                };
+            };
+        };
+    };
+    online_tests_my_attempts_answers_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAnswers"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeRefused"];
+                };
+            };
+        };
+    };
+    online_tests_my_attempts_submit_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["HandIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Take"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeRefused"];
+                };
+            };
+        };
+    };
+    online_tests_my_tests_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyTest"][];
+                };
+            };
+        };
+    };
+    online_tests_my_tests_attempts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Take"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Take"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeRefused"];
+                };
+            };
+        };
+    };
     online_tests_questions_list: {
         parameters: {
             query?: {
@@ -7397,6 +7828,27 @@ export interface operations {
             };
         };
     };
+    online_tests_tests_attempts_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassAttempts"][];
+                };
+            };
+        };
+    };
     online_tests_tests_classes_update: {
         parameters: {
             query?: never;
@@ -7409,6 +7861,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChooseClasses"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_close_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseTest"];
             };
         };
         responses: {

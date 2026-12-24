@@ -805,6 +805,7 @@ OPEN = {
         "review",
         "publish",
         "withdraw",
+        "close",
         "copy",
     },
     "NewOnlineTestSerializer": NEW_TEST,
@@ -816,16 +817,68 @@ OPEN = {
     "ChooseClassesSerializer": {"classes", "expected"},
     "ReturnTestSerializer": {"comment"},
     "WithdrawTestSerializer": {"reason"},
+    "CloseTestSerializer": {"school_class", "expected"},
     "OnlineTestRefusedSerializer": {
         "instructions",
         "items",
         "classes",
+        "school_class",
         "status",
         "expected",
         "constraint",
     },
     "OnlineTestQuerySerializer": {"status", "subject", "term", "class"},
+    "StudentAttemptsSerializer": {
+        "student",
+        "student_name",
+        "state",
+        "attempts_used",
+        "submitted_at",
+    },
+    "ClassAttemptsSerializer": {
+        "school_class",
+        "school_class_name",
+        "opens_at",
+        "closes_at",
+        "students",
+    },
+    "MyTestSerializer": {
+        "id",
+        "title",
+        "subject_name",
+        "kind",
+        "instructions",
+        "minutes",
+        "attempts",
+        "attempts_used",
+        "opens_at",
+        "closes_at",
+        "state",
+        "running",
+    },
+    "TakeItemSerializer": {"id", "kind", "content", "options", "points", "given", "seq"},
+    "TakeSerializer": {
+        "id",
+        "title",
+        "subject_name",
+        "instructions",
+        "number",
+        "status",
+        "started_at",
+        "deadline",
+        "submitted_at",
+        "submitted_by",
+        "now",
+        "items",
+    },
+    "SaveAnswersSerializer": {"answers"},
+    "SavedAnswerSerializer": {"item", "seq", "taken"},
+    "SavedSerializer": {"status", "deadline", "now", "answers"},
+    "HandInSerializer": {"unanswered_ok"},
+    "TakeRefusedSerializer": {"answers", "unanswered", "constraint"},
 }
+# What a student sends: their own answer, never given back under this name.
+SENT = {"SaveAnswerSerializer": {"item", "answer", "seq"}}
 
 
 def test_no_serializer_a_student_may_be_given_carries_an_answer():
@@ -839,6 +892,6 @@ def test_no_serializer_a_student_may_be_given_carries_an_answer():
         and issubclass(cls, drf.Serializer)
         and cls.__module__ == module.__name__
     }
-    assert {n: f for n, f in found.items() if n not in STAFF_ONLY} == OPEN
+    assert {n: f for n, f in found.items() if n not in STAFF_ONLY} == {**OPEN, **SENT}
     assert STAFF_ONLY <= found.keys()
     assert not any({"answer", "solution", "search_text"} & fields for fields in OPEN.values())

@@ -7,7 +7,7 @@ from content.schema import MAX_ID, image_ids
 from content.serializers import DocumentField
 from schools.models import Subject, Term
 
-from .models import OnlineTest, QuestionVersion
+from .models import Attempt, OnlineTest, QuestionVersion
 
 GRADE = {"min_value": 6, "max_value": 12}
 ROW_ID = {"min_value": 1, "max_value": MAX_ID}
@@ -216,7 +216,8 @@ class OnlineTestCanSerializer(serializers.Serializer):
     take_back = serializers.BooleanField()
     review = serializers.BooleanField()  # approve or return
     publish = serializers.BooleanField()
-    withdraw = serializers.BooleanField()
+    withdraw = serializers.BooleanField()  # until a student has started
+    close = serializers.BooleanField()  # the open window of a class, now
     copy = serializers.BooleanField()
 
 
@@ -303,10 +304,17 @@ class WithdrawTestSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=500)
 
 
+class CloseTestSerializer(ExpectedSerializer):
+    """`POST tests/{id}/close/`: the class whose open window ends now."""
+
+    school_class = serializers.IntegerField(**ROW_ID)
+
+
 class OnlineTestRefusedSerializer(serializers.Serializer):
     """The 400 of an edit or a step: a field's own error; `instructions` as a question's content, or
-    `image_not_allowed`; `items` `question_not_found`; `classes` `duplicate`; `status`
-    `wrong_state`; `expected` `changed_meanwhile`; or `constraint`: `onlinetest_frozen`,
+    `image_not_allowed`; `items` `question_not_found`; `classes` `duplicate`; `school_class`
+    `not_open`; `status` `wrong_state`; `expected` `changed_meanwhile`; or `constraint`:
+    `onlinetest_frozen`, `onlinetest_has_attempts` (a student has started: it is closed instead),
     `onlinetest_periodic_once`, `onlinetest_without_items`, `onlinetest_without_classes`,
     `onlinetest_window_over`, `onlinetestitem_fits`, `onlinetestitem_question_once`,
     `onlinetestclass_fits`, `onlinetestclass_taught`, `onlinetestclass_outside_term`,
@@ -316,6 +324,7 @@ class OnlineTestRefusedSerializer(serializers.Serializer):
     instructions = serializers.ListField(child=serializers.CharField(), required=False)
     items = serializers.JSONField(required=False)
     classes = serializers.JSONField(required=False)
+    school_class = serializers.ListField(child=serializers.CharField(), required=False)
     status = serializers.ListField(child=serializers.CharField(), required=False)
     expected = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
@@ -328,3 +337,130 @@ class OnlineTestQuerySerializer(serializers.Serializer):
 
     def get_fields(self):  # `class` is no name for an attribute
         return {**super().get_fields(), "class": serializers.IntegerField(required=False)}
+
+
+STUDENT_ATTEMPT_STATES = ["not_started", *Attempt.Status.values]
+
+
+class StudentAttemptsSerializer(serializers.Serializer):
+    """How far a student is, for the teacher; `submitted_at` is of the last attempt."""
+
+    student = serializers.IntegerField()
+    student_name = serializers.CharField()
+    state = serializers.ChoiceField(choices=STUDENT_ATTEMPT_STATES)
+    attempts_used = serializers.IntegerField()
+    submitted_at = serializers.DateTimeField(allow_null=True)
+
+
+class ClassAttemptsSerializer(OnlineTestClassSerializer):
+    students = StudentAttemptsSerializer(many=True)
+
+
+# --- what a student is given ----------------------------------------------------------------------
+# Every field by name, and none of the key, the solution, a mark, the question's id, its author, its
+# difficulty or chapter, nor how others did.
+
+STUDENT_TEST_STATES = ["upcoming", "open", "done"]
+
+
+class MyTestSerializer(serializers.Serializer):
+    """A test as its student sees it before starting: nothing of its questions."""
+
+    id = serializers.IntegerField(source="test_id")
+    title = serializers.CharField(source="test.title")
+    subject_name = serializers.CharField(source="test.subject.name")
+    kind = serializers.ChoiceField(source="test.kind", choices=OnlineTest.Kind.choices)
+    instructions = DocumentField(source="test.instructions", allow_null=True)
+    minutes = serializers.IntegerField(source="test.minutes")
+    attempts = serializers.IntegerField(source="test.attempts")
+    attempts_used = serializers.IntegerField()
+    opens_at = serializers.DateTimeField()
+    closes_at = serializers.DateTimeField()
+    state = serializers.ChoiceField(choices=STUDENT_TEST_STATES)
+    running = serializers.IntegerField(allow_null=True)  # the attempt to go on with
+
+
+@extend_schema_field(
+    {
+        "oneOf": [
+            {"type": "string"},
+            {"type": "object", "additionalProperties": {"type": "boolean"}},
+        ],
+        "nullable": True,
+    }
+)
+class GivenField(serializers.JSONField):
+    """A student's answer by the question's kind: an option's id; true or false by statement id; a
+    text. Null: none, or taken back."""
+
+
+class TakeItemSerializer(serializers.Serializer):
+    id = serializers.IntegerField()  # of the question in this test: what an answer names
+    kind = serializers.ChoiceField(
+        source="question_version.kind", choices=QuestionVersion.Kind.choices
+    )
+    content = DocumentField(source="question_version.content")
+    options = OptionSerializer(many=True)  # in this student's order
+    points = serializers.DecimalField(max_digits=5, decimal_places=2)
+    given = GivenField(allow_null=True)  # what the student answered so far
+    seq = serializers.IntegerField()  # of that answer; the next one's is higher
+
+
+class TakeSerializer(serializers.Serializer):
+    """An attempt, for its student. `now` is the server's clock, which `deadline` goes by. Its
+    questions are given while it runs; once it has ended `items` is empty."""
+
+    id = serializers.IntegerField()
+    title = serializers.CharField(source="test.title")
+    subject_name = serializers.CharField(source="test.subject.name")
+    instructions = DocumentField(source="test.instructions", allow_null=True)
+    number = serializers.IntegerField()
+    status = serializers.ChoiceField(choices=Attempt.Status.choices)
+    started_at = serializers.DateTimeField()
+    deadline = serializers.DateTimeField()
+    submitted_at = serializers.DateTimeField(allow_null=True)
+    submitted_by = serializers.ChoiceField(choices=Attempt.SubmittedBy.choices, allow_blank=True)
+    now = serializers.DateTimeField()
+    items = TakeItemSerializer(many=True)
+
+
+class SaveAnswerSerializer(serializers.Serializer):
+    item = serializers.IntegerField(**ROW_ID)
+    answer = GivenField(allow_null=True)
+    # Raised by the browser with each change to the question; as far as it counts exactly.
+    seq = serializers.IntegerField(min_value=1, max_value=2**53 - 1)
+
+
+class SaveAnswersSerializer(serializers.Serializer):
+    """`PUT my-attempts/{id}/answers/`."""
+
+    answers = SaveAnswerSerializer(many=True)
+
+
+class SavedAnswerSerializer(serializers.Serializer):
+    item = serializers.IntegerField()
+    seq = serializers.IntegerField()  # of the answer that counts now, 0 for none
+    taken = serializers.BooleanField()  # that is the one that was sent
+
+
+class SavedSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=Attempt.Status.choices)
+    deadline = serializers.DateTimeField()
+    now = serializers.DateTimeField()
+    answers = SavedAnswerSerializer(many=True)
+
+
+class HandInSerializer(serializers.Serializer):
+    """`POST my-attempts/{id}/submit/`."""
+
+    unanswered_ok = serializers.BooleanField(required=False, default=False)
+
+
+class TakeRefusedSerializer(serializers.Serializer):
+    """The 400 of a start, a saving or a handing in: `answers` `item_not_found` or `does_not_fit`;
+    `unanswered`, the questions without an answer; or `constraint`: `attempt_in_window`,
+    `attempt_limit`, `attempt_student_in_class`, `attempt_test_published`."""
+
+    answers = serializers.JSONField(required=False)
+    unanswered = serializers.ListField(child=serializers.IntegerField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)

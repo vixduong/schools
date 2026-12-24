@@ -10,12 +10,15 @@ from rest_framework.response import Response
 
 from config.pagination import NewestFirst
 from permissions.actor import Actor
-from permissions.engine import can, visible_pairs, visible_subjects
+from permissions.engine import can, visible_pairs, visible_students, visible_subjects
+from schools.models import Enrollment
 from schools.views import database_rules
 
 from . import serializers
+from .attempts import CLOCK, end_overdue
 from .bank import readable_questions
 from .models import (
+    Attempt,
     OnlineTest,
     OnlineTestClass,
     OnlineTestItem,
@@ -34,6 +37,7 @@ STATES = {
     "review": {Status.SUBMITTED},
     "publish": {Status.APPROVED},
     "withdraw": {Status.PUBLISHED},
+    "close": {Status.PUBLISHED},
     "copy": set(Status),
 }
 REGULAR_STATES = {**STATES, "submit": set(), "publish": {Status.DRAFT}}
@@ -110,7 +114,7 @@ class OnlineTestView(ActorView):
         return {
             **dict.fromkeys(("edit", "edit_classes", "submit", "take_back", "publish"), own),
             "review": reviews,
-            "withdraw": own or orphan,
+            **dict.fromkeys(("withdraw", "close"), own or orphan),
             "copy": writes and test.subject.is_active,
         }
 
@@ -132,6 +136,9 @@ class OnlineTestView(ActorView):
             action: may and test.status in states(test, action)
             for action, may in self.rights(test).items()
         }
+        if test.status == Status.PUBLISHED:  # once a student has started it is closed instead
+            test.can["withdraw"] &= not Attempt.objects.filter(test=test).exists()
+            test.can["close"] &= self.open_windows(test).exists()
         return Response(serializers.OnlineTestDetailSerializer(test).data, status=status_code)
 
     def allowed(self, pk, action):
@@ -151,6 +158,10 @@ class OnlineTestView(ActorView):
         if expected is not None and expected != test.version:
             raise ValidationError({"expected": ["changed_meanwhile"]})
         return test
+
+    @staticmethod
+    def open_windows(test):
+        return OnlineTestClass.objects.filter(test=test, opens_at__lt=CLOCK, closes_at__gt=CLOCK)
 
     def move(self, test, to_status, comment=""):
         OnlineTestStep.objects.create(
@@ -379,6 +390,56 @@ class WithdrawView(StepView):
     @extend_schema(request=serializers.WithdrawTestSerializer, responses=ANSWERS)
     def post(self, request, pk):
         return super().post(request, pk)
+
+
+class CloseView(OnlineTestView):
+    """End the open window of one class now. Who is sitting the test there has the ten seconds of
+    any deadline left to send what they typed (`onlinetestclass_cuts`)."""
+
+    @extend_schema(request=serializers.CloseTestSerializer, responses=ANSWERS)
+    def post(self, request, pk):
+        test = self.allowed(pk, "close")
+        data = self.given(serializers.CloseTestSerializer, request.data)
+        with database_rules():
+            test = self.lock(test, "close", data["expected"])
+            window = self.open_windows(test).filter(school_class=data["school_class"])
+            if not window.update(closes_at=CLOCK):
+                raise ValidationError({"school_class": ["not_open"]})
+            self.new_version(test)
+        return self.answer(pk)
+
+
+class TestAttemptsView(OnlineTestView):
+    """Who sits the test: per class, its students of today and whoever sat it there and has left.
+    Nothing of what they answered."""
+
+    @extend_schema(responses=serializers.ClassAttemptsSerializer(many=True))
+    def get(self, request, pk):
+        test = self.found(pk)
+        attempts = Attempt.objects.filter(test=test)
+        end_overdue(attempts)
+        given = [row.school_class_id for row in test.classes]
+        taken = {pk_: {} for pk_ in given}
+        enrolled = Enrollment.objects.in_force(self.actor.on).filter(school_class__in=given)
+        for klass, student in enrolled.values_list("school_class_id", "student_id"):
+            taken[klass][student] = []
+        for attempt in attempts.order_by("number").defer("layout"):
+            taken[attempt.school_class_id].setdefault(attempt.student_id, []).append(attempt)
+        students = visible_students(self.actor).filter(pk__in=set().union(*taken.values()))
+        students = list(students.order_by("full_name", "pk").values_list("pk", "full_name"))
+        for row in test.classes:
+            row.students = [
+                {
+                    "student": student,
+                    "student_name": name,
+                    "state": sat[-1].status if sat else "not_started",
+                    "attempts_used": len(sat),
+                    "submitted_at": sat[-1].submitted_at if sat else None,
+                }
+                for student, name in students
+                if (sat := taken[row.school_class_id].get(student)) is not None
+            ]
+        return Response(serializers.ClassAttemptsSerializer(test.classes, many=True).data)
 
 
 class CopyTestView(OnlineTestView):

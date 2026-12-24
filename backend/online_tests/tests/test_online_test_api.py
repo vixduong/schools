@@ -657,7 +657,8 @@ def test_an_author_with_no_bank_left_still_lists_their_tests(world, call, raw):
 def test_what_each_may_do_is_what_the_server_takes(world, call, raw):
     """`can` of every status, for the author and for the approver."""
     everything = {
-        "edit", "edit_classes", "submit", "take_back", "review", "publish", "withdraw", "copy",
+        "edit", "edit_classes", "submit", "take_back", "review", "publish", "withdraw", "close",
+        "copy",
     }  # fmt: skip
     mine = {
         "draft": {"edit", "edit_classes", "submit"},
@@ -771,8 +772,8 @@ def test_a_test_of_an_inactive_subject_is_not_copied(world, call, raw):
         assert OnlineTest.objects.count() == 1
 
 
-def test_a_student_of_the_class_sees_nothing_yet(world, call, raw):
-    """Taking a test is slice 3."""
+def test_a_student_of_the_class_sees_nothing_of_the_staffs_pages(world, call, raw):
+    """What they are given is `my-tests/` (test_attempt_api.py)."""
     test = raw(status="published")
     with school_scope(world["school"].pk):
         assert Student.objects.filter(membership=world["student"]).exists()

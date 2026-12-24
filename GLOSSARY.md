@@ -207,8 +207,12 @@ A set of Question versions with points, given to one or more classes, each in a 
 _Avoid_: Exam, quiz, a bare "test", bài kiểm tra (in English text)
 
 **Publishing**:
-What gives an Online test to its classes: from then on it does not change, only the end of a window may move later. A mistake is withdrawn with a reason, and copied to be put right.
+What gives an Online test to its classes: from then on it does not change, only the end of a window may move later, or be now when the author closes it. A mistake is withdrawn with a reason, until a student has started, and copied to be put right.
 _Avoid_: Releasing (of scores or results), sending, assigning
+
+**Attempt**:
+One sitting of an Online test by one student: its start, its deadline, the order they saw, their answers. It ends once, handed in by the student or by its time.
+_Avoid_: Submission, session, try, bài làm (in English text)
 
 ### Activities
 

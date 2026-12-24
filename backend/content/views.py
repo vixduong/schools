@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
 from config.uploads import BoundedUploadMixin
+from online_tests.attempts import taken_image
 from online_tests.bank import readable_images
 from permissions.actor import Actor
 from permissions.engine import visible_subjects
@@ -66,15 +67,16 @@ class ImagesView(BoundedUploadMixin, GenericAPIView):
 
 
 class ImageView(GenericAPIView):
-    """An image, to its uploader and to whoever may read content that uses it; for anyone else it
-    does not exist."""
+    """An image, to its uploader and to whoever may read content that uses it, a student while they
+    sit a test that shows it; for anyone else it does not exist."""
 
     permission_classes = [HasMembership]
     serializer_class = None
 
     @extend_schema(responses={(200, "image/*"): OpenApiTypes.BINARY})
     def get(self, request, pk):
-        image = readable_images(Actor.of(request)).filter(pk=pk).first()
+        actor = Actor.of(request)
+        image = readable_images(actor).filter(pk=pk).first() or taken_image(actor, pk)
         if image is None:
             raise NotFound
         response = FileResponse(

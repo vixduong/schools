@@ -51,3 +51,20 @@ Done when a student loses the network, comes back on another device and goes on 
 ## Not in this slice
 
 Grading written answers, results, release (slice 4); extra time; make-up sittings; proctoring; files or drawings as answers.
+
+## Deviations (Part A)
+
+- **Permission**: the matrix had this slice's row already, so no action is added: `online_test.take` is `tests.take`. A student with no class today has no test page (403), as staff and Guardians.
+- **`has_attempts`** is `onlinetest_has_attempts`, like the other rules' names. A started test is neither withdrawn nor a draft again, by whatever writes; its questions and fields were frozen by publishing.
+- **Ending by time** happens only once the ten seconds past the deadline are over, for whoever reads it as well: an end at the deadline would lose the answer on its way. `submitted_at` is never later than the deadline. A student who hands in within the ten seconds is `student`, after them `time`.
+- **Who starts what**: `number`, `started_at` and `deadline` are the database's, whatever is sent. A test starts only through the class the student is in today; an attempt that runs is also gone on with after a class change.
+- **Closing early**: `POST tests/<id>/close/` {expected, school_class} ends the open window of one class now. Whoever may withdraw may close (the author, or the principal board once the author no longer teaches the subject). A window that has not opened yet is not closed in advance (`not_open`). A later end of a window does not lengthen an attempt that runs.
+- **Late and repeated answers** answer 200: per question the `seq` that counts and whether what was sent is it (`taken`). One saving is all or nothing: an answer that does not fit its question (`does_not_fit`) refuses the request. Null takes an answer back.
+- **`given`**: the student's own answer is given back under that name, so that no serializer for students has a field `answer`.
+- **After the end** the student gets the attempt without its questions (`items` is empty), and its images are gone, at the deadline already. Slice 4 decides what a release shows. A browser may keep an image it was shown for an hour.
+- **Unanswered** also means a statement left out of four, and a blank text.
+- **Marks** have four decimals (a quarter of 0.05 points); rounding is slice 4's. The audit log has the mark without its points and the attempt without its layout, for the School admin reads it and sees no scores.
+- **Short answers** (Q6): "," and "." are both the decimal point, so "1.000" is 1; a number with a unit is compared as a text; a Unicode minus (−) and double spaces inside a text are not folded.
+- **The five-minute task** is a command, `manage.py end_attempts`, for the deploy's scheduler: the repo's queue has no schedule. Nothing runs it yet; until it does, an attempt ends when someone reads it.
+- **The teacher's list** shows, per class, its students of today and whoever sat the test there and has left, as far as the reader may see the students (`visible_students`).
+- **One save** is 23 queries whatever the test's size, half of them the session and who the member is; median 196 ms on a developer's machine under heavy load. 200 savings a minute were not tried at once.

@@ -5,12 +5,14 @@ from datetime import datetime, time, timedelta
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.utils import timezone
 
 from accounts.models import Membership, RoleAssignment
 from content.tests.pictures import picture
 from grades.tests.conftest import behind, lock_wait, second_conn  # noqa: F401
 from online_tests.models import (
+    Attempt,
     OnlineTest,
     OnlineTestClass,
     OnlineTestItem,
@@ -28,7 +30,7 @@ from schools.tests.factories import (
     make_year,
 )
 from tenancy.rls import school_scope
-from testing import A, B, enroll, make_account, sign_in
+from testing import A, B, enroll, make_account, owner_role, sign_in
 
 Role = RoleAssignment.Role
 TODAY = timezone.localdate()
@@ -336,3 +338,108 @@ def step(test, status, by, comment=""):
     return OnlineTestStep.objects.create(
         school=test.school, test=test, to_status=status, by=by, comment=comment
     )
+
+
+# --- attempts ---------------------------------------------------------------------------------
+
+SECOND = timedelta(seconds=1)
+MINUTE = timedelta(minutes=1)
+HOUR = timedelta(hours=1)
+
+
+def options(*ids):
+    return [{"id": pk, "content": text_document(f"Phương án {pk}")} for pk in ids]
+
+
+# One question of each kind, with ids and a key of our own; no key and no solution may reach a
+# student, and each holds the word BIMAT.
+CHOICE = ("aaaaaaaa", "bbbbbbbb", "cccccccc", "dddddddd")
+STATEMENTS = ("eeeeeeee", "ffffffff", "gggggggg", "hhhhhhhh")
+KINDS = {
+    "single_choice": {"options": options(*CHOICE), "answer": {"option": "bbbbbbbb"}},
+    "true_false": {
+        "options": options(*STATEMENTS),
+        "answer": {"statements": dict(zip(STATEMENTS, (True, False, True, False), strict=True))},
+    },
+    "short_answer": {"answer": {"accepted": ["BIMAT 1,5"], "match_case": False}},
+    "written": {},
+}
+POINTS = {"single_choice": "0.05", "true_false": "2", "short_answer": "1.5", "written": "3"}
+
+
+@pytest.fixture
+def open_test(world, raw_test, raw_question, raw_version):
+    """A published test of one question of each kind, open to 7A since an hour and for three more.
+    In a scope."""
+
+    def make(classes=("7A",), kinds=tuple(KINDS), status="published", window=None, **fields):
+        test = raw_test(items=0, classes=(), **fields)
+        for position, kind in enumerate(kinds, 1):
+            content = text_document(f"Câu {kind}")
+            solution = text_document("BIMAT lời giải")
+            version = raw_version(
+                raw_question(), kind=kind, content=content, solution=solution, **KINDS[kind]
+            )
+            add_item(test, version, position, POINTS[kind])
+        now = timezone.now()
+        for name in classes:
+            if name == "7B":  # the author teaches it too, from now on
+                assign(
+                    world["school"],
+                    world["chem"],
+                    Role.SUBJECT_TEACHER,
+                    subject=world["CHEM"],
+                    school_class=world["7B"],
+                )
+            give(test, world[name], *(window or (now - HOUR, now + 3 * HOUR)))
+        if status != "draft":
+            step(test, "published", world["chem"])
+        if status == "withdrawn":
+            step(test, "withdrawn", world["chem"], "Lý do")
+        test.refresh_from_db()
+        return test
+
+    return make
+
+
+def pupil_of(world, name="student"):
+    return Student.objects.get(membership=world[name])
+
+
+def begin(test, klass, student, **fields):
+    """An attempt as a bare row, past the views. In a scope."""
+    layout = [
+        {"item": item.pk, "options": [o["id"] for o in item.question_version.options]}
+        for item in test.onlinetestitem_set.order_by("position")
+    ]
+    attempt = Attempt.objects.create(
+        school=test.school,
+        test=test,
+        school_class=klass,
+        student=student,
+        **{"layout": layout, **fields},
+    )
+    attempt.refresh_from_db()
+    return attempt
+
+
+def item_of(test, kind):
+    return test.onlinetestitem_set.get(question_version__kind=kind)
+
+
+def as_if(row, **fields):
+    """The clock cannot be moved, so the row is: its times are written with the triggers off, as
+    the owner of the tables."""
+    table = row._meta.db_table
+    with owner_role(), school_scope(row.school_id), connection.cursor() as cursor:
+        cursor.execute(f"ALTER TABLE {table} DISABLE TRIGGER USER")
+        assert type(row).objects.filter(pk=row.pk).update(**fields) == 1
+        cursor.execute(f"ALTER TABLE {table} ENABLE TRIGGER USER")
+    for name, value in fields.items():
+        setattr(row, name, value)
+
+
+def past_deadline(attempt, seconds):
+    """That attempt, so many seconds past its deadline."""
+    deadline = timezone.now() - seconds * SECOND
+    as_if(attempt, started_at=deadline - 45 * MINUTE, deadline=deadline)

@@ -288,3 +288,139 @@ class OnlineTestStep(TenantModel):
 
     def __str__(self):
         return f"{self.test_id}: {self.to_status}"
+
+
+class Attempt(TenantModel):
+    """One sitting of an online test by one student (GLOSSARY "Attempt"). The database works out
+    `number`, `started_at` and `deadline` (the start plus the test's minutes, cut at the end of the
+    class's window) whatever is sent, and says who may start and when (trigger `attempt_rules`).
+    It then ends once, by `attempt_end`: handed in by the student, or by its time. Nothing else of
+    it changes, but the deadline of a running one when the author closes the window early
+    (`onlinetestclass_cuts`).
+
+    `layout` is the order this student sees: `[{"item": id, "options": [ids]}, ...]`. No DELETE.
+    Audited, without the layout."""
+
+    class Status(models.TextChoices):
+        RUNNING = "running"
+        SUBMITTED = "submitted"
+
+    class SubmittedBy(models.TextChoices):
+        STUDENT = "student"
+        TIME = "time"
+
+    test = models.ForeignKey(OnlineTest, on_delete=models.PROTECT, db_constraint=False)
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    student = models.ForeignKey(
+        "schools.Student", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    number = models.PositiveSmallIntegerField(db_default=1)
+    started_at = models.DateTimeField(db_default=NOW)
+    deadline = models.DateTimeField(db_default=NOW)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.CharField(max_length=10, choices=SubmittedBy, blank=True, default="")
+    layout = models.JSONField()
+    status = models.CharField(max_length=10, choices=Status, default=Status.RUNNING)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="attempt_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "test", "student", "number"], name="attempt_number_key"
+            ),
+            models.UniqueConstraint(
+                fields=["school", "test", "student"],
+                condition=Q(status="running"),
+                name="attempt_one_running",
+            ),
+            models.CheckConstraint(
+                condition=Q(deadline__gte=models.F("started_at")),
+                name="attempt_deadline_after_start",
+            ),
+            models.CheckConstraint(
+                condition=Q(status="running", submitted_at__isnull=True, submitted_by="")
+                | Q(
+                    status="submitted",
+                    submitted_at__isnull=False,
+                    submitted_by__in=["student", "time"],
+                ),
+                name="attempt_submitted_when_and_how",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.test_id}: {self.student_id} no. {self.number}"
+
+
+class AttemptAnswer(TenantModel):
+    """What a student answered to one question at one saving, append-only. The one with the highest
+    `seq` counts: the browser raises it with each change, per question. `answer` by the question's
+    kind, null once taken back:
+
+        single_choice  "<option id>"
+        true_false     {"<option id>": true, ...}   the statements answered so far
+        short_answer   a text of at most 200
+        written        a text of at most 20,000
+
+    Saved while the attempt runs and at most ten seconds past its deadline, for a request on its
+    way (trigger `attemptanswer_rules`, which holds the shape too and dates it). Not copied into
+    the audit log, as score entries: the School admin reads that log."""
+
+    attempt = models.ForeignKey(Attempt, on_delete=models.PROTECT, db_constraint=False)
+    item = models.ForeignKey(
+        OnlineTestItem, on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    answer = models.JSONField(null=True, blank=True)
+    seq = models.BigIntegerField()
+    saved_at = models.DateTimeField(db_default=NOW)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="attemptanswer_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "attempt", "item", "seq"], name="attemptanswer_seq_key"
+            ),
+            models.CheckConstraint(condition=Q(seq__gte=1), name="attemptanswer_seq_from_1"),
+        ]
+
+    def __str__(self):
+        return f"{self.attempt_id}/{self.item_id}: {self.seq}"
+
+
+class ItemMark(TenantModel):
+    """The points of one question in one attempt, append-only. `by` is null for the app, which marks
+    the objective kinds once, when the attempt ends (`attempts.end`); a written answer waits for
+    its teacher. Four decimals, a quarter of 0.05 points: a result is rounded once, at its end.
+    That it fits the question is the trigger `itemmark_rules`. Audited without the points: the
+    School admin reads the log and sees no scores (docs/roles.md, Least data)."""
+
+    attempt = models.ForeignKey(Attempt, on_delete=models.PROTECT, db_constraint=False)
+    item = models.ForeignKey(
+        OnlineTestItem, on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    points = models.DecimalField(max_digits=7, decimal_places=4)
+    by = models.ForeignKey(
+        "accounts.Membership",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        db_constraint=False,
+        related_name="+",
+    )
+    at = models.DateTimeField(db_default=NOW)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="itemmark_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "attempt", "item"],
+                condition=Q(by__isnull=True),
+                name="itemmark_once_by_the_app",
+            ),
+            models.CheckConstraint(condition=Q(points__gte=0), name="itemmark_points_from_0"),
+        ]
+
+    def __str__(self):
+        return f"{self.attempt_id}/{self.item_id}: {self.points}"
