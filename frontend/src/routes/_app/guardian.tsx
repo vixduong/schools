@@ -229,7 +229,7 @@ function Scores({ child }: { child: Child }) {
                       {formatScore(cell.value) ||
                         LEVELS.find((l) => l.value === cell.result)?.name ||
                         resultLabel(cell.result) ||
-                        (cell.kind in PRIMARY_COLUMN ? "Chưa có" : "–")}
+                        "–"}
                       {cell.changed_after_release && (
                         <span className="ml-1 text-sm italic text-destructive">đã sửa</span>
                       )}

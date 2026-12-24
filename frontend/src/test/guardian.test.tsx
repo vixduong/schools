@@ -377,7 +377,8 @@ test("a Primary child's released columns read in words a Guardian knows", async 
   expect(value(scores, "Mức đạt được giữa kỳ")).toHaveTextContent(/^Hoàn thành tốt$/);
   expect(value(scores, "Điểm kiểm tra giữa kỳ")).toHaveTextContent(/^8 ?đã sửa$/);
   expect(value(scores, "Mức đạt được cuối kỳ")).toHaveTextContent(/^Chưa hoàn thành$/);
-  expect(value(scores, "Điểm kiểm tra cuối kỳ")).toHaveTextContent(/^Chưa có$/);
+  // Not said to be missing: a result carried from another School is blank here too.
+  expect(value(scores, "Điểm kiểm tra cuối kỳ")).toHaveTextContent(/^–$/);
 });
 
 test("a locked Primary semester shows its comments, then the traits of each checkpoint", async () => {
