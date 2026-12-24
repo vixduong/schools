@@ -44,7 +44,15 @@ export const kid = (
   name: string,
   l: StaffLog | null = null,
   over: Partial<LogStudent> = {},
-): LogStudent => ({ id, name, attendance: "present", log: l, health_notes: [], ...over });
+): LogStudent => ({
+  id,
+  name,
+  attendance: "present",
+  log: l,
+  health_notes: [],
+  conditions: [],
+  ...over,
+});
 export const healthNote = (over: Partial<HealthNote> = {}): HealthNote => ({
   id: 70,
   on: TODAY,

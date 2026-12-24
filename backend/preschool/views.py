@@ -22,6 +22,7 @@ from schools.views import database_rules
 from timetable.views import approved_leaves, roster, sheet_misfit
 
 from . import serializers
+from .health_marks import health_marks
 from .models import (
     DayAttendance,
     DayLog,
@@ -65,6 +66,13 @@ def lock_day(klass, students):
     list(Student.objects.raw(children, [students]))
 
 
+def lock_enrollments(students):
+    """The triggers' last lock, before the class list is read: what the database refuses it logs,
+    with what was written."""
+    rows = "SELECT * FROM schools_enrollment WHERE student_id = ANY(%s) ORDER BY id FOR SHARE"
+    list(Enrollment.objects.raw(rows, [students]))
+
+
 class ClassDayView(GenericAPIView):
     """Base of the views of a Preschool class's day: the class and the date of the URL."""
 
@@ -79,12 +87,15 @@ class ClassDayView(GenericAPIView):
             raise NotFound
         return self.klass
 
+    def date_asked(self):
+        return self.kwargs["on"]
+
     def day(self):
         """The class and the date of the URL, a day of its School year."""
         klass = self.get_class()
         if klass.grade.level.kind != Level.Kind.PRESCHOOL:
             raise ValidationError({"school_class": ["not_preschool"]})
-        on = DateField().run_validation(self.kwargs["on"])
+        on = DateField().run_validation(self.date_asked())
         if not klass.school_year.starts_on <= on <= klass.school_year.ends_on:
             raise ValidationError({"on": ["outside_school_year"]})
         return klass, on
@@ -113,13 +124,20 @@ class DayAttendanceView(ClassDayView):
         # Whatever class took it: a child who changed class since keeps the day's one mark.
         marks = {m.student_id: m for m in DayAttendance.objects.filter(student__in=ids, on=on)}
         leaves = approved_leaves(on, ids)
+        conditions = health_marks(request, klass, ids)
         body = {
             "school_class": klass.pk,
             "class_name": klass.name,
             "on": on,
             "can_take": is_open(on) and can(Actor.of(request), "day_attendance.take", klass),
             "students": [
-                {"id": pk, "name": name, "mark": marks.get(pk), "leave": leaves.get(pk)}
+                {
+                    "id": pk,
+                    "name": name,
+                    "mark": marks.get(pk),
+                    "leave": leaves.get(pk),
+                    "conditions": conditions[pk],
+                }
                 for pk, name, _ in students
             ],
         }
@@ -238,6 +256,7 @@ class DayLogView(ClassDayView):
             notes[note.student_id].append(note)
         if any(notes.values()):
             audit.record("child_health.view", klass, {"on": on})
+        conditions = health_marks(request, klass, ids)
         release = DayLogRelease.objects.filter(school_class=klass, on=on)
         body = {
             "school_class": klass.pk,
@@ -252,6 +271,7 @@ class DayLogView(ClassDayView):
                     "attendance": attendance.get(pk),
                     "log": logs.get(pk),
                     "health_notes": notes[pk],
+                    "conditions": conditions[pk],
                 }
                 for pk, name, _ in students
             ],
@@ -276,12 +296,7 @@ class DayLogView(ClassDayView):
         ids = [log["student"] for log in given]
         with database_rules():
             lock_day(klass, ids)
-            # The trigger's last lock, before the class list is read: what the database refuses it
-            # logs, with the note.
-            enrollments = (
-                "SELECT * FROM schools_enrollment WHERE student_id = ANY(%s) ORDER BY id FOR SHARE"
-            )
-            list(Enrollment.objects.raw(enrollments, [ids]))
+            lock_enrollments(ids)
             sent = DayLogRelease.objects.filter(school_class=klass, on=on).exists()
             if sent != body.validated_data["sent"]:
                 raise ValidationError({"sent": ["changed_meanwhile"]})
