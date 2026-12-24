@@ -18,7 +18,9 @@ def health_marks(request, klass, students):
     None for a child whose health the member does not read, as one who has left the class: that is
     not "no allergy". Logged once per member, class and day."""
     readable = visible_students(Actor.of(request), "child_health.view").filter(pk__in=students)
-    marks = dict.fromkeys(students) | {pk: [] for pk in readable.values_list("pk", flat=True)}
+    # Read once: a class change between two readings would show an allergic child without a mark.
+    readable = list(readable.values_list("pk", flat=True))
+    marks = dict.fromkeys(students) | {pk: [] for pk in readable}
     rows = HealthCondition.objects.filter(student__in=readable, ended_on=None)
     for row in rows.order_by("kind", "id"):
         marks[row.student_id].append(row)

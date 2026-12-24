@@ -10,7 +10,7 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
@@ -136,7 +136,8 @@ class HealthConditionsView(ChildHealthView):
 
 
 class ChangeConditionView(GenericAPIView):
-    """Base of what changes a condition: its row, held so that two changes take turns."""
+    """Base of what changes a condition: its row, held so that two changes take turns. One of a
+    child the member has no right on is a 404, as one that does not exist."""
 
     permission_classes = [HasMembership]
     serializer_class = None
@@ -148,9 +149,9 @@ class ChangeConditionView(GenericAPIView):
         request=None, responses={204: None, 400: serializers.HealthConditionRefusedSerializer}
     )
     def post(self, request, pk):
-        found = get_object_or_404(HealthCondition.objects.select_related("student"), pk=pk)
-        if not reaches(request, "child_health.write", found.student):
-            raise PermissionDenied
+        found = HealthCondition.objects.select_related("student").filter(pk=pk).first()
+        if found is None or not reaches(request, "child_health.write", found.student):
+            raise NotFound
         with database_rules():
             self.change(request, HealthCondition.objects.select_for_update(no_key=True).get(pk=pk))
         return Response(status=status.HTTP_204_NO_CONTENT)

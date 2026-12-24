@@ -187,8 +187,12 @@ def test_what_a_guardian_says_is_shown_at_once_until_staff_accept_it(family, api
     # A Guardian takes the place of nothing the School has: `corrects` is not theirs to send.
     ok(api(mother, PROPOSE, words(what="Sữa", corrects=mine["id"])), 201)
     assert [m["what"] for m in marks(co1)["Bông"]] == ["Trứng", "Sữa"]
-    for path in (f"preschool/conditions/{mine['id']}/end/", CONDITIONS, GROWTH):
-        assert api(mother, path, words()).status_code == 403
+    for path, status in (
+        (f"preschool/conditions/{mine['id']}/end/", 404),
+        (CONDITIONS, 403),
+        (GROWTH, 403),
+    ):
+        assert api(mother, path, words()).status_code == status
 
 
 def test_what_is_wrong_with_a_condition_is_said_without_its_words(family, api):
@@ -221,8 +225,9 @@ def test_a_class_change_hands_the_allergy_to_the_new_classs_teachers(schools, fa
     for on in (TODAY, TODAY - DAY):
         assert marks(co1, on=on)["Bông"] is None
     end = f"preschool/conditions/{allergy['id']}/end/"
-    for path, body in ((RECORD, None), (CONDITIONS, words()), (GROWTH, figures()), (end, {})):
+    for path, body in ((RECORD, None), (CONDITIONS, words()), (GROWTH, figures())):
         assert api(co1, path, body).status_code == 403
+    assert api(co1, end, {}).status_code == 404
     record = ok(api(co3, RECORD))
     assert [c["what"] for c in record["conditions"]] == ["Trứng"]
     assert len(record["growth"]) == 1
@@ -289,11 +294,10 @@ def test_who_reads_and_writes_a_childs_health(schools, family, api, admin_a, adm
         (RECORD, None, "post"),
         (CONDITIONS, words(), "post"),
         (GROWTH, figures(), "post"),
-        (f"preschool/conditions/{pk}/end/", {}, "post"),
-        (f"preschool/conditions/{pk}/accept/", {}, "post"),
         (CLASS_GROWTH, None, "post"),
         (CLASS_GROWTH, {"measurements": []}, "put"),
     )
+    changes = [f"preschool/conditions/{pk}/{change}/" for change in ("end", "accept")]
     for who in (
         CO3,
         "alice@example.com",
@@ -309,11 +313,16 @@ def test_who_reads_and_writes_a_childs_health(schools, family, api, admin_a, adm
             response = api(client, path, body, method)
             assert response.status_code == 403, (who, path)
             assert SECRET not in response.content.decode()
+        for path in changes:  # as one that does not exist: an id tells nothing
+            unknown = api(client, path.replace(str(pk), "999999"), {})
+            refusal(api(client, path, {}), unknown.json(), 404)
         if who != MOTHER:
             assert api(client, MINE).status_code == 404, who
             assert api(client, PROPOSE, words()).status_code == 404, who
     assert SECRET in api(mother, MINE).content.decode()
     other = sign_in(B, "board-b@example.com")
+    for path in changes:
+        assert api(other, path, {}, host=B).status_code == 404
     for path, body, method in (*staff, (MINE, None, "post"), (PROPOSE, words(), "post")):
         assert api(other, path, body, method, B).status_code == 404, path
     board = sign_in(A, BOARD)
@@ -329,15 +338,15 @@ def test_a_child_who_moved_up_is_not_an_open_book_to_the_new_teacher(schools, fa
     co1, alice, board = (sign_in(A, who) for who in (CO1, "alice@example.com", BOARD))
     pk = ok(api(co1, CONDITIONS, words(what=SECRET)), 201)["id"]
     change_class(schools[0], family, "bong", "7A", TODAY)
-    for path, body in (
-        (RECORD, None),
-        (CONDITIONS, words()),
-        (GROWTH, figures()),
-        (f"preschool/conditions/{pk}/end/", {}),
-        (f"preschool/conditions/{pk}/accept/", {}),
+    for path, body, status in (
+        (RECORD, None, 403),
+        (CONDITIONS, words(), 403),
+        (GROWTH, figures(), 403),
+        (f"preschool/conditions/{pk}/end/", {}, 404),
+        (f"preschool/conditions/{pk}/accept/", {}, 404),
     ):
         for client in (co1, alice):
-            assert api(client, path, body).status_code == 403, path
+            assert api(client, path, body).status_code == status, path
     assert ok(api(board, RECORD))["conditions"][0]["what"] == SECRET
     assert ok(api(sign_in(A, MOTHER), MINE))["conditions"][0]["what"] == SECRET
     refusal(api(board, CONDITIONS, words()), {"constraint": ["healthcondition_preschool_class"]})
@@ -553,6 +562,43 @@ def test_one_child_is_measured_and_corrected_long_after(schools, family, api, wi
 # --- two at once ----------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("change", ["leaves", "enters"])
+def test_a_class_change_while_the_marks_are_read_never_reads_as_no_allergy(
+    schools, family, api, app_conn, change
+):
+    """The change is committed after whose marks may be read was asked, before the marks are."""
+    a, bong = schools[0], family["bong"]
+    co1 = sign_in(A, CO1)
+    ok(api(co1, CONDITIONS, words()), 201)
+    leave = """UPDATE schools_enrollment SET valid_to = %s, reason_ended = 'class_change'
+      WHERE student_id = %s"""
+    enter = """INSERT INTO schools_enrollment (school_id, student_id, school_year_id,
+      school_class_id, valid_from, reason_started) VALUES (%s, %s, %s, %s, %s, 'class_change')"""
+    left = (leave, [TODAY - DAY, bong.pk])
+    entered = (enter, [a.pk, bong.pk, family["year"].pk, family["Mầm"].pk, TODAY])
+
+    def commit(statement):
+        app_conn.execute("BEGIN")
+        app_conn.execute("SELECT set_config('app.school_id', %s, true)", [str(a.pk)])
+        app_conn.execute(*statement)
+        app_conn.execute("COMMIT")
+
+    if change == "enters":  # until then only today's mark keeps Bông on the class's sheet
+        commit(left)
+    waiting = [left if change == "leaves" else entered]
+
+    def before_the_marks(execute, sql, params, many, context):
+        if waiting and 'FROM "preschool_healthcondition"' in sql:
+            commit(waiting.pop())
+        return execute(sql, params, many, context)
+
+    with connection.execute_wrapper(before_the_marks):
+        sheet = ok(api(co1, f"preschool/classes/{{Mầm}}/days/{TODAY}/attendance/"))
+    assert not waiting
+    [found] = [s["conditions"] for s in sheet["students"] if s["id"] == bong.pk]
+    assert found == ([EGG] if change == "leaves" else None)
+
+
 @pytest.mark.parametrize("what", ["correct", "accept", "end"])
 def test_who_waited_behind_the_ending_of_a_condition_changes_nothing(
     schools,
@@ -632,6 +678,33 @@ def test_of_two_measurements_at_once_the_second_is_told_of_the_first(
     assert not [sql for sql in asked_of_database if "123.4" in sql]  # its log would keep it
     with school_scope(a.pk):
         assert [str(g.height_cm) for g in Growth.objects.all()] == ["101.5"]
+
+
+def test_a_class_measured_behind_a_class_change_writes_nothing_of_the_child(
+    schools,
+    family,
+    measure,
+    app_conn,
+    lock_wait,  # noqa: F811
+):
+    co1 = sign_in(A, CO1)
+    asked_of_database = []
+
+    def save():
+        with CaptureQueriesContext(connection) as queries:
+            response = measure(co1, {"bong": (123.4, 15.2), "dau": (99, 14)})
+        asked_of_database.extend(query["sql"] for query in queries)
+        return response
+
+    leave = """UPDATE schools_enrollment SET valid_to = %s, reason_ended = 'class_change'
+      WHERE student_id = %s"""
+    row = [TODAY - DAY, family["bong"].pk]
+    response = behind(app_conn, lock_wait, schools[0], leave, row, save)
+    refusal(response, {"students": {"missing": [], "extra": [family["bong"].pk]}})
+    assert asked_of_database
+    assert not [sql for sql in asked_of_database if "123.4" in sql]  # its log would keep it
+    with school_scope(schools[0].pk):
+        assert not Growth.objects.exists()
 
 
 @pytest.mark.parametrize("path", ["condition", "proposal", "growth", "the class"])
