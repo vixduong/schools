@@ -36,6 +36,7 @@ backend-test: db-up
 
 lock-test:
 	sh scripts/with-lock-test.sh
+	sh scripts/red-test.sh
 
 # The SPA's API contract: the schema and its TypeScript types, both committed (review the diff).
 # openapi-typescript drives the TypeScript 5 compiler API (TypeScript 7 ships none), so it runs
@@ -79,17 +80,17 @@ review-diff:
 	@echo ".scratch/review/$(NAME).diff"
 
 # Prove a test goes red without a guard (CODING_STANDARDS.md "Tests"): replace OLD with NEW in
-# FILE once, run RUN (default: the backend tests matching K), restore FILE from git (commit or
-# stage FILE first).
+# FILE once, run RUN (default: the backend tests matching K), put FILE back as it was. Git is not
+# involved: FILE may have changes of its own.
 # make red FILE=backend/audit/views.py OLD='if grant is None:' NEW='if False:' K=needs_a_grant
 # make red FILE=frontend/src/api/client.ts OLD='api.use(csrf);' NEW='' RUN="pnpm --dir frontend exec vitest run -t 'CSRF'"
 RUN ?= cd backend && $(LOCK) uv run pytest -q -k "$$K"
 red:
-	@git diff --quiet -- "$$FILE" || { echo "$$FILE has unstaged changes: stage them first"; exit 1; }
 	@# FILE, OLD and NEW come from the environment (the top-level export), so quotes in them are safe.
-	@python3 -c "import os; p, a, b = (os.environ[k] for k in ('FILE', 'OLD', 'NEW')); s = open(p).read(); assert a in s, 'OLD not found'; open(p, 'w').write(s.replace(a, b, 1))"
-	-$(RUN) 2>&1 | grep -E "passed|failed|Tests " | tail -2
-	@git checkout -- "$$FILE"
+	@kept=$$(mktemp) && cp -p "$$FILE" "$$kept" || exit 1; \
+	trap 'cp -p "$$kept" "$$FILE"; rm -f "$$kept"' EXIT; trap 'exit 130' INT TERM; \
+	python3 -c "import os; p, a, b = (os.environ[k] for k in ('FILE', 'OLD', 'NEW')); s = open(p).read(); assert a in s, 'OLD not found'; open(p, 'w').write(s.replace(a, b, 1))" || exit 1; \
+	($(RUN)) 2>&1 | grep -E "passed|failed|Tests " | tail -2
 
 .PHONY: backup restore-drill
 # Backups of the compose database (docs/slices/slice-9.md); the scripts run inside its container
