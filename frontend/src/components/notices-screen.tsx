@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api } from "@/api/client";
 import {
@@ -10,6 +10,7 @@ import {
   type SentNotice,
   sentNoticesQuery,
 } from "@/api/notices";
+import { meQuery } from "@/api/queries";
 import rest from "@/art/rest.webp";
 import {
   Field,
@@ -20,6 +21,7 @@ import {
   useFocusRefused,
 } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
+import { PaidChannelsDialog } from "@/components/paid-channels-dialog";
 import { Ticket } from "@/components/ticket";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +36,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { sendsOnChannels } from "@/lib/channels";
 import {
   audienceLabel,
   audienceValue,
@@ -169,6 +172,9 @@ function SentList() {
 }
 
 function SentCard({ notice }: { notice: SentNotice }) {
+  const { data: me } = useSuspenseQuery(meQuery);
+  const [paying, setPaying] = useState(false);
+  const payId = `pay-${notice.id}`;
   const target = audienceLabel({
     audience: notice.audience,
     school_class: notice.school_class_name ? { id: 0, name: notice.school_class_name } : undefined,
@@ -182,6 +188,21 @@ function SentCard({ notice }: { notice: SentNotice }) {
       <p className="text-sm tabular-nums text-ink-3">
         {notice.recipient_count} người nhận · {notice.read_count} đã đọc
       </p>
+      {sendsOnChannels(me, notice.audience) && (
+        <div id={payId} className="mt-2">
+          <Button
+            variant="quiet"
+            aria-haspopup="dialog"
+            aria-label={`Gửi thêm qua Zalo / SMS: ${notice.title}`}
+            onClick={() => setPaying(true)}
+          >
+            Gửi thêm qua Zalo / SMS
+          </Button>
+        </div>
+      )}
+      {paying && (
+        <PaidChannelsDialog notice={notice} rowId={payId} onClose={() => setPaying(false)} />
+      )}
     </Ticket>
   );
 }

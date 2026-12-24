@@ -15,6 +15,7 @@ export type ChildReportCard = components["schemas"]["ChildReportCard"];
 export type ChildActivity = components["schemas"]["ChildActivity"];
 export type ChildDayLog = components["schemas"]["ChildDayLog"];
 export type ChildMedicine = components["schemas"]["ChildMedicine"];
+export type ChannelConsent = components["schemas"]["ChannelConsent"];
 
 /** Every portal key starts here, so one invalidation refreshes them all. */
 export const PORTAL_KEY = ["portal"] as const;
@@ -90,6 +91,12 @@ export const childActivitiesQuery = (id: number) =>
         "child activities",
       ),
   });
+
+/** Whether the member, not a child of theirs, agreed to messages on each paid channel. */
+export const channelConsentsQuery = queryOptions({
+  queryKey: [...PORTAL_KEY, "channels"],
+  queryFn: () => ok(api.GET("/api/portal/channels/"), "channel consents"),
+});
 
 /** The child's released results of online tests, the latest first. */
 export const childTestResultsQuery = (id: number) =>

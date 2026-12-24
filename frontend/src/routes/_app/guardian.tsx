@@ -23,6 +23,7 @@ import { ActivitiesBlock } from "@/components/activities-block";
 import { Field } from "@/components/auth-page";
 import { ChildDaysBlock } from "@/components/child-days";
 import { ChildMedicineBlock } from "@/components/child-medicine";
+import { ChannelConsents } from "@/components/channel-consents";
 import { LeaveBlock } from "@/components/leave-block";
 import { MyTestTickets } from "@/components/my-test-tickets";
 import { PageHead } from "@/components/page-head";
@@ -87,6 +88,7 @@ function Screen() {
             lead="Chưa có học sinh nào gắn với tài khoản này."
             art="guardian"
           />
+          <ChannelConsents />
         </>
       ) : (
         <>
@@ -144,6 +146,7 @@ function Screen() {
               {!preschool && <ReportCards key={`cards-${child.id}`} child={child} />}
               <Leave child={child} />
               <Notices />
+              <ChannelConsents />
               {/* Last: a family needs it once, if ever. */}
               {!preschool && <TransferBlock key={`transfer-${child.id}`} child={child} />}
             </div>

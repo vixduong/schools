@@ -62,6 +62,16 @@ Done when a notice that would pass the School's limit is not sent on the paid ch
 - **Who sends**: the board any whole-School notice, also the School admin's; the homeroom teacher any notice to the own class's Guardians. That is the view's rule; that no other notice goes out is the database's too (`channelsend_audience`).
 - **Refusals**: 400 `{status: ["off" | "already_sent"]}`, `{estimated_cost: ["changed"]}`, `{recipients: ["none"]}`.
 
+## Deviations (Part B)
+
+- **The sentence before sending** has the third number and says "at most": "142 phụ huynh sẽ nhận, 9 không có số điện thoại, 12 chưa đồng ý nhận. Ước tính tối đa 42.600 đ. Tháng này còn 157.400 đ." It is said again in the confirmation, which is of those very figures: when they are read again and differ, nothing can be sent before the new ones are confirmed.
+- **The server compares the cost alone.** Fewer people at a higher price, changed between the last read and the press, would pass; the screen then says the people and cost of the answer, not its own. To close it, `POST` would have to take `recipients` too.
+- **The board finds only its own notices.** It may send the School admin's whole-School notices on a paid channel, but no list shows them to it (Đã gửi is the sender's), so there is no button for them.
+- **`failed` counts the unknown answers too**, so the screens say "không gửi được hoặc chưa rõ kết quả"; the API does not part them.
+- **The Guardian's page names the number as the account's**, not by its digits: no answer of the API holds the member's own number. It is asked for by person, not by child, and stays for whoever has a consent to take back. Agreeing needs a connected channel, taking back does not.
+- **A channel that lost its provider can still be turned off** in `/setup/channels` (its waiting messages hold the limit until then); nothing else can be changed there.
+- **A new limit** is typed as digits or with points every three ("2.00" is refused), and confirmed with the old and the new amount; one request changes one field. The price has no control.
+
 ## Not in this slice
 
 A real adapter (the School names its provider; Zalo's and the SMS partner's terms and current API are read then); buying credit; delivery reports by webhook; replies; codes for sign-in by SMS.

@@ -7,23 +7,36 @@ import { reach } from "@/lib/capabilities";
 export const Route = createFileRoute("/_app/setup/")({ component: Screen });
 
 const PAGES = [
-  { to: "/setup/subjects", name: "Môn học", line: "Môn học tiểu học của từng môn." },
+  {
+    to: "/setup/subjects",
+    right: "school.configure",
+    name: "Môn học",
+    line: "Môn học tiểu học của từng môn.",
+  },
   {
     to: "/setup/subject-loads",
+    right: "school.configure",
     name: "Số tiết các môn",
     line: "Số tiết một năm của mỗi môn theo khối.",
   },
   {
     to: "/setup/rating-schemes",
+    right: "school.configure",
     name: "Xếp loại nội bộ",
     line: "Bộ xếp loại riêng của trường, không ghi vào học bạ.",
+  },
+  {
+    to: "/setup/channels",
+    right: "channel.configure",
+    name: "Tin nhắn Zalo và SMS",
+    line: "Bật, tắt, hạn mức tháng và chi phí gửi thông báo cho phụ huynh.",
   },
 ] as const;
 
 function Screen() {
   const { data: me } = useSuspenseQuery(meQuery);
-  // All three pages open with the same right.
-  const open = reach(me, "school.configure") !== undefined;
+  const pages = PAGES.filter((page) => reach(me, page.right));
+  const open = pages.length > 0;
   return (
     <section className="grid gap-6">
       <PageHead
@@ -37,7 +50,7 @@ function Screen() {
       />
       {open && (
         <ul aria-label="Các trang thiết lập" className="max-w-2xl divide-y divide-border">
-          {PAGES.map((page) => (
+          {pages.map((page) => (
             <li key={page.to} className="grid gap-1 py-3">
               <Link to={page.to} className="w-fit font-semibold underline underline-offset-4">
                 {page.name}
