@@ -16,10 +16,10 @@ class Activity(TenantModel):
     (trigger `activity_rules`), and so is whoever runs it, by the engine's `activity.manage`.
 
     `draft` → `open` (with a session) → `closed`, and any of them → `cancelled`, which is final and
-    has a reason. Once open, whom it is for and what a Guardian agrees to do not change, and
-    `capacity` (null: no limit) does not go below the places taken (all in `activity_rules`). A
-    changed capacity moves the queue (`activity_capacity_fills`). No DELETE. Audited without its
-    texts."""
+    has a reason that families read. Leaving the School's grounds (`off_grounds`) needs consent.
+    Once open, whom it is for and what a Guardian agrees to do not change, and `capacity` (null: no
+    limit) does not go below the places taken (all in `activity_rules`). A changed capacity moves
+    the queue (`activity_capacity_fills`). No DELETE. Audited without its texts."""
 
     class Status(models.TextChoices):
         DRAFT = "draft"
@@ -47,6 +47,7 @@ class Activity(TenantModel):
         blank=True,
     )
     needs_consent = models.BooleanField(default=True)
+    off_grounds = models.BooleanField(default=False)  # leaves the School's grounds
     consent_text = models.CharField(max_length=MAX_TEXT, blank=True, default="")
     registers_until = models.DateField()  # inclusive
     lead = models.ForeignKey(
@@ -83,6 +84,10 @@ class Activity(TenantModel):
             models.CheckConstraint(
                 condition=Q(needs_consent=False) | ~Q(consent_text__regex=r"^\s*$"),
                 name="activity_consent_text_when_needed",
+            ),
+            models.CheckConstraint(
+                condition=Q(off_grounds=False) | Q(needs_consent=True),
+                name="activity_off_grounds_needs_consent",
             ),
             models.CheckConstraint(
                 condition=(Q(status="cancelled") & ~Q(cancel_reason__regex=r"^\s*$"))

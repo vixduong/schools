@@ -2835,6 +2835,35 @@
                 }
             }
         },
+        "/api/setup/activities/leads/": {
+            "get": {
+                "operationId": "setup_activities_leads_list",
+                "description": "Whom an activity may be put in charge of (trigger `activity_rules`), for whoever makes\none: names only.",
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Lead"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/assessment-profiles/": {
             "get": {
                 "operationId": "setup_assessment_profiles_list",
@@ -10444,6 +10473,9 @@
                         "type": "string",
                         "maxLength": 5000
                     },
+                    "off_grounds": {
+                        "type": "boolean"
+                    },
                     "registers_until": {
                         "type": "string",
                         "format": "date"
@@ -11765,6 +11797,9 @@
                     "status": {
                         "$ref": "#/components/schemas/ActivityStatusEnum"
                     },
+                    "cancel_reason": {
+                        "type": "string"
+                    },
                     "capacity": {
                         "type": "integer",
                         "nullable": true
@@ -11804,6 +11839,7 @@
                     }
                 },
                 "required": [
+                    "cancel_reason",
                     "capacity",
                     "consent_text",
                     "consent_text_sha256",
@@ -11948,10 +11984,13 @@
             },
             "ChildRegistration": {
                 "type": "object",
-                "description": "`queue_place` counts from 1 and is null when not waiting.",
+                "description": "`queue_place` counts from 1 and is null when not waiting. `reason` is of a removal.",
                 "properties": {
                     "status": {
                         "$ref": "#/components/schemas/RegistrationStatusEnum"
+                    },
+                    "reason": {
+                        "type": "string"
                     },
                     "queue_place": {
                         "type": "integer",
@@ -11974,6 +12013,7 @@
                     "consent",
                     "left",
                     "queue_place",
+                    "reason",
                     "status"
                 ]
             },
@@ -14350,6 +14390,21 @@
                 "type": "string",
                 "description": "* `pending` - pending\n* `accepted` - accepted\n* `revoked` - revoked\n* `expired` - expired"
             },
+            "Lead": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
             "LearningRating": {
                 "type": "object",
                 "description": "`level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `insufficient`\nhas either the subjects at fault in `missing` or `reason` `few_scored` (fewer scored subjects\nthan the rules count). `reason` also says why `unavailable`; `left`: not in the class at the\nterm's end.",
@@ -15855,6 +15910,9 @@
                         "type": "string",
                         "maxLength": 5000
                     },
+                    "off_grounds": {
+                        "type": "boolean"
+                    },
                     "registers_until": {
                         "type": "string",
                         "format": "date"
@@ -17274,6 +17332,7 @@
             },
             "Reason": {
                 "type": "object",
+                "description": "The families read it.",
                 "properties": {
                     "reason": {
                         "type": "string",

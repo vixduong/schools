@@ -67,6 +67,7 @@ def test_an_open_activity_as_a_family_sees_it(make_activity, ask, shown):
         "place": "Sân trường",
         "class_name": None,
         "status": "open",
+        "cancel_reason": "",
         "capacity": 3,
         "places_left": 3,
         "registers_until": (TODAY + 7 * DAY).isoformat(),
@@ -111,7 +112,26 @@ def test_what_the_child_asked_for_stays_listed(p, make_activity, ask, change, sh
         "over": "open",
         "cancelled": "cancelled",
     }
-    assert "Trời mưa" not in json.dumps(found, ensure_ascii=False)
+    assert found["cancelled"]["cancel_reason"] == "Trời mưa"
+
+
+def test_a_family_sees_why_a_registration_was_removed(make_activity, ask, turn, shown):
+    [an] = ask(make_activity(), "an")
+    turn(an, "removed", reason="Trùng lịch thi")
+    for who in (GUARDIAN, STUDENT):
+        found = shown(who)["Hội trại xuân"]["registration"]
+        assert (found["status"], found["reason"]) == ("removed", "Trùng lịch thi")
+
+
+def test_a_student_who_left_is_not_counted_before_the_child(schools, p, make_activity, ask, shown):
+    activity = make_activity(capacity=1)
+    ask(activity, "eve", "bao", "an")
+    assert shown()["Hội trại xuân"]["registration"]["queue_place"] == 2
+    with school_scope(schools[0].pk):
+        Enrollment.objects.filter(student=p["bao"]).update(
+            valid_to=TODAY - DAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
+        )
+    assert shown()["Hội trại xuân"]["registration"]["queue_place"] == 1
 
 
 def test_a_child_who_left_keeps_the_activities_of_the_class_left(
@@ -151,6 +171,7 @@ def test_a_student_registers_and_the_guardian_agrees(make_activity, act):
     asked = ok(act("register", activity, who=STUDENT))["registration"]
     assert asked == {
         "status": "awaiting_consent",
+        "reason": "",
         "queue_place": None,
         "consent": "missing",
         "left": False,
@@ -190,6 +211,7 @@ def test_the_answer_says_the_place_in_the_queue_and_no_other_name(p, make_activi
     found = ok(act("register", activity))
     assert found["registration"] == {
         "status": "waiting",
+        "reason": "",
         "queue_place": 2,
         "consent": "not_needed",
         "left": False,

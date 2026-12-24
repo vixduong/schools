@@ -1028,6 +1028,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/activities/leads/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Whom an activity may be put in charge of (trigger `activity_rules`), for whoever makes
+         *     one: names only.
+         */
+        get: operations["setup_activities_leads_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/assessment-profiles/": {
         parameters: {
             query?: never;
@@ -3594,6 +3614,7 @@ export interface components {
             grades?: number[];
             needs_consent?: boolean;
             consent_text?: string;
+            off_grounds?: boolean;
             /** Format: date */
             registers_until: string;
             lead?: number;
@@ -4033,6 +4054,7 @@ export interface components {
             place: string;
             class_name?: string | null;
             status: components["schemas"]["ActivityStatusEnum"];
+            cancel_reason: string;
             capacity: number | null;
             readonly places_left: number | null;
             /** Format: date */
@@ -4076,9 +4098,10 @@ export interface components {
             room_name: string | null;
             status: (components["schemas"]["AttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
         };
-        /** @description `queue_place` counts from 1 and is null when not waiting. */
+        /** @description `queue_place` counts from 1 and is null when not waiting. `reason` is of a removal. */
         ChildRegistration: {
             status: components["schemas"]["RegistrationStatusEnum"];
+            reason: string;
             queue_place: number | null;
             readonly consent: components["schemas"]["ConsentEnum"];
             readonly left: boolean;
@@ -4874,6 +4897,10 @@ export interface components {
          * @enum {string}
          */
         InvitationStatusEnum: "pending" | "accepted" | "revoked" | "expired";
+        Lead: {
+            id: number;
+            name: string;
+        };
         /**
          * @description `level` only when `state` is `final`; `lifted`: raised one step (Art. 9.3). `insufficient`
          *     has either the subjects at fault in `missing` or `reason` `few_scored` (fewer scored subjects
@@ -5398,6 +5425,7 @@ export interface components {
             grades?: number[];
             needs_consent?: boolean;
             consent_text?: string;
+            off_grounds?: boolean;
             /** Format: date */
             registers_until?: string;
             lead?: number;
@@ -5962,6 +5990,7 @@ export interface components {
             levels: components["schemas"]["RatingLevel"][];
             is_active?: boolean;
         };
+        /** @description The families read it. */
         Reason: {
             reason: string;
         };
@@ -8759,6 +8788,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityRefused"];
+                };
+            };
+        };
+    };
+    setup_activities_leads_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lead"][];
                 };
             };
         };

@@ -48,6 +48,7 @@ class ActivitySerializer(serializers.ModelSerializer):
         "grades",
         "needs_consent",
         "consent_text",
+        "off_grounds",
         "registers_until",
         "lead",
     )
@@ -75,6 +76,7 @@ class ActivitySerializer(serializers.ModelSerializer):
             "grades",
             "needs_consent",
             "consent_text",
+            "off_grounds",
             "registers_until",
             "lead",
             "lead_name",
@@ -114,7 +116,14 @@ class EditActivitySerializer(ActivitySerializer):
         fields = [*ActivitySerializer.Meta.fields, "expected"]
 
 
+class LeadSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField(source="account.display_name")
+
+
 class ReasonSerializer(serializers.Serializer):
+    """The families read it."""
+
     reason = serializers.CharField(max_length=500)
 
 
@@ -153,9 +162,10 @@ class RegistrationSerializer(serializers.Serializer):
 
 
 class ChildRegistrationSerializer(serializers.Serializer):
-    """`queue_place` counts from 1 and is null when not waiting."""
+    """`queue_place` counts from 1 and is null when not waiting. `reason` is of a removal."""
 
     status = serializers.ChoiceField(choices=Registration.Status.choices)
+    reason = serializers.CharField()
     queue_place = serializers.IntegerField(allow_null=True)
     consent = serializers.SerializerMethodField()
     left = serializers.SerializerMethodField()
@@ -177,6 +187,7 @@ class ChildActivitySerializer(serializers.Serializer):
     place = serializers.CharField()
     class_name = serializers.CharField(source="school_class.name", default=None, allow_null=True)
     status = serializers.ChoiceField(choices=Activity.Status.choices)
+    cancel_reason = serializers.CharField()
     capacity = serializers.IntegerField(allow_null=True)
     places_left = serializers.SerializerMethodField()
     registers_until = serializers.DateField()

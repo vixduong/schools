@@ -5,6 +5,7 @@ from .models import Activity
 
 urlpatterns = [
     path("activities/", views.ActivitiesView.as_view(), name="activities"),
+    path("activities/leads/", views.LeadsView.as_view(), name="activity-leads"),
     path("activities/<int:pk>/", views.ActivityView.as_view(), name="activity"),
     path(
         "activities/<int:pk>/open/",

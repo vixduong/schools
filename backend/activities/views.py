@@ -1,7 +1,7 @@
 """Activities for the staff who run them (docs/slices/5-slice-1.md): the principal board, the
 homeroom teacher of the class, and the person in charge, who reads only. The database holds the
-rules (migration 0002); a view that moves a registration takes the activity FOR UPDATE first, as the
-queue does."""
+rules (migrations 0002 and 0003); a view that moves a registration takes the activity FOR UPDATE
+first, as the queue does."""
 
 from django.db.models import BooleanField, CharField, F, Func, IntegerField, Prefetch, Q, Value
 from django.db.models.expressions import RawSQL
@@ -12,6 +12,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
+from accounts.models import Membership, RoleAssignment
 from accounts.permissions import HasMembership
 from permissions.actor import Actor
 from permissions.engine import can, visible_classes, visible_students
@@ -178,6 +179,23 @@ class ActivitiesView(ActivityBase):
         return self.answer(activity.pk, status.HTTP_201_CREATED)
 
 
+class LeadsView(ActivityBase):
+    """Whom an activity may be put in charge of (trigger `activity_rules`), for whoever makes
+    one: names only."""
+
+    serializer_class = serializers.LeadSerializer
+
+    @extend_schema(responses=serializers.LeadSerializer(many=True))
+    def get(self, request):
+        manages = visible_classes(self.actor, "activity.manage")
+        if not (can(self.actor, "activity.manage", request.school) or manages.exists()):
+            raise PermissionDenied
+        staff = RoleAssignment.objects.in_force().filter(school=request.school)
+        leads = Membership.objects.filter(pk__in=staff.values("membership"))
+        rows = leads.select_related("account").order_by("account__display_name", "id")
+        return Response(self.get_serializer(rows, many=True).data)
+
+
 class ActivityView(ActivityBase):
     @extend_schema(
         operation_id="setup_activities_retrieve", responses=serializers.ActivitySerializer
@@ -219,7 +237,8 @@ class MoveActivityView(ActivityBase):
     def move(self, to, **fields):
         activity = self.managed()
         with database_rules():
-            if lock(activity).status not in MOVES_FROM[to]:
+            lock(activity)
+            if self.managed().status not in MOVES_FROM[to]:
                 raise ValidationError({"status": ["wrong_state"]})
             Activity.objects.filter(pk=activity.pk).update(status=to, **fields)
         return self.answer(activity.pk)

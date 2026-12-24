@@ -14,7 +14,7 @@ Done when two registrations at once for the last place give one place and one on
 
 ## Model (new app `activities`)
 
-- **`Activity`** (tenant): `school_year`, `school_class` (null: the whole School), `title` (at most 150), `description` (plain text, at most 5,000), `place`, `capacity` (1 to 5,000, or null), `grades` (list of Grade numbers, empty: all), `needs_consent` (default true), `consent_text` (not blank when needed), `registers_until` (date), `lead` (Membership: the person in charge), `status` (`draft`, `open`, `closed`, `cancelled`), `made_by`. Once `open`: `school_class`, `grades`, `needs_consent` and `consent_text` do not change, and `capacity` does not go below the places taken (trigger `activity_frozen`). `cancelled` is final and has a reason.
+- **`Activity`** (tenant): `school_year`, `school_class` (null: the whole School), `title` (at most 150), `description` (plain text, at most 5,000), `place`, `capacity` (1 to 5,000, or null), `grades` (list of Grade numbers, empty: all), `needs_consent` (default true), `consent_text` (not blank when needed), `off_grounds` (leaves the School's grounds: then consent is needed, check `activity_off_grounds_needs_consent`; decision A2), `registers_until` (date), `lead` (Membership: the person in charge), `status` (`draft`, `open`, `closed`, `cancelled`), `made_by`. Once `open`: `school_class`, `grades`, `needs_consent`, `consent_text` and `off_grounds` do not change, and `capacity` does not go below the places taken (trigger `activity_frozen`). `cancelled` is final and has a reason.
 - **`ActivitySession`**: `activity`, `on`, `starts_at`, `ends_at` (check: after start); at least one before opening (view and trigger).
 - **`Registration`**: `activity`, `student`, `status`, `asked_by` (Membership), `asked_at`. One per activity x student (unique); asking again after a withdrawal uses the same row at the back of the queue. Status:
   - `awaiting_consent` → `waiting` or `accepted`; `accepted` → `withdrawn`, `removed`; `waiting` → `accepted`, `withdrawn`, `removed`; `withdrawn` → asked again.
@@ -39,10 +39,10 @@ Done when two registrations at once for the last place give one place and one on
 
 ## API
 
-- Setup: `GET/POST activities/`, `GET/PATCH activities/<id>/`, `POST …/open/`, `/close/`, `/cancel/` {reason}, `GET …/registrations/` (names, class, status, consent; no contact details), `POST …/registrations/<id>/remove/` {reason}. Editing takes `expected` (the pattern of the other editors) or refuses `changed_meanwhile`.
+- Setup: `GET/POST activities/`, `GET/PATCH activities/<id>/`, `POST …/open/`, `/close/`, `/cancel/` {reason}, `GET …/registrations/` (names, class, status, consent; no contact details), `POST …/registrations/<id>/remove/` {reason}. `GET activities/leads/`: whom one may put in charge, id and name of the staff in force, the same list for the principal board and a homeroom teacher; 403 for who makes no activity. Editing takes `expected` (the pattern of the other editors) or refuses `changed_meanwhile`.
 - Portal: `GET children/<id>/activities/` (open ones they may join, and theirs), `POST children/<id>/activities/<activity>/register/`, `/withdraw/`, `/consent/` {given, text_sha256}: what was shown is what is agreed to. Another's child: 404.
 - A Guardian who registers and agrees does both in one request (`consent: {text_sha256}`).
-- The answer says the status and, when waiting, the place in the queue; never other students' names.
+- The answer says the status and, when waiting, the place in the queue; never other students' names. A family reads why an activity was cancelled (`cancel_reason`) and why the child was removed (`reason`).
 
 ## Screen (Part B)
 
@@ -62,7 +62,13 @@ Done when two registrations at once for the last place give one place and one on
 - **`expected`** is `revision`, a digest of what an edit may change and of the sessions; there is no version column. The portal gives `consent_text_sha256` to send back.
 - **Who sees which (staff)**: the principal board all; a homeroom teacher those of the own class and the whole-School ones that are not drafts; the lead the own ones. Subject teachers and group leaders who lead none get an empty list, though `class_activities.view` would let them read a class's: no screen asks for it yet.
 - **The portal list** leaves out an open activity after its last day, unless the child asked for it.
-- **Open for Part B**: a homeroom teacher has no endpoint that lists the staff to choose a lead from; without one the lead is themselves.
+
+## Part A review fixes (migration `activities/0003`)
+
+- **A leave between two school years** is a status event with no enrollment behind it: the year's end counts only while the latest event up to today is absent or `studying`. A leave in the year still counts through its last day, as the enrollment does. On the day of a leave in the break itself the activity already says `left`, while the engine (`left_on`, events before today) still lets the family in until the next day.
+- **Lock order**: the activity, then the school years FOR KEY SHARE (all of the School's: any enrollment of a student is held), the student FOR KEY SHARE, the enrollments FOR SHARE; for a consent the Membership FOR KEY SHARE before the Guardian link. It is all in `activity_holds`, since who asks holds an enrollment before the queue moves. Left: an import takes many students in the order of its file, so a fill over several of them may still deadlock with it; the database ends one of the two and nothing is half done.
+- **Open, close and cancel** ask for the right again on the locked activity: a draft may have moved to another class.
+- **Decided**: a homeroom teacher chooses the lead of a class activity from the School's active staff; families read the reason of a cancellation and of a removal, and the forms say so.
 
 ## Checks
 

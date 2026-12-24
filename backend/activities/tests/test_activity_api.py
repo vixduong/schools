@@ -4,7 +4,7 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from accounts.models import RoleAssignment
+from accounts.models import Membership, RoleAssignment
 from activities.models import Activity, ActivitySession, Registration
 from schools.models import Enrollment
 from schools.tests.factories import make_class
@@ -47,6 +47,7 @@ def body(p):
             "grades": [],
             "needs_consent": True,
             "consent_text": CONSENT,
+            "off_grounds": False,
             "registers_until": (TODAY + 7 * DAY).isoformat(),
             "lead": p["t1"].pk,
             "sessions": [
@@ -104,6 +105,7 @@ def test_the_databases_rule_is_named(p, api, body):
     for fields, constraint in (
         ({"lead": p["g"].pk}, "activity_lead_is_staff"),
         ({"consent_text": ""}, "activity_consent_text_when_needed"),
+        ({"off_grounds": True, "needs_consent": False}, "activity_off_grounds_needs_consent"),
         ({"school_class": p["7A"].pk, "grades": [7]}, "activity_class_has_no_grades"),
     ):
         assert refusal(api(BOARD, "post", "activities/", body(**fields))) == {
@@ -207,6 +209,25 @@ def test_open_close_and_cancel(a_draft, api):
     assert refusal(api(BOARD, "post", f"{path}cancel/", {"reason": "x"})) == wrong
 
 
+@pytest.mark.parametrize("step", ["open", "cancel"])
+def test_a_draft_that_left_the_own_class_meanwhile_is_not_moved(
+    schools, p, api, make_activity, app_conn, lock_wait, step
+):
+    draft = make_activity("draft", school_class=p["7A"])
+    given = {"reason": "Trời mưa"} if step == "cancel" else None
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "UPDATE activities_activity SET school_class_id = %s WHERE id = %s",
+        [p["7B"].pk, draft.pk],
+        lambda: api(HOMEROOM, "post", f"activities/{draft.pk}/{step}/", given),
+    )
+    assert response.status_code == 404
+    with school_scope(schools[0].pk):
+        assert Activity.objects.get(pk=draft.pk).status == "draft"
+
+
 def test_opening_needs_a_session(api, body):
     made = ok(api(BOARD, "post", "activities/", body(sessions=[])), 201)
     assert refusal(api(BOARD, "post", f"activities/{made['id']}/open/")) == {
@@ -257,6 +278,33 @@ def test_who_sees_and_runs_which(some, api, who, seen, managed):
             for move in ("open", "close", "cancel"):
                 given = {"reason": "x"} if move == "cancel" else None
                 assert api(who, "post", f"{path}{move}/", given).status_code == refused
+
+
+def test_whoever_makes_activities_chooses_the_lead_from_the_active_staff(
+    schools, p, api, body, alice_member
+):
+    with school_scope(schools[0].pk):
+        RoleAssignment.objects.filter(membership=p["t3"]).update(valid_to=TODAY - DAY)
+        Membership.objects.filter(pk=p["t2"].pk).update(status=Membership.Status.INACTIVE)
+        board = Membership.objects.get(account__email=BOARD)
+        admin = Membership.objects.get(account__email=ADMIN)
+    for who in (BOARD, HOMEROOM):
+        listed = ok(api(who, "get", "activities/leads/"))
+        assert {row["id"] for row in listed} == {
+            p["t1"].pk,
+            alice_member.pk,
+            board.pk,
+            admin.pk,
+        }, who
+        assert {"id": p["t1"].pk, "name": "Thầy Một"} in listed  # and nothing else of them
+    mine = body(school_class=p["7A"].pk, lead=p["t1"].pk)
+    assert ok(api(HOMEROOM, "post", "activities/", mine), 201)["lead_name"] == "Thầy Một"
+    for who in (LEAD, ADMIN, "g@example.com", "s_an@example.com"):
+        assert api(who, "get", "activities/leads/").status_code == 403, who
+
+
+def test_the_board_chooses_a_lead_in_a_school_without_a_class_yet(api):
+    assert [row["name"] for row in ok(api(BOARD, "get", "activities/leads/"))] == ["Board"]
 
 
 def test_a_lead_whose_work_here_ended_sees_nothing(schools, p, some, api):
@@ -345,6 +393,37 @@ def test_removing_a_participant_moves_the_queue(p, api, make_activity, ask):
         ("Bao", "accepted"),
     ]
     assert refusal(api(HOMEROOM, "post", path, {"reason": "x"})) == {"status": ["wrong_state"]}
+
+
+def test_a_removal_takes_the_activity_before_the_registration(
+    schools, api, make_activity, ask, states, app_conn, lock_wait
+):
+    """While An, first in the queue, is removed, Bao's withdrawal gives An the place. Had the
+    request held the registration while it waited for the activity, the two would deadlock."""
+    activity = make_activity(capacity=1)
+    bao, an = ask(activity, "bao", "an")
+
+    def then_bao_withdraws():
+        lock_wait()
+        app_conn.execute(
+            "UPDATE activities_registration SET status = 'withdrawn' WHERE id = %s", [bao.pk]
+        )
+
+    response = behind(
+        app_conn,
+        then_bao_withdraws,
+        schools[0],
+        "SELECT 1 FROM activities_activity WHERE id = %s FOR UPDATE",
+        [activity.pk],
+        lambda: api(
+            BOARD,
+            "post",
+            f"activities/{activity.pk}/registrations/{an.pk}/remove/",
+            {"reason": "Trùng lịch"},
+        ),
+    )
+    assert response.status_code == 200, response.content
+    assert states(activity) == {"Bao": "withdrawn", "An": "removed"}
 
 
 def test_a_registration_of_another_activity_is_not_found(api, make_activity, ask):

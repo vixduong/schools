@@ -4,7 +4,7 @@ app role: whoever writes, they hold."""
 from datetime import time
 
 import pytest
-from django.db import ProgrammingError, connection
+from django.db import DatabaseError, ProgrammingError, connection
 
 from accounts.models import RoleAssignment
 from activities.models import (
@@ -15,7 +15,7 @@ from activities.models import (
     RegistrationStep,
 )
 from audit.models import AuditEvent
-from schools.models import Enrollment, GuardianLink
+from schools.models import Enrollment, GuardianLink, SchoolYear, Student, StudentStatusEvent
 from schools.tests.factories import make_student
 from tenancy.rls import school_scope, set_actor
 
@@ -47,6 +47,41 @@ def leave(a, p):
             )
 
     return end
+
+
+@pytest.fixture
+def next_year(a, p):
+    ends_on = p["year"].ends_on
+    with school_scope(a.pk):
+        return SchoolYear.objects.create(
+            school=a, name="next", starts_on=ends_on + DAY, ends_on=ends_on + 300 * DAY
+        )
+
+
+@pytest.fixture
+def between_years(a, p):
+    """`between_years("an")`: their class ended with the school year, two days ago."""
+
+    def end(student):
+        with school_scope(a.pk):
+            Enrollment.objects.filter(student=p[student], valid_to__isnull=True).update(
+                valid_to=TODAY - 2 * DAY, reason_ended=Enrollment.ReasonEnded.YEAR_END
+            )
+
+    return end
+
+
+@pytest.fixture
+def status_event(a, p):
+    """`status_event("an", "graduated", TODAY)`"""
+
+    def record(student, status, on):
+        with school_scope(a.pk):
+            StudentStatusEvent.objects.create(
+                school=a, student=p[student], status=status, on=on, recorded_by=p["t1"]
+            )
+
+    return record
 
 
 # --- the activity --------------------------------------------------------------------------------
@@ -110,10 +145,14 @@ def test_an_opened_activity_keeps_its_sessions_and_a_cancelled_one_does_not_chan
 
 
 @pytest.mark.parametrize("status", ["open", "closed"])
-def test_what_an_activity_is_does_not_change_once_open(a, p, make_activity, refused, status):
+def test_what_an_activity_is_does_not_change_once_open(
+    a, p, make_activity, refused, next_year, status
+):
     activity = make_activity(status, consent=True, school_class=p["7A"])
     everyone = make_activity(status, grades=[7])
     for found, fields in (
+        (activity, {"off_grounds": True}),
+        (everyone, {"school_year": next_year}),
         (activity, {"school_class": p["7B"]}),
         (activity, {"school_class": None}),
         (activity, {"needs_consent": False}),
@@ -147,6 +186,7 @@ def test_a_draft_may_change_and_a_cancelled_activity_may_not(a, p, make_activity
         ("activity_capacity_1_to_5000", {"capacity": 5001}),
         ("activity_grades_1_to_12", {"grades": [13]}),
         ("activity_consent_text_when_needed", {"needs_consent": True, "consent_text": " "}),
+        ("activity_off_grounds_needs_consent", {"off_grounds": True}),
         ("activity_reason_when_cancelled", {"status": "cancelled"}),
         ("activity_reason_when_cancelled", {"cancel_reason": "x"}),
     ],
@@ -156,10 +196,11 @@ def test_a_draft_with_a_wrong_value_is_refused(a, make_activity, refused, constr
     refused(constraint, a, lambda: Activity.objects.filter(pk=activity.pk).update(**fields))
 
 
-def test_a_class_activity_is_of_its_year_and_has_no_grades(a, p, make_activity, refused):
+def test_a_class_activity_is_of_its_year_and_has_no_grades(a, p, make_activity, refused, next_year):
     activity = make_activity("draft", school_class=p["7A"])
     rows = Activity.objects.filter(pk=activity.pk)
     refused("activity_class_has_no_grades", a, lambda: rows.update(grades=[7]))
+    refused("activity_class_in_school_year", a, lambda: rows.update(school_year=next_year))
 
 
 def test_a_session_ends_after_it_starts(a, make_activity, refused):
@@ -297,19 +338,79 @@ def test_a_student_who_left_is_passed_over_in_the_queue(make_activity, ask, leav
 
 
 def test_a_closed_year_keeps_the_places_until_the_next_class(
-    a, p, make_activity, ask, turn, states
+    p, make_activity, ask, turn, states, between_years
 ):
     """Between two school years a continuing student has no enrollment in force; they did not
     leave."""
     activity = make_activity(capacity=1, school_class=p["7A"])
     _, bao = ask(activity, "an", "bao")
-    with school_scope(a.pk):
-        Enrollment.objects.filter(student=p["an"]).update(
-            valid_to=TODAY - DAY, reason_ended=Enrollment.ReasonEnded.YEAR_END
-        )
+    between_years("an")
     turn(bao, "withdrawn")
     turn(bao, "waiting")
     assert states(activity) == {"An": "accepted", "Bao": "waiting"}
+
+
+@pytest.mark.parametrize(
+    "status",
+    [Student.Status.GRADUATED, Student.Status.TRANSFERRED_OUT, Student.Status.DROPPED_OUT],
+)
+def test_a_student_who_leaves_between_school_years_gives_up_the_place(
+    make_activity, ask, turn, states, between_years, status_event, status
+):
+    """That leave is a status event alone: the last enrollment still says `year_end`."""
+    activity = make_activity(capacity=1)
+    _, bao, _ = ask(activity, "an", "bao", "eve")
+    between_years("an")
+    status_event("an", status, TODAY - DAY)
+    turn(bao, "withdrawn")
+    turn(bao, "waiting")
+    assert states(activity) == {"An": "withdrawn", "Bao": "waiting", "Eve": "accepted"}
+
+
+def test_a_leave_to_come_or_one_followed_by_a_return_keeps_the_place(
+    make_activity, ask, turn, states, between_years, status_event
+):
+    activity = make_activity(capacity=2)
+    _, _, eve = ask(activity, "an", "bao", "eve")
+    for student in ("an", "bao"):
+        between_years(student)
+    status_event("an", Student.Status.GRADUATED, TODAY + DAY)
+    status_event("bao", Student.Status.TRANSFERRED_OUT, TODAY - DAY)
+    status_event("bao", Student.Status.STUDYING, TODAY)
+    turn(eve, "withdrawn")
+    turn(eve, "waiting")
+    assert states(activity) == {"An": "accepted", "Bao": "accepted", "Eve": "waiting"}
+
+
+def test_the_last_day_in_the_class_still_counts(a, p, make_activity, ask, states, status_event):
+    """A leave in the year is dated with the last day of the enrollment, which is in force."""
+    with school_scope(a.pk):
+        Enrollment.objects.filter(student=p["an"]).update(
+            valid_to=TODAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
+        )
+    status_event("an", Student.Status.TRANSFERRED_OUT, TODAY)
+    activity = make_activity()
+    ask(activity, "an")
+    assert states(activity) == {"An": "accepted"}
+
+
+def test_only_the_latest_class_of_a_student_counts(
+    a, p, make_activity, raw_ask, refused, between_years
+):
+    between_years("an")
+    with school_scope(a.pk):
+        Enrollment.objects.create(
+            school=a,
+            student=p["an"],
+            school_year=p["year"],
+            school_class=p["7B"],
+            valid_from=TODAY - DAY,
+            reason_started=Enrollment.ReasonStarted.NEW_YEAR,
+        )
+    of_7a, of_7b = (make_activity(school_class=p[name]) for name in ("7A", "7B"))
+    refused("registration_student_may_join", a, lambda: raw_ask(of_7a, "an"))
+    with school_scope(a.pk):
+        raw_ask(of_7b, "an")
 
 
 # --- each move -----------------------------------------------------------------------------------
@@ -380,6 +481,7 @@ def test_who_asked_and_when_change_only_by_asking_again(a, p, make_activity, ask
     _, bao = ask(activity, "an", "bao")
     rows = Registration.objects.filter(pk=bao.pk)
     refused("registration_moves", a, lambda: rows.update(asked_by=p["other"]))
+    refused("registration_moves", a, lambda: rows.update(status="withdrawn", asked_by=p["other"]))
     turn(bao, "withdrawn")
     turn(bao, "waiting", asked_by=p["other"])
 
@@ -651,15 +753,24 @@ MOVE_SQL = "UPDATE activities_registration SET status = 'withdrawn' WHERE id = %
 @pytest.fixture
 def race(a, app_conn, lock_wait):
     """`race(sql, params, write)`: `sql` in a transaction that is open while `write()` starts on
-    another connection and waits for it."""
+    another connection and waits for it; `then=(sql, params)` follows in the first one, which
+    deadlocks if `write()` already holds what it needs."""
 
-    def run(sql, params, write):
+    def run(sql, params, write, then=None):
         def second():
-            with school_scope(a.pk):
-                write()
+            try:
+                with school_scope(a.pk):
+                    write()
+            except DatabaseError as error:
+                return error
             return "written"
 
-        assert behind(app_conn, lock_wait, a, sql, params, second) == "written"
+        def wait():
+            lock_wait()
+            if then:
+                app_conn.execute(*then)
+
+        assert behind(app_conn, wait, a, sql, params, second) == "written"
 
     return run
 
@@ -756,3 +867,85 @@ def test_a_student_who_leaves_as_a_place_is_freed_is_passed_over(
         withdraw,
     )
     assert states(activity) == {"An": "withdrawn", "Bao": "waiting", "Eve": "accepted"}
+
+
+# --- beside the other writers of what these rules read --------------------------------------------
+
+
+def test_a_consent_beside_a_deactivation_does_not_deadlock(
+    p, make_activity, ask, raw_consent, race, states
+):
+    """Deactivating takes the Membership FOR UPDATE, then ends its Guardian links."""
+    activity = make_activity(consent=True)
+    [an] = ask(activity, "an", status="awaiting_consent")
+    g = p["g"].pk
+    race(
+        "SELECT 1 FROM accounts_membership WHERE id = %s FOR UPDATE",
+        [g],
+        lambda: raw_consent(an),
+        then=(
+            "UPDATE schools_guardianlink SET valid_to = %s WHERE membership_id = %s",
+            [TODAY, g],
+        ),
+    )
+    assert states(activity) == {"An": "accepted"}
+
+
+def test_a_registration_beside_a_student_import_does_not_deadlock(
+    p, make_activity, raw_ask, race, states
+):
+    """The import takes the student FOR UPDATE, then the enrollment."""
+    activity = make_activity()
+    an = p["an"].pk
+    race(
+        "SELECT 1 FROM schools_student WHERE id = %s FOR UPDATE",
+        [an],
+        lambda: raw_ask(activity, "an"),
+        then=("SELECT 1 FROM schools_enrollment WHERE student_id = %s FOR UPDATE", [an]),
+    )
+    assert states(activity) == {"An": "accepted"}
+
+
+# Closing takes the year FOR UPDATE, then ends its enrollments (`SchoolYearViewSet`), here one
+# student's after another's.
+CLOSE_FOR_ONE = """
+UPDATE schools_enrollment e SET valid_to = y.ends_on, reason_ended = 'year_end'
+  FROM (SELECT id, ends_on FROM schools_schoolyear WHERE id = %s FOR UPDATE) y
+ WHERE e.school_year_id = y.id AND e.valid_to IS NULL AND e.student_id = %s
+"""
+
+
+def test_a_fill_beside_closing_the_school_year_does_not_deadlock(
+    p, make_activity, ask, race, states
+):
+    activity = make_activity(capacity=1)
+    ask(activity, "an", "bao", "eve")
+    year = p["year"].pk
+    race(
+        CLOSE_FOR_ONE,
+        [year, p["eve"].pk],
+        lambda: Activity.objects.filter(pk=activity.pk).update(capacity=3),
+        then=(CLOSE_FOR_ONE, [year, p["bao"].pk]),
+    )
+    assert set(states(activity).values()) == {"accepted"}
+
+
+def test_a_registration_beside_closing_the_school_year_does_not_deadlock(
+    p, make_activity, ask, raw_ask, race, states
+):
+    """Asking holds the own enrollment, and then the queue moves: Eve, whose place was freed by a
+    student who left, is accepted in the same transaction."""
+    activity = make_activity(capacity=1)
+    ask(activity, "bao", "eve")
+    with school_scope(p["a"].pk):
+        Enrollment.objects.filter(student=p["bao"]).update(
+            valid_to=TODAY - DAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
+        )
+    year = p["year"].pk
+    race(
+        CLOSE_FOR_ONE,
+        [year, p["eve"].pk],
+        lambda: raw_ask(activity, "an"),
+        then=(CLOSE_FOR_ONE, [year, p["an"].pk]),
+    )
+    assert states(activity) == {"Bao": "withdrawn", "Eve": "accepted", "An": "waiting"}
