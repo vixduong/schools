@@ -15,7 +15,10 @@ const paragraph = (text: string): ContentNode => ({
 const documentOf = (...content: ContentNode[]): ContentDocument => ({ v: 1, type: "doc", content });
 
 /** The editor on "Nội dung"; what it said last, and Tiptap's own handle for typing. */
-function open(initial = documentOf(paragraph("Cân bằng")), props: { compact?: boolean } = {}) {
+function open(
+  initial = documentOf(paragraph("Cân bằng")),
+  props: { compact?: boolean; profile?: "lesson" } = {},
+) {
   const said: ContentDocument[] = [];
   render(
     <ContentEditor
@@ -250,4 +253,165 @@ test("a table's buttons are there before the caret is, so nothing moves under a 
   const { editor } = open(documentOf(paragraph("Trước"), { type: "bulletList", content: [item] }));
   act(() => void editor.commands.setTextSelection(1));
   expect(screen.getByRole("button", { name: "Thêm hàng" })).toBeDisabled();
+});
+
+const LESSON = { profile: "lesson" } as const;
+const heading = (level: number, text: string): ContentNode => ({
+  type: "heading",
+  attrs: { level },
+  content: [{ type: "text", text }],
+});
+const linked = (text: string, href: string): ContentNode => ({
+  type: "text",
+  text,
+  marks: [{ type: "link", attrs: { href } }],
+});
+
+test("a lesson gets headings, callouts and links on its toolbar", () => {
+  open(undefined, LESSON);
+  const names = within(screen.getByRole("toolbar", { name: "Định dạng: Nội dung" }))
+    .getAllByRole("button")
+    .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+  expect(names).toEqual(
+    expect.arrayContaining(["Đề mục lớn", "Đề mục nhỏ", "Liên kết", "Ghi chú", "Ví dụ", "Ghi nhớ"]),
+  );
+});
+
+test("a line becomes a heading and a line again; an empty heading is left out", () => {
+  const { editor, last } = open(documentOf(paragraph("Phần một"), paragraph("Chữ")), LESSON);
+  act(() => void editor.commands.setTextSelection(2));
+  press("Đề mục lớn");
+  expect(last()).toEqual(documentOf(heading(2, "Phần một"), paragraph("Chữ")));
+  press("Đề mục nhỏ");
+  expect(last()?.content?.[0]).toEqual(heading(3, "Phần một"));
+  act(() => void editor.commands.deleteRange({ from: 1, to: 9 }));
+  expect(last()).toEqual(documentOf(paragraph("Chữ")));
+  act(() => void editor.commands.setContent("<h2></h2>", { emitUpdate: true }));
+  // Not a document of nothing, which the server would not read.
+  expect(last()).toEqual(documentOf({ type: "paragraph" }));
+});
+
+test("a callout goes round the whole block, changes its tone and comes off again", async () => {
+  const list = {
+    type: "bulletList",
+    content: [
+      { type: "listItem", content: [paragraph("một")] },
+      { type: "listItem", content: [paragraph("hai")] },
+    ],
+  };
+  const { editor, last } = open(documentOf(list, paragraph("Sau")), LESSON);
+  act(() => void editor.commands.setTextSelection(4));
+  press("Ghi nhớ");
+  const inside = (tone: string) =>
+    documentOf({ type: "callout", attrs: { tone }, content: [list] }, paragraph("Sau"));
+  expect(last()).toEqual(inside("remember"));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Ghi nhớ" })).toHaveAttribute("aria-pressed", "true"),
+  );
+  // The server takes no heading there.
+  expect(screen.getByRole("button", { name: "Đề mục lớn" })).toBeDisabled();
+  press("Ví dụ");
+  expect(last()).toEqual(inside("example"));
+  press("Ví dụ");
+  expect(last()).toEqual(documentOf(list, paragraph("Sau")));
+});
+
+test("a heading takes no callout", async () => {
+  const { editor } = open(documentOf(heading(2, "Phần một")), LESSON);
+  act(() => void editor.commands.setTextSelection(2));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Ghi chú" })).toBeDisabled());
+});
+
+test("chosen words become a link with its address alone; it is changed and taken off", async () => {
+  const { editor, last } = open(documentOf(paragraph("Xem bài đọc")), LESSON);
+  act(() => void editor.commands.setTextSelection({ from: 5, to: 12 }));
+  press("Liên kết");
+  const field = await screen.findByLabelText("Địa chỉ (https://…)");
+  expect(screen.queryByLabelText("Chữ hiện ra")).not.toBeInTheDocument();
+  for (const refused of ["", "http://a.vn", "javascript:alert(1)", "https://a:b@c.vn"]) {
+    fireEvent.change(field, { target: { value: refused } });
+    press("Chèn");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveFocus();
+  }
+  fireEvent.change(field, { target: { value: " https://a.vn/x " } });
+  press("Chèn");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const withLink = (href: string) =>
+    documentOf({
+      type: "paragraph",
+      content: [{ type: "text", text: "Xem " }, linked("bài đọc", href)],
+    });
+  expect(last()).toEqual(withLink("https://a.vn/x"));
+
+  // The caret alone in it is enough.
+  act(() => void editor.commands.setTextSelection(7));
+  press("Liên kết");
+  const again = await screen.findByLabelText("Địa chỉ (https://…)");
+  expect(again).toHaveValue("https://a.vn/x");
+  fireEvent.change(again, { target: { value: "https://b.vn" } });
+  press("Sửa");
+  await waitFor(() => expect(last()).toEqual(withLink("https://b.vn")));
+  press("Liên kết");
+  fireEvent.click(await screen.findByRole("button", { name: "Bỏ liên kết" }));
+  await waitFor(() => expect(last()).toEqual(documentOf(paragraph("Xem bài đọc"))));
+});
+
+test("a link where nothing is chosen asks for its words", async () => {
+  const { editor, last } = open(documentOf(paragraph("Xem ")), LESSON);
+  act(() => void editor.commands.setTextSelection(5));
+  press("Liên kết");
+  fireEvent.change(await screen.findByLabelText("Địa chỉ (https://…)"), {
+    target: { value: "https://a.vn" },
+  });
+  press("Chèn");
+  expect(await screen.findByText("Cần nhập chữ hiện ra.")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Chữ hiện ra"), { target: { value: "trang này" } });
+  press("Chèn");
+  await waitFor(() =>
+    expect(last()?.content?.[0]?.content?.at(-1)).toEqual(linked("trang này", "https://a.vn")),
+  );
+});
+
+test("a paste into a lesson keeps headings and safe links, and says which it dropped", () => {
+  const { box, last } = open(documentOf({ type: "paragraph" }), LESSON);
+  paste(
+    box,
+    '<h1>Bài 1</h1><h4>Nhỏ</h4><p><a href="https://a.vn/x" target="_top">tốt</a> ' +
+      '<a href="http://b.vn">thường</a></p>',
+  );
+  expect(last()).toEqual(
+    documentOf(heading(2, "Bài 1"), heading(3, "Nhỏ"), {
+      type: "paragraph",
+      content: [linked("tốt", "https://a.vn/x"), { type: "text", text: " thường" }],
+    }),
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("Khi dán đã bỏ: liên kết.");
+});
+
+test("a heading pasted in a table or a list stays there, as a line", () => {
+  const { box, last } = open(documentOf({ type: "paragraph" }), LESSON);
+  paste(
+    box,
+    "<table><tr><td><h2>Chất</h2></td><td>Màu</td></tr></table><ul><li><h3>một</h3></li></ul>",
+  );
+  const cell = (text: string) => ({ type: "tableCell", content: [paragraph(text)] });
+  expect(last()?.content).toEqual([
+    { type: "table", content: [{ type: "tableRow", content: [cell("Chất"), cell("Màu")] }] },
+    { type: "bulletList", content: [{ type: "listItem", content: [paragraph("một")] }] },
+  ]);
+  expect(screen.getByRole("status")).toHaveTextContent("cỡ chữ của đề mục");
+});
+
+test("a question with a heading or a link is not opened to type in", () => {
+  open(documentOf(paragraph("Cũ")));
+  render(
+    <ContentEditor
+      id="other"
+      label="Khác"
+      initial={documentOf(heading(2, "Phần một"))}
+      onChange={() => {}}
+    />,
+  );
+  expect(screen.queryByRole("textbox", { name: "Khác" })).not.toBeInTheDocument();
 });

@@ -13,6 +13,19 @@ const text = (value: string, ...marks: string[]): ContentNode => ({
 const paragraph = (...content: ContentNode[]): ContentNode => ({ type: "paragraph", content });
 const math = (latex: string, type = "mathInline"): ContentNode => ({ type, attrs: { latex } });
 
+const showLesson = (...content: ContentNode[]) =>
+  render(<ContentView profile="lesson" document={{ v: 1, type: "doc", content }} />).container;
+const link = (value: string, href: string, ...marks: string[]): ContentNode => ({
+  type: "text",
+  text: value,
+  marks: [...marks.map((type) => ({ type })), { type: "link", attrs: { href } }],
+});
+const heading = (level: number, ...content: ContentNode[]): ContentNode => ({
+  type: "heading",
+  attrs: { level },
+  content,
+});
+
 const UNREADABLE = "Nội dung này không hiển thị được. Tải lại trang để thử lại.";
 const BAD_FORMULA = "Công thức viết chưa đúng:";
 
@@ -133,4 +146,97 @@ test.each([
 ])("a tall or long formula is still drawn: %#", (latex) => {
   expect(formulaHtml(latex, false)).not.toBeNull();
   expect(formulaHtml(latex, true)).not.toBeNull();
+});
+
+test("a lesson's headings and callouts are shown, each callout named in words", () => {
+  const root = showLesson(
+    heading(2, text("Phần một")),
+    heading(3, text("Mục nhỏ")),
+    ...["note", "example", "remember"].map((tone) => ({
+      type: "callout",
+      attrs: { tone },
+      content: [paragraph(text("Trong khung " + tone))],
+    })),
+  );
+  expect(root).not.toHaveTextContent(UNREADABLE);
+  expect(screen.getByRole("heading", { level: 2, name: "Phần một" })).toHaveAttribute("id");
+  expect(screen.getByRole("heading", { level: 3, name: "Mục nhỏ" })).toBeInTheDocument();
+  for (const [name, tone] of [
+    ["Ghi chú", "note"],
+    ["Ví dụ", "example"],
+    ["Ghi nhớ", "remember"],
+  ])
+    expect(screen.getByRole("note", { name })).toHaveTextContent("Trong khung " + tone);
+});
+
+test("a link opens apart, safely, and says its host once however its words are marked", () => {
+  const href = "https://thuvien.edu.vn/bai-1";
+  const root = showLesson(
+    paragraph(
+      text("Xem "),
+      link("bài ", href),
+      link("đọc thêm", href, "bold"),
+      text(" và "),
+      link("trang khác", "https://tiếng-việt.vn:8443/a?b#c"),
+    ),
+  );
+  expect(root).toHaveTextContent(
+    "Xem bài đọc thêm (thuvien.edu.vn) và trang khác (tiếng-việt.vn:8443)",
+  );
+  const links = screen.getAllByRole("link");
+  expect(links.map((a) => a.getAttribute("href"))).toEqual([
+    href,
+    "https://tiếng-việt.vn:8443/a?b#c",
+  ]);
+  for (const a of links) {
+    expect(a).toHaveAttribute("rel", "noopener noreferrer nofollow");
+    expect(a).toHaveAttribute("target", "_blank");
+  }
+  expect(root.querySelector("a strong")).toHaveTextContent("đọc thêm");
+});
+
+test.each([
+  "javascript:alert(1)",
+  "http://a.vn",
+  "https://user:pass@a.vn",
+  "https://a.vn\\@b.vn",
+  "https://a.vn/\nx",
+  "https://a.vn/\u{202e}gpj",
+  "https://a.vn/\u{3164}",
+  "https:///x",
+  "https://[::1]/",
+  "https://a%2Evn/",
+  "https://a.vn:70000/",
+  "https://a.vn/" + "x".repeat(2000),
+])("unsafe address %# is text, never a link", (href) => {
+  const root = showLesson(paragraph(link("bấm đây", href)));
+  expect(root).toHaveTextContent("bấm đây");
+  expect(root.querySelector("a")).toBeNull();
+});
+
+test.each([
+  ["heading", heading(2, text("Đề mục"))],
+  ["callout", { type: "callout", attrs: { tone: "note" }, content: [paragraph(text("Khung"))] }],
+  ["link", paragraph(link("Chữ", "https://a.vn"))],
+])("a question with a %s is not shown", (_, node) => {
+  expect(show(node)).toHaveTextContent(UNREADABLE);
+});
+
+test.each([
+  ["a heading of another level", heading(1, text("Đề mục"))],
+  ["a callout of another tone", { type: "callout", attrs: { tone: "x" }, content: [paragraph()] }],
+])("a lesson with %s is not shown", (_, node) => {
+  expect(showLesson(node)).toHaveTextContent(UNREADABLE);
+});
+
+test("a table stands in a box of its own, named for whom the keyboard brings there", () => {
+  show({
+    type: "table",
+    content: [
+      { type: "tableRow", content: [{ type: "tableCell", content: [paragraph(text("Muối"))] }] },
+    ],
+  });
+  const box = screen.getByRole("group", { name: "Bảng" });
+  expect(box).toHaveClass("tableWrapper"); // which scrolls (`content.css`)
+  expect(box).toContainElement(screen.getByRole("table"));
 });

@@ -34,7 +34,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { type ContentDocument, isEmpty } from "@/lib/content";
 import { CHANGED, questionFailure } from "@/lib/content-failures";
 import {
-  adoptNewQuestionDraft,
+  adoptNewDraft,
   confirmDraft,
   type DraftEdit,
   questionDraftKey,
@@ -84,7 +84,7 @@ export function QuestionForm({
   const [newId] = useState(() => `new-${crypto.randomUUID()}` as const);
   const draftId = questionDraftKey(me.account.id, question?.id ?? newId);
   // Before the draft is read below.
-  useState(() => !question && adoptNewQuestionDraft(me.account.id, draftId));
+  useState(() => !question && adoptNewDraft(me.account.id, "question", draftId));
   const locked = !!question && !question.can.edit;
   const { edits, setEdits, pending, setPending } = useDraftedEdits({
     draftId,
@@ -509,8 +509,8 @@ export function QuestionForm({
   );
 }
 
-/** The chapter, with those already used in this subject and Grade to pick from. */
-function ChapterField({
+/** The chapter, with those the bank already uses in this subject and Grade to pick from. */
+export function ChapterField({
   subject,
   grade,
   value,

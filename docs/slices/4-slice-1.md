@@ -68,3 +68,14 @@ Sharing with colleagues (slice 3); subject blocks (slice 2); print (slice 4); wh
 - **Paths**: `/api/lessons/…` and `/api/my-lessons/…`.
 - `LessonVersionImage` is not audited, as `QuestionVersionImage`. An inactive subject gets no new lesson (`lesson_subject_is_active`).
 - `q` searches the title and the content of the latest version.
+
+## Deviations (Part B)
+
+- **Who sees the menu entry**: staff by `question.view` (the button and `/lessons/new` by `question.author`), a student by a `lessons.view` scope of the kind `latest_class`. A Primary teacher who types the address is told so, and nothing is asked of the server.
+- **No filter by chapter** in the staff's list: no endpoint names the chapters of lessons. The words, subject, Grade and "Đã cất" are there. The chapters suggested while writing are those of the question bank.
+- **Classes to give a lesson to** come from `gradebooks/mine`, which names no Grade: the dialog lists every class the member teaches the subject in this year and says the lesson's Grade. A refusal is said with the class when one was chosen; of several the server does not say which, so none is named.
+- **The day**: one left as it stands is not sent, so that "today" is the server's. An empty one is refused on the page, since without a day the server gives the lesson out today.
+- **Editor**: a callout goes round the whole block the caret is in and comes off with the same button; a heading is offered only at the top of the document. A pasted `h1` or `h2` becomes the large heading, the others the small one, in a list or a table a plain line. A link the server would refuse is refused at once, by the same rule.
+- **Reading**: words of one link that are marked differently make one link with its host once. A link that breaks the rule, which the server never stores, is drawn as text. The list of headings is shown from two headings on.
+- **Wide content**: a table, and a paragraph with a formula wider than the page, scroll alone; also in questions and online tests, which share the drawing.
+- The class list shows each class once; a lesson given again in a later School year would list two classes named alike, since `publications/` names no year.

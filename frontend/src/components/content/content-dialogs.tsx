@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { type ContentNode, MAX_LATEX_LENGTH } from "@/lib/content";
+import { type ContentNode, linkHost, MAX_LATEX_LENGTH } from "@/lib/content";
 import { FILE_REFUSED, MAX_IMAGE_BYTES } from "@/lib/content-failures";
 import { FormFailure } from "@/lib/messages";
 
@@ -40,6 +40,7 @@ function Frame({
   description,
   submit,
   pending = false,
+  other,
   onSubmit,
   onClose,
   onClosed,
@@ -49,6 +50,7 @@ function Frame({
   description: string;
   submit: string;
   pending?: boolean;
+  other?: ReactNode; // a third button
   onSubmit: () => void;
   onClose: () => void;
   onClosed: () => void;
@@ -78,6 +80,7 @@ function Frame({
           </DialogHeader>
           {children}
           <DialogFooter>
+            {other}
             <Button type="button" variant="secondary" onClick={onClose}>
               Huỷ
             </Button>
@@ -184,6 +187,76 @@ export function FormulaDialog({ node, onDone, onClose, onClosed }: Props) {
         />
         Đặt riêng một dòng
       </label>
+    </Frame>
+  );
+}
+
+/** The address of a link and, where no words are chosen for it, its words. */
+export function LinkDialog({
+  href,
+  words,
+  onDone,
+  onRemove,
+  onClose,
+  onClosed,
+}: Pick<Props, "onClose" | "onClosed"> & {
+  href: string | null; // of the link to change
+  words: boolean;
+  onDone: (href: string, text: string) => void;
+  onRemove: () => void;
+}) {
+  const [address, setAddress] = useState(href ?? "");
+  const [text, setText] = useState("");
+  const [refused, setRefused] = useState<FormFailure | null>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  useFocusRefused(fields, refused);
+  return (
+    <Frame
+      title="Liên kết"
+      description="Trang mở ở thẻ mới; học sinh thấy tên trang ngay sau liên kết."
+      submit={href ? "Sửa" : "Chèn"}
+      other={
+        href && (
+          <Button type="button" variant="quiet" className="sm:mr-auto" onClick={onRemove}>
+            Bỏ liên kết
+          </Button>
+        )
+      }
+      onSubmit={() => {
+        const wrong: Record<string, string> = {};
+        if (!linkHost(address.trim()))
+          wrong["link-href"] =
+            "Địa chỉ phải bắt đầu bằng https:// và không có khoảng trắng. Chép cả địa chỉ từ trình duyệt.";
+        if (!words && !text.trim()) wrong["link-text"] = "Cần nhập chữ hiện ra.";
+        if (Object.keys(wrong).length) return setRefused(new FormFailure(undefined, wrong));
+        onDone(address.trim(), text.trim());
+      }}
+      onClose={onClose}
+      onClosed={onClosed}
+    >
+      <div ref={fields} className="grid gap-4">
+        <Field id="link-href" label="Địa chỉ (https://…)" error={fieldError(refused, "link-href")}>
+          <Input
+            id="link-href"
+            type="url"
+            autoComplete="off"
+            maxLength={2000}
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            {...invalidProps(refused, "link-href")}
+          />
+        </Field>
+        {!words && (
+          <Field id="link-text" label="Chữ hiện ra" error={fieldError(refused, "link-text")}>
+            <Input
+              id="link-text"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              {...invalidProps(refused, "link-text")}
+            />
+          </Field>
+        )}
+      </div>
     </Frame>
   );
 }

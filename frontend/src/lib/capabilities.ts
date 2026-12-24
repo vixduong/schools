@@ -12,3 +12,9 @@ export const reachesStudent = (me: Me, action: string, student: number) =>
   !!me.capabilities
     .find((c) => c.action === action)
     ?.scopes.some((s) => s.access === "write" && s.students?.includes(student));
+
+/** Whether lessons are given to the member to read: to a student, through their class. */
+export const readsLessons = (me: Me) =>
+  !!me.capabilities
+    .find((c) => c.action === "lessons.view")
+    ?.scopes.some((s) => s.kind === "latest_class");
