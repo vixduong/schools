@@ -38,7 +38,8 @@ export const questionDraftKey = (account: number, question: number | `new-${stri
  * Calling it again does nothing. */
 export function adoptNewQuestionDraft(account: number, key: string) {
   if (readDraft(key)) return;
-  const [newest] = draftKeysOf(account)
+  // Listing the keys of storage that is off throws: there is nothing to take up.
+  const [newest] = storedOr([], () => draftKeysOf(account))
     .filter((k) => k.startsWith(`${prefixOf(account)}question-new`))
     .flatMap((k) => {
       const edits = readDraft(k);
@@ -128,6 +129,15 @@ export function useConfirmedDraft(
 /** When this browser last signed somebody out. */
 const signedOutKey = () => `drafts-cleared:${location.host}`;
 
+/** What `read` finds in storage, or `none` where storage is off. */
+function storedOr<T>(none: T, read: () => T): T {
+  try {
+    return read();
+  } catch {
+    return none;
+  }
+}
+
 /** Leaving says the draft is kept, and another tab on the same draft writes only its own over it:
  * the typed parts are written again, beside what is stored. Returns that write, for the screen's
  * router blocker; a tab closed or reloaded is listened for here. */
@@ -135,8 +145,8 @@ export function useKeptOnLeave(key: string, edits: Draft, pending: Draft | null)
   const [openedAt] = useState(Date.now);
   function keep() {
     // Signed out since, from another tab: what that removed stays removed.
-    if (!Object.keys(edits).length || Number(localStorage.getItem(signedOutKey())) >= openedAt)
-      return;
+    const signedOutAt = storedOr(0, () => Number(localStorage.getItem(signedOutKey())));
+    if (!Object.keys(edits).length || signedOutAt >= openedAt) return;
     writeDraft(key, { ...readDraft(key), ...pending, ...edits });
   }
   useEffect(() => {
@@ -289,6 +299,9 @@ export const unsavedText = (cells: number, comments: number, students = 0, quest
 
 /** Every draft of the member on this browser (an explicit sign-out). */
 export function clearDrafts(account: number) {
-  for (const key of draftKeysOf(account)) localStorage.removeItem(key);
-  localStorage.setItem(signedOutKey(), String(Date.now()));
+  // Storage that is full or off must not stop the sign-out, which clears the screen after this.
+  storedOr(undefined, () => {
+    for (const key of draftKeysOf(account)) localStorage.removeItem(key);
+    localStorage.setItem(signedOutKey(), String(Date.now()));
+  });
 }

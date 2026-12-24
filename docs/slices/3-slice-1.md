@@ -105,8 +105,8 @@ Tests, attempts and grading (slices 2 to 4); drag to resize, merged table cells,
 ## Review fixes (Part B)
 
 - **A formula more than 100 em high is not drawn** (our words for an unreadable one): `maxSize` caps no negative size. Every vertical length KaTeX writes counts, added up line by line, not the struts alone: `\smash` and `\\[-9999em]` leave those small.
-- **A table's buttons** are before the text, where Shift+Tab reaches them; Tab moves between cells.
-- **Drafts**, on every screen: leaving the page or closing the tab writes the typed parts again, beside what another tab stored, unless someone signed out on this browser since the screen opened. A new question has a draft id of its own (`question-new-<id>`); the newest one left unsaved, the old `question-new` too, moves under the next new screen's id. If its tab is still open, that leaves a second copy, offered until dropped.
+- **A table's buttons** are before the text, where Shift+Tab reaches them; Tab moves between cells. The row shows while the text has a table, its buttons off outside one: appearing with the caret, it moved another cell under a pressed mouse and selected it.
+- **Drafts**, on every screen: leaving the page or closing the tab writes the typed parts again, beside what another tab stored, unless someone signed out on this browser since the screen opened. A new question has a draft id of its own (`question-new-<id>`); the newest one left unsaved, the old `question-new` too, moves under the next new screen's id. If its tab is still open, that leaves a second copy, offered until dropped; dropping it leaves the open tab nothing stored until it types or is left.
 - **A right to edit lost while typing** keeps the form, with a message and no saving; with nothing typed the question is shown to read.
 - **A question with a node or mark the page does not know** is not saved from it.
 - **Difficulty** reads Biết, Hiểu, Vận dụng (`docs/phase-3.md` Q3).

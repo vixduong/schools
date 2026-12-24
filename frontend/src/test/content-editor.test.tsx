@@ -242,3 +242,12 @@ test("a table's own buttons come before the text, where Shift+Tab reaches them",
   const tools = await screen.findByRole("toolbar", { name: "Bảng: Nội dung" });
   expect(tools.compareDocumentPosition(box)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
+
+test("a table's buttons are there before the caret is, so nothing moves under a pressed mouse", () => {
+  const cell = { type: "tableCell", content: [paragraph("A")] };
+  const table = { type: "table", content: [{ type: "tableRow", content: [cell] }] };
+  const item = { type: "listItem", content: [paragraph("một"), table] };
+  const { editor } = open(documentOf(paragraph("Trước"), { type: "bulletList", content: [item] }));
+  act(() => void editor.commands.setTextSelection(1));
+  expect(screen.getByRole("button", { name: "Thêm hàng" })).toBeDisabled();
+});

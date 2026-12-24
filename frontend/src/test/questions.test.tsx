@@ -400,6 +400,31 @@ test("a tab closed after a sign-out elsewhere writes no draft back", async () =>
   expect(countQuestionDrafts(ME.account.id)).toBe(0);
 });
 
+test("a sign-out goes through when this browser cannot store anything", async () => {
+  const { handler } = bank();
+  const { history } = await renderApp("/questions", (r) =>
+    new URL(r.url).pathname === "/api/auth/logout/" ? { status: 204 } : handler(r),
+  );
+  await screen.findByText("Chất nào là axit?");
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  await press("Đăng xuất");
+  await waitFor(() => expect(history.location.pathname).toBe("/login"));
+});
+
+test("a new question can be written where this browser keeps nothing", async () => {
+  for (const call of ["getItem", "setItem", "removeItem", "key"] as const)
+    vi.spyOn(Storage.prototype, call).mockImplementation(() => {
+      throw new DOMException("off", "SecurityError");
+    });
+  vi.spyOn(Storage.prototype, "length", "get").mockImplementation(() => {
+    throw new DOMException("off", "SecurityError");
+  });
+  await renderApp("/questions/new", bank().handler);
+  expect(await editorOf("Nội dung")).toBeDefined();
+});
+
 test("each new question is kept under a draft id of its own", async () => {
   const written = async () => {
     await renderApp("/questions/new", bank().handler);

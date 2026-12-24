@@ -286,10 +286,17 @@ function Tools({
   );
 }
 
-/** The rows and columns of the table the caret is in. */
+/** The rows and columns of the table the caret is in. Shown while the text has a table at all: a row
+ * that appeared as the caret went in would move another cell under a pressed mouse, and select it. */
 function TableTools({ editor, label }: { editor: Editor; label: string }) {
-  const inTable = useEditorState({ editor, selector: (now) => now.editor.isActive("table") });
-  if (!inTable) return null;
+  const at = useEditorState({
+    editor,
+    selector: ({ editor: now }) => ({
+      table: !!now.$node("table"),
+      inside: now.isActive("table"),
+    }),
+  });
+  if (!at.table) return null;
   const chain = () => editor.chain().focus();
   return (
     <Toolbar.Root
@@ -305,7 +312,7 @@ function TableTools({ editor, label }: { editor: Editor; label: string }) {
           ["Xóa bảng", () => chain().deleteTable().run()],
         ] as const
       ).map(([name, act]) => (
-        <Toolbar.Button key={name} className={TOOL} onClick={act}>
+        <Toolbar.Button key={name} className={TOOL} disabled={!at.inside} onClick={act}>
           {name}
         </Toolbar.Button>
       ))}
