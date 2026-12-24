@@ -4854,7 +4854,7 @@
         "/api/preschool/classes/{id}/days/{on}/pickup/": {
             "get": {
                 "operationId": "preschool_classes_days_pickup_retrieve",
-                "description": "A Preschool class going home: GET each child in the class that day with their hand-over and,\ntoday, everyone who may collect them; POST a hand-over, today, of a child who is present.",
+                "description": "A Preschool class going home: GET each child in the class that day with their hand-over and,\ntoday, everyone who may collect them; POST a hand-over, today, of a child who is present, or\ntakes back one recorded by mistake.",
                 "parameters": [
                     {
                         "in": "path",
@@ -4906,7 +4906,7 @@
             },
             "post": {
                 "operationId": "preschool_classes_days_pickup_create",
-                "description": "A Preschool class going home: GET each child in the class that day with their hand-over and,\ntoday, everyone who may collect them; POST a hand-over, today, of a child who is present.",
+                "description": "A Preschool class going home: GET each child in the class that day with their hand-over and,\ntoday, everyone who may collect them; POST a hand-over, today, of a child who is present, or\ntakes back one recorded by mistake.",
                 "parameters": [
                     {
                         "in": "path",
@@ -18800,7 +18800,7 @@
             },
             "HandOver": {
                 "type": "object",
-                "description": "To whom the child was handed, when and by whom. One that `corrects` another takes its\nplace.",
+                "description": "To whom the child was handed, when and by whom. One that `corrects` another takes its\nplace. With `was_handed_over` false it says that the other was recorded by mistake, and names\nnobody.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -18818,15 +18818,21 @@
                     },
                     "kind": {
                         "type": "string",
+                        "nullable": true,
                         "description": "`guardian`, `collector` or `permission`.",
                         "readOnly": true
                     },
                     "name": {
                         "type": "string",
+                        "nullable": true,
                         "readOnly": true
                     },
                     "by_name": {
                         "type": "string",
+                        "readOnly": true
+                    },
+                    "was_handed_over": {
+                        "type": "boolean",
                         "readOnly": true
                     },
                     "corrects": {
@@ -18842,12 +18848,13 @@
                     "kind",
                     "name",
                     "on",
-                    "time"
+                    "time",
+                    "was_handed_over"
                 ]
             },
             "HandOverInput": {
                 "type": "object",
-                "description": "`POST classes/{id}/days/{on}/pickup/`: the child and exactly one of who collects them.\n`corrects` is the hand-over in force of that day, when that was wrong.",
+                "description": "`POST classes/{id}/days/{on}/pickup/`: the child and exactly one of who collects them.\n`corrects` is the hand-over in force of that day, when that was wrong. One recorded by mistake\nis taken back with `was_handed_over` false and nobody named; the real one `corrects` that.",
                 "properties": {
                     "student": {
                         "type": "integer",
@@ -18882,6 +18889,10 @@
                         "minimum": 1,
                         "format": "int64",
                         "nullable": true
+                    },
+                    "was_handed_over": {
+                        "type": "boolean",
+                        "default": true
                     }
                 },
                 "required": [
@@ -23002,7 +23013,7 @@
             },
             "PickupChild": {
                 "type": "object",
-                "description": "A child and, today only, everyone who may collect them; `bars` go above the list.",
+                "description": "A child and, today only, everyone who may collect them; `bars` go above the list. Without a\n`hand_over` the child is still to be collected; `taken_back` is then the row that took back one\nrecorded by mistake, which the next hand-over `corrects`.",
                 "properties": {
                     "id": {
                         "type": "integer"
@@ -23022,6 +23033,14 @@
                         ]
                     },
                     "hand_over": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/HandOver"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "taken_back": {
                         "allOf": [
                             {
                                 "$ref": "#/components/schemas/HandOver"
@@ -23062,7 +23081,8 @@
                     "id",
                     "name",
                     "permissions",
-                    "status"
+                    "status",
+                    "taken_back"
                 ]
             },
             "PickupCollector": {

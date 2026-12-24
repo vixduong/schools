@@ -99,7 +99,7 @@ The School's decision that somebody does not collect a child, entered by the pri
 _Avoid_: Block, ban, custody order (that is the document behind it)
 
 **Hand-over**:
-The record that a child who was present was given to a Guardian, a Collector or the holder of a Day permission: when, to whom and by whom. Never edited; a correction is another one, naming the one it corrects.
+The record that a child who was present was given to a Guardian, a Collector or the holder of a Day permission: when, to whom and by whom. Never edited; a correction is another one, naming the one it corrects, and may say that no hand-over took place.
 _Avoid_: Check-out, departure, pick-up (that is the whole of it)
 
 ### Assessment

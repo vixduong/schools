@@ -233,6 +233,63 @@ def test_a_correction_is_of_the_same_child_and_day_and_holds_to_the_same_rules(
     )
 
 
+def test_a_hand_over_is_taken_back_once_and_a_real_one_asks_what_a_first_one_does(
+    scope, refused, door, rows
+):
+    mother = door["mother"]
+    with scope():
+        permission = rows.permission()
+        first = rows.hand_over(permission=permission)
+    takes_back = {"was_handed_over": False}
+    refused("handover_takes_one_back", lambda: rows.hand_over(**takes_back))
+    refused(
+        "handover_names_one", lambda: rows.hand_over(guardian=mother, corrects=first, **takes_back)
+    )
+    with scope():
+        back = rows.hand_over(corrects=first, **takes_back)
+    refused("handover_takes_one_back", lambda: rows.hand_over(corrects=back, **takes_back))
+    refused("handover_corrected_once", lambda: rows.hand_over(corrects=first, **takes_back))
+    refused("handover_once_per_child_day", lambda: rows.hand_over(guardian=mother))
+    refused(
+        "handover_may_collect", lambda: rows.hand_over(guardian=door["neighbour"], corrects=back)
+    )
+    with scope():  # the permission was not used after all
+        real = rows.hand_over(permission=permission, corrects=back)
+    refused(
+        "handover_permission_once", lambda: rows.hand_over(permission=permission, corrects=real)
+    )
+
+
+def test_a_hand_over_is_taken_back_today_also_of_a_child_marked_absent_since(
+    scope, refused, door, rows
+):
+    with without_rules_of("handover"), scope():
+        yesterday = rows.hand_over(guardian=door["mother"], on=TODAY - DAY)
+    refused(
+        "handover_is_today",
+        lambda: rows.hand_over(was_handed_over=False, corrects=yesterday, on=TODAY - DAY),
+    )
+    with scope():
+        first = rows.hand_over(guardian=door["mother"])
+        DayAttendance.objects.filter(student=door["bong"], on=TODAY).update(status="absent_excused")
+        back = rows.hand_over(was_handed_over=False, corrects=first)
+    refused(
+        "handover_child_is_present", lambda: rows.hand_over(guardian=door["mother"], corrects=back)
+    )
+
+
+def test_a_permission_is_withdrawn_when_its_hand_over_was_taken_back(scope, refused, door, rows):
+    with scope():
+        permission = rows.permission()
+        first = rows.hand_over(permission=permission)
+        found = DayPermission.objects.filter(pk=permission.pk)
+    refused("daypermission_not_used", lambda: found.update(withdrawn_at=timezone.now()))
+    with scope():
+        back = rows.hand_over(was_handed_over=False, corrects=first)
+        found.update(withdrawn_at=timezone.now())
+    refused("handover_may_collect", lambda: rows.hand_over(permission=permission, corrects=back))
+
+
 def test_the_time_is_the_schools_clock_whatever_is_sent(scope, door, rows):
     with scope():
         with connection.cursor() as cursor:
@@ -356,14 +413,19 @@ def test_a_hand_over_is_never_changed_or_deleted(scope, door, rows):
             model.objects.all().delete()
 
 
-def test_going_back_stops_before_the_hand_overs_are_dropped(scope, door, rows):
+def test_going_back_stops_before_a_rule_is_undone_or_a_hand_over_dropped(
+    scope, refused, door, rows
+):
     with scope():
         kept = rows.hand_over(guardian=door["mother"])
-    with owner_role():
-        try:
-            with pytest.raises(IntegrityError, match="grade_number_in_1_to_12"):
-                call_command("migrate", "schools", "0018", verbosity=0)
-        finally:
+        listed = rows.collector(name="Chú Ba", phone=FATHER)
+        rows.bar(guardian=door["father"])
+    with owner_role(), pytest.raises(IntegrityError, match="grade_number_in_1_to_12"):
+        call_command("migrate", "schools", "0018", verbosity=0)
+    try:
+        refused("handover_may_collect", lambda: rows.hand_over(collector=listed, corrects=kept))
+    finally:
+        with owner_role():
             call_command("migrate", verbosity=0)
     with scope():
         assert HandOver.objects.filter(pk=kept.pk).exists()

@@ -450,11 +450,14 @@ class HandOver(TenantModel):
     """A child was handed to a Guardian, to somebody on the list or to who has a Guardian's
     permission for the day: today, to who may collect the child now, and only a child marked present
     (trigger `handover_rules`, by the School's clock). Only ever added: a correction names the row
-    it corrects, so one is in force per child and day, the one nothing corrects."""
+    it corrects, so one is in force per child and day, the one nothing corrects. When that one says
+    `was_handed_over` false, what it names was recorded by mistake: the child is still to be
+    collected, and the next hand-over names it in `corrects`."""
 
     student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
     on = models.DateField()
     time = models.TimeField()
+    was_handed_over = models.BooleanField(default=True)  # false only in a correction, of nobody
     guardian = models.ForeignKey(
         "accounts.Membership",
         on_delete=models.PROTECT,
@@ -484,13 +487,20 @@ class HandOver(TenantModel):
                 name="handover_once_per_child_day",
             ),
             models.UniqueConstraint(fields=["school", "corrects"], name="handover_corrected_once"),
-            models.UniqueConstraint(
-                fields=["school", "permission"], name="handover_permission_once"
-            ),
             models.CheckConstraint(
-                condition=Q(guardian__isnull=False, collector__isnull=True, permission__isnull=True)
-                | Q(guardian__isnull=True, collector__isnull=False, permission__isnull=True)
-                | Q(guardian__isnull=True, collector__isnull=True, permission__isnull=False),
+                condition=Q(was_handed_over=True)
+                & (
+                    Q(guardian__isnull=False, collector__isnull=True, permission__isnull=True)
+                    | Q(guardian__isnull=True, collector__isnull=False, permission__isnull=True)
+                    | Q(guardian__isnull=True, collector__isnull=True, permission__isnull=False)
+                )
+                | Q(
+                    was_handed_over=False,
+                    guardian__isnull=True,
+                    collector__isnull=True,
+                    permission__isnull=True,
+                    corrects__isnull=False,
+                ),
                 name="handover_names_one",
             ),
         ]
