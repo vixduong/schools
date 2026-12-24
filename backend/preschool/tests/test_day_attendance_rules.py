@@ -37,16 +37,6 @@ def mark(schools, n):
     return make
 
 
-@pytest.fixture
-def refused(schools):
-    def check(constraint, make):
-        with pytest.raises(IntegrityError) as raised, school_scope(schools[0].pk):
-            make()
-        assert raised.value.__cause__.diag.constraint_name == constraint
-
-    return check
-
-
 def test_a_mark_is_of_a_child_in_that_preschool_class_that_day(schools, mark, refused):
     for student, on, klass in (
         ("dau", TODAY - 4 * DAY, "Mầm"),  # the day before entry

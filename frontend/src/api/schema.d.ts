@@ -1114,6 +1114,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portal/children/{id}/days/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The days of a month the School wrote something of, latest first: the child's log once the
+         *     class's day is sent, as it stands now, and the health notes at once.
+         */
+        get: operations["portal_children_days_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/medicine/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The medicine asked for the child, newest first, whichever Guardian sent it; and a Guardian
+         *     asks for one, from today and for at most 14 days.
+         */
+        get: operations["portal_children_medicine_list"];
+        put?: never;
+        /**
+         * @description The medicine asked for the child, newest first, whichever Guardian sent it; and a Guardian
+         *     asks for one, from today and for at most 14 days.
+         */
+        post: operations["portal_children_medicine_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/medicine/{medicine}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description It is given no more; what was given stays. Any Guardian of the child may: the one who sent
+         *     it may no longer be one. A request already withdrawn is returned as it is.
+         */
+        post: operations["portal_children_medicine_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/children/{id}/report-cards/": {
         parameters: {
             query?: never;
@@ -1296,6 +1360,108 @@ export interface paths {
          */
         put: operations["preschool_classes_days_attendance_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/classes/{id}/days/{on}/log/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The daily log of a Preschool class: GET its children that day (and anyone with a log in it
+         *     who has left the class since) with their attendance, log and health notes of the day; PUT the
+         *     logs of any of them, all or nothing, up to 7 days after it. Once the day is sent, a change of
+         *     a log is a correction, which the family sees at once.
+         */
+        get: operations["preschool_classes_days_log_retrieve"];
+        /**
+         * @description The daily log of a Preschool class: GET its children that day (and anyone with a log in it
+         *     who has left the class since) with their attendance, log and health notes of the day; PUT the
+         *     logs of any of them, all or nothing, up to 7 days after it. Once the day is sent, a change of
+         *     a log is a correction, which the family sees at once.
+         */
+        put: operations["preschool_classes_days_log_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/classes/{id}/days/{on}/log/send/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sends the class's day to the Guardians. A day already sent is returned as it is. */
+        post: operations["preschool_classes_days_log_send_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/classes/{id}/days/{on}/medicine/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The medicine Guardians ask to be given to the class's children on the day, with who gave it
+         *     and when; one withdrawn since only when it was given that day.
+         */
+        get: operations["preschool_classes_days_medicine_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/medicine/{id}/given/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records that the medicine of a request was given, on a day of its period, by the member. */
+        post: operations["preschool_medicine_given_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/students/{id}/health-notes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Writes a health note of a child, which their Guardians see at once. One with `corrects`
+         *     puts right an earlier note of the child, once.
+         */
+        post: operations["preschool_students_health_notes_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4606,6 +4772,13 @@ export interface components {
             periods: components["schemas"]["ChildPeriod"][];
             day_attendance: components["schemas"]["ChildDayMark"] | null;
         };
+        /** @description A day the School wrote something of: `log` null until the class's day is sent. */
+        ChildDayLog: {
+            /** Format: date */
+            on: string;
+            log: components["schemas"]["ShownLog"] | null;
+            health_notes: components["schemas"]["HealthNote"][];
+        };
         /** @description A Preschool child's attendance of the day (nulls when not taken or not readable). */
         ChildDayMark: {
             status: (components["schemas"]["DayAttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
@@ -4618,6 +4791,23 @@ export interface components {
             subject_name: string;
             class_name: string;
             columns: components["schemas"]["ReleasedCell"][];
+        };
+        /** @description A request for the child, without which Guardian sent it, and each time it was given. */
+        ChildMedicine: {
+            readonly id: number;
+            /** Format: date */
+            from_on: string;
+            /** Format: date */
+            to_on: string;
+            medicine: string;
+            dose: string;
+            when_to_give: string;
+            readonly status: components["schemas"]["MedicineRequestStatusEnum"];
+            readonly given: components["schemas"]["MedicineGiven"][];
+        };
+        ChildMonth: {
+            month: string;
+            days: components["schemas"]["ChildDayLog"][];
         };
         /**
          * @description A period of the child's class on the day, with the child's mark (null when not taken or not
@@ -5127,6 +5317,26 @@ export interface components {
             /** Format: date-time */
             expected: string | null;
         };
+        /**
+         * @description A request on one day. `in_force`: not withdrawn, and its sender is still a Guardian of the
+         *     child that day; else it is not given. `given`: that day (null: not yet).
+         */
+        DayMedicine: {
+            readonly id: number;
+            /** Format: date */
+            from_on: string;
+            /** Format: date */
+            to_on: string;
+            medicine: string;
+            dose: string;
+            when_to_give: string;
+            status?: components["schemas"]["MedicineRequestStatusEnum"];
+            student: number;
+            student_name: string;
+            guardian_name: string;
+            in_force: boolean;
+            given: components["schemas"]["MedicineGiven"] | null;
+        };
         DayMisfit: {
             missing: number[];
             extra: number[];
@@ -5142,6 +5352,11 @@ export interface components {
             students?: components["schemas"]["DayMisfit"];
             marks?: components["schemas"]["DayMarkError"][];
             constraint?: string[];
+        };
+        DaySent: {
+            /** Format: date-time */
+            at: string;
+            by_name: string;
         };
         /** @description A Preschool class's day and its children, each with their mark or null. */
         DaySheet: {
@@ -5425,6 +5640,24 @@ export interface components {
         HandIn: {
             /** @default false */
             unanswered_ok: boolean;
+        };
+        HealthNote: {
+            readonly id: number;
+            /** Format: date */
+            on: string;
+            /** Format: time */
+            time: string;
+            text: string;
+            corrects: number | null;
+            readonly by_name: string;
+        };
+        /**
+         * @description A field error of the body, or `constraint`: `healthnote_` and `not_in_the_future`,
+         *     `open_for_7_days`, `student_in_class`, `preschool_class`, `inside_school_year`,
+         *     `corrects_the_childs`, `corrected_once`.
+         */
+        HealthNoteRefused: {
+            constraint?: string[];
         };
         /** @description A period the class held on a day, and whether its sheet was taken. */
         HeldPeriod: {
@@ -5804,6 +6037,53 @@ export interface components {
             term: number;
             school_class: number;
         };
+        /**
+         * @description A child's log to save. `expected` is the `at` of the log as the client last saw it (null
+         *     without one).
+         */
+        LogInput: {
+            student: number;
+            meal: components["schemas"]["MealEnum"] | components["schemas"]["BlankEnum"];
+            sleep_minutes: number | null;
+            toilet: components["schemas"]["ToiletEnum"] | components["schemas"]["BlankEnum"];
+            mood: components["schemas"]["MoodEnum"] | components["schemas"]["BlankEnum"];
+            note: string;
+            /** Format: date-time */
+            expected: string | null;
+        };
+        /**
+         * @description Nothing was saved: `school_class` and `on` as of day attendance, `sent` when the day was
+         *     sent meanwhile (`changed_meanwhile`), the children who are `extra`, the `logs` another teacher
+         *     changed, a field error of the body, or `constraint`.
+         */
+        LogRefused: {
+            school_class?: string[];
+            on?: string[];
+            sent?: string[];
+            students?: components["schemas"]["DayMisfit"];
+            logs?: components["schemas"]["DayMarkError"][];
+            constraint?: string[];
+        };
+        /**
+         * @description A Preschool class's day: what is written of each child, and since when their Guardians see
+         *     it (null: not sent). A health note they see at once.
+         */
+        LogSheet: {
+            school_class: number;
+            class_name: string;
+            /** Format: date */
+            on: string;
+            can_write: boolean;
+            sent: components["schemas"]["DaySent"] | null;
+            students: components["schemas"]["LogSheetStudent"][];
+        };
+        LogSheetStudent: {
+            id: number;
+            name: string;
+            attendance: (components["schemas"]["DayAttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            log: components["schemas"]["ShownLog"] | null;
+            health_notes: components["schemas"]["HealthNote"][];
+        };
         Login: {
             identifier: string;
             password: string;
@@ -5880,6 +6160,44 @@ export interface components {
             capabilities: components["schemas"]["Capability"][];
         };
         /**
+         * @description * `all` - All
+         *     * `most` - Most
+         *     * `some` - Some
+         *     * `none` - None
+         * @enum {string}
+         */
+        MealEnum: "all" | "most" | "some" | "none";
+        MedicineGiven: {
+            /** Format: date */
+            on: string;
+            /** Format: time */
+            time: string;
+            note?: string;
+            readonly by_name: string;
+        };
+        /**
+         * @description A field error of the body, or `constraint`: `medicinegiven_` and `not_withdrawn`,
+         *     `not_in_the_future`, `open_for_7_days`, `in_the_period`, `student_in_class`,
+         *     `child_is_present`, `guardian_is_linked`, `once_per_request_day`.
+         */
+        MedicineGivenRefused: {
+            constraint?: string[];
+        };
+        /**
+         * @description A field error of the body, or `constraint`: `medicinerequest_` and `from_today`,
+         *     `to_on_after_from_on`, `at_most_14_days`, `student_in_class`, `preschool_class`,
+         *     `inside_school_year`, `guardian_is_linked`, `not_sent_twice`.
+         */
+        MedicineRefused: {
+            constraint?: string[];
+        };
+        /**
+         * @description * `open` - Open
+         *     * `withdrawn` - Withdrawn
+         * @enum {string}
+         */
+        MedicineRequestStatusEnum: "open" | "withdrawn";
+        /**
          * @description A person in this School, by the name on their Account (no identifiers: least data).
          *     Status changes through `deactivate/` and `reactivate/`.
          */
@@ -5899,6 +6217,13 @@ export interface components {
             kind: components["schemas"]["ColumnKindEnum"];
             index: number;
         };
+        /**
+         * @description * `happy` - Happy
+         *     * `calm` - Calm
+         *     * `upset` - Upset
+         * @enum {string}
+         */
+        MoodEnum: "happy" | "calm" | "upset";
         MyLesson: {
             id: number;
             title: string;
@@ -7411,6 +7736,14 @@ export interface components {
             marks: components["schemas"]["DayMarkInput"][];
         };
         /**
+         * @description `PUT classes/{id}/days/{on}/log/`: the logs of some children of the class. `sent`: whether
+         *     the client saw the day as sent; the family sees at once what is saved after that.
+         */
+        SaveLogs: {
+            sent: boolean;
+            logs: components["schemas"]["LogInput"][];
+        };
+        /**
          * @description The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`
          *     (`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`, `semester_locked`) or
          *     `constraint` (a rule only the database holds). A malformed body is DRF's own field errors under
@@ -7748,6 +8081,18 @@ export interface components {
         ShownCard: {
             id: number;
             sha256: string;
+        };
+        /** @description A log as it stands now: who wrote it last, and whether that was after it was sent. */
+        ShownLog: {
+            meal: components["schemas"]["MealEnum"] | components["schemas"]["BlankEnum"];
+            sleep_minutes: number | null;
+            toilet: components["schemas"]["ToiletEnum"] | components["schemas"]["BlankEnum"];
+            mood: components["schemas"]["MoodEnum"] | components["schemas"]["BlankEnum"];
+            note: string;
+            /** Format: date-time */
+            at?: string;
+            by_name: string;
+            corrected: boolean;
         };
         /**
          * @description * `subject` - Subject
@@ -8153,6 +8498,12 @@ export interface components {
             waiting: number | null;
             cards: components["schemas"]["CardToSign"][];
         };
+        /**
+         * @description * `normal` - Normal
+         *     * `unusual` - Unusual
+         * @enum {string}
+         */
+        ToiletEnum: "normal" | "unusual";
         Trait: {
             code: string;
             group: string;
@@ -10157,6 +10508,108 @@ export interface operations {
             };
         };
     };
+    portal_children_days_retrieve: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM; default this month */
+                month?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildMonth"];
+                };
+            };
+        };
+    };
+    portal_children_medicine_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildMedicine"][];
+                };
+            };
+        };
+    };
+    portal_children_medicine_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChildMedicine"];
+                "application/x-www-form-urlencoded": components["schemas"]["ChildMedicine"];
+                "multipart/form-data": components["schemas"]["ChildMedicine"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildMedicine"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MedicineRefused"];
+                };
+            };
+        };
+    };
+    portal_children_medicine_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                medicine: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildMedicine"];
+                };
+            };
+        };
+    };
     portal_children_report_cards_list: {
         parameters: {
             query?: never;
@@ -10433,6 +10886,202 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DayRefused"];
+                };
+            };
+        };
+    };
+    preschool_classes_days_log_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                on: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogRefused"];
+                };
+            };
+        };
+    };
+    preschool_classes_days_log_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                on: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveLogs"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaveLogs"];
+                "multipart/form-data": components["schemas"]["SaveLogs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogRefused"];
+                };
+            };
+        };
+    };
+    preschool_classes_days_log_send_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                on: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogRefused"];
+                };
+            };
+        };
+    };
+    preschool_classes_days_medicine_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                on: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayMedicine"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayRefused"];
+                };
+            };
+        };
+    };
+    preschool_medicine_given_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MedicineGiven"];
+                "application/x-www-form-urlencoded": components["schemas"]["MedicineGiven"];
+                "multipart/form-data": components["schemas"]["MedicineGiven"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MedicineGiven"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MedicineGivenRefused"];
+                };
+            };
+        };
+    };
+    preschool_students_health_notes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthNote"];
+                "application/x-www-form-urlencoded": components["schemas"]["HealthNote"];
+                "multipart/form-data": components["schemas"]["HealthNote"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthNote"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthNoteRefused"];
                 };
             };
         };

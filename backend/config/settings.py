@@ -155,6 +155,7 @@ SPECTACULAR_SETTINGS = {
         "ImportBatchKindEnum": "schools.models.ImportBatch.Kind",
         "AttendanceStatusEnum": "timetable.models.AttendanceMark.Status",
         "DayAttendanceStatusEnum": "preschool.models.DayAttendance.Status",
+        "MedicineRequestStatusEnum": "preschool.models.MedicineRequest.Status",
         "GradebookStatusEnum": "grades.models.Gradebook.Status",
         "GradebookStepActionEnum": "grades.models.GradebookStep.Action",
         "SemesterLockActionEnum": "grades.models.SemesterLockStep.Action",

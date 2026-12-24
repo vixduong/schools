@@ -5,17 +5,19 @@ from contextlib import contextmanager
 from datetime import timedelta
 
 import pytest
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.utils import timezone
 
 from accounts.models import RoleAssignment
+from preschool.models import DayAttendance
 from schools.models import Enrollment, GuardianLink
 from schools.tests.factories import make_membership, make_preschool_class, make_student
 from tenancy.rls import school_scope
-from testing import enroll, make_account, member, owner_role
+from testing import A, enroll, make_account, member, owner_role
 
 TODAY = timezone.localdate()
 DAY = timedelta(days=1)
+MOTHER, FATHER, AUNT, OTHER = (f"091200000{number}" for number in (5, 6, 7, 8))
 
 
 @pytest.fixture(autouse=True)
@@ -40,14 +42,26 @@ def lead(school, email, klass):
 
 
 @pytest.fixture
+def refused(schools):
+    """`refused("constraint_name", lambda: ...)`: the database refuses it by that name."""
+
+    def check(constraint, make):
+        with pytest.raises(IntegrityError) as raised, school_scope(schools[0].pk):
+            make()
+        assert raised.value.__cause__.diag.constraint_name == constraint
+
+    return check
+
+
+@pytest.fixture
 def without_rules():
-    """For a mark its own rules refuse by now (its days are over)."""
+    """For a row its own rules refuse by now (its days are over)."""
 
     @contextmanager
-    def off():
+    def off(table="dayattendance"):
         def switch(state):
             with owner_role(), connection.cursor() as cursor:
-                cursor.execute(f"ALTER TABLE preschool_dayattendance {state} TRIGGER USER")
+                cursor.execute(f"ALTER TABLE preschool_{table} {state} TRIGGER USER")
 
         switch("DISABLE")
         try:
@@ -118,3 +132,52 @@ def n(schools, setup):
         "co3": co3,
         "guardian": guardian,
     }
+
+
+def guardian_of(school, phone, name, student, **fields):
+    account = make_account(None, phone, name)
+    with school_scope(school.pk):
+        membership = make_membership(school, account)
+        GuardianLink.objects.create(
+            school=school,
+            membership=membership,
+            student=student,
+            relation="other",
+            valid_from=TODAY - 30 * DAY,
+            **fields,
+        )
+    return membership
+
+
+@pytest.fixture
+def family(schools, n):
+    """Beside Bông's mother: the father, an aunt whose link to Bông ended yesterday, and the
+    Guardian of Cún. Everyone in Mầm but Cún is present today, Bông since a week."""
+    a = schools[0]
+    father = guardian_of(a, FATHER, "Bố của Bông", n["bong"])
+    aunt = guardian_of(a, AUNT, "Cô của Bông", n["bong"], valid_to=TODAY - DAY)
+    other = guardian_of(a, OTHER, "Mẹ của Cún", n["cun"])
+    with school_scope(a.pk):
+        for name, on, status in (
+            *(("bong", TODAY - days * DAY, "present") for days in range(8)),
+            ("dau", TODAY, "present"),
+            ("cun", TODAY, "absent_excused"),
+        ):
+            DayAttendance.objects.create(
+                school=a, student=n[name], school_class=n["Mầm"], on=on, status=status, by=n["co1"]
+            )
+    return {**n, "father": father, "aunt": aunt, "other": other}
+
+
+@pytest.fixture
+def ask():
+    """`ask(client, "preschool/classes/7/days/2026-12-24/log/")`: a GET under /api/, or with a
+    `body` a POST (`method="put"`)."""
+
+    def request(client, path, body=None, method="post", host=A):
+        if body is None:
+            return client.get(f"/api/{path}", HTTP_HOST=host)
+        send = getattr(client, method)
+        return send(f"/api/{path}", body, content_type="application/json", HTTP_HOST=host)
+
+    return request

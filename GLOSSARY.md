@@ -70,6 +70,22 @@ _Avoid_: Registration, admission
 One mark per Preschool child per day, taken by a homeroom teacher of the class: present (with the time of arrival, or without), absent with leave, absent without. In place of the attendance of each period.
 _Avoid_: Period attendance (that of the other Levels)
 
+**Daily log**:
+What the homeroom teachers write of one Preschool child's day: meal, sleep, toilet, mood and a word to the Guardians. Written for the whole class, and seen by the Guardians once the class's day is sent; a change after that is a correction, which they are told of.
+_Avoid_: Diary, report, sổ bé ngoan (in English text)
+
+**Sending** (of a day):
+What shows a class's daily logs of one day to the Guardians, once and for good. No Notice goes out.
+_Avoid_: Releasing (of scores or results), publishing (that is an Online test's)
+
+**Health note**:
+What happened to a Preschool child's health on a day, at a time, seen by the Guardians at once. Never edited or deleted: a correction is another one, naming the one it corrects.
+_Avoid_: Incident, medical record
+
+**Medicine request**:
+A Guardian's request that the School give a child one medicine once a day, over at most 14 days, in the Guardian's words. Its words never change: a mistake is withdrawn and sent again. Each giving is recorded with who gave it and when.
+_Avoid_: Prescription, medicine order
+
 ### Assessment
 
 **Carried results**:
