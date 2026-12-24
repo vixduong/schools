@@ -20,6 +20,8 @@ export type SignatureStep = components["schemas"]["SignatureStepEnum"];
 export type ToSign = components["schemas"]["ToSign"];
 export type SignerCredential = components["schemas"]["SignerCredential"];
 export type SigningStatus = components["schemas"]["SigningRequestStatusEnum"];
+export type TransferConsent = components["schemas"]["TransferConsent"];
+export type TransferPackage = components["schemas"]["TransferPackage"];
 
 export const classCardsQuery = (schoolClass: number) =>
   queryOptions({
@@ -100,3 +102,9 @@ export const signerCredentialQuery = (ofSchool: boolean) =>
         "signer credential",
       ),
   });
+
+/** The consents to a transfer in force, oldest first, each with the student's issued cards. */
+export const transferConsentsQuery = queryOptions({
+  queryKey: ["transfer-consents"],
+  queryFn: () => ok(api.GET("/api/setup/transfer-consents/"), "transfer consents"),
+});

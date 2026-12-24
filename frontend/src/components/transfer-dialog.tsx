@@ -185,7 +185,7 @@ export function TransferDialog({
             <Input
               id="document"
               type="file"
-              accept="application/pdf,image/jpeg,image/png"
+              accept="application/pdf,image/jpeg,image/png,application/zip,.zip"
               disabled={busy}
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               aria-invalid={!!fieldError("document") || undefined}
@@ -194,7 +194,7 @@ export function TransferDialog({
               {hasRecord
                 ? `Đang có: ${student.arrival?.document_name}. Chọn tệp mới để thay.`
                 : "Chưa có hồ sơ."}{" "}
-              PDF, JPEG hoặc PNG, tối đa {MAX_DOCUMENT_MB} MB.
+              PDF, ảnh hoặc gói học bạ (ZIP), tối đa {MAX_DOCUMENT_MB} MB.
             </p>
           </Field>
           <fieldset className="grid gap-2">

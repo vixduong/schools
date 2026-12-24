@@ -190,7 +190,7 @@ const CARRIED_FIELD: Record<string, string> = {
   required: "Cần điền.",
   too_long: "Quá dài.",
   too_large: `Tệp quá lớn (tối đa ${MAX_DOCUMENT_MB} MB).`,
-  unsupported_type: "Chỉ nhận PDF, JPEG hoặc PNG.",
+  unsupported_type: "Chỉ nhận PDF, JPEG, PNG hoặc ZIP.",
 };
 const CARRIED_RESULT: Record<string, string> = {
   out_of_range: "Điểm từ 0 đến 10.",

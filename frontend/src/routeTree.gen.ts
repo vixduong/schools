@@ -18,6 +18,7 @@ import { Route as AppNoticesRouteImport } from './routes/_app/notices'
 import { Route as AppSemesterLocksRouteImport } from './routes/_app/semester-locks'
 import { Route as AppSignRouteImport } from './routes/_app/sign'
 import { Route as AppTimetableRouteImport } from './routes/_app/timetable'
+import { Route as AppTransfersRouteImport } from './routes/_app/transfers'
 import { Route as AppGradebookIndexRouteImport } from './routes/_app/gradebook.index'
 import { Route as AppGradebookGradebookIdRouteImport } from './routes/_app/gradebook.$gradebookId'
 import { Route as AppQuestionsIndexRouteImport } from './routes/_app/questions.index'
@@ -77,6 +78,11 @@ const AppSignRoute = AppSignRouteImport.update({
 const AppTimetableRoute = AppTimetableRouteImport.update({
   id: '/timetable',
   path: '/timetable',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTransfersRoute = AppTransfersRouteImport.update({
+  id: '/transfers',
+  path: '/transfers',
   getParentRoute: () => AppRoute,
 } as any)
 const AppGradebookIndexRoute = AppGradebookIndexRouteImport.update({
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/semester-locks': typeof AppSemesterLocksRoute
   '/sign': typeof AppSignRoute
   '/timetable': typeof AppTimetableRoute
+  '/transfers': typeof AppTransfersRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/questions/new': typeof AppQuestionsNewRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByTo {
   '/semester-locks': typeof AppSemesterLocksRoute
   '/sign': typeof AppSignRoute
   '/timetable': typeof AppTimetableRoute
+  '/transfers': typeof AppTransfersRoute
   '/': typeof AppIndexRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/_app/semester-locks': typeof AppSemesterLocksRoute
   '/_app/sign': typeof AppSignRoute
   '/_app/timetable': typeof AppTimetableRoute
+  '/_app/transfers': typeof AppTransfersRoute
   '/_app/': typeof AppIndexRoute
   '/_app/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
   '/_app/questions/$questionId': typeof AppQuestionsQuestionIdRoute
@@ -255,6 +264,7 @@ export interface FileRouteTypes {
     | '/semester-locks'
     | '/sign'
     | '/timetable'
+    | '/transfers'
     | '/gradebook/$gradebookId'
     | '/questions/$questionId'
     | '/questions/new'
@@ -280,6 +290,7 @@ export interface FileRouteTypes {
     | '/semester-locks'
     | '/sign'
     | '/timetable'
+    | '/transfers'
     | '/'
     | '/gradebook/$gradebookId'
     | '/questions/$questionId'
@@ -307,6 +318,7 @@ export interface FileRouteTypes {
     | '/_app/semester-locks'
     | '/_app/sign'
     | '/_app/timetable'
+    | '/_app/transfers'
     | '/_app/'
     | '/_app/gradebook/$gradebookId'
     | '/_app/questions/$questionId'
@@ -395,6 +407,13 @@ declare module '@tanstack/react-router' {
       path: '/timetable'
       fullPath: '/timetable'
       preLoaderRoute: typeof AppTimetableRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/transfers': {
+      id: '/_app/transfers'
+      path: '/transfers'
+      fullPath: '/transfers'
+      preLoaderRoute: typeof AppTransfersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/gradebook/': {
@@ -518,6 +537,7 @@ interface AppRouteChildren {
   AppSemesterLocksRoute: typeof AppSemesterLocksRoute
   AppSignRoute: typeof AppSignRoute
   AppTimetableRoute: typeof AppTimetableRoute
+  AppTransfersRoute: typeof AppTransfersRoute
   AppIndexRoute: typeof AppIndexRoute
   AppGradebookGradebookIdRoute: typeof AppGradebookGradebookIdRoute
   AppQuestionsQuestionIdRoute: typeof AppQuestionsQuestionIdRoute
@@ -543,6 +563,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSemesterLocksRoute: AppSemesterLocksRoute,
   AppSignRoute: AppSignRoute,
   AppTimetableRoute: AppTimetableRoute,
+  AppTransfersRoute: AppTransfersRoute,
   AppIndexRoute: AppIndexRoute,
   AppGradebookGradebookIdRoute: AppGradebookGradebookIdRoute,
   AppQuestionsQuestionIdRoute: AppQuestionsQuestionIdRoute,

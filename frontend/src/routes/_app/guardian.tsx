@@ -20,6 +20,7 @@ import { LeaveBlock } from "@/components/leave-block";
 import { PageHead } from "@/components/page-head";
 import { Download } from "@/components/report-card-files";
 import { Group, Value } from "@/components/result-parts";
+import { TransferBlock } from "@/components/transfer-block";
 import { NativeSelect } from "@/components/ui/native-select";
 import { STATUSES, viDate } from "@/lib/attendance";
 import { conductLabel, labelOf } from "@/lib/conduct";
@@ -110,6 +111,8 @@ function Screen() {
               <ReportCards key={`cards-${child.id}`} child={child} />
               <Leave child={child} />
               <Notices />
+              {/* Last: a family needs it once, if ever. */}
+              <TransferBlock key={`transfer-${child.id}`} child={child} />
             </div>
           </div>
         </>

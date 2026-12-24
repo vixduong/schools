@@ -8,6 +8,7 @@ export type ChildPeriod = components["schemas"]["ChildPeriod"];
 export type ChildGradebook = components["schemas"]["ChildGradebook"];
 export type ChildResults = components["schemas"]["ChildResults"];
 export type ChildAverage = components["schemas"]["ChildAverage"];
+export type ChildTransferConsent = components["schemas"]["ChildTransferConsent"];
 export type ChildReportCard = components["schemas"]["ChildReportCard"];
 
 /** Every portal key starts here, so one invalidation refreshes them all. */
@@ -49,6 +50,17 @@ export const childResultsQuery = (id: number, term?: number) =>
           params: { path: { id }, query: { term } },
         }),
         "child results",
+      ),
+  });
+
+/** The consents to hand the child's report cards to another School, newest first. */
+export const childTransferConsentsQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "transfer-consents", id],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/transfer-consents/", { params: { path: { id } } }),
+        "child transfer consents",
       ),
   });
 

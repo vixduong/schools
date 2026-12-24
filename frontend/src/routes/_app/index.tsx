@@ -11,6 +11,7 @@ import { LeaveTickets } from "@/components/leave-inbox";
 import { PageHead } from "@/components/page-head";
 import { SignTicket } from "@/components/sign-ticket";
 import { TeacherBoard } from "@/components/teacher-board";
+import { TransferTicket } from "@/components/transfer-ticket";
 import { Button } from "@/components/ui/button";
 import { resultLabel } from "@/lib/attendance";
 import { reach } from "@/lib/capabilities";
@@ -89,7 +90,8 @@ function Screen() {
   const decidesLeave = !!me.data && reach(me.data, "leave_request.approve") === "write";
   const entersScores = !!me.data && reach(me.data, "scores.enter") === "write";
   const reviewsGradebooks = !!me.data && reach(me.data, "gradebook.review") !== undefined;
-  const hasInbox = decidesLeave || entersScores || reviewsGradebooks;
+  const packsTransfers = !!me.data && reach(me.data, "transfer_package.issue") === "write";
+  const hasInbox = decidesLeave || entersScores || reviewsGradebooks || packsTransfers;
   const homerooms = me.data?.role_assignments.filter((r) => r.role === "homeroom_teacher") ?? [];
   return (
     <section>
@@ -181,6 +183,7 @@ function Screen() {
             {entersScores && <ReturnedTickets />}
             {reviewsGradebooks && <ReviewTickets />}
             {signsCards(me.data) && <SignTicket />}
+            {packsTransfers && <TransferTicket />}
           </aside>
         )}
         {entersScores && <TeacherBoard />}

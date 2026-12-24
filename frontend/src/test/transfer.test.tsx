@@ -151,6 +151,12 @@ test("the homeroom teacher records the document and the results: the file first,
   fireEvent.change(within(dialog).getByLabelText("Trường cũ"), {
     target: { value: "THCS Lê Lợi" },
   });
+  // The previous School's package is a document too.
+  expect(dialog).toHaveTextContent("PDF, ảnh hoặc gói học bạ (ZIP)");
+  expect(within(dialog).getByLabelText("Hồ sơ chuyển")).toHaveAttribute(
+    "accept",
+    expect.stringContaining(".zip"),
+  );
   const file = pdf("%PDF-1.7");
   fireEvent.change(within(dialog).getByLabelText("Hồ sơ chuyển"), { target: { files: [file] } });
   fireEvent.change(within(dialog).getByLabelText("TX1"), { target: { value: "8" } });
@@ -263,7 +269,7 @@ test("a first record needs the document, and a refused file or score is worded o
   const file = pdf("hello");
   fireEvent.change(within(dialog).getByLabelText("Hồ sơ chuyển"), { target: { files: [file] } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
-  expect(await within(dialog).findByText("Chỉ nhận PDF, JPEG hoặc PNG.")).toBeInTheDocument();
+  expect(await within(dialog).findByText("Chỉ nhận PDF, JPEG, PNG hoặc ZIP.")).toBeInTheDocument();
   // A score that is not a number is refused before anything is sent for it.
   fireEvent.change(within(dialog).getByLabelText("TX1"), { target: { value: "abc" } });
   expect(sent).toHaveLength(1);

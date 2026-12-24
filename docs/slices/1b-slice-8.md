@@ -58,3 +58,12 @@ A card for a year still running (a student who leaves mid-year has no card for i
 - **A second consent for the same School** is refused before the insert, in the constraint's words: Postgres would log the refused statement, School's name included. Two at the same moment still meet the constraint.
 - **A package whose request fails at its commit** leaves its ZIP in storage with no row naming it: the request's transaction ends outside the view, so nothing can look and clean up as slice 7's task does. A failure before that removes the file, or logs the type of the error where it may stay.
 - **Who opens the ZIP at School B**: the transfer document goes to everyone who reads the gradebook, subject teachers included, so there the XML with the signers' certificates reaches more people than at School A, where only who makes and revokes cards downloads it. Unchanged here, as the plan reuses the document as it is; to decide before real packages are handed over.
+
+## Deviations (Part B)
+
+- **The box names the School.** It is ticked for the School typed at that moment; another name takes the tick away, so nobody agrees to a School they have not read.
+- **The block is last on `/guardian`** and shown for a child the member may consent for (`transfer_consent.give` in `/me`): not to a student under 18, nor once access after leaving has ended. It stands also for a child without an issued card, as the consent covers cards issued later.
+- **Rút lại** asks nothing first: agreeing again undoes it.
+- **A consent that is not withdrawn but does not count today** says so and still offers Rút lại, which frees its School's name.
+- **Tạo gói** is offered once for each consent and card; after that the row offers Tải gói only, though the API packs again.
+- **`/transfers` has no link in the header**: the ticket on the home page opens it, and stays while a consent is in force, also when every card has its package.
