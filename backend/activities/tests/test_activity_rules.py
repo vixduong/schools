@@ -891,6 +891,22 @@ def test_a_consent_beside_a_deactivation_does_not_deadlock(
     assert states(activity) == {"An": "accepted"}
 
 
+def test_a_consent_beside_a_student_invitation_does_not_deadlock(
+    p, make_activity, ask, raw_consent, race, states
+):
+    """An invitation takes the student, then the Membership of whoever redeems it: a Guardian too,
+    who is refused only after that."""
+    activity = make_activity(consent=True)
+    [an] = ask(activity, "an", status="awaiting_consent")
+    race(
+        "SELECT 1 FROM schools_student WHERE id = %s FOR UPDATE",
+        [p["an"].pk],
+        lambda: raw_consent(an),
+        then=("SELECT 1 FROM accounts_membership WHERE id = %s FOR UPDATE", [p["g"].pk]),
+    )
+    assert states(activity) == {"An": "accepted"}
+
+
 def test_a_registration_beside_a_student_import_does_not_deadlock(
     p, make_activity, raw_ask, race, states
 ):
