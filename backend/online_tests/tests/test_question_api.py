@@ -718,8 +718,36 @@ def test_the_list_gives_no_answer_or_solution(made, call):
     assert "BIMAT" not in response.content.decode()
 
 
-# The only ones that carry an answer: given to staff, or taken from them.
+# The only ones that carry an answer, a mark or a result: given to staff, or taken from them.
 STAFF_ONLY = {
+    "ItemMarkSerializer",
+    "KeyedItemSerializer",
+    "PaperItemSerializer",
+    "PaperSerializer",
+    "GiveMarkSerializer",
+    "GiveMarksSerializer",
+    "MarkRefusedSerializer",
+    "MarksRefusedSerializer",
+    "HideNamesSerializer",
+    "MarkingQuerySerializer",
+    "MarkingAnswerSerializer",
+    "MarkingSerializer",
+    "CorrectKeySerializer",
+    "KeyCorrectedSerializer",
+    "KeyRefusedSerializer",
+    "ReleaseSerializer",
+    "ReleaseTestRefusedSerializer",
+    "ReleasedSerializer",
+    "PushQuerySerializer",
+    "PushLineSerializer",
+    "PushPreviewSerializer",
+    "SeenCellSerializer",
+    "PushSerializer",
+    "PushRefusedSerializer",
+    "PushedSerializer",
+    "SatSerializer",
+    "StudentGradingSerializer",
+    "ClassGradingSerializer",
     "QuestionSerializer",
     "AnswerSerializer",
     "VersionInputSerializer",
@@ -834,6 +862,7 @@ OPEN = {
         "state",
         "attempts_used",
         "submitted_at",
+        "grading",
     },
     "ClassAttemptsSerializer": {
         "school_class",
@@ -841,6 +870,7 @@ OPEN = {
         "opens_at",
         "closes_at",
         "students",
+        "grading",
     },
     "MyTestSerializer": {
         "id",
@@ -855,6 +885,7 @@ OPEN = {
         "closes_at",
         "state",
         "running",
+        "released",
     },
     "TakeItemSerializer": {"id", "kind", "content", "options", "points", "given", "seq"},
     "TakeSerializer": {
@@ -872,18 +903,43 @@ OPEN = {
         "items",
     },
     "SaveAnswersSerializer": {"answers"},
-    "SavedAnswerSerializer": {"item", "seq", "taken"},
+    "SavedAnswerSerializer": {"item", "seq", "taken", "newer_elsewhere", "given"},
     "SavedSerializer": {"status", "deadline", "now", "answers"},
     "HandInSerializer": {"unanswered_ok"},
     "TakeRefusedSerializer": {"answers", "unanswered", "constraint"},
 }
 # What a student sends: their own answer, never given back under this name.
-SENT = {"SaveAnswerSerializer": {"item", "answer", "seq"}}
+SENT = {"SaveAnswerSerializer": {"item", "answer", "seq", "base"}}
+# Only of a released result (test_release_api.py); an item's last five null without the answers.
+RELEASED = {
+    "MyResultSerializer": {
+        "id",
+        "title",
+        "subject_name",
+        "number",
+        "submitted_at",
+        "result",
+        "show_answers",
+        "items",
+    },
+    "MyResultItemSerializer": {
+        "kind",
+        "points",
+        "earned",
+        "comment",
+        "content",
+        "options",
+        "given",
+        "key",
+        "solution",
+    },
+    "ChildTestResultSerializer": {"title", "date", "result"},
+}
 
 
 def test_no_serializer_a_student_may_be_given_carries_an_answer():
     """A new field, or a new serializer, is written down here first: an answer or a solution goes
-    into `QuestionSerializer` alone."""
+    into `QuestionSerializer`, the marking and a released result alone."""
     found = {
         name: set(cls().fields)
         for module in (serializers, content_serializers)
@@ -892,6 +948,10 @@ def test_no_serializer_a_student_may_be_given_carries_an_answer():
         and issubclass(cls, drf.Serializer)
         and cls.__module__ == module.__name__
     }
-    assert {n: f for n, f in found.items() if n not in STAFF_ONLY} == {**OPEN, **SENT}
+    assert {n: f for n, f in found.items() if n not in STAFF_ONLY} == {
+        **OPEN,
+        **SENT,
+        **RELEASED,
+    }
     assert STAFF_ONLY <= found.keys()
     assert not any({"answer", "solution", "search_text"} & fields for fields in OPEN.values())

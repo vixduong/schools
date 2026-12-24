@@ -766,14 +766,23 @@ class GradebookCellsView(GradebookMixin, GenericAPIView):
         gradebook = self.get_gradebook()
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
-        given = body.validated_data["cells"]
+        errors, saved = self.save(request, gradebook, body.validated_data["cells"])
+        if errors:
+            return Response({"cells": errors}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"cells": saved})
+
+    @classmethod
+    def save(cls, request, gradebook, given):
+        """The one way a score is written, as the signed-in teacher: also by the push of an online
+        test's results. (what is wrong with a cell, the saved cells): one of them is empty. Who may
+        (`scores.enter`) is the caller's to check."""
         # A gradebook never gains or loses a column, so they are read before the lock.
         columns = dict(gradebook.gradebookcolumn_set.values_list("pk", "kind"))
         if any(cell["column"] not in columns for cell in given):
             raise ValidationError({"request": ["unknown_column"]})
         with database_rules():
             # everything below reads what the last saver committed
-            today, clock = self.lock(gradebook)
+            today, clock = cls.lock(gradebook)
             _, in_class = roster(gradebook, today)
             current = {
                 (entry.column_id, entry.student_id): entry
@@ -796,9 +805,7 @@ class GradebookCellsView(GradebookMixin, GenericAPIView):
                             "current": describe(now) if code == "conflict" and now else None,
                         }
                     )
-            if errors:
-                return Response({"cells": errors}, status=status.HTTP_400_BAD_REQUEST)
-            return Response({"cells": self.append(request, checked, clock)})
+            return errors, [] if errors else cls.append(request, checked, clock)
 
     @staticmethod
     def append(request, checked, clock):

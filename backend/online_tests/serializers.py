@@ -1,10 +1,14 @@
+import datetime
 from decimal import Decimal
 
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from content.schema import MAX_ID, image_ids
 from content.serializers import DocumentField
+from grades.models import GradebookColumn
+from grades.serializers import SaveRefusedSerializer
 from schools.models import Subject, Term
 
 from .models import Attempt, OnlineTest, QuestionVersion
@@ -339,6 +343,261 @@ class OnlineTestQuerySerializer(serializers.Serializer):
         return {**super().get_fields(), "class": serializers.IntegerField(required=False)}
 
 
+# --- marking, release and the gradebook -----------------------------------------------------------
+# For who marks the class. A result has one decimal; points come as they are kept, with four.
+
+RESULT = {"max_digits": 3, "decimal_places": 1, "coerce_to_string": False}
+PUSH_OUTCOMES = ["write", "same", "differs", "no_result", "not_in_class"]
+
+
+class ItemMarkSerializer(serializers.Serializer):
+    id = serializers.IntegerField()  # `expected` of the next one
+    points = serializers.DecimalField(max_digits=7, decimal_places=4)
+    comment = serializers.CharField()
+    by_name = serializers.SerializerMethodField(help_text="Null: the app")
+    at = serializers.DateTimeField()
+
+    def get_by_name(self, mark) -> str | None:
+        return mark.by and mark.by.account.display_name
+
+
+class KeyedItemSerializer(serializers.Serializer):
+    """A question of a test beside its key: `answer` is the one in force, `correction` the id of the
+    correction that gave it (`expected` of the next one; null: the question's own key)."""
+
+    id = serializers.IntegerField()
+    kind = serializers.ChoiceField(
+        source="question_version.kind", choices=QuestionVersion.Kind.choices
+    )
+    content = DocumentField(source="question_version.content")
+    options = OptionSerializer(source="question_version.options", many=True)
+    points = serializers.DecimalField(max_digits=5, decimal_places=2)
+    answer = AnswerField()
+    correction = serializers.IntegerField(allow_null=True)
+    solution = DocumentField(source="question_version.solution", allow_null=True)
+
+
+@extend_schema_field(
+    {
+        "oneOf": [
+            {"type": "string"},
+            {"type": "object", "additionalProperties": {"type": "boolean"}},
+        ],
+        "nullable": True,
+    }
+)
+class GivenField(serializers.JSONField):
+    """A student's answer by the question's kind: an option's id; true or false by statement id; a
+    text. Null: none, or taken back."""
+
+
+class PaperItemSerializer(KeyedItemSerializer):
+    given = GivenField(allow_null=True)
+    mark = ItemMarkSerializer(allow_null=True)  # null: a written answer waits for one
+
+
+class PaperSerializer(serializers.Serializer):
+    """A finished attempt for its teacher. The student is null in the reply to a mark given with
+    `hide_names`."""
+
+    id = serializers.IntegerField()
+    student = serializers.IntegerField(source="student_id", allow_null=True)
+    student_name = serializers.CharField(source="student.full_name", allow_null=True)
+    number = serializers.IntegerField()
+    submitted_at = serializers.DateTimeField()
+    result = serializers.DecimalField(**RESULT, allow_null=True)  # null: a question has no mark
+    unmarked = serializers.IntegerField()  # how many have none
+    items = PaperItemSerializer(many=True)
+
+
+class GiveMarkSerializer(serializers.Serializer):
+    item = serializers.IntegerField(**ROW_ID)
+    points = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal(0))
+    comment = serializers.CharField(max_length=1000, allow_blank=True)  # the student reads it
+    expected = serializers.IntegerField(allow_null=True)  # the mark that was seen
+
+
+class GiveMarksSerializer(serializers.Serializer):
+    """`PUT tests/{id}/attempts/{attempt}/marks/`."""
+
+    marks = GiveMarkSerializer(many=True)
+
+
+class MarkRefusedSerializer(serializers.Serializer):
+    """`comment_required`: a mark of the app is changed with the reason."""
+
+    item = serializers.IntegerField()
+    code = serializers.ChoiceField(
+        choices=["changed_meanwhile", "too_many_points", "comment_required"]
+    )
+    current = ItemMarkSerializer(allow_null=True)
+
+
+class MarksRefusedSerializer(serializers.Serializer):
+    """The 400 of a marking: each mark that is refused (none is saved); or `item_not_found`,
+    `duplicate`, or a field's own errors, as DRF gives them."""
+
+    marks = MarkRefusedSerializer(many=True)
+
+
+class HideNamesSerializer(serializers.Serializer):
+    hide_names = serializers.BooleanField(required=False, default=False)
+
+
+class MarkingQuerySerializer(HideNamesSerializer):
+    item = serializers.IntegerField(**ROW_ID)
+    school_class = serializers.IntegerField(**ROW_ID)
+
+
+class MarkingAnswerSerializer(serializers.Serializer):
+    attempt = serializers.IntegerField()
+    student = serializers.IntegerField(allow_null=True)  # null with the name, when hidden
+    student_name = serializers.CharField(allow_null=True)
+    number = serializers.IntegerField()  # of the attempt
+    given = GivenField(allow_null=True)
+    mark = ItemMarkSerializer(allow_null=True)
+
+
+class MarkingSerializer(serializers.Serializer):
+    """`GET tests/{id}/marking/`: a written question and what each attempt of the class answered."""
+
+    item = KeyedItemSerializer()
+    answers = MarkingAnswerSerializer(many=True)
+
+
+class CorrectKeySerializer(serializers.Serializer):
+    """`POST items/{id}/correct-key/`: the key in the shape of the question's kind, by the options'
+    own ids."""
+
+    answer = AnswerField()
+    reason = serializers.CharField(max_length=500)
+    expected = serializers.IntegerField(allow_null=True)  # the correction that was seen
+
+
+class KeyCorrectedSerializer(serializers.Serializer):
+    item = serializers.IntegerField()
+    correction = serializers.IntegerField()
+    answer = AnswerField()
+    changed = serializers.IntegerField()  # how many attempts have other points for it now
+    # How many keep a person's mark, were it only a comment, that is not what this key gives.
+    person_differs = serializers.IntegerField()
+
+
+class KeyRefusedSerializer(serializers.Serializer):
+    """`answer` `does_not_fit`, `status` `wrong_state` (not published), `expected`
+    `changed_meanwhile`, or `reason`'s own error."""
+
+    answer = serializers.ListField(child=serializers.CharField(), required=False)
+    status = serializers.ListField(child=serializers.CharField(), required=False)
+    expected = serializers.ListField(child=serializers.CharField(), required=False)
+    reason = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class ReleaseSerializer(serializers.Serializer):
+    """`POST tests/{id}/classes/{class}/release/`: also the questions, the key and the solutions?"""
+
+    show_answers = serializers.BooleanField(required=False, default=False)
+
+
+class ReleaseTestRefusedSerializer(serializers.Serializer):
+    """`onlinetestrelease_window_open`, `onlinetestrelease_attempt_running`,
+    `onlinetestrelease_unmarked`, or `onlinetestrelease_not_released` (nothing to withdraw)."""
+
+    constraint = serializers.ListField(child=serializers.CharField())
+
+
+class PushQuerySerializer(serializers.Serializer):
+    column = serializers.IntegerField(**ROW_ID)
+
+
+class PushLineSerializer(serializers.Serializer):
+    """A student's result and cell, and what a push does: `write` it; nothing, for it holds the
+    `same`; nothing unless the student is in `replace`, for it `differs` (a cell that was cleared
+    too, and one that a result `carried` from the previous School fills); nothing, for there is
+    `no_result` to write or the student is `not_in_class`."""
+
+    student = serializers.IntegerField()
+    student_name = serializers.CharField()
+    result = serializers.DecimalField(**RESULT, allow_null=True)
+    entry = serializers.IntegerField(allow_null=True)  # `expected` of the push
+    value = serializers.DecimalField(**RESULT, allow_null=True)
+    carried = serializers.BooleanField()  # `value` is the previous School's, not an entry
+    outcome = serializers.ChoiceField(choices=PUSH_OUTCOMES)
+
+
+class PushPreviewSerializer(serializers.Serializer):
+    """`GET tests/{id}/classes/{class}/push/`, and what is left after a push."""
+
+    gradebook = serializers.IntegerField()
+    column = serializers.IntegerField()
+    kind = serializers.ChoiceField(choices=GradebookColumn.Kind.choices)
+    index = serializers.IntegerField()
+    students = PushLineSerializer(many=True)
+
+
+class SeenCellSerializer(serializers.Serializer):
+    """A line of the preview as the page showed it."""
+
+    student = serializers.IntegerField()
+    entry = serializers.IntegerField(allow_null=True)
+    result = serializers.DecimalField(**RESULT, allow_null=True)
+
+
+class PushSerializer(serializers.Serializer):
+    gradebook = serializers.IntegerField(**ROW_ID)
+    column = serializers.IntegerField(**ROW_ID)
+    expected = SeenCellSerializer(many=True)
+    replace = serializers.ListField(child=serializers.IntegerField(), required=False, default=list)
+
+
+class PushRefusedSerializer(SaveRefusedSerializer):
+    """The 400 of a save of the gradebook, nothing written; or `column` `does_not_fit` or
+    `nothing_to_push`; or `status` `not_released`."""
+
+    column = serializers.ListField(child=serializers.CharField(), required=False)
+    status = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class SatSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    number = serializers.IntegerField()
+    submitted_at = serializers.DateTimeField()
+    result = serializers.DecimalField(**RESULT, allow_null=True)
+    unmarked = serializers.IntegerField()
+
+
+class StudentGradingSerializer(serializers.Serializer):
+    """`result` of the attempt that counts; null while there is none, or one that waits for a mark
+    could still be better. `unmarked` counts the questions of all their attempts."""
+
+    result = serializers.DecimalField(**RESULT, allow_null=True)
+    unmarked = serializers.IntegerField()
+    attempts = SatSerializer(many=True)
+
+
+class ReleasedSerializer(serializers.Serializer):
+    at = serializers.DateTimeField()
+    by_name = serializers.CharField()
+    show_answers = serializers.BooleanField()
+    changed_after = serializers.BooleanField()  # a mark or a key, since
+
+
+class PushedSerializer(serializers.Serializer):
+    """The latest push into a column; `changed`: the students whose result is another one now."""
+
+    column = serializers.IntegerField()
+    kind = serializers.ChoiceField(choices=GradebookColumn.Kind.choices)
+    index = serializers.IntegerField()
+    at = serializers.DateTimeField()
+    by_name = serializers.CharField()
+    changed = serializers.ListField(child=serializers.IntegerField())
+
+
+class ClassGradingSerializer(serializers.Serializer):
+    release = ReleasedSerializer(allow_null=True)
+    pushes = PushedSerializer(many=True)
+
+
 STUDENT_ATTEMPT_STATES = ["not_started", *Attempt.Status.values]
 
 
@@ -350,10 +609,14 @@ class StudentAttemptsSerializer(serializers.Serializer):
     state = serializers.ChoiceField(choices=STUDENT_ATTEMPT_STATES)
     attempts_used = serializers.IntegerField()
     submitted_at = serializers.DateTimeField(allow_null=True)
+    grading = StudentGradingSerializer(allow_null=True)
 
 
 class ClassAttemptsSerializer(OnlineTestClassSerializer):
+    """`grading`, here and of each student, is null for who does not mark the class."""
+
     students = StudentAttemptsSerializer(many=True)
+    grading = ClassGradingSerializer(allow_null=True)
 
 
 # --- what a student is given ----------------------------------------------------------------------
@@ -378,20 +641,7 @@ class MyTestSerializer(serializers.Serializer):
     closes_at = serializers.DateTimeField()
     state = serializers.ChoiceField(choices=STUDENT_TEST_STATES)
     running = serializers.IntegerField(allow_null=True)  # the attempt to go on with
-
-
-@extend_schema_field(
-    {
-        "oneOf": [
-            {"type": "string"},
-            {"type": "object", "additionalProperties": {"type": "boolean"}},
-        ],
-        "nullable": True,
-    }
-)
-class GivenField(serializers.JSONField):
-    """A student's answer by the question's kind: an option's id; true or false by statement id; a
-    text. Null: none, or taken back."""
+    released = serializers.BooleanField()  # there is a result to see
 
 
 class TakeItemSerializer(serializers.Serializer):
@@ -429,6 +679,8 @@ class SaveAnswerSerializer(serializers.Serializer):
     answer = GivenField(allow_null=True)
     # Raised by the browser with each change to the question; as far as it counts exactly.
     seq = serializers.IntegerField(min_value=1, max_value=2**53 - 1)
+    # The `seq` of that question's answer the device last had from the server; 0 for none.
+    base = serializers.IntegerField(min_value=0, max_value=2**53 - 1)
 
 
 class SaveAnswersSerializer(serializers.Serializer):
@@ -441,6 +693,8 @@ class SavedAnswerSerializer(serializers.Serializer):
     item = serializers.IntegerField()
     seq = serializers.IntegerField()  # of the answer that counts now, 0 for none
     taken = serializers.BooleanField()  # that is the one that was sent
+    newer_elsewhere = serializers.BooleanField()  # another came first, after the one sent began
+    given = GivenField(allow_null=True)  # that newer one, only then
 
 
 class SavedSerializer(serializers.Serializer):
@@ -464,3 +718,45 @@ class TakeRefusedSerializer(serializers.Serializer):
     answers = serializers.JSONField(required=False)
     unanswered = serializers.ListField(child=serializers.IntegerField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+# --- a released result ----------------------------------------------------------------------------
+
+
+class MyResultItemSerializer(serializers.Serializer):
+    """The last five are null unless the teacher shows the answers. `key` as `AnswerSerializer`."""
+
+    kind = serializers.ChoiceField(choices=QuestionVersion.Kind.choices)
+    points = serializers.DecimalField(max_digits=5, decimal_places=2)
+    earned = serializers.DecimalField(max_digits=7, decimal_places=4)
+    comment = serializers.CharField()
+    content = DocumentField(allow_null=True)
+    options = OptionSerializer(many=True, allow_null=True)
+    given = GivenField(allow_null=True)
+    key = AnswerField(allow_null=True)
+    solution = DocumentField(allow_null=True)
+
+
+class MyResultSerializer(serializers.Serializer):
+    """`GET my-tests/{id}/result/`: the student's attempt that counts, its questions in the order
+    they saw."""
+
+    id = serializers.IntegerField()  # of the test
+    title = serializers.CharField()
+    subject_name = serializers.CharField()
+    number = serializers.IntegerField()  # of the attempt
+    submitted_at = serializers.DateTimeField()
+    result = serializers.DecimalField(**RESULT)
+    show_answers = serializers.BooleanField()
+    items = MyResultItemSerializer(many=True)
+
+
+class ChildTestResultSerializer(serializers.Serializer):
+    """All a Guardian sees of a test. `date`: the day the attempt that counts was handed in."""
+
+    title = serializers.CharField(source="test.title")
+    date = serializers.SerializerMethodField()
+    result = serializers.DecimalField(source="sitting.result", **RESULT)
+
+    def get_date(self, row) -> datetime.date:
+        return timezone.localdate(row.sitting.attempt.submitted_at)

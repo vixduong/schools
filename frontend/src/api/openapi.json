@@ -788,6 +788,99 @@
                 }
             }
         },
+        "/api/online-tests/items/{id}/correct-key/": {
+            "get": {
+                "operationId": "online_tests_items_correct_key_list",
+                "description": "Another key for a question of a published test, by its author: every attempt that has ended\nis marked again, but not over a person's mark. `expected` is the correction that was seen.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ClassAttempts"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "online_tests_items_correct_key_create",
+                "description": "Another key for a question of a published test, by its author: every attempt that has ended\nis marked again, but not over a person's mark. `expected` is the correction that was seen.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CorrectKey"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/KeyCorrected"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/KeyRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/online-tests/my-attempts/{id}/": {
             "get": {
                 "operationId": "online_tests_my_attempts_retrieve",
@@ -827,7 +920,7 @@
         "/api/online-tests/my-attempts/{id}/answers/": {
             "put": {
                 "operationId": "online_tests_my_attempts_answers_update",
-                "description": "Save answers, all or none, and hear which one counts for each question. One that comes late\nor twice is no error: what is not `taken` was overtaken by another, or came after the end.",
+                "description": "Save answers and hear which one counts for each question. Each says which answer the device\nhad from the server (`base`): where another device has saved a newer one since, what was sent is\nnot taken and the newer one is told (`newer_elsewhere`); the others are. The same answer with\nthe same `seq` again, for its reply was lost, is `taken`. What came after the end is not, and is\nno error either. `base` is this view's rule: a trigger could not check the device's word.",
                 "parameters": [
                     {
                         "in": "path",
@@ -967,7 +1060,7 @@
         "/api/online-tests/my-tests/{id}/attempts/": {
             "post": {
                 "operationId": "online_tests_my_tests_attempts_create",
-                "description": "Start an attempt (201), or go on with the one that is running (200): a double press starts\none.",
+                "description": "Start an attempt (201), or go on with the one that is running (200): a double press starts\none. A refusal is answered, not raised: that would undo the ending of an overdue attempt.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1012,6 +1105,42 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/TakeRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/my-tests/{id}/result/": {
+            "get": {
+                "operationId": "online_tests_my_tests_result_retrieve",
+                "description": "The student's released result: the attempt that counts, question by question. What was asked\nand answered, the key and the solutions only if the teacher shows them (docs/phase-3.md Q9).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyResult"
                                 }
                             }
                         },
@@ -1697,7 +1826,7 @@
         "/api/online-tests/tests/{id}/attempts/": {
             "get": {
                 "operationId": "online_tests_tests_attempts_list",
-                "description": "Who sits the test: per class, its students of today and whoever sat it there and has left.\nNothing of what they answered.",
+                "description": "Who sits the test: per class, its students of today and whoever sat it there and has left,\nwith their attempts in whichever class. `grading`, for who marks the class (else null): the\nresults, what waits for a mark, the release and the pushes into the gradebook.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1725,6 +1854,167 @@
                                     "items": {
                                         "$ref": "#/components/schemas/ClassAttempts"
                                     }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/attempts/{attempt}/": {
+            "get": {
+                "operationId": "online_tests_tests_attempts_retrieve",
+                "description": "A finished attempt for its teacher: the answers beside the key, and the marks.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "attempt",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Paper"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/attempts/{attempt}/marks/": {
+            "get": {
+                "operationId": "online_tests_tests_attempts_marks_list",
+                "description": "Mark questions of an attempt, all or none: a new mark for each that differs from the one that\ncounts. `expected` is the id of the mark the teacher saw (null: none). `hide_names` for who\nmarks a question across the class without them: the reply has none either.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "attempt",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ClassAttempts"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "online_tests_tests_attempts_marks_update",
+                "description": "Mark questions of an attempt, all or none: a new mark for each that differs from the one that\ncounts. `expected` is the id of the mark the teacher saw (null: none). `hide_names` for who\nmarks a question across the class without them: the reply has none either.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "attempt",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "hide_names",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GiveMarks"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Paper"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MarksRefused"
                                 }
                             }
                         },
@@ -1781,6 +2071,340 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/classes/{school_class}/push/": {
+            "get": {
+                "operationId": "online_tests_tests_classes_push_retrieve",
+                "description": "A class's released results and a column of its gradebook. GET: what a push would do to each\nstudent's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry\nof each cell and the result as the page showed them, and any other refuses it all (`cells`, as a\nsave); a cell that holds something else, or that a result carried from the previous School\nfills, is written only when its student is in `replace`.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "column",
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 9223372036854775807,
+                            "minimum": 1,
+                            "format": "int64"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PushPreview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PushRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "online_tests_tests_classes_push_create",
+                "description": "A class's released results and a column of its gradebook. GET: what a push would do to each\nstudent's cell. POST: do it, through the save of the gradebook itself: `expected` is the entry\nof each cell and the result as the page showed them, and any other refuses it all (`cells`, as a\nsave); a cell that holds something else, or that a result carried from the previous School\nfills, is written only when its student is in `replace`.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Push"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PushPreview"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PushRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/classes/{school_class}/release/": {
+            "get": {
+                "operationId": "online_tests_tests_classes_release_list",
+                "description": "Show a class its results, with the answers or without; again to change that. The database\nsays when (`onlinetestrelease_rules`).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ClassAttempts"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "online_tests_tests_classes_release_create",
+                "description": "Show a class its results, with the answers or without; again to change that. The database\nsays when (`onlinetestrelease_rules`).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Release"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClassAttempts"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReleaseTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/classes/{school_class}/withdraw-release/": {
+            "get": {
+                "operationId": "online_tests_tests_classes_withdraw_release_list",
+                "description": "Hide a class's results again. What went into the gradebook stays there.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ClassAttempts"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "online_tests_tests_classes_withdraw_release_create",
+                "description": "Hide a class's results again. What went into the gradebook stays there.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClassAttempts"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReleaseTestRefused"
                                 }
                             }
                         },
@@ -1929,6 +2553,72 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/marking/": {
+            "get": {
+                "operationId": "online_tests_tests_marking_retrieve",
+                "description": "One written question across a class, with the names or without (then in no order of them).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "hide_names",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "item",
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 9223372036854775807,
+                            "minimum": 1,
+                            "format": "int64"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 9223372036854775807,
+                            "minimum": 1,
+                            "format": "int64"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Marking"
                                 }
                             }
                         },
@@ -2659,6 +3349,45 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ChildScores"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/test-results/": {
+            "get": {
+                "operationId": "portal_children_test_results_list",
+                "description": "The latest first. A child outside the member's reach is a 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildTestResult"
+                                    }
                                 }
                             }
                         },
@@ -12923,6 +13652,33 @@
                     "name"
                 ]
             },
+            "ChildTestResult": {
+                "type": "object",
+                "description": "All a Guardian sees of a test. `date`: the day the attempt that counts was handed in.",
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true
+                    },
+                    "result": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true
+                    }
+                },
+                "required": [
+                    "date",
+                    "result",
+                    "title"
+                ]
+            },
             "ChildTrait": {
                 "type": "object",
                 "properties": {
@@ -13238,6 +13994,7 @@
             },
             "ClassAttempts": {
                 "type": "object",
+                "description": "`grading`, here and of each student, is null for who does not mark the class.",
                 "properties": {
                     "school_class": {
                         "type": "integer"
@@ -13258,10 +14015,19 @@
                         "items": {
                             "$ref": "#/components/schemas/StudentAttempts"
                         }
+                    },
+                    "grading": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ClassGrading"
+                            }
+                        ],
+                        "nullable": true
                     }
                 },
                 "required": [
                     "closes_at",
+                    "grading",
                     "opens_at",
                     "school_class",
                     "school_class_name",
@@ -13296,6 +14062,29 @@
                     "cards",
                     "class_name",
                     "locked"
+                ]
+            },
+            "ClassGrading": {
+                "type": "object",
+                "properties": {
+                    "release": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Released"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "pushes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Pushed"
+                        }
+                    }
+                },
+                "required": [
+                    "pushes",
+                    "release"
                 ]
             },
             "ClassResults": {
@@ -13929,6 +14718,28 @@
                 "required": [
                     "grade_number",
                     "subject"
+                ]
+            },
+            "CorrectKey": {
+                "type": "object",
+                "description": "`POST items/{id}/correct-key/`: the key in the shape of the question's kind, by the options'\nown ids.",
+                "properties": {
+                    "answer": {
+                        "$ref": "#/components/schemas/Answer"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "expected": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "answer",
+                    "expected",
+                    "reason"
                 ]
             },
             "CurrentCredential": {
@@ -14773,6 +15584,51 @@
                 "type": "string",
                 "description": "* `male` - Male\n* `female` - Female"
             },
+            "GiveMark": {
+                "type": "object",
+                "properties": {
+                    "item": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64"
+                    },
+                    "points": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,2})?$"
+                    },
+                    "comment": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "expected": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "comment",
+                    "expected",
+                    "item",
+                    "points"
+                ]
+            },
+            "GiveMarks": {
+                "type": "object",
+                "description": "`PUT tests/{id}/attempts/{attempt}/marks/`.",
+                "properties": {
+                    "marks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/GiveMark"
+                        }
+                    }
+                },
+                "required": [
+                    "marks"
+                ]
+            },
             "GivenAsEnum": {
                 "enum": [
                     "guardian",
@@ -15386,6 +16242,145 @@
                 ],
                 "type": "string",
                 "description": "* `pending` - pending\n* `accepted` - accepted\n* `revoked` - revoked\n* `expired` - expired"
+            },
+            "ItemMark": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "points": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,4})?$"
+                    },
+                    "comment": {
+                        "type": "string"
+                    },
+                    "by_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "Null: the app"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "at",
+                    "by_name",
+                    "comment",
+                    "id",
+                    "points"
+                ]
+            },
+            "KeyCorrected": {
+                "type": "object",
+                "properties": {
+                    "item": {
+                        "type": "integer"
+                    },
+                    "correction": {
+                        "type": "integer"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/Answer"
+                    },
+                    "changed": {
+                        "type": "integer"
+                    },
+                    "person_differs": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "answer",
+                    "changed",
+                    "correction",
+                    "item",
+                    "person_differs"
+                ]
+            },
+            "KeyRefused": {
+                "type": "object",
+                "description": "`answer` `does_not_fit`, `status` `wrong_state` (not published), `expected`\n`changed_meanwhile`, or `reason`'s own error.",
+                "properties": {
+                    "answer": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "expected": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "reason": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "KeyedItem": {
+                "type": "object",
+                "description": "A question of a test beside its key: `answer` is the one in force, `correction` the id of the\ncorrection that gave it (`expected` of the next one; null: the question's own key).",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/QuestionKindEnum"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Option"
+                        }
+                    },
+                    "points": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,2})?$"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/Answer"
+                    },
+                    "correction": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "solution": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "answer",
+                    "content",
+                    "correction",
+                    "id",
+                    "kind",
+                    "options",
+                    "points",
+                    "solution"
+                ]
             },
             "Lead": {
                 "type": "object",
@@ -16016,6 +17011,123 @@
                     "student"
                 ]
             },
+            "MarkRefused": {
+                "type": "object",
+                "description": "`comment_required`: a mark of the app is changed with the reason.",
+                "properties": {
+                    "item": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/MarkRefusedCodeEnum"
+                    },
+                    "current": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ItemMark"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "code",
+                    "current",
+                    "item"
+                ]
+            },
+            "MarkRefusedCodeEnum": {
+                "enum": [
+                    "changed_meanwhile",
+                    "too_many_points",
+                    "comment_required"
+                ],
+                "type": "string",
+                "description": "* `changed_meanwhile` - changed_meanwhile\n* `too_many_points` - too_many_points\n* `comment_required` - comment_required"
+            },
+            "Marking": {
+                "type": "object",
+                "description": "`GET tests/{id}/marking/`: a written question and what each attempt of the class answered.",
+                "properties": {
+                    "item": {
+                        "$ref": "#/components/schemas/KeyedItem"
+                    },
+                    "answers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MarkingAnswer"
+                        }
+                    }
+                },
+                "required": [
+                    "answers",
+                    "item"
+                ]
+            },
+            "MarkingAnswer": {
+                "type": "object",
+                "properties": {
+                    "attempt": {
+                        "type": "integer"
+                    },
+                    "student": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "given": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "mark": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ItemMark"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "attempt",
+                    "given",
+                    "mark",
+                    "number",
+                    "student",
+                    "student_name"
+                ]
+            },
+            "MarksRefused": {
+                "type": "object",
+                "description": "The 400 of a marking: each mark that is refused (none is saved); or `item_not_found`,\n`duplicate`, or a field's own errors, as DRF gives them.",
+                "properties": {
+                    "marks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MarkRefused"
+                        }
+                    }
+                },
+                "required": [
+                    "marks"
+                ]
+            },
             "Me": {
                 "type": "object",
                 "properties": {
@@ -16268,6 +17380,127 @@
                     "subject_name"
                 ]
             },
+            "MyResult": {
+                "type": "object",
+                "description": "`GET my-tests/{id}/result/`: the student's attempt that counts, its questions in the order\nthey saw.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "submitted_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "result": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true
+                    },
+                    "show_answers": {
+                        "type": "boolean"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MyResultItem"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "items",
+                    "number",
+                    "result",
+                    "show_answers",
+                    "subject_name",
+                    "submitted_at",
+                    "title"
+                ]
+            },
+            "MyResultItem": {
+                "type": "object",
+                "description": "The last five are null unless the teacher shows the answers. `key` as `AnswerSerializer`.",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/QuestionKindEnum"
+                    },
+                    "points": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,2})?$"
+                    },
+                    "earned": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,4})?$"
+                    },
+                    "comment": {
+                        "type": "string"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Option"
+                        },
+                        "nullable": true
+                    },
+                    "given": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "key": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Answer"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "solution": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "comment",
+                    "content",
+                    "earned",
+                    "given",
+                    "key",
+                    "kind",
+                    "options",
+                    "points",
+                    "solution"
+                ]
+            },
             "MyTerm": {
                 "type": "object",
                 "properties": {
@@ -16348,6 +17581,9 @@
                     "running": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "released": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -16359,6 +17595,7 @@
                     "kind",
                     "minutes",
                     "opens_at",
+                    "released",
                     "running",
                     "state",
                     "subject_name",
@@ -17051,6 +18288,17 @@
                     "id"
                 ]
             },
+            "OutcomeEnum": {
+                "enum": [
+                    "write",
+                    "same",
+                    "differs",
+                    "no_result",
+                    "not_in_class"
+                ],
+                "type": "string",
+                "description": "* `write` - write\n* `same` - same\n* `differs` - differs\n* `no_result` - no_result\n* `not_in_class` - not_in_class"
+            },
             "Overview": {
                 "type": "object",
                 "properties": {
@@ -17225,6 +18473,131 @@
                         }
                     }
                 }
+            },
+            "Paper": {
+                "type": "object",
+                "description": "A finished attempt for its teacher. The student is null in the reply to a mark given with\n`hide_names`.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "student": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "submitted_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "result": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true,
+                        "nullable": true
+                    },
+                    "unmarked": {
+                        "type": "integer"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PaperItem"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "items",
+                    "number",
+                    "result",
+                    "student",
+                    "student_name",
+                    "submitted_at",
+                    "unmarked"
+                ]
+            },
+            "PaperItem": {
+                "type": "object",
+                "description": "A question of a test beside its key: `answer` is the one in force, `correction` the id of the\ncorrection that gave it (`expected` of the next one; null: the question's own key).",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/QuestionKindEnum"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Option"
+                        }
+                    },
+                    "points": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,2})?$"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/Answer"
+                    },
+                    "correction": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "solution": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    },
+                    "given": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "mark": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ItemMark"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "answer",
+                    "content",
+                    "correction",
+                    "given",
+                    "id",
+                    "kind",
+                    "mark",
+                    "options",
+                    "points",
+                    "solution"
+                ]
             },
             "PatchedBellPeriod": {
                 "type": "object",
@@ -18562,6 +19935,198 @@
                     "version"
                 ]
             },
+            "Push": {
+                "type": "object",
+                "properties": {
+                    "gradebook": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64"
+                    },
+                    "column": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64"
+                    },
+                    "expected": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SeenCell"
+                        }
+                    },
+                    "replace": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "required": [
+                    "column",
+                    "expected",
+                    "gradebook"
+                ]
+            },
+            "PushLine": {
+                "type": "object",
+                "description": "A student's result and cell, and what a push does: `write` it; nothing, for it holds the\n`same`; nothing unless the student is in `replace`, for it `differs` (a cell that was cleared\ntoo, and one that a result `carried` from the previous School fills); nothing, for there is\n`no_result` to write or the student is `not_in_class`.",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "student_name": {
+                        "type": "string"
+                    },
+                    "result": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true,
+                        "nullable": true
+                    },
+                    "entry": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "value": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true,
+                        "nullable": true
+                    },
+                    "carried": {
+                        "type": "boolean"
+                    },
+                    "outcome": {
+                        "$ref": "#/components/schemas/OutcomeEnum"
+                    }
+                },
+                "required": [
+                    "carried",
+                    "entry",
+                    "outcome",
+                    "result",
+                    "student",
+                    "student_name",
+                    "value"
+                ]
+            },
+            "PushPreview": {
+                "type": "object",
+                "description": "`GET tests/{id}/classes/{class}/push/`, and what is left after a push.",
+                "properties": {
+                    "gradebook": {
+                        "type": "integer"
+                    },
+                    "column": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ColumnKindEnum"
+                    },
+                    "index": {
+                        "type": "integer"
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PushLine"
+                        }
+                    }
+                },
+                "required": [
+                    "column",
+                    "gradebook",
+                    "index",
+                    "kind",
+                    "students"
+                ]
+            },
+            "PushRefused": {
+                "type": "object",
+                "description": "The 400 of a save of the gradebook, nothing written; or `column` `does_not_fit` or\n`nothing_to_push`; or `status` `not_released`.",
+                "properties": {
+                    "cells": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CellError"
+                        }
+                    },
+                    "request": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "gradebook": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "column": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "Pushed": {
+                "type": "object",
+                "description": "The latest push into a column; `changed`: the students whose result is another one now.",
+                "properties": {
+                    "column": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ColumnKindEnum"
+                    },
+                    "index": {
+                        "type": "integer"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "changed": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "required": [
+                    "at",
+                    "by_name",
+                    "changed",
+                    "column",
+                    "index",
+                    "kind"
+                ]
+            },
             "Question": {
                 "type": "object",
                 "description": "The one serializer that gives an answer and a solution: for staff who read the bank, never\nfor a student's endpoint.",
@@ -19065,6 +20630,16 @@
                 "type": "string",
                 "description": "* `mother` - Mother\n* `father` - Father\n* `grandparent` - Grandparent\n* `other` - Other"
             },
+            "Release": {
+                "type": "object",
+                "description": "`POST tests/{id}/classes/{class}/release/`: also the questions, the key and the solutions?",
+                "properties": {
+                    "show_answers": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                }
+            },
             "ReleaseRefused": {
                 "type": "object",
                 "description": "The 400 of a release: `column` (`incomplete`, with the enrolled `students` the column still\nlacks a score for, or `already_released`), `gradebook` (`not_draft`, `semester_locked`) or\n`constraint`.",
@@ -19094,6 +20669,45 @@
                         }
                     }
                 }
+            },
+            "ReleaseTestRefused": {
+                "type": "object",
+                "description": "`onlinetestrelease_window_open`, `onlinetestrelease_attempt_running`,\n`onlinetestrelease_unmarked`, or `onlinetestrelease_not_released` (nothing to withdraw).",
+                "properties": {
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "constraint"
+                ]
+            },
+            "Released": {
+                "type": "object",
+                "properties": {
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "show_answers": {
+                        "type": "boolean"
+                    },
+                    "changed_after": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "at",
+                    "by_name",
+                    "changed_after",
+                    "show_answers"
+                ]
             },
             "ReleasedCell": {
                 "type": "object",
@@ -19624,6 +21238,40 @@
                     "year"
                 ]
             },
+            "Sat": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "submitted_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "result": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true,
+                        "nullable": true
+                    },
+                    "unmarked": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "number",
+                    "result",
+                    "submitted_at",
+                    "unmarked"
+                ]
+            },
             "SaveAnswer": {
                 "type": "object",
                 "properties": {
@@ -19652,10 +21300,17 @@
                         "maximum": 9007199254740991,
                         "minimum": 1,
                         "format": "int64"
+                    },
+                    "base": {
+                        "type": "integer",
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "format": "int64"
                     }
                 },
                 "required": [
                     "answer",
+                    "base",
                     "item",
                     "seq"
                 ]
@@ -19867,10 +21522,29 @@
                     },
                     "taken": {
                         "type": "boolean"
+                    },
+                    "newer_elsewhere": {
+                        "type": "boolean"
+                    },
+                    "given": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "boolean"
+                                }
+                            }
+                        ],
+                        "nullable": true
                     }
                 },
                 "required": [
+                    "given",
                     "item",
+                    "newer_elsewhere",
                     "seq",
                     "taken"
                 ]
@@ -20019,6 +21693,33 @@
                 "required": [
                     "score",
                     "subjects"
+                ]
+            },
+            "SeenCell": {
+                "type": "object",
+                "description": "A line of the preview as the page showed it.",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "entry": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "result": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "entry",
+                    "result",
+                    "student"
                 ]
             },
             "SemesterLock": {
@@ -20914,10 +22615,19 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                    },
+                    "grading": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StudentGrading"
+                            }
+                        ],
+                        "nullable": true
                     }
                 },
                 "required": [
                     "attempts_used",
+                    "grading",
                     "state",
                     "student",
                     "student_name",
@@ -20947,6 +22657,35 @@
                     "by_name",
                     "id",
                     "text"
+                ]
+            },
+            "StudentGrading": {
+                "type": "object",
+                "description": "`result` of the attempt that counts; null while there is none, or one that waits for a mark\ncould still be better. `unmarked` counts the questions of all their attempts.",
+                "properties": {
+                    "result": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true,
+                        "nullable": true
+                    },
+                    "unmarked": {
+                        "type": "integer"
+                    },
+                    "attempts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Sat"
+                        }
+                    }
+                },
+                "required": [
+                    "attempts",
+                    "result",
+                    "unmarked"
                 ]
             },
             "StudentList": {
