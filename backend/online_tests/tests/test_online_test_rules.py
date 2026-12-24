@@ -10,7 +10,7 @@ from django.db.models import F
 from accounts.models import RoleAssignment
 from audit.models import AuditEvent
 from online_tests.models import OnlineTest, OnlineTestClass, OnlineTestItem, OnlineTestStep
-from schools.models import Grade, SchoolClass, SchoolYear, Term
+from schools.models import Grade, SchoolClass, SchoolYear, Subject, Term
 from schools.tests.factories import make_class
 from tenancy.rls import school_scope
 
@@ -142,6 +142,17 @@ def test_the_author_teaches_every_class_when_it_is_published(world, refused, raw
     with school_scope(world["school"].pk):
         RoleAssignment.objects.filter(membership=world["chem"]).update(valid_to=TODAY - DAY)
     refused("onlinetestclass_taught", lambda: step(raw_test(), "published", world["chem"]))
+
+
+def test_a_test_is_of_an_active_subject(world, refused, raw_test):
+    """When it is written or moved to another subject; one that exists stays as it is."""
+    with school_scope(world["school"].pk):
+        test = raw_test(items=0)
+        Subject.objects.filter(pk__in=[world["CHEM"].pk, world["PHYS"].pk]).update(is_active=False)
+        rows = OnlineTest.objects.filter(pk=test.pk)
+        assert rows.update(title="Khác") == 1
+    refused("onlinetest_subject_is_active", lambda: raw_test(items=0, classes=()))
+    refused("onlinetest_subject_is_active", lambda: rows.update(subject=world["PHYS"]))
 
 
 # --- what is frozen when ------------------------------------------------------------------------
@@ -423,8 +434,8 @@ def test_rows_point_only_at_their_own_schools(world, refused, raw_test):
         "online_tests_onlinetest_author_id_same_school",
         lambda: raw_test(author=world["other"]["chem"], items=0, classes=()),
     )
-    refused(
-        "online_tests_onlinetest_subject_id_same_school",
+    refused(  # before the foreign key's own refusal
+        "onlinetest_subject_is_active",
         lambda: raw_test(subject=world["other"]["CHEM"], items=0, classes=()),
     )
 

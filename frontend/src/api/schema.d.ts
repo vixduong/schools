@@ -319,7 +319,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Change some fields of one's own test; an approved one is a draft again. */
+        /**
+         * @description Change some fields of one's own test; an approved one is a draft again, unless nothing
+         *     differs.
+         */
         patch: operations["online_tests_tests_partial_update"];
         trace?: never;
     };
@@ -372,7 +375,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description A test as a new draft of the member's own, with its questions and without its classes. */
+        /**
+         * @description A test as a new draft of the member's own, with its questions and without its classes. Its
+         *     subject is an active one (the database: `onlinetest_subject_is_active`).
+         */
         post: operations["online_tests_tests_copy_create"];
         delete?: never;
         options?: never;
@@ -390,7 +396,7 @@ export interface paths {
         get?: never;
         /**
          * @description The questions of one's own test, in order: the whole list, all or nothing. An approved test
-         *     is a draft again.
+         *     is a draft again, unless the list is the one it has.
          */
         put: operations["online_tests_tests_items_update"];
         post?: never;
@@ -4246,7 +4252,10 @@ export interface components {
             /** Format: date */
             on: string;
         };
-        /** @description `POST tests/{id}/approve/`, and part of every edit: the `version` that was read. */
+        /**
+         * @description `POST tests/{id}/approve/` and `publish/`, and part of every edit: the `version` that was
+         *     read.
+         */
         Expected: {
             expected: number;
         };
@@ -4928,7 +4937,8 @@ export interface components {
          *     `onlinetest_periodic_once`, `onlinetest_without_items`, `onlinetest_without_classes`,
          *     `onlinetest_window_over`, `onlinetestitem_fits`, `onlinetestitem_question_once`,
          *     `onlinetestclass_fits`, `onlinetestclass_taught`, `onlinetestclass_outside_term`,
-         *     `onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`.
+         *     `onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`,
+         *     `onlinetest_subject_is_active`.
          */
         OnlineTestRefused: {
             instructions?: string[];
@@ -7317,7 +7327,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Expected"];
+            };
+        };
         responses: {
             200: {
                 headers: {

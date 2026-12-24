@@ -72,4 +72,8 @@ Taking (slice 3); grading and release (slice 4); random draws; sections; a test 
 - **Instructions hold no image** (`image_not_allowed`): an image is read through the question that uses it.
 - **Answers** are null for an author who may no longer read the subject's questions; such an author does not see their images either.
 - **Withdrawing** by the principal board is open only once the author no longer teaches the subject in any secondary class. "While no student has started" comes with attempts, in slice 3.
+- **Publishing** takes `expected` too, as an approval does: an old tab does not publish what it does not show.
+- **An edit that changes nothing** (the same fields, the same questions in the same order with the same points) is no step and no new version: an approval stays.
+- **An inactive subject** gets no new test: `onlinetest_subject_is_active` (migration 0003) holds it for a new test, a copy and a draft that moves; `can.copy` is false.
+- **Who the author still is** without the subject: their tests stay in their list, also with no question bank left, and an author who sits on the principal board withdraws their own as the board does.
 - **For Part B**: a question's list and page now give `version` (the id `PUT items/` takes), and a test's question gives `newest_version`. `PUT items/` and `classes/` take `expected` as well. `tests/to-approve/` is one list without pages.

@@ -228,7 +228,7 @@ class OnlineTestDetailSerializer(OnlineTestSerializer):
     attempts = serializers.IntegerField()
     shuffle_questions = serializers.BooleanField()
     shuffle_options = serializers.BooleanField()
-    version = serializers.IntegerField()  # `expected` of an edit and of an approval
+    version = serializers.IntegerField()  # `expected` of an edit, an approval and publishing
     items = ChosenQuestionSerializer(many=True)
     steps = OnlineTestStepSerializer(many=True)
     can = OnlineTestCanSerializer()
@@ -256,7 +256,8 @@ class NewOnlineTestSerializer(serializers.Serializer):
 
 
 class ExpectedSerializer(serializers.Serializer):
-    """`POST tests/{id}/approve/`, and part of every edit: the `version` that was read."""
+    """`POST tests/{id}/approve/` and `publish/`, and part of every edit: the `version` that was
+    read."""
 
     expected = serializers.IntegerField()
 
@@ -309,7 +310,8 @@ class OnlineTestRefusedSerializer(serializers.Serializer):
     `onlinetest_periodic_once`, `onlinetest_without_items`, `onlinetest_without_classes`,
     `onlinetest_window_over`, `onlinetestitem_fits`, `onlinetestitem_question_once`,
     `onlinetestclass_fits`, `onlinetestclass_taught`, `onlinetestclass_outside_term`,
-    `onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`."""
+    `onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`,
+    `onlinetest_subject_is_active`."""
 
     instructions = serializers.ListField(child=serializers.CharField(), required=False)
     items = serializers.JSONField(required=False)

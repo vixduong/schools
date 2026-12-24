@@ -2,8 +2,6 @@
 member may not read is a 404. The status moves only by a step (`OnlineTestStep`); the database holds
 the moves and what fits, and answers by the name of the rule."""
 
-from contextlib import contextmanager
-
 from django.db.models import F, OuterRef, Prefetch, Q, Subquery
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -104,17 +102,16 @@ class OnlineTestView(ActorView):
         is_author = test.author_id == self.actor.membership.pk
         own = is_author and writes
         reviews = not is_author and can(self.actor, "tests.approve_periodic", test.subject)
-        # Nobody is left who could: then the principal board (no group leader reaches the School).
-        orphan = (
-            not is_author
-            and can(self.actor, "tests.approve_periodic", self.request.school)
-            and not can(Actor(test.author), "question.author", test.subject)
+        # The author no longer may: then the principal board, also when the author sits on it (no
+        # group leader reaches the School).
+        orphan = can(self.actor, "tests.approve_periodic", self.request.school) and not can(
+            Actor(test.author), "question.author", test.subject
         )
         return {
             **dict.fromkeys(("edit", "edit_classes", "submit", "take_back", "publish"), own),
             "review": reviews,
             "withdraw": own or orphan,
-            "copy": writes,
+            "copy": writes and test.subject.is_active,
         }
 
     def answer(self, pk, status_code=status.HTTP_200_OK):
@@ -164,15 +161,16 @@ class OnlineTestView(ActorView):
             comment=comment,
         )
 
-    @contextmanager
-    def editing(self, test, action, expected):
-        """The test, locked, for one edit; an approval is lost when what was approved changes."""
-        with database_rules():
-            test = self.lock(test, action, expected)
-            if action == "edit" and test.status == Status.APPROVED:
-                self.move(test, Status.DRAFT)
-            yield test
-            OnlineTest.objects.filter(pk=test.pk).update(version=F("version") + 1)
+    def begin_edit(self, test):
+        """Before a locked test's fields or questions change: an approval is lost, for what was
+        approved is no more."""
+        if test.status == Status.APPROVED:
+            self.move(test, Status.DRAFT)
+        self.new_version(test)
+
+    @staticmethod
+    def new_version(test):
+        OnlineTest.objects.filter(pk=test.pk).update(version=F("version") + 1)
 
 
 class OnlineTestsView(OnlineTestView):
@@ -186,7 +184,8 @@ class OnlineTestsView(OnlineTestView):
         responses=serializers.OnlineTestSerializer(many=True),
     )
     def get(self, request):
-        self.check_reach("question.view")
+        if not OnlineTest.objects.filter(author=request.membership).exists():
+            self.check_reach("question.view")
         given = self.given(serializers.OnlineTestQuerySerializer, request.query_params)
         tests = readable_tests(self.actor)
         if "class" in given:
@@ -235,7 +234,8 @@ class OneOnlineTestView(OnlineTestView):
 
     @extend_schema(request=serializers.EditOnlineTestSerializer, responses=ANSWERS)
     def patch(self, request, pk):
-        """Change some fields of one's own test; an approved one is a draft again."""
+        """Change some fields of one's own test; an approved one is a draft again, unless nothing
+        differs."""
         test = self.allowed(pk, "edit")
         expected = self.given(serializers.ExpectedSerializer, request.data)["expected"]
         body = serializers.EditOnlineTestSerializer(data=request.data, partial=True)
@@ -243,15 +243,18 @@ class OneOnlineTestView(OnlineTestView):
         fields = {name: value for name, value in body.validated_data.items() if name != "expected"}
         if "subject" in fields and not can(self.actor, "question.author", fields["subject"]):
             raise PermissionDenied
-        with self.editing(test, "edit", expected) as test:
+        with database_rules():
+            test = self.lock(test, "edit", expected)
+            fields = {n: value for n, value in fields.items() if value != getattr(test, n)}
             if fields:
+                self.begin_edit(test)
                 OnlineTest.objects.filter(pk=test.pk).update(**fields)
         return self.answer(pk)
 
 
 class ItemsView(OnlineTestView):
     """The questions of one's own test, in order: the whole list, all or nothing. An approved test
-    is a draft again."""
+    is a draft again, unless the list is the one it has."""
 
     @extend_schema(request=serializers.ChooseQuestionsSerializer, responses=ANSWERS)
     def put(self, request, pk):
@@ -263,18 +266,25 @@ class ItemsView(OnlineTestView):
         )
         if readable.count() != len(named):
             raise ValidationError({"items": ["question_not_found"]})
-        with self.editing(test, "edit", data["expected"]) as test:
-            OnlineTestItem.objects.filter(test=test).delete()
-            OnlineTestItem.objects.bulk_create(
-                OnlineTestItem(
-                    school=request.school,
-                    test=test,
-                    position=position,
-                    question_version_id=item["question_version"],
-                    points=item["points"],
+        chosen = [(item["question_version"], item["points"]) for item in data["items"]]
+        with database_rules():
+            test = self.lock(test, "edit", data["expected"])
+            items = OnlineTestItem.objects.filter(test=test)
+            if chosen != list(
+                items.order_by("position").values_list("question_version_id", "points")
+            ):
+                self.begin_edit(test)
+                items.delete()
+                OnlineTestItem.objects.bulk_create(
+                    OnlineTestItem(
+                        school=request.school,
+                        test=test,
+                        position=position,
+                        question_version_id=version,
+                        points=points,
+                    )
+                    for position, (version, points) in enumerate(chosen, 1)
                 )
-                for position, item in enumerate(data["items"], 1)
-            )
         return self.answer(pk)
 
 
@@ -289,7 +299,9 @@ class ClassesView(OnlineTestView):
         given = {row["school_class"]: row for row in data["classes"]}
         if len(given) != len(data["classes"]):
             raise ValidationError({"classes": ["duplicate"]})
-        with self.editing(test, "edit_classes", data["expected"]) as test:
+        with database_rules():
+            test = self.lock(test, "edit_classes", data["expected"])
+            self.new_version(test)
             for row in OnlineTestClass.objects.filter(test=test):
                 wanted = given.get(row.school_class_id)
                 if wanted is None or wanted["opens_at"] != row.opens_at:
@@ -338,7 +350,11 @@ class TakeBackView(StepView):
 
 
 class PublishView(StepView):
-    action, to_status = "publish", Status.PUBLISHED
+    action, to_status, body = "publish", Status.PUBLISHED, serializers.ExpectedSerializer
+
+    @extend_schema(request=serializers.ExpectedSerializer, responses=ANSWERS)
+    def post(self, request, pk):
+        return super().post(request, pk)
 
 
 class ReturnView(StepView):
@@ -366,7 +382,8 @@ class WithdrawView(StepView):
 
 
 class CopyTestView(OnlineTestView):
-    """A test as a new draft of the member's own, with its questions and without its classes."""
+    """A test as a new draft of the member's own, with its questions and without its classes. Its
+    subject is an active one (the database: `onlinetest_subject_is_active`)."""
 
     @extend_schema(request=None, responses={201: serializers.OnlineTestDetailSerializer})
     def post(self, request, pk):

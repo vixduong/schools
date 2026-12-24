@@ -832,7 +832,7 @@
             },
             "patch": {
                 "operationId": "online_tests_tests_partial_update",
-                "description": "Change some fields of one's own test; an approved one is a draft again.",
+                "description": "Change some fields of one's own test; an approved one is a draft again, unless nothing\ndiffers.",
                 "parameters": [
                     {
                         "in": "path",
@@ -999,7 +999,7 @@
         "/api/online-tests/tests/{id}/copy/": {
             "post": {
                 "operationId": "online_tests_tests_copy_create",
-                "description": "A test as a new draft of the member's own, with its questions and without its classes.",
+                "description": "A test as a new draft of the member's own, with its questions and without its classes. Its\nsubject is an active one (the database: `onlinetest_subject_is_active`).",
                 "parameters": [
                     {
                         "in": "path",
@@ -1035,7 +1035,7 @@
         "/api/online-tests/tests/{id}/items/": {
             "put": {
                 "operationId": "online_tests_tests_items_update",
-                "description": "The questions of one's own test, in order: the whole list, all or nothing. An approved test\nis a draft again.",
+                "description": "The questions of one's own test, in order: the whole list, all or nothing. An approved test\nis a draft again, unless the list is the one it has.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1105,6 +1105,16 @@
                 "tags": [
                     "online-tests"
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Expected"
+                            }
+                        }
+                    },
+                    "required": true
+                },
                 "security": [
                     {
                         "cookieAuth": []
@@ -12591,7 +12601,7 @@
             },
             "Expected": {
                 "type": "object",
-                "description": "`POST tests/{id}/approve/`, and part of every edit: the `version` that was read.",
+                "description": "`POST tests/{id}/approve/` and `publish/`, and part of every edit: the `version` that was\nread.",
                 "properties": {
                     "expected": {
                         "type": "integer"
@@ -14658,7 +14668,7 @@
             },
             "OnlineTestRefused": {
                 "type": "object",
-                "description": "The 400 of an edit or a step: a field's own error; `instructions` as a question's content, or\n`image_not_allowed`; `items` `question_not_found`; `classes` `duplicate`; `status`\n`wrong_state`; `expected` `changed_meanwhile`; or `constraint`: `onlinetest_frozen`,\n`onlinetest_periodic_once`, `onlinetest_without_items`, `onlinetest_without_classes`,\n`onlinetest_window_over`, `onlinetestitem_fits`, `onlinetestitem_question_once`,\n`onlinetestclass_fits`, `onlinetestclass_taught`, `onlinetestclass_outside_term`,\n`onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`.",
+                "description": "The 400 of an edit or a step: a field's own error; `instructions` as a question's content, or\n`image_not_allowed`; `items` `question_not_found`; `classes` `duplicate`; `status`\n`wrong_state`; `expected` `changed_meanwhile`; or `constraint`: `onlinetest_frozen`,\n`onlinetest_periodic_once`, `onlinetest_without_items`, `onlinetest_without_classes`,\n`onlinetest_window_over`, `onlinetestitem_fits`, `onlinetestitem_question_once`,\n`onlinetestclass_fits`, `onlinetestclass_taught`, `onlinetestclass_outside_term`,\n`onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`,\n`onlinetest_subject_is_active`.",
                 "properties": {
                     "instructions": {
                         "type": "array",

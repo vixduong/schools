@@ -6,7 +6,7 @@ from django.test.utils import CaptureQueriesContext
 
 from accounts.models import RoleAssignment
 from online_tests.models import OnlineTest, OnlineTestClass, OnlineTestItem, OnlineTestStep
-from schools.models import Student, SubjectGroup
+from schools.models import Grade, SchoolYear, Student, Subject, SubjectGroup, Term
 from tenancy.rls import school_scope
 from testing import A, B
 
@@ -19,6 +19,7 @@ from .conftest import (
     at,
     behind,
     image_document,
+    step,
     text_document,
 )
 
@@ -117,7 +118,7 @@ def test_a_regular_test_is_written_and_published_to_7a_alone(world, call, made, 
     classes = {"classes": [window(world["7A"])], "expected": 2}
     given = call("chem", "put", f"{path}classes/", classes)
     assert given.status_code == 200, given.content
-    published = call("chem", "post", f"{path}publish/")
+    published = call("chem", "post", f"{path}publish/", {"expected": 3})
     assert published.status_code == 200, published.content
     assert published.json()["status"] == "published"
     assert [c["school_class_name"] for c in published.json()["classes"]] == ["7A"]
@@ -134,13 +135,13 @@ def test_a_regular_test_is_written_and_published_to_7a_alone(world, call, made, 
 
 def test_a_periodic_test_is_published_only_after_approval(world, call, act, raw):
     test = raw("end_term")
-    assert act("chem", test, "publish") == WRONG_STATE
+    assert act("chem", test, "publish", expected=1) == WRONG_STATE
     code, given = act("chem", test, "submit")
     assert (code, given["status"]) == (200, "submitted")
-    assert act("chem", test, "publish") == WRONG_STATE
+    assert act("chem", test, "publish", expected=1) == WRONG_STATE
     code, given = act("gl_science", test, "approve", expected=given["version"])
     assert (code, given["status"]) == (200, "approved")
-    code, given = act("chem", test, "publish")
+    code, given = act("chem", test, "publish", expected=given["version"])
     assert (code, given["status"]) == (200, "published")
     history = [(s["from_status"], s["to_status"], s["by_name"]) for s in given["steps"]]
     assert history == [
@@ -154,6 +155,7 @@ def test_a_periodic_test_is_published_only_after_approval(world, call, act, raw)
 
 BODIES = {
     "approve": {"expected": 1},
+    "publish": {"expected": 1},
     "return": {"comment": "Sửa câu 1"},
     "withdraw": {"reason": "Nhầm lớp"},
 }
@@ -183,7 +185,7 @@ def test_each_step_starts_where_it_may(world, act, raw, status):
 def test_a_regular_test_has_no_approval(act, raw):
     assert act("chem", raw(), "submit") == WRONG_STATE
     assert act("gl_science", raw(), "approve", expected=1) == WRONG_STATE
-    code, given = act("chem", raw(), "publish")
+    code, given = act("chem", raw(), "publish", expected=1)
     assert (code, given["status"]) == (200, "published")
 
 
@@ -213,6 +215,18 @@ def test_an_approval_names_the_version_that_was_read(world, call, act, raw):
     assert act("gl_science", test, "approve", expected=2)[0] == 200
 
 
+def test_publishing_names_the_version_that_was_shown(world, call, act, raw):
+    """An old tab does not publish what it does not show."""
+    test = raw()
+    changed = call("chem", "patch", f"tests/{test.pk}/", {"title": "Khác", "expected": 1})
+    assert changed.status_code == 200
+    assert act("chem", test, "publish", expected=1) == CHANGED
+    code, given = act("chem", test, "publish")
+    assert (code, list(given)) == (400, ["expected"])
+    assert status_of(world, test) == "draft"
+    assert act("chem", test, "publish", expected=2)[0] == 200
+
+
 def test_the_author_does_not_approve_as_group_leader(world, act, raw):
     with school_scope(world["school"].pk):
         science = SubjectGroup.objects.get(pk=world["CHEM"].subject_group_id)
@@ -234,7 +248,7 @@ def test_the_author_does_not_approve_as_group_leader(world, act, raw):
 )
 def test_what_is_not_ready_is_not_published(world, act, raw, made, name):
     test = raw(**made)
-    assert act("chem", test, "publish") == constraint(name)
+    assert act("chem", test, "publish", expected=1) == constraint(name)
     assert status_of(world, test) == "draft"
 
 
@@ -242,7 +256,7 @@ def test_what_is_not_ready_is_not_published(world, act, raw, made, name):
 
 
 def test_a_draft_is_edited_field_by_field(call, raw):
-    test = raw()
+    test = raw(instructions=text_document("Dặn dò"))
     for number, (name, value) in enumerate(
         {
             "title": "Tên mới",
@@ -286,8 +300,19 @@ def test_a_field_that_does_not_fit_is_refused(world, call, raw, fields, given, r
 
 
 def test_another_schools_term_and_subject_are_not_found(world, call, fields):
-    response = call("chem", "post", "tests/", fields(subject=world["other"]["CHEM"].pk))
-    assert (response.status_code, list(response.json())) == (400, ["subject"])
+    other = world["other"]
+    with school_scope(other["school"].pk):
+        year = SchoolYear.objects.get()
+        term = Term.objects.create(
+            school=other["school"],
+            school_year=year,
+            name="HK I",
+            starts_on=TODAY - DAY,
+            ends_on=TODAY + DAY,
+        )
+    for name, row in (("subject", other["CHEM"]), ("term", term)):
+        response = call("chem", "post", "tests/", fields(**{name: row.pk}))
+        assert (response.status_code, list(response.json())) == (400, [name])
 
 
 def test_a_test_moves_only_to_a_subject_its_author_teaches(world, call, raw):
@@ -349,7 +374,29 @@ def test_an_edit_after_approval_loses_it(world, call, act, raw):
         assert (response.json()["status"], response.json()["version"]) == ("draft", 2)
         last = response.json()["steps"][-1]
         assert (last["from_status"], last["to_status"]) == ("approved", "draft")
-        assert act("chem", test, "publish") == WRONG_STATE
+        assert act("chem", test, "publish", expected=2) == WRONG_STATE
+
+
+def test_an_edit_that_changes_nothing_keeps_the_approval(world, call, raw):
+    """What is sent is what is stored: no step and no new version."""
+    test = raw("end_term", "approved", items=2, instructions=text_document("Dặn dò"))
+    path = f"tests/{test.pk}/"
+    shown = call("chem", "get", path).json()
+    names = ("title", "subject", "term", "kind", "minutes", "instructions", "shuffle_options")
+    items = [{n: i[n] for n in ("question_version", "points")} for i in shown["items"]]
+    for method, to, body in (
+        ("patch", path, {}),
+        ("patch", path, {name: shown[name] for name in names}),
+        ("put", f"{path}items/", {"items": items}),
+    ):
+        response = call("chem", method, to, {**body, "expected": 1})
+        assert (response.status_code, response.json()) == (200, shown), body
+    # The same questions in another order, or worth something else, are a change.
+    body = {"items": items[::-1], "expected": 1}
+    changed = call("chem", "put", f"{path}items/", body).json()
+    assert (changed["status"], changed["version"]) == ("draft", 2)
+    body = {"items": [items[1], {**items[0], "points": "3"}], "expected": 2}
+    assert call("chem", "put", f"{path}items/", body).json()["version"] == 3
 
 
 def test_a_refused_edit_keeps_the_approval(world, call, raw):
@@ -589,6 +636,24 @@ def test_the_board_withdraws_only_when_the_author_no_longer_teaches(world, call,
     assert (code, given["status"]) == (200, "withdrawn")
 
 
+def test_an_author_on_the_principal_board_withdraws_after_the_assignment(world, call, act, raw):
+    test = raw(status="published")
+    end_roles(world, "chem")
+    with school_scope(world["school"].pk):
+        assign(world["school"], world["chem"], Role.PRINCIPAL_BOARD)
+    assert call("chem", "get", f"tests/{test.pk}/").json()["can"]["withdraw"]
+    code, given = act("chem", test, "withdraw", reason="Sai đề")
+    assert (code, given["status"]) == (200, "withdrawn")
+
+
+def test_an_author_with_no_bank_left_still_lists_their_tests(world, call, raw):
+    test = raw()
+    end_roles(world, "chem")
+    response = call("chem", "get", "tests/")
+    assert response.status_code == 200
+    assert [t["id"] for t in response.json()["results"]] == [test.pk]
+
+
 def test_what_each_may_do_is_what_the_server_takes(world, call, raw):
     """`can` of every status, for the author and for the approver."""
     everything = {
@@ -673,7 +738,8 @@ def test_the_list_says_nothing_of_the_questions(call, raw):
     raw()
     response = call("chem", "get", "tests/")
     (row,) = response.json()["results"]
-    assert "items" not in row and "Bí mật" not in response.json()
+    assert "items" not in row and "Bí mật" not in response.content.decode()
+    assert "Bí mật" in call("chem", "get", f"tests/{row['id']}/").content.decode()
 
 
 def test_a_copy_is_a_draft_of_the_copiers_own(world, call, raw):
@@ -693,6 +759,16 @@ def test_a_copy_is_a_draft_of_the_copiers_own(world, call, raw):
     assert copied["items"] == source["items"]
     for who, code in (("gl_science", 403), ("board", 403), ("physics", 404)):
         assert call(who, "post", f"tests/{test.pk}/copy/").status_code == code, who
+
+
+def test_a_test_of_an_inactive_subject_is_not_copied(world, call, raw):
+    test = raw()
+    with school_scope(world["school"].pk):
+        Subject.objects.filter(pk=world["CHEM"].pk).update(is_active=False)
+    assert not call("chem", "get", f"tests/{test.pk}/").json()["can"]["copy"]
+    assert call("chem", "post", f"tests/{test.pk}/copy/").status_code == 403
+    with school_scope(world["school"].pk):
+        assert OnlineTest.objects.count() == 1
 
 
 def test_a_student_of_the_class_sees_nothing_yet(world, call, raw):
@@ -724,3 +800,98 @@ def test_a_step_that_waited_behind_another_is_refused(
     assert told(response) == WRONG_STATE
     with school_scope(world["school"].pk):
         assert OnlineTestStep.objects.filter(test=test).count() == 2
+
+
+# --- the triggers' locks: a direct write that is not committed yet --------------------------------
+
+ITEM = """INSERT INTO online_tests_onlinetestitem
+    (school_id, test_id, position, question_version_id, points) VALUES (%s, %s, 2, %s, 1)"""
+CLASS = """INSERT INTO online_tests_onlinetestclass
+    (school_id, test_id, school_class_id, opens_at, closes_at)
+    SELECT school_id, test_id, %s, opens_at, closes_at
+      FROM online_tests_onlinetestclass WHERE test_id = %s"""
+
+
+@pytest.fixture
+def waits(world, client_of, call, app_conn, lock_wait):
+    """`waits(sql, params, test, action, body)`: the author's step waits for that open write, then
+    answers by what it left."""
+
+    def run(sql, params, test, action, body=None):
+        client_of("chem")
+        return behind(
+            app_conn,
+            lock_wait,
+            world["school"],
+            sql,
+            params,
+            lambda: call("chem", "post", f"tests/{test.pk}/{action}/", body),
+        )
+
+    return run
+
+
+def test_publishing_waits_for_the_end_of_the_authors_assignment(world, raw, waits):
+    sql = "UPDATE accounts_roleassignment SET valid_to = %s WHERE membership_id = %s"
+    test = raw()
+    response = waits(sql, [TODAY - DAY, world["chem"].pk], test, "publish", {"expected": 1})
+    assert told(response) == constraint("onlinetestclass_taught")
+
+
+def test_publishing_waits_for_a_membership_that_is_ending(world, raw, waits):
+    sql = "UPDATE accounts_membership SET status = 'inactive' WHERE id = %s"
+    response = waits(sql, [world["chem"].pk], raw(), "publish", {"expected": 1})
+    assert told(response) == constraint("onlinetestclass_taught")
+
+
+def test_publishing_waits_for_a_term_that_is_moving(world, raw, waits):
+    sql = "UPDATE schools_term SET ends_on = %s WHERE id = %s"
+    response = waits(sql, [TODAY, world["term"].pk], raw(), "publish", {"expected": 1})
+    assert told(response) == constraint("onlinetestclass_outside_term")
+
+
+def test_publishing_waits_for_a_grade_that_is_changing(world, raw, waits):
+    sql = "UPDATE schools_grade SET number = 8 WHERE id = %s"
+    response = waits(sql, [world["7A"].grade_id], raw(), "publish", {"expected": 1})
+    assert told(response) == constraint("onlinetestclass_fits")
+
+
+def test_publishing_waits_for_a_class_that_is_moving(world, raw, waits):
+    with school_scope(world["school"].pk):
+        level = world["7A"].grade.level
+        eight = Grade.objects.create(school=world["school"], level=level, number=8)
+    sql = "UPDATE schools_schoolclass SET grade_id = %s WHERE id = %s"
+    response = waits(sql, [eight.pk, world["7A"].pk], raw(), "publish", {"expected": 1})
+    assert told(response) == constraint("onlinetestclass_fits")
+
+
+def test_submitting_waits_for_a_question_being_added(world, raw, raw_question, raw_version, waits):
+    test = raw("end_term")
+    with school_scope(world["school"].pk):
+        version = raw_version(raw_question())
+    response = waits(ITEM, [world["school"].pk, test.pk, version.pk], test, "submit")
+    assert response.status_code == 200, response.content
+    assert len(response.json()["items"]) == 2  # what the approver reads has it
+
+
+def test_publishing_waits_for_a_class_being_added(world, raw, waits):
+    test = raw()
+    response = waits(CLASS, [world["7B"].pk, test.pk], test, "publish", {"expected": 1})
+    assert told(response) == constraint("onlinetestclass_taught")  # 7B is another teacher's
+
+
+def test_a_direct_step_starts_where_the_one_before_it_ended(world, raw, app_conn, lock_wait):
+    test = raw("end_term", "submitted")
+    sql = """INSERT INTO online_tests_onlineteststep
+        (school_id, test_id, from_status, to_status, by_id, comment)
+        VALUES (%s, %s, '', 'approved', %s, '')"""
+
+    def publish():
+        with school_scope(world["school"].pk):
+            return step(test, "published", world["chem"]).pk
+
+    params = [world["school"].pk, test.pk, world["gl_science"].pk]
+    pk = behind(app_conn, lock_wait, world["school"], sql, params, publish)
+    with school_scope(world["school"].pk):
+        assert OnlineTestStep.objects.get(pk=pk).from_status == "approved"
+    assert status_of(world, test) == "published"
