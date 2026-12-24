@@ -109,6 +109,7 @@ export function openAnswers(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let waitingSince: number | undefined;
   let saving: Promise<void> | undefined;
+  let overtake: (() => void) | undefined; // ends the wait for the saving that is out
   let open = false;
 
   function set(change: Partial<Answers>) {
@@ -158,10 +159,17 @@ export function openAnswers(
     deadline: Math.min(deadline, state.clock.deadline),
   });
 
-  function heard(reply: SavedAnswers) {
+  /** Whether it was news. It confirms only what its saving carried: that one may have been given up
+   * and the answer sent on since. */
+  function heard(reply: SavedAnswers, rows: SentAnswer[]) {
     const of = { ...state.of };
     let unclear = false;
-    for (const { item, seq, taken, newer_elsewhere, given } of reply.answers) {
+    const news = reply.answers.filter(({ item }) => {
+      const row = rows.find((r) => r.item === item);
+      const { sent } = one(item);
+      return row && sent && sent.seq === row.seq && same(sent.answer, row.answer);
+    });
+    for (const { item, seq, taken, newer_elsewhere, given } of news) {
       const { sent, ...was } = of[item] as Answer;
       if (taken) of[item] = { ...was, base: seq, counted: sent?.answer };
       else if (newer_elsewhere && same(given, was.answer))
@@ -172,14 +180,23 @@ export function openAnswers(
     }
     set({
       of,
-      status: reply.status,
+      status: state.status === "running" ? reply.status : state.status, // it never runs again
       clock: moved(clockOf(reply)),
-      ...(reply.answers.some(({ item }) => !isUnsaved(of[item] as Answer)) && {
+      ...(news.some(({ item }) => !isUnsaved(of[item] as Answer)) && {
         savedAt: reply.now,
       }),
     });
-    store(reply.answers.map((a) => a.item));
+    store(news.map((a) => a.item));
     if (unclear) throw new Error("not taken");
+    return news.length > 0;
+  }
+
+  /** The reply to a saving given up still counts, and what waited behind it goes at once. */
+  function heardLate(reply: SavedAnswers | "refused", rows: SentAnswer[]) {
+    if (!open || reply === "refused" || !heard(reply, rows)) return;
+    set({ failed: false });
+    if (saving) overtake?.();
+    else next();
   }
 
   async function send() {
@@ -204,8 +221,15 @@ export function openAnswers(
       try {
         const left = Math.max(0, timeLeft(state.clock)) + LAST_PATIENCE;
         const ms = ended() ? patience(rows) : Math.min(patience(rows), left);
-        const reply = await within(ms, put(rows));
-        if (reply !== "refused") heard(reply);
+        const out = put(rows);
+        let waiting = true;
+        out.then((late) => waiting || heardLate(late, rows)).catch(() => {}); // the retry says it
+        const overtaken = new Promise<void>((resolve) => (overtake = resolve));
+        const reply = await within(ms, Promise.race([out, overtaken])).finally(
+          () => (waiting = false),
+        );
+        if (!reply) break;
+        if (reply !== "refused") heard(reply, rows);
         else if (part.length > 1) {
           alone = true;
           continue;
@@ -229,11 +253,14 @@ export function openAnswers(
   function save() {
     saving ??= send().finally(() => {
       saving = undefined;
-      if (!sendable().length) return;
-      if (timeLeft(state.clock) > 0 || ended()) schedule(state.failed ? RETRY : PAUSE);
-      else schedule(state.failed ? LAST_RETRY : 0);
+      next();
     });
     return saving;
+  }
+  function next() {
+    if (!sendable().length) return;
+    if (timeLeft(state.clock) > 0 || ended()) schedule(state.failed ? RETRY : PAUSE);
+    else schedule(state.failed ? LAST_RETRY : 0);
   }
   function schedule(ms: number) {
     clearTimeout(timer);
