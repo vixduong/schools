@@ -50,3 +50,19 @@ Unchanged: `signed_payload` reads the subject's part or the whole snapshot. A ho
 ## Not in this slice
 
 Mid-term slips for Guardians; the Ministry's Primary display template; hand-over of Grade 5; signing many subjects in one confirmation; Guardian access (slice 5).
+
+## Deviations (Part A)
+
+- **Migration** `report_cards/0008_primary_cards.py`: the form rule and the award hold. An unknown `form` is refused for every class, not only `primary` on a secondary one.
+- **Undecided awards** are asked about only for students who would get a card now: one whose year is not final, or who has a live card, does not stop the class. The first answer still carries `not_made`, so the board sees both at once. An entry given and then taken back counts as decided.
+- **"Not given" without an earlier entry** cannot be written today: `PUT class-results/award/` with `given: false` and no entry stores nothing. A student considered and not given is therefore passed with `awards_checked` each time.
+- **Reasons.** `rating` is a year that is not final for the student's own data; `rules` is an Assessment Profile Version that cannot say the rating, the completion or the award. An unlocked semester 1 in the class of that time is `first_semester_open`, as for a secondary class.
+- **A Primary student not made** is returned with `year` (what is missing) in place of `learning` and `conduct`: `PrimaryNotMade`, in `PrimaryMadeCards`, which alone has `undecided_awards`. The answer of a secondary class is unchanged.
+- **`traits`** is one flat list in the profile's order, each with its `group`, as `GET traits/` gives it.
+- **`carried`** on a subject is about the end of the year only: a mid-term value of the previous School does not set it.
+- **A semester in a class of the other form.** Secondary now, Primary then: semester 1 has no learning, but the lock of that class still counts, because the database checks it for every class the student was in; the subjects of the Primary class are no `one_semester` cause. Primary now, secondary then: only the lock counts.
+- **XML**: the Primary content is one element of its own, `KET_QUA_TIEU_HOC`, in place of `KET_QUA_MON_HOC` and `TONG_KET`; the head, the signatures and the issue are the same. Its names are ours.
+- **PDF**: a subject without a test shows a dash; three groups of traits under two headings, Năng lực with its two groups named inside.
+- **Classes without a card form** (Preschool, and a Primary class with no Assessment Profile Version) are answered `not_secondary` as before: the name of the reason stays.
+- **Screens until Part B.** No link leads to a Primary class's cards, but the pages accept its number typed by hand. An opened Primary card shows nothing and `/sign` lists its subjects without their results, so Part B comes before a School makes Primary cards.
+- **For slice 5.** The Guardian's report card list and PDF (slice 1b-10) go by the card's status, not its form: an issued Primary card is listed there already.

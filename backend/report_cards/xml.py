@@ -11,7 +11,20 @@ from django.utils import timezone
 from lxml import etree
 
 from .models import SignatureStep
-from .wording import AWARD, GENDER, LEVEL, PENDING_REASON, PROMOTION, RESULT, day
+from .wording import (
+    ACHIEVEMENT,
+    ANNUAL_RATING,
+    AWARD,
+    GENDER,
+    LEVEL,
+    PENDING_REASON,
+    PRIMARY_AWARD,
+    PROMOTION,
+    RESULT,
+    TRAIT_GROUP,
+    TRAIT_LEVEL,
+    day,
+)
 
 SCHEMA = Path(__file__).parent / "schemas" / "hoc-ba-unverified.xsd"
 UNVERIFIED = (
@@ -115,6 +128,42 @@ def summary(root, card):
     put(whole, "DANH_HIEU", year["award"] and AWARD[year["award"]])
 
 
+def primary(root, card):
+    """The results of a Primary class's card, in an element of their own: our guess, since the
+    Ministry's appendix for Primary was not had."""
+    said = card.snapshot
+    form = add(root, "KET_QUA_TIEU_HOC")
+    subjects = add(form, "KET_QUA_MON_HOC")
+    for subject in said["subjects"]:
+        element = add(subjects, "MON_HOC")
+        add(element, "MA_MON", subject["subject"])
+        add(element, "TEN_MON", subject["subject_name"])
+        for teacher in subject["teachers"]:
+            put(element, "GIAO_VIEN", teacher)
+        put(element, "MUC_DAT_DUOC", ACHIEVEMENT[subject["level"]])
+        put(element, "DIEM_KIEM_TRA", subject["test"])
+        put(element, "NHAN_XET", subject["comment"])
+        put(element, "TU_TRUONG_CU", subject["carried"])
+    traits = add(form, "PHAM_CHAT_NANG_LUC")
+    for trait in said["traits"]:
+        element = add(traits, "TIEU_CHI")
+        put(element, "NHOM", TRAIT_GROUP[trait["group"]])
+        add(element, "TEN_TIEU_CHI", trait["name"])
+        put(element, "MUC_DAT_DUOC", TRAIT_LEVEL[trait["level"]])
+    put(traits, "NHAN_XET_PHAM_CHAT", said["qualities_comment"])
+    put(traits, "NHAN_XET_NANG_LUC", said["competencies_comment"])
+    year = said["year"]
+    whole = add(form, "TONG_KET")
+    put(whole, "DANH_GIA", ANNUAL_RATING[year["rating"]])
+    put(whole, "LEN_LOP", PROMOTION[year["completion"]])
+    put(whole, "DANH_HIEU", year["award"] and PRIMARY_AWARD[year["award"]])
+    put(whole, "SO_BUOI_NGHI", year["absent_sessions"])
+
+
+# By a snapshot's `form`.
+FORMS = {None: (marks, summary), "primary": (primary,)}
+
+
 def signed(parent, tag, signature, subject=None):
     element = add(parent, tag)
     if subject:
@@ -134,8 +183,8 @@ def document(card, signatures):
     root.append(etree.Comment(UNVERIFIED))
     data = add(root, "DU_LIEU_HOC_BA")
     about(data, card)
-    marks(data, card)
-    summary(data, card)
+    for part in FORMS[card.snapshot.get("form")]:
+        part(data, card)
     by_step = {step: [s for s in signatures if s.step == step] for step in SignatureStep}
     by_subject = {s.subject_id: s for s in by_step[SignatureStep.SUBJECT]}
     signing = add(root, "DANH_SACH_CHU_KY")

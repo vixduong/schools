@@ -111,7 +111,7 @@ A morning or an afternoon in which every held period is marked absent for the st
 _Avoid_: Absence (one period's mark), day off
 
 **Report card** (học bạ số):
-One student's record for one school year at this School: a frozen Snapshot, its signatures and its history. Made once the year's last term is locked for the class; while it is not revoked, the semesters it was made from cannot be unlocked and the student takes no new Conduct exception. A correction is a new card; an old one is revoked, never edited.
+One student's record for one school year at this School: a frozen Snapshot, its signatures and its history. Made once the year's last term is locked for the class; while it is not revoked, the semesters it was made from cannot be unlocked and the student takes no new Conduct exception and no new entered award. A Primary class's card has a form of its own. A correction is a new card; an old one is revoked, never edited.
 _Avoid_: Transcript, học bạ (in English text), report file (the PDF or XML made from it)
 
 **Card file**:

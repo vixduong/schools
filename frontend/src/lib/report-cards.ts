@@ -69,6 +69,7 @@ export function notMadeWhy({ reason, card_class }: NotMade): string {
   const words: Record<NotMade["reason"], string> = {
     learning: "Chưa có kết quả học tập cả năm",
     conduct: "Chưa có kết quả rèn luyện cả năm",
+    rating: "Chưa có xếp loại cả năm",
     rules: "Quy định đánh giá chưa đủ để xét lên lớp hoặc danh hiệu",
     first_semester_open: "Học kỳ I chưa khóa ở lớp học sinh học khi đó",
     card_in_other_class: `Đang có học bạ ở lớp ${card_class}; thu hồi học bạ đó trước`,

@@ -1,12 +1,13 @@
-"""Report cards (docs/slices/1b-slice-6.md, Part A): the principal board makes a class's cards once
-the year is locked and revokes a wrong one; the class's homeroom teacher reads them. The database
-holds every rule (migrations 0001 to 0005); no view writes `status`. Signing: `signing_views.py`."""
+"""Report cards (docs/slices/1b-slice-6.md, Part A; 2-slice-4.md): the principal board makes a
+class's cards once the year is locked and revokes a wrong one; the class's homeroom teacher reads
+them. The database holds every rule (migrations 0001 to 0008); no view writes `status`. Signing:
+`signing_views.py`."""
 
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models import OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
@@ -14,6 +15,7 @@ from rest_framework.response import Response
 from accounts.permissions import HasMembership
 from grades.conduct_views import AskedMixin, asked_class, check_class, year_terms
 from grades.models import semester_is_locked
+from grades.results_views import is_primary
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
@@ -22,7 +24,15 @@ from schools.views import database_rules
 
 from . import serializers
 from .models import CardEvent, CardSignature, ReportCard
-from .snapshot import class_snapshots, sha256
+from .snapshot import class_snapshots, primary_snapshots, sha256
+
+
+def check_form(klass):
+    """Whether the class's cards have the Primary form; a class of neither form is refused."""
+    primary = is_primary(klass)
+    if not primary:
+        check_class(klass)
+    return primary
 
 
 def year_is_locked(klass, terms):
@@ -72,7 +82,7 @@ class ReportCardsView(AskedMixin, GenericAPIView):
     )
     def get(self, request):
         klass = self.asked(request)["school_class"]
-        check_class(klass)
+        check_form(klass)
         data = class_cards(request, klass, year_terms(klass.school_year_id))
         return Response(serializers.ClassCardsSerializer(data).data)
 
@@ -80,22 +90,31 @@ class ReportCardsView(AskedMixin, GenericAPIView):
 class MakeReportCardsView(AskedMixin, GenericAPIView):
     """A card for each student in the class at the year's end whose year is final and who has none;
     the others with a year that is not final, or with a card of another class, are returned with the
-    reason."""
+    reason. A Primary class whose awards were not all looked at gets none yet
+    (`undecided_awards`)."""
 
     permission_classes = [HasMembership, Can("report_card.manage", asked_class)]
     serializer_class = serializers.MadeCardsSerializer
-    body = serializers.AskedClassSerializer
+    body = serializers.MakeCardsSerializer
 
     @extend_schema(
-        request=serializers.AskedClassSerializer,
+        request=serializers.MakeCardsSerializer,
         responses={
-            200: serializers.MadeCardsSerializer,
+            200: PolymorphicProxySerializer(
+                component_name="AnyMadeCards",
+                serializers=[
+                    serializers.MadeCardsSerializer,
+                    serializers.PrimaryMadeCardsSerializer,
+                ],
+                resource_type_field_name=None,
+            ),
             400: serializers.CardRefusedSerializer,
         },
     )
     def post(self, request):
-        klass = self.asked(request)["school_class"]
-        check_class(klass)
+        given = self.asked(request)
+        klass = given["school_class"]
+        primary = check_form(klass)
         students = Enrollment.objects.filter(school_class=klass).values("student_id")
         classes = Enrollment.objects.filter(
             school_year=klass.school_year_id, student_id__in=students
@@ -140,7 +159,15 @@ class MakeReportCardsView(AskedMixin, GenericAPIView):
                     done.add(student)
                 else:  # a class change dated back after the card was made
                     elsewhere[student] = class_name
-            snapshots, not_made = class_snapshots(request, klass, terms, done, elsewhere)
+            undecided = []
+            if primary:
+                snapshots, not_made, undecided = primary_snapshots(
+                    request, klass, terms, done, elsewhere
+                )
+                if given.get("awards_checked"):
+                    undecided = []
+            else:
+                snapshots, not_made = class_snapshots(request, klass, terms, done, elsewhere)
             ReportCard.objects.bulk_create(
                 ReportCard(
                     school=request.school,
@@ -153,8 +180,12 @@ class MakeReportCardsView(AskedMixin, GenericAPIView):
                     replaces_id=revoked.get(student),
                 )
                 for student, snapshot in snapshots.items()
+                if not undecided
             )
         data = {**class_cards(request, klass, terms), "not_made": not_made}
+        if primary:
+            data["undecided_awards"] = undecided
+            return Response(serializers.PrimaryMadeCardsSerializer(data).data)
         return Response(serializers.MadeCardsSerializer(data).data)
 
 

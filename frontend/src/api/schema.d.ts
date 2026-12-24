@@ -1928,7 +1928,8 @@ export interface paths {
         /**
          * @description A card for each student in the class at the year's end whose year is final and who has none;
          *     the others with a year that is not final, or with a card of another class, are returned with the
-         *     reason.
+         *     reason. A Primary class whose awards were not all looked at gets none yet
+         *     (`undecided_awards`).
          */
         post: operations["setup_report_cards_make_create"];
         delete?: never;
@@ -2899,6 +2900,10 @@ export interface components {
             match_case?: boolean;
         };
         AnyClassResults: components["schemas"]["ClassResults"] | components["schemas"]["PrimaryClassResults"];
+        AnyMadeCards: components["schemas"]["MadeCards"] | components["schemas"]["PrimaryMadeCards"];
+        AnySnapshot: components["schemas"]["Snapshot"] | components["schemas"]["PrimarySnapshot"];
+        AnySubjectResult: components["schemas"]["FrozenSubject"] | components["schemas"]["FrozenPrimarySubject"];
+        AnyYearResult: components["schemas"]["FrozenYear"] | components["schemas"]["FrozenPrimaryYear"];
         /**
          * @description A student who arrived during the term: the day, and, once recorded, the source School and
          *     the transfer document's name (null before).
@@ -3080,7 +3085,7 @@ export interface components {
             readonly replaces: number | null;
             readonly subjects: components["schemas"]["CardSubject"][];
             readonly school_class: number;
-            snapshot: components["schemas"]["Snapshot"];
+            snapshot: components["schemas"]["AnySnapshot"];
             signatures: components["schemas"]["CardSignature"][];
             events?: components["schemas"]["CardEvent"][];
         };
@@ -3149,8 +3154,8 @@ export interface components {
             student_name: string;
             /** Format: uuid */
             number: string;
-            subject_result: components["schemas"]["FrozenSubject"] | null;
-            year_result: components["schemas"]["FrozenYear"] | null;
+            subject_result: components["schemas"]["AnySubjectResult"] | null;
+            year_result: components["schemas"]["AnyYearResult"] | null;
         };
         /** @description The current carried result of one kind and index (a cleared one is left out). */
         Carried: {
@@ -3684,6 +3689,26 @@ export interface components {
             level: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
             lifted: boolean;
         };
+        /**
+         * @description The end of the year. `test` is null for a subject without one. `carried`: the level or the
+         *     score is the previous School's. `teachers` as `FrozenSubjectSerializer`'s.
+         */
+        FrozenPrimarySubject: {
+            subject: number;
+            subject_name: string;
+            teachers: string[];
+            level: components["schemas"]["AchievementLevelEnum"];
+            test: number | null;
+            comment: string;
+            carried: boolean;
+        };
+        /** @description Final, so without what says why not, and without who may still change the award. */
+        FrozenPrimaryYear: {
+            rating: (components["schemas"]["RatingEnum"] | components["schemas"]["NullEnum"]) | null;
+            completion: (components["schemas"]["PromotionResultEnum"] | components["schemas"]["NullEnum"]) | null;
+            award: (components["schemas"]["PrimaryYearAwardEnum"] | components["schemas"]["NullEnum"]) | null;
+            absent_sessions: number;
+        };
         FrozenProfileVersion: {
             id: number;
             source: string;
@@ -3713,6 +3738,13 @@ export interface components {
             semester_1: components["schemas"]["FrozenAverage"] | null;
             semester_2: components["schemas"]["FrozenAverage"];
             year: components["schemas"]["FrozenAverage"];
+        };
+        /** @description A quality or competency with its name of that time. */
+        FrozenTrait: {
+            code: string;
+            group: string;
+            name: string;
+            level: string;
         };
         /**
          * @description `absent_sessions` counts this School's marks only (null when the rules do not say what a
@@ -4066,6 +4098,11 @@ export interface components {
             can: components["schemas"]["ReportCardActionEnum"][];
             cards: components["schemas"]["Card"][];
             not_made: components["schemas"]["NotMade"][];
+        };
+        /** @description `awards_checked`: make the cards although an award that is entered has no entry. */
+        MakeCards: {
+            school_class: number;
+            awards_checked?: boolean;
         };
         Mark: {
             status: components["schemas"]["AttendanceStatusEnum"];
@@ -4502,8 +4539,8 @@ export interface components {
         /**
          * @description The 400 of `PUT class-results/award/`: `student` (`not_in_class`, `not_well_done`: the
          *     annual rating does not earn it now; `changed_meanwhile`), `status` (`semester_open`: the last
-         *     term is not locked), `school_class` (`not_primary`), a field error of the body, or
-         *     `constraint`.
+         *     term is not locked), `school_class` (`not_primary`), a field error of the body, or `constraint`
+         *     (`primaryaward_report_card_open`: the student has a report card that is not revoked).
          */
         PrimaryAwardRefused: {
             student?: string[];
@@ -4568,6 +4605,56 @@ export interface components {
          * @enum {string}
          */
         PrimaryCodeEnum: "vietnamese" | "maths" | "foreign_language_1" | "history_geography" | "science" | "informatics_technology" | "ethics" | "nature_society" | "physical_education" | "music" | "fine_arts" | "experiential" | "ethnic_language" | "other";
+        /**
+         * @description `undecided_awards`: the students who would get a card and whose rating earns an award that is
+         *     entered, but nobody entered it, given or not. While there is one no card is made, unless the
+         *     request says `awards_checked`: a card then takes no new award.
+         */
+        PrimaryMadeCards: {
+            class_name: string;
+            locked: boolean;
+            can: components["schemas"]["ReportCardActionEnum"][];
+            cards: components["schemas"]["Card"][];
+            not_made: components["schemas"]["PrimaryNotMade"][];
+            undecided_awards: components["schemas"]["StudentName"][];
+        };
+        /**
+         * @description A student of a Primary class without a card. `reason`: the `rating` of the year is not final
+         *     (`year` says why), or as `NotMadeSerializer`'s.
+         */
+        PrimaryNotMade: {
+            id: number;
+            name: string;
+            reason: components["schemas"]["PrimaryNotMadeReasonEnum"];
+            card_class?: string;
+            year: components["schemas"]["PrimaryYear"];
+        };
+        /**
+         * @description * `rating` - rating
+         *     * `rules` - rules
+         *     * `first_semester_open` - first_semester_open
+         *     * `card_in_other_class` - card_in_other_class
+         * @enum {string}
+         */
+        PrimaryNotMadeReasonEnum: "rating" | "rules" | "first_semester_open" | "card_in_other_class";
+        /**
+         * @description What a Primary class's card says, told from a secondary one's by `form`: the end of the year
+         *     only.
+         */
+        PrimarySnapshot: {
+            school_name: string;
+            school_year: string;
+            class_name: string;
+            homeroom_teachers: string[];
+            student: components["schemas"]["FrozenStudent"];
+            subjects: components["schemas"]["FrozenPrimarySubject"][];
+            year: components["schemas"]["FrozenPrimaryYear"];
+            profile_version: components["schemas"]["FrozenProfileVersion"];
+            form: components["schemas"]["PrimaryClassResultsFormEnum"];
+            traits: components["schemas"]["FrozenTrait"][];
+            qualities_comment: string;
+            competencies_comment: string;
+        };
         /** @description `year` is null outside the year's last term and for a student not in the class then. */
         PrimaryStudentResults: {
             id: number;
@@ -8655,9 +8742,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AskedClass"];
-                "application/x-www-form-urlencoded": components["schemas"]["AskedClass"];
-                "multipart/form-data": components["schemas"]["AskedClass"];
+                "application/json": components["schemas"]["MakeCards"];
+                "application/x-www-form-urlencoded": components["schemas"]["MakeCards"];
+                "multipart/form-data": components["schemas"]["MakeCards"];
             };
         };
         responses: {
@@ -8666,7 +8753,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MadeCards"];
+                    "application/json": components["schemas"]["AnyMadeCards"];
                 };
             };
             400: {

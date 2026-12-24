@@ -981,8 +981,6 @@ def test_the_secondary_endpoints_refuse_a_primary_class(p, call, client_of):
         (HEAD, "put", "conduct/", {"term": term, "school_class": klass, "ratings": [rating]}),
         (HEAD, "get", f"conduct/history/?{where}&student={p['hoa'].pk}", None),
         (BOARD, "post", "conduct/exceptions/", exception),
-        (BOARD, "get", f"report-cards/?school_class={klass}", None),
-        (BOARD, "post", "report-cards/make/", {"school_class": klass}),
     ):
         response = call(client_of(who), method, path, body)
         assert (response.status_code, response.json()) == (
@@ -991,7 +989,7 @@ def test_the_secondary_endpoints_refuse_a_primary_class(p, call, client_of):
         ), path
 
 
-def test_the_database_refuses_a_report_card_of_a_primary_class(schools, p, refused):
+def test_the_database_refuses_a_secondary_report_card_of_a_primary_class(schools, p, refused):
     a = schools[0]
     refused(
         "reportcard_class_is_secondary",

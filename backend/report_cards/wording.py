@@ -16,6 +16,20 @@ PENDING_REASON = {
     "absence": "Nghỉ học quá số buổi cho phép",
 }
 AWARD = {"excellent": "Học sinh Xuất sắc", "good": "Học sinh Giỏi"}
+# At Primary, as the Primary profile names them (frontend `lib/grades.ts`, `lib/results.ts`). Its
+# completion is worded as `PROMOTION`.
+ACHIEVEMENT = {"well_done": "Hoàn thành tốt", "done": "Hoàn thành", "not_done": "Chưa hoàn thành"}
+ANNUAL_RATING = {"excellent": "Hoàn thành xuất sắc", **ACHIEVEMENT}
+TRAIT_GROUP = {
+    "quality": "Phẩm chất",
+    "general_competency": "Năng lực chung",
+    "specific_competency": "Năng lực đặc thù",
+}
+TRAIT_LEVEL = {"good": "Tốt", "met": "Đạt", "needs_effort": "Cần cố gắng"}
+PRIMARY_AWARD = {
+    "excellent": "Học sinh Xuất sắc",
+    "outstanding": "Học sinh Tiêu biểu hoàn thành tốt trong học tập và rèn luyện",
+}
 GENDER = {"male": "Nam", "female": "Nữ"}
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 DATED = re.compile(rf"\((\d{{1,2}}) ({'|'.join(MONTHS)}) (\d{{4}})\)")

@@ -16,6 +16,7 @@ from .average_data import at_the_end, roster_averages
 from .conduct_views import sheet, year_terms
 from .lock_views import subjects_of
 from .models import ConductLevel, Gradebook, RatingScheme, SemesterSubjectState
+from .views import SECONDARY
 
 # The subjects a rating waits for: those a semester lock counts, and `no_load`, a subject with a
 # teacher whose missing subject load keeps its gradebook from being opened.
@@ -38,11 +39,14 @@ def waited_for(subjects):
 
 def one_semester(first, klass, student_ids, now):
     """{student id: the subjects (O10) that the class they ended `first` in had then and `now`,
-    the subject ids of `klass` in the second semester, lacks}. An arrival, who ended it in no class
-    here, is held to what `klass` had."""
+    the subject ids of `klass` in the second semester, lacks}. An arrival, who ended it in no
+    secondary class here, is held to what `klass` had."""
     ended_in = dict(
         at_the_end(first)
-        .filter(student_id__in=student_ids)
+        .filter(
+            student_id__in=student_ids,
+            school_class__grade__level__kind__in=SECONDARY,
+        )
         .values_list("student_id", "school_class_id")
     )
     classes = SchoolClass.objects.filter(pk__in={klass.pk, *ended_in.values()})

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Học bạ {{ number }}</title>
+<style>
+/* The family's name is the one the PDF lists. */
+@font-face { font-family: BeVietnamPro; font-weight: 400; src: url(font:400) }
+@font-face { font-family: BeVietnamPro; font-weight: 700; src: url(font:700) }
+@page {
+  size: A4;
+  margin: 16mm 15mm 22mm;
+  @bottom-center { content: element(foot); width: 100% }
+}
+html { font-family: BeVietnamPro; font-size: 10pt; line-height: 1.4; color: #111 }
+body { margin: 0; overflow-wrap: anywhere }
+footer { position: running(foot); border-top: 0.5pt solid #999; padding-top: 2mm; font-size: 8pt; color: #444 }
+footer .page::after { content: "Trang " counter(page) "/" counter(pages) }
+footer .page { float: right }
+h1 { margin: 0; font-size: 16pt; text-align: center }
+h2 { margin: 5mm 0 1.5mm; font-size: 11pt; break-after: avoid }
+.school, .year { text-align: center }
+.school { font-weight: 700 }
+.year { margin: 0 0 4mm }
+table { width: 100%; border-collapse: collapse; table-layout: fixed }
+th, td { border: 0.5pt solid #777; padding: 1mm 1.5mm; text-align: left; vertical-align: top }
+thead { display: table-header-group }
+tr { break-inside: avoid }
+.about th { width: 34mm; font-weight: 400; color: #444 }
+.about th, .about td { border: 0; padding: 0.3mm 0 }
+.marks .n { width: 22mm; text-align: center }
+.summary .term { width: 34mm }
+.signed .at { width: 36mm }
+.about.after { margin-top: 3mm }
+small { display: block; font-size: 8pt; color: #555 }
+.comment { white-space: pre-wrap }
+{% block style %}{% endblock %}</style>
+</head>
+<body>
+<footer>
+  <span class="page"></span>
+  Số học bạ: {{ number }}<br>
+  Bản thể hiện của học bạ số, không thay thế bản số đã ký
+</footer>
+<div class="school">{{ card.school_name }}</div>
+<h1>HỌC BẠ</h1>
+<p class="year">Năm học {{ card.school_year }} · Lớp {{ card.class_name }}</p>
+
+<table class="about">
+  <tr><th>Họ và tên</th><td><strong>{{ card.student.full_name }}</strong></td></tr>
+  <tr><th>Ngày sinh</th><td>{{ born }}</td></tr>
+  <tr><th>Giới tính</th><td>{{ gender|default_if_none:"Chưa có" }}</td></tr>
+  <tr><th>Mã học sinh</th><td>{{ card.student.ministry_student_id|default:"Chưa có" }}</td></tr>
+  <tr><th>Số định danh</th><td>{{ card.student.national_id|default:"Chưa có" }}</td></tr>
+  <tr><th>Giáo viên chủ nhiệm</th><td>{{ homeroom|default:"Chưa ghi" }}</td></tr>
+  <tr><th>Quy định đánh giá</th><td>{{ rules }}</td></tr>
+</table>
+
+{% block content %}{% endblock %}<h2>Chữ ký số</h2>
+<table class="signed">
+  <thead><tr><th>Bước ký</th><th>Người ký</th><th class="at">Thời điểm ký</th></tr></thead>
+  <tbody>
+  {% for line in signatures %}
+    <tr><td>{{ line.step }}{% if line.subject %}: {{ line.subject }}{% endif %}</td><td>{{ line.signer }}</td><td class="at">{{ line.at }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</body>
+</html>

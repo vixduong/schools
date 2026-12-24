@@ -2,7 +2,8 @@
 <!--
   UNVERIFIED, not accepted by the Ministry. Written by us from the description of Decision
   3016/QĐ-BGDĐT in docs/research/digital-report-card.md, which was read through a mirror only.
-  To be replaced by the official schema (ticket 12).
+  To be replaced by the official schema (ticket 12). The Primary part (KET_QUA_TIEU_HOC) is a guess of
+  ours: the appendix for Primary was not read at all.
 -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
   <xs:simpleType name="text">
@@ -27,6 +28,12 @@
       <xs:fractionDigits value="4"/>
     </xs:restriction>
   </xs:simpleType>
+  <xs:simpleType name="test">
+    <xs:restriction base="xs:integer">
+      <xs:minInclusive value="1"/>
+      <xs:maxInclusive value="10"/>
+    </xs:restriction>
+  </xs:simpleType>
 
   <xs:complexType name="average">
     <xs:sequence>
@@ -43,6 +50,57 @@
       <xs:element name="REN_LUYEN" type="text" minOccurs="0"/>
       <xs:element name="REN_LUYEN_TU_TRUONG_CU" type="xs:boolean" minOccurs="0"/>
       <xs:element name="NHAN_XET" type="text" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="primary">
+    <xs:sequence>
+      <xs:element name="KET_QUA_MON_HOC">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="MON_HOC" maxOccurs="unbounded">
+              <xs:complexType>
+                <xs:sequence>
+                  <xs:element name="MA_MON" type="xs:positiveInteger"/>
+                  <xs:element name="TEN_MON" type="text"/>
+                  <xs:element name="GIAO_VIEN" type="text" minOccurs="0" maxOccurs="unbounded"/>
+                  <xs:element name="MUC_DAT_DUOC" type="text"/>
+                  <xs:element name="DIEM_KIEM_TRA" type="test" minOccurs="0"/>
+                  <xs:element name="NHAN_XET" type="text" minOccurs="0"/>
+                  <xs:element name="TU_TRUONG_CU" type="xs:boolean" minOccurs="0"/>
+                </xs:sequence>
+              </xs:complexType>
+            </xs:element>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="PHAM_CHAT_NANG_LUC">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="TIEU_CHI" maxOccurs="unbounded">
+              <xs:complexType>
+                <xs:sequence>
+                  <xs:element name="NHOM" type="text"/>
+                  <xs:element name="TEN_TIEU_CHI" type="text"/>
+                  <xs:element name="MUC_DAT_DUOC" type="text"/>
+                </xs:sequence>
+              </xs:complexType>
+            </xs:element>
+            <xs:element name="NHAN_XET_PHAM_CHAT" type="text" minOccurs="0"/>
+            <xs:element name="NHAN_XET_NANG_LUC" type="text" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="TONG_KET">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="DANH_GIA" type="text"/>
+            <xs:element name="LEN_LOP" type="text"/>
+            <xs:element name="DANH_HIEU" type="text" minOccurs="0"/>
+            <xs:element name="SO_BUOI_NGHI" type="xs:nonNegativeInteger"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
     </xs:sequence>
   </xs:complexType>
 
@@ -85,56 +143,61 @@
                   </xs:sequence>
                 </xs:complexType>
               </xs:element>
-              <xs:element name="KET_QUA_MON_HOC">
-                <xs:complexType>
-                  <xs:sequence>
-                    <xs:element name="MON_HOC" maxOccurs="unbounded">
-                      <xs:complexType>
-                        <xs:sequence>
-                          <xs:element name="MA_MON" type="xs:positiveInteger"/>
-                          <xs:element name="TEN_MON" type="text"/>
-                          <xs:element name="HINH_THUC_DANH_GIA">
-                            <xs:simpleType>
-                              <xs:restriction base="xs:string">
-                                <xs:enumeration value="DIEM"/>
-                                <xs:enumeration value="NHAN_XET"/>
-                              </xs:restriction>
-                            </xs:simpleType>
-                          </xs:element>
-                          <xs:element name="GIAO_VIEN" type="text" minOccurs="0"
-                                      maxOccurs="unbounded"/>
-                          <xs:element name="HOC_KY_1" type="average" minOccurs="0"/>
-                          <xs:element name="HOC_KY_2" type="average" minOccurs="0"/>
-                          <xs:element name="CA_NAM" type="average" minOccurs="0"/>
-                        </xs:sequence>
-                      </xs:complexType>
-                    </xs:element>
-                  </xs:sequence>
-                </xs:complexType>
-              </xs:element>
-              <xs:element name="TONG_KET">
-                <xs:complexType>
-                  <xs:sequence>
-                    <xs:element name="HOC_KY_1" type="semester" minOccurs="0"/>
-                    <xs:element name="HOC_KY_2" type="semester" minOccurs="0"/>
-                    <xs:element name="CA_NAM">
-                      <xs:complexType>
-                        <xs:sequence>
-                          <xs:element name="HOC_TAP" type="text"/>
-                          <xs:element name="DIEU_CHINH_MOT_MUC" type="xs:boolean" minOccurs="0"/>
-                          <xs:element name="REN_LUYEN" type="text"/>
-                          <xs:element name="SAU_REN_LUYEN_HE" type="xs:boolean" minOccurs="0"/>
-                          <xs:element name="SO_BUOI_NGHI" type="xs:nonNegativeInteger"
-                                      minOccurs="0"/>
-                          <xs:element name="LEN_LOP" type="text"/>
-                          <xs:element name="LY_DO" type="text" minOccurs="0" maxOccurs="unbounded"/>
-                          <xs:element name="DANH_HIEU" type="text" minOccurs="0"/>
-                        </xs:sequence>
-                      </xs:complexType>
-                    </xs:element>
-                  </xs:sequence>
-                </xs:complexType>
-              </xs:element>
+              <xs:choice>
+                <xs:sequence>
+                  <xs:element name="KET_QUA_MON_HOC">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="MON_HOC" maxOccurs="unbounded">
+                          <xs:complexType>
+                            <xs:sequence>
+                              <xs:element name="MA_MON" type="xs:positiveInteger"/>
+                              <xs:element name="TEN_MON" type="text"/>
+                              <xs:element name="HINH_THUC_DANH_GIA">
+                                <xs:simpleType>
+                                  <xs:restriction base="xs:string">
+                                    <xs:enumeration value="DIEM"/>
+                                    <xs:enumeration value="NHAN_XET"/>
+                                  </xs:restriction>
+                                </xs:simpleType>
+                              </xs:element>
+                              <xs:element name="GIAO_VIEN" type="text" minOccurs="0"
+                                          maxOccurs="unbounded"/>
+                              <xs:element name="HOC_KY_1" type="average" minOccurs="0"/>
+                              <xs:element name="HOC_KY_2" type="average" minOccurs="0"/>
+                              <xs:element name="CA_NAM" type="average" minOccurs="0"/>
+                            </xs:sequence>
+                          </xs:complexType>
+                        </xs:element>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                  <xs:element name="TONG_KET">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="HOC_KY_1" type="semester" minOccurs="0"/>
+                        <xs:element name="HOC_KY_2" type="semester" minOccurs="0"/>
+                        <xs:element name="CA_NAM">
+                          <xs:complexType>
+                            <xs:sequence>
+                              <xs:element name="HOC_TAP" type="text"/>
+                              <xs:element name="DIEU_CHINH_MOT_MUC" type="xs:boolean" minOccurs="0"/>
+                              <xs:element name="REN_LUYEN" type="text"/>
+                              <xs:element name="SAU_REN_LUYEN_HE" type="xs:boolean" minOccurs="0"/>
+                              <xs:element name="SO_BUOI_NGHI" type="xs:nonNegativeInteger"
+                                          minOccurs="0"/>
+                              <xs:element name="LEN_LOP" type="text"/>
+                              <xs:element name="LY_DO" type="text" minOccurs="0" maxOccurs="unbounded"/>
+                              <xs:element name="DANH_HIEU" type="text" minOccurs="0"/>
+                            </xs:sequence>
+                          </xs:complexType>
+                        </xs:element>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:sequence>
+                <xs:element name="KET_QUA_TIEU_HOC" type="primary"/>
+              </xs:choice>
             </xs:sequence>
           </xs:complexType>
         </xs:element>

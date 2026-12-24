@@ -39,7 +39,8 @@ SESSION = {"promotion": {"absence_session": "half_day"}}
 
 def subject_cells(subjects, term, student_ids):
     """({(subject id, student id): {kind: level or score}}, the subject ids with an end-of-term
-    test). A cell of this School wins over a carried one."""
+    test, {(subject id, student id): the kinds that are the previous School's}). A cell of this
+    School wins over a carried one."""
     books = Gradebook.objects.select_related("subject").in_bulk(
         [s["gradebook"] for s in subjects if s["gradebook"] is not None]
     )
@@ -49,14 +50,17 @@ def subject_cells(subjects, term, student_ids):
             "gradebook__subject_id", flat=True
         )
     )
-    found = {}
+    found, previous = {}, {}
     # shortcut: one query per subject, never per student, as `results_data.class_results`
     for book in books.values():
         carried = carried_cells(term, book.subject, student_ids)
         for pk in student_ids:
-            cells = {**carried.get(pk, {}), **local.get((book.pk, pk), {})}
-            found[book.subject_id, pk] = {kind: value for (kind, _), value in cells.items()}
-    return found, tested
+            theirs, ours = carried.get(pk, {}), local.get((book.pk, pk), {})
+            found[book.subject_id, pk] = {
+                kind: value for (kind, _), value in {**theirs, **ours}.items()
+            }
+            previous[book.subject_id, pk] = {kind for kind, _ in theirs.keys() - ours.keys()}
+    return found, tested, previous
 
 
 def end_of_year(subjects, tested, cells):
@@ -138,7 +142,9 @@ def current_awards(school_year_id, student_ids):
 
 def primary_results(request, term, klass):
     """What `PrimaryClassResultsSerializer` shows, in a number of queries that grows with the
-    subjects only."""
+    subjects only. For the report card, and not shown: the `tested` subject ids, per subject the
+    kinds that were `carried`, and `award_undecided` of a year: its rating earns an award that is
+    entered, and nobody has entered it or refused it."""
     students = term_students(klass, term, timezone.localdate())
     ids = [student["id"] for student in students]
     version = AssessmentProfileVersion.in_force_for(klass)
@@ -148,7 +154,7 @@ def primary_results(request, term, klass):
     locked = semester_is_locked(klass.school_id, klass.pk, term.pk)
     listed = subjects_of(term, [klass])[klass.pk]
     subjects = waited_for(listed)
-    cells, tested = subject_cells(subjects, term, ids)
+    cells, tested, carried = subject_cells(subjects, term, ids)
     traits = {
         checkpoint.value: current_ratings(term, checkpoint, ids)
         for checkpoint in TraitRating.Checkpoint
@@ -173,13 +179,18 @@ def primary_results(request, term, klass):
             end = rated[TraitRating.Checkpoint.END_TERM] or {}
             last_grade = klass.grade.number == LAST_GRADE
             year = year_result(rules, two_terms, given, end, last_grade, awards.get(pk))
+            year["award_undecided"] = year["can_award"] and year["award_id"] is None
             year["can_award"] = year["can_award"] and may_award
             year["absent_sessions"] = absences[pk]
         rows.append(
             {
                 **student,
                 "subjects": [
-                    {"subject": subject, **{kind: found.get(kind) for kind in KINDS}}
+                    {
+                        "subject": subject,
+                        "carried": carried.get((subject, pk), set()),
+                        **{kind: found.get(kind) for kind in KINDS},
+                    }
                     for subject, found in own.items()
                 ],
                 "traits": rated,
@@ -191,6 +202,7 @@ def primary_results(request, term, klass):
         "locked": locked,
         "is_last_term": last,
         "subjects": subjects,
+        "tested": tested,
         "not_taught": [s for s in listed if s["state"] == SemesterSubjectState.NOT_TAUGHT],
         "traits": rules["traits"] if rules and "traits" in rules else [],
         "students": rows,

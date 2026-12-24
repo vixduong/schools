@@ -1,10 +1,14 @@
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema_field
 from rest_framework import serializers
 
 from grades.models import ConductLevel, ScoreEntry
 from grades.serializers import (
+    ACHIEVEMENT_LEVELS,
     LearningRatingSerializer,
+    PrimaryYearSerializer,
     ReopenSerializer,
+    StudentNameSerializer,
+    TraitSerializer,
     YearConductSerializer,
     YearResultSerializer,
 )
@@ -98,7 +102,50 @@ class SnapshotSerializer(serializers.Serializer):
     profile_version = FrozenProfileVersionSerializer()
 
 
-@extend_schema_field(SnapshotSerializer)
+class FrozenPrimarySubjectSerializer(serializers.Serializer):
+    """The end of the year. `test` is null for a subject without one. `carried`: the level or the
+    score is the previous School's. `teachers` as `FrozenSubjectSerializer`'s."""
+
+    subject = serializers.IntegerField()
+    subject_name = serializers.CharField()
+    teachers = serializers.ListField(child=serializers.CharField())
+    level = serializers.ChoiceField(choices=ACHIEVEMENT_LEVELS)
+    test = serializers.IntegerField(allow_null=True)
+    comment = serializers.CharField(allow_blank=True)
+    carried = serializers.BooleanField()
+
+
+class FrozenTraitSerializer(TraitSerializer):
+    """A quality or competency with its name of that time."""
+
+    level = serializers.CharField()
+
+
+class FrozenPrimaryYearSerializer(PrimaryYearSerializer):
+    """Final, so without what says why not, and without who may still change the award."""
+
+    state = reason = missing = missing_traits = award_id = can_award = None
+
+
+class PrimarySnapshotSerializer(SnapshotSerializer):
+    """What a Primary class's card says, told from a secondary one's by `form`: the end of the year
+    only."""
+
+    form = serializers.ChoiceField(choices=["primary"])
+    subjects = FrozenPrimarySubjectSerializer(many=True)
+    traits = FrozenTraitSerializer(many=True)
+    qualities_comment = serializers.CharField(allow_blank=True)
+    competencies_comment = serializers.CharField(allow_blank=True)
+    year = FrozenPrimaryYearSerializer()
+    semester_1 = semester_2 = None
+
+
+def either(name, secondary, primary):
+    """The schema of a part of a stored snapshot, of either form."""
+    return PolymorphicProxySerializer(name, [secondary, primary], resource_type_field_name=None)
+
+
+@extend_schema_field(either("AnySnapshot", SnapshotSerializer, PrimarySnapshotSerializer))
 class SnapshotField(serializers.JSONField):
     """The stored snapshot as it is, never through the serializer again."""
 
@@ -110,6 +157,12 @@ class AskedClassSerializer(serializers.Serializer):
     school_class = serializers.PrimaryKeyRelatedField(
         queryset=SchoolClass.objects.select_related("grade__level", "school_year")
     )
+
+
+class MakeCardsSerializer(AskedClassSerializer):
+    """`awards_checked`: make the cards although an award that is entered has no entry."""
+
+    awards_checked = serializers.BooleanField(required=False)
 
 
 class RevokeCardSerializer(ReopenSerializer):
@@ -218,6 +271,28 @@ class MadeCardsSerializer(ClassCardsSerializer):
     not_made = NotMadeSerializer(many=True)
 
 
+class PrimaryNotMadeSerializer(serializers.Serializer):
+    """A student of a Primary class without a card. `reason`: the `rating` of the year is not final
+    (`year` says why), or as `NotMadeSerializer`'s."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    reason = serializers.ChoiceField(
+        choices=["rating", "rules", "first_semester_open", "card_in_other_class"]
+    )
+    card_class = serializers.CharField(required=False)
+    year = PrimaryYearSerializer()
+
+
+class PrimaryMadeCardsSerializer(ClassCardsSerializer):
+    """`undecided_awards`: the students who would get a card and whose rating earns an award that is
+    entered, but nobody entered it, given or not. While there is one no card is made, unless the
+    request says `awards_checked`: a card then takes no new award."""
+
+    not_made = PrimaryNotMadeSerializer(many=True)
+    undecided_awards = StudentNameSerializer(many=True)
+
+
 class AskedFilesSerializer(AskedClassSerializer):
     kind = serializers.ChoiceField(choices=FileKind.choices)
 
@@ -246,12 +321,14 @@ class CardRefusedSerializer(serializers.Serializer):
 # --- signing ----------------------------------------------------------------------------------
 
 
-@extend_schema_field(FrozenSubjectSerializer(allow_null=True))
+@extend_schema_field(
+    either("AnySubjectResult", FrozenSubjectSerializer, FrozenPrimarySubjectSerializer)
+)
 class SubjectResultField(serializers.JSONField):
     """A subject's part of a stored snapshot, as it is."""
 
 
-@extend_schema_field(FrozenYearSerializer(allow_null=True))
+@extend_schema_field(either("AnyYearResult", FrozenYearSerializer, FrozenPrimaryYearSerializer))
 class YearResultField(serializers.JSONField):
     """The year's part of a stored snapshot, as it is."""
 
@@ -272,8 +349,8 @@ class CardToSignSerializer(ShownCardSerializer):
     student = serializers.IntegerField()
     student_name = serializers.CharField()
     number = serializers.UUIDField()
-    subject_result = SubjectResultField()
-    year_result = YearResultField()
+    subject_result = SubjectResultField(allow_null=True)
+    year_result = YearResultField(allow_null=True)
 
 
 class ToSignSerializer(serializers.Serializer):

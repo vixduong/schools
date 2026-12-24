@@ -165,6 +165,9 @@ SPECTACULAR_SETTINGS = {
         "FormEnum": "grades.serializers.FORMS",
         "CauseEnum": "grades.serializers.RESULT_CAUSES",
         "PromotionResultEnum": "grades.serializers.PROMOTION_RESULTS",
+        # The Primary results keep their names beside a Primary card's.
+        "PrimaryClassResultsFormEnum": ["primary"],
+        "PrimaryYearAwardEnum": ["excellent", "outstanding", "unavailable"],
         "AwardEnum": "grades.serializers.AWARDS",
         "AchievementLevelEnum": "grades.serializers.ACHIEVEMENT_LEVELS",
         # A score's result keeps its name beside a promotion's.

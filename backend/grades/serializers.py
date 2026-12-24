@@ -1129,8 +1129,8 @@ class PrimaryAwardInputSerializer(serializers.Serializer):
 class PrimaryAwardRefusedSerializer(serializers.Serializer):
     """The 400 of `PUT class-results/award/`: `student` (`not_in_class`, `not_well_done`: the
     annual rating does not earn it now; `changed_meanwhile`), `status` (`semester_open`: the last
-    term is not locked), `school_class` (`not_primary`), a field error of the body, or
-    `constraint`."""
+    term is not locked), `school_class` (`not_primary`), a field error of the body, or `constraint`
+    (`primaryaward_report_card_open`: the student has a report card that is not revoked)."""
 
     student = serializers.ListField(child=serializers.CharField(), required=False)
     status = serializers.ListField(child=serializers.CharField(), required=False)

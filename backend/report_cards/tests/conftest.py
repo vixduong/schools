@@ -5,9 +5,11 @@ runs as the app role."""
 # The gradebook fixtures are imported by name, so this conftest offers them too.
 # ruff: noqa: F401, F811
 
+from contextlib import contextmanager
 from datetime import time
 
 import pytest
+from django.db import connection
 
 from accounts.models import Membership, RoleAssignment
 from grades.models import ConductException, ConductRating, SemesterLockStep
@@ -48,8 +50,23 @@ from report_cards.tasks import poll_signing_request
 from report_cards.tests.fake_provider import FakeProvider, signed
 from schools.models import Enrollment, Term
 from tenancy.rls import school_scope
-from testing import make_account, member
+from testing import make_account, member, owner_role
 from timetable.models import AttendanceMark, BellPeriod, TimetableEntry
+
+
+@contextmanager
+def without_triggers(table):
+    """For a row its own rules refuse by now (a book is approved, a term is over)."""
+
+    def switch(state):
+        with owner_role(), connection.cursor() as cursor:
+            cursor.execute(f"ALTER TABLE {table} {state} TRIGGER USER")
+
+    switch("DISABLE")
+    try:
+        yield
+    finally:
+        switch("ENABLE")
 
 
 @pytest.fixture(autouse=True)

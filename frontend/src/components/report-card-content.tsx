@@ -9,6 +9,7 @@ import { sourceName } from "@/lib/messages";
  * nothing of the snapshot is left out here. */
 export function ReportCardContent({ card }: { card: CardDetail }) {
   const { snapshot } = card;
+  if ("form" in snapshot) return null; // a Primary card: Part B of docs/slices/2-slice-4.md
   const { student, profile_version: rules } = snapshot;
   const key = (part: string) => `card-${card.id}-${part}`;
   return (

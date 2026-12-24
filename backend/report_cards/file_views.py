@@ -17,7 +17,7 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
-from grades.conduct_views import AskedMixin, asked_class, check_class
+from grades.conduct_views import AskedMixin, asked_class
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
@@ -25,7 +25,7 @@ from permissions.engine import can
 from . import serializers
 from .models import CardEvent, CardFile, FileKind, ReportCard
 from .tasks import build_class_files
-from .views import CardMixin, card_class
+from .views import CardMixin, card_class, check_form
 
 CONTENT_TYPES = {FileKind.XML: "application/xml", FileKind.PDF: "application/pdf"}
 BINARY = {(200, "application/octet-stream"): OpenApiTypes.BINARY}
@@ -100,7 +100,7 @@ class BuildFilesView(AskedMixin, GenericAPIView):
     )
     def get(self, request):
         klass = self.asked(request)["school_class"]
-        check_class(klass)
+        check_form(klass)
         return self.answer(request, klass)
 
     @extend_schema(
@@ -112,7 +112,7 @@ class BuildFilesView(AskedMixin, GenericAPIView):
     )
     def post(self, request):
         klass = self.asked(request)["school_class"]
-        check_class(klass)
+        check_form(klass)
         # Queued with the request's transaction, so the worker cannot run it before that commits.
         build_class_files.enqueue(
             school_id=request.school.pk, class_id=klass.pk, member_id=request.membership.pk
@@ -154,7 +154,7 @@ class ClassFilesView(AskedMixin, GenericAPIView):
     def get(self, request):
         asked = self.asked(request)
         klass, kind = asked["school_class"], asked["kind"]
-        check_class(klass)
+        check_form(klass)
         check_kind(request, klass, kind)
         records = list(
             CardFile.objects.select_related("card")

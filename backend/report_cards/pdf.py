@@ -16,12 +16,17 @@ from django.utils import timezone
 
 from .models import SignatureStep
 from .wording import (
+    ACHIEVEMENT,
+    ANNUAL_RATING,
     AWARD,
     GENDER,
     LEVEL,
     PENDING_REASON,
+    PRIMARY_AWARD,
     PROMOTION,
     RESULT,
+    TRAIT_GROUP,
+    TRAIT_LEVEL,
     day,
     source_name,
 )
@@ -127,16 +132,9 @@ def signature_lines(card, signatures):
         }
 
 
-def html(card, signatures) -> str:
-    said = card.snapshot
+def secondary(said):
     year = said["year"]
-    context = {
-        "number": str(card.number),
-        "card": said,
-        "rules": source_name(said["profile_version"]["source"]),
-        "born": day(said["student"]["date_of_birth"]),
-        "gender": GENDER.get(said["student"]["gender"]),
-        "homeroom": ", ".join(said["homeroom_teachers"]),
+    return {
         "subjects": [
             {
                 "name": s["subject_name"],
@@ -159,10 +157,59 @@ def html(card, signatures) -> str:
             "reasons": [PENDING_REASON[r] for r in year["promotion"]["reasons"]],
             "award": year["award"] and AWARD[year["award"]],
         },
+    }
+
+
+def primary(said):
+    year = said["year"]
+    groups = {group: [] for group in TRAIT_GROUP}
+    for trait in said["traits"]:
+        groups[trait["group"]].append({"name": trait["name"], "level": TRAIT_LEVEL[trait["level"]]})
+    qualities, *competencies = ((TRAIT_GROUP[group], rows) for group, rows in groups.items())
+    return {
+        "subjects": [
+            {
+                "name": s["subject_name"],
+                "teachers": ", ".join(s["teachers"]),
+                "level": ACHIEVEMENT[s["level"]],
+                "test": s["test"],
+                "comment": s["comment"],
+                "carried": s["carried"],
+            }
+            for s in said["subjects"]
+        ],
+        "traits": [
+            ("Phẩm chất", [qualities], said["qualities_comment"]),
+            ("Năng lực", competencies, said["competencies_comment"]),
+        ],
+        "year": {
+            "rating": ANNUAL_RATING[year["rating"]],
+            "completion": PROMOTION[year["completion"]],
+            "award": year["award"] and PRIMARY_AWARD[year["award"]],
+            "absent": year["absent_sessions"],
+        },
+    }
+
+
+# By a snapshot's `form`: the template and what it shows beside the frame.
+FORMS = {None: ("card.html", secondary), "primary": ("primary.html", primary)}
+
+
+def html(card, signatures) -> str:
+    said = card.snapshot
+    name, content = FORMS[said.get("form")]
+    context = {
+        "number": str(card.number),
+        "card": said,
+        "rules": source_name(said["profile_version"]["source"]),
+        "born": day(said["student"]["date_of_birth"]),
+        "gender": GENDER.get(said["student"]["gender"]),
+        "homeroom": ", ".join(said["homeroom_teachers"]),
+        **content(said),
         "signatures": list(signature_lines(card, signatures)),
     }
     # An engine of its own: the project configures no templates. It escapes by default.
-    template = Engine(dirs=[HERE / "templates"]).get_template("report_cards/card.html")
+    template = Engine(dirs=[HERE / "templates"]).get_template(f"report_cards/{name}")
     return template.render(Context(context))
 
 

@@ -1,0 +1,46 @@
+{% extends "report_cards/base.html" %}
+{% block style %}.marks .subject { width: 42mm }
+.marks .level { width: 27mm }
+.marks .n { width: 17mm }
+.traits .level { width: 40mm }
+.traits th[scope] { font-weight: 400; color: #444 }
+{% endblock %}
+{% block content %}<h2>Kết quả các môn học</h2>
+<table class="marks">
+  <thead><tr><th class="subject">Môn học, giáo viên</th><th class="level">Mức đạt được</th><th class="n">Điểm kiểm tra</th><th>Nhận xét</th></tr></thead>
+  <tbody>
+  {% for subject in subjects %}
+    <tr>
+      <td>{{ subject.name }}<small>{{ subject.teachers|default:"Chưa ghi giáo viên" }}</small></td>
+      <td>{{ subject.level }}{% if subject.carried %}<small>từ trường cũ</small>{% endif %}</td>
+      <td class="n">{{ subject.test|default_if_none:"—" }}</td>
+      <td class="comment">{{ subject.comment }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% for title, groups, comment in traits %}
+<h2>{{ title }}</h2>
+<table class="traits">
+  <colgroup><col><col class="level"></colgroup>
+  <tbody>
+  {% for name, rows in groups %}
+    {% if name != title %}<tr><th scope="rowgroup" colspan="2">{{ name }}</th></tr>{% endif %}
+    {% for trait in rows %}<tr><td>{{ trait.name }}</td><td class="level">{{ trait.level }}</td></tr>
+    {% endfor %}
+  {% endfor %}
+    {% if comment %}<tr><td colspan="2" class="comment">Nhận xét: {{ comment }}</td></tr>{% endif %}
+  </tbody>
+</table>
+{% endfor %}
+
+<h2>Kết quả</h2>
+<table class="about">
+  <tr><th>Đánh giá cả năm</th><td><strong>{{ year.rating }}</strong></td></tr>
+  <tr><th>Kết quả</th><td><strong>{{ year.completion }}</strong></td></tr>
+  <tr><th>Danh hiệu</th><td>{{ year.award|default_if_none:"Không có" }}</td></tr>
+  <tr><th>Số buổi nghỉ</th><td>{{ year.absent }}</td></tr>
+</table>
+
+{% endblock %}

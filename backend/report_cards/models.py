@@ -13,11 +13,13 @@ class ReportCard(TenantModel):
     not revoked. It is made in `signing_subjects`, from the last day of the year's last term on, of
     a student in the class that day, once every term is locked in the class whose results it
     holds, and it `replaces` the latest revoked card of the same student and year (trigger
-    `reportcard_rules`). Afterwards only `status` changes (column grant, trigger
+    `reportcard_rules`); its snapshot has the form of its class (`reportcard_class_is_secondary`,
+    2-slice-4.md). Afterwards only `status` changes (column grant, trigger
     `reportcard_frozen`), and only as its signatures and its revocation say
     (`reportcard_lifecycle`); there is no DELETE. While it is not revoked those terms stay locked
     (`semesterlockstep_report_cards_open`), the student takes no new conduct exception
-    (`conductexception_report_card_open`), their absences up to the day it was made do not change
+    (`conductexception_report_card_open`) and no new Primary award
+    (`primaryaward_report_card_open`), their absences up to the day it was made do not change
     (`attendancemark_report_card_open`) and no term of its year moves
     (`term_report_cards_live`). The way to correct any of these is to revoke, correct and make
     again. The snapshot and its hash are hidden from the audit log: the School admin reads it and

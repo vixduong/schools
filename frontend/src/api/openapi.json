@@ -5277,7 +5277,7 @@
         "/api/setup/report-cards/make/": {
             "post": {
                 "operationId": "setup_report_cards_make_create",
-                "description": "A card for each student in the class at the year's end whose year is final and who has none;\nthe others with a year that is not final, or with a card of another class, are returned with the\nreason.",
+                "description": "A card for each student in the class at the year's end whose year is final and who has none;\nthe others with a year that is not final, or with a card of another class, are returned with the\nreason. A Primary class whose awards were not all looked at gets none yet\n(`undecided_awards`).",
                 "tags": [
                     "setup"
                 ],
@@ -5285,17 +5285,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/AskedClass"
+                                "$ref": "#/components/schemas/MakeCards"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/AskedClass"
+                                "$ref": "#/components/schemas/MakeCards"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/AskedClass"
+                                "$ref": "#/components/schemas/MakeCards"
                             }
                         }
                     },
@@ -5311,7 +5311,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/MadeCards"
+                                    "$ref": "#/components/schemas/AnyMadeCards"
                                 }
                             }
                         },
@@ -8363,6 +8363,46 @@
                     }
                 ]
             },
+            "AnyMadeCards": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/MadeCards"
+                    },
+                    {
+                        "$ref": "#/components/schemas/PrimaryMadeCards"
+                    }
+                ]
+            },
+            "AnySnapshot": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/Snapshot"
+                    },
+                    {
+                        "$ref": "#/components/schemas/PrimarySnapshot"
+                    }
+                ]
+            },
+            "AnySubjectResult": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/FrozenSubject"
+                    },
+                    {
+                        "$ref": "#/components/schemas/FrozenPrimarySubject"
+                    }
+                ]
+            },
+            "AnyYearResult": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/FrozenYear"
+                    },
+                    {
+                        "$ref": "#/components/schemas/FrozenPrimaryYear"
+                    }
+                ]
+            },
             "Arrival": {
                 "type": "object",
                 "description": "A student who arrived during the term: the day, and, once recorded, the source School and\nthe transfer document's name (null before).",
@@ -8896,7 +8936,7 @@
                         "readOnly": true
                     },
                     "snapshot": {
-                        "$ref": "#/components/schemas/Snapshot"
+                        "$ref": "#/components/schemas/AnySnapshot"
                     },
                     "signatures": {
                         "type": "array",
@@ -9120,7 +9160,7 @@
                     "subject_result": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/FrozenSubject"
+                                "$ref": "#/components/schemas/AnySubjectResult"
                             }
                         ],
                         "nullable": true
@@ -9128,7 +9168,7 @@
                     "year_result": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/FrozenYear"
+                                "$ref": "#/components/schemas/AnyYearResult"
                             }
                         ],
                         "nullable": true
@@ -10745,6 +10785,94 @@
                     "state"
                 ]
             },
+            "FrozenPrimarySubject": {
+                "type": "object",
+                "description": "The end of the year. `test` is null for a subject without one. `carried`: the level or the\nscore is the previous School's. `teachers` as `FrozenSubjectSerializer`'s.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "teachers": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "level": {
+                        "$ref": "#/components/schemas/AchievementLevelEnum"
+                    },
+                    "test": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "comment": {
+                        "type": "string"
+                    },
+                    "carried": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "carried",
+                    "comment",
+                    "level",
+                    "subject",
+                    "subject_name",
+                    "teachers",
+                    "test"
+                ]
+            },
+            "FrozenPrimaryYear": {
+                "type": "object",
+                "description": "Final, so without what says why not, and without who may still change the award.",
+                "properties": {
+                    "rating": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RatingEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "completion": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PromotionResultEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "award": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PrimaryYearAwardEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "absent_sessions": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "absent_sessions",
+                    "award",
+                    "completion",
+                    "rating"
+                ]
+            },
             "FrozenProfileVersion": {
                 "type": "object",
                 "properties": {
@@ -10867,6 +10995,30 @@
                     "subject_name",
                     "teachers",
                     "year"
+                ]
+            },
+            "FrozenTrait": {
+                "type": "object",
+                "description": "A quality or competency with its name of that time.",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "group": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "group",
+                    "level",
+                    "name"
                 ]
             },
             "FrozenYear": {
@@ -11818,6 +11970,21 @@
                     "class_name",
                     "locked",
                     "not_made"
+                ]
+            },
+            "MakeCards": {
+                "type": "object",
+                "description": "`awards_checked`: make the cards although an award that is entered has no entry.",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "awards_checked": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "school_class"
                 ]
             },
             "Mark": {
@@ -12915,7 +13082,7 @@
             },
             "PrimaryAwardRefused": {
                 "type": "object",
-                "description": "The 400 of `PUT class-results/award/`: `student` (`not_in_class`, `not_well_done`: the\nannual rating does not earn it now; `changed_meanwhile`), `status` (`semester_open`: the last\nterm is not locked), `school_class` (`not_primary`), a field error of the body, or\n`constraint`.",
+                "description": "The 400 of `PUT class-results/award/`: `student` (`not_in_class`, `not_well_done`: the\nannual rating does not earn it now; `changed_meanwhile`), `status` (`semester_open`: the last\nterm is not locked), `school_class` (`not_primary`), a field error of the body, or `constraint`\n(`primaryaward_report_card_open`: the student has a report card that is not revoked).",
                 "properties": {
                     "student": {
                         "type": "array",
@@ -13048,6 +13215,152 @@
                 ],
                 "type": "string",
                 "description": "* `vietnamese` - Vietnamese\n* `maths` - Maths\n* `foreign_language_1` - Foreign Language 1\n* `history_geography` - History Geography\n* `science` - Science\n* `informatics_technology` - Informatics Technology\n* `ethics` - Ethics\n* `nature_society` - Nature Society\n* `physical_education` - Physical Education\n* `music` - Music\n* `fine_arts` - Fine Arts\n* `experiential` - Experiential\n* `ethnic_language` - Ethnic Language\n* `other` - Other"
+            },
+            "PrimaryMadeCards": {
+                "type": "object",
+                "description": "`undecided_awards`: the students who would get a card and whose rating earns an award that is\nentered, but nobody entered it, given or not. While there is one no card is made, unless the\nrequest says `awards_checked`: a card then takes no new award.",
+                "properties": {
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "can": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReportCardActionEnum"
+                        }
+                    },
+                    "cards": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Card"
+                        }
+                    },
+                    "not_made": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PrimaryNotMade"
+                        }
+                    },
+                    "undecided_awards": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StudentName"
+                        }
+                    }
+                },
+                "required": [
+                    "can",
+                    "cards",
+                    "class_name",
+                    "locked",
+                    "not_made",
+                    "undecided_awards"
+                ]
+            },
+            "PrimaryNotMade": {
+                "type": "object",
+                "description": "A student of a Primary class without a card. `reason`: the `rating` of the year is not final\n(`year` says why), or as `NotMadeSerializer`'s.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "$ref": "#/components/schemas/PrimaryNotMadeReasonEnum"
+                    },
+                    "card_class": {
+                        "type": "string"
+                    },
+                    "year": {
+                        "$ref": "#/components/schemas/PrimaryYear"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "reason",
+                    "year"
+                ]
+            },
+            "PrimaryNotMadeReasonEnum": {
+                "enum": [
+                    "rating",
+                    "rules",
+                    "first_semester_open",
+                    "card_in_other_class"
+                ],
+                "type": "string",
+                "description": "* `rating` - rating\n* `rules` - rules\n* `first_semester_open` - first_semester_open\n* `card_in_other_class` - card_in_other_class"
+            },
+            "PrimarySnapshot": {
+                "type": "object",
+                "description": "What a Primary class's card says, told from a secondary one's by `form`: the end of the year\nonly.",
+                "properties": {
+                    "school_name": {
+                        "type": "string"
+                    },
+                    "school_year": {
+                        "type": "string"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "homeroom_teachers": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "student": {
+                        "$ref": "#/components/schemas/FrozenStudent"
+                    },
+                    "subjects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FrozenPrimarySubject"
+                        }
+                    },
+                    "year": {
+                        "$ref": "#/components/schemas/FrozenPrimaryYear"
+                    },
+                    "profile_version": {
+                        "$ref": "#/components/schemas/FrozenProfileVersion"
+                    },
+                    "form": {
+                        "$ref": "#/components/schemas/PrimaryClassResultsFormEnum"
+                    },
+                    "traits": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FrozenTrait"
+                        }
+                    },
+                    "qualities_comment": {
+                        "type": "string"
+                    },
+                    "competencies_comment": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "class_name",
+                    "competencies_comment",
+                    "form",
+                    "homeroom_teachers",
+                    "profile_version",
+                    "qualities_comment",
+                    "school_name",
+                    "school_year",
+                    "student",
+                    "subjects",
+                    "traits",
+                    "year"
+                ]
             },
             "PrimaryStudentResults": {
                 "type": "object",

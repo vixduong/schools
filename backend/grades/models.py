@@ -541,7 +541,9 @@ class PrimaryAward(TenantModel):
     year's last term is locked for it (`primaryaward_after_lock`), for a student in it on that
     term's last day, or today while it runs (`primaryaward_student_in_class`). That the annual
     rating earns it is the view's rule: the rating is never stored. The class belongs to
-    `school_year`. `student_id` is hidden from the audit log: it says how the student was rated."""
+    `school_year`. None is written while the student has a report card of the year that is not
+    revoked (`primaryaward_report_card_open`). `student_id` is hidden from the audit log: it says
+    how the student was rated."""
 
     school_year = models.ForeignKey(
         "schools.SchoolYear", on_delete=models.PROTECT, db_constraint=False

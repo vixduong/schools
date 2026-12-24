@@ -495,7 +495,9 @@ function SubjectResults({ group, box }: { group: ToSign; box: Box }) {
                 <span className="block text-xs text-ink-3">Số học bạ: {card.number}</span>
                 {teachers.size > 1 && <span className="block text-ink-3">{teachersOf(card)}</span>}
               </th>
-              {card.subject_result && <AverageCells result={card.subject_result} />}
+              {card.subject_result && "year" in card.subject_result && (
+                <AverageCells result={card.subject_result} />
+              )}
             </tr>
           ))}
         </tbody>
