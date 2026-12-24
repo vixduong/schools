@@ -55,6 +55,7 @@ WHO charts, BMI; vaccination; files from a doctor; a nurse role; health records 
 ### Known limits
 
 - **A wrong figure inside the range** (98.0 for 89.0, or pounds for kilograms) is taken: the app compares with no other measurement.
+- **A Guardian's proposal is in the audit log with the Guardian as its actor**, so the School admin can tell whose child it is of, though the entry names neither the child nor a word: as a medicine request.
 - **A child in no Preschool class today** (before the first day, or between two school years) gets no new condition; what there is stays.
 - **Two readings of one person at the same moment** can both be the first of the day, and leave two entries.
-- **For Part B**: `capabilities` gives `child_health.*` to every homeroom teacher and `child_health.propose` to every Guardian, whatever the Level, as for the daily log.
+- **For Part B**: `can_write` on the record is the member's right alone: for a child who has left or moved up the board has it, and a new condition is refused all the same. `capabilities` gives `child_health.*` to every homeroom teacher and `child_health.propose` to every Guardian, whatever the Level, as for the daily log.

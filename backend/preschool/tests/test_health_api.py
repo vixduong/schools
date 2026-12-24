@@ -2,6 +2,7 @@
 marks on the class's screens (docs/slices/6-slice-3.md)."""
 
 import json
+import re
 
 import pytest
 from django.core import mail
@@ -617,8 +618,18 @@ def test_of_two_measurements_at_once_the_second_is_told_of_the_first(
             {"measurements": [{"student": family["bong"].pk, "code": "changed_meanwhile"}]},
         ),
     }[what]
+    asked_of_database = []
+
+    def second():
+        with CaptureQueriesContext(connection) as queries:
+            response = request()
+        asked_of_database.extend(query["sql"] for query in queries)
+        return response
+
     row = [a.pk, family["bong"].pk, TODAY, family["co1"].pk]
-    refusal(behind(app_conn, lock_wait, a, GROWTH_SQL, row, request), body)
+    refusal(behind(app_conn, lock_wait, a, GROWTH_SQL, row, second), body)
+    assert asked_of_database
+    assert not [sql for sql in asked_of_database if "123.4" in sql]  # its log would keep it
     with school_scope(a.pk):
         assert [str(g.height_cm) for g in Growth.objects.all()] == ["101.5"]
 
@@ -720,8 +731,10 @@ def test_no_word_or_figure_reaches_the_audit_log_a_notice_a_log_line_or_a_refuse
 ):
     co1, mother = sign_in(A, CO1), sign_in(A, MOTHER)
     secret = words(what=SECRET, what_to_do=SECRET)
-    odd = figures(height_cm=123.4, weight_kg=56.7)
-    told = (SECRET, "123.4", "56.7")
+    odd = figures(height_cm=123.4, weight_kg=67.8)
+    told = (SECRET, "123.4", "67.8")  # no clock says 67.8 seconds
+    first = ok(api(co1, GROWTH, figures()), 201)["id"]
+    ok(api(co1, GROWTH, figures(corrects=first)), 201)
     with CaptureQueriesContext(connection) as refused:
         for client, path, body in (
             (co1, CONDITIONS, {**secret, "from_on": str(TODAY + DAY)}),
@@ -730,11 +743,13 @@ def test_no_word_or_figure_reaches_the_audit_log_a_notice_a_log_line_or_a_refuse
             (mother, PROPOSE, {**secret, "from_on": str(TODAY + DAY)}),
             (co1, GROWTH, {**odd, "on": str(TODAY + DAY)}),
             (co1, GROWTH, {**odd, "corrects": 999999}),
+            (co1, GROWTH, odd),  # measured already
+            (co1, GROWTH, {**odd, "corrects": first}),  # corrected already
         ):
             answer = api(client, path, body)
             assert answer.status_code in (400, 403)
             assert not [word for word in told if word in answer.content.decode()]
-        answer = measure(co1, {"bong": (123.4, 56.7), "gau": (123.4, 56.7)})
+        answer = measure(co1, {"bong": (123.4, 67.8), "gau": (123.4, 67.8)})
         assert answer.status_code == 400
     # What the database refuses it logs, with the statement: they were never sent to it.
     assert not [q for q in refused.captured_queries if any(word in q["sql"] for word in told)]
@@ -742,18 +757,19 @@ def test_no_word_or_figure_reaches_the_audit_log_a_notice_a_log_line_or_a_refuse
     assert api(co1, f"preschool/conditions/{pk}/accept/", {}).status_code == 204
     pk = ok(api(co1, CONDITIONS, {**secret, "corrects": pk}), 201)["id"]
     assert api(co1, f"preschool/conditions/{pk}/end/", {}).status_code == 204
-    ok(measure(co1, {"bong": (123.4, 56.7)}))
+    ok(measure(co1, {"bong": (123.4, 67.8)}, seen=ok(measure(co1))))
     ok(api(co1, RECORD))
     with school_scope(schools[0].pk):
         details = json.dumps(
             list(AuditEvent.objects.values_list("details", flat=True)), ensure_ascii=False
         )
         written = AuditEvent.objects.filter(target_table__startswith="preschool_")
-        assert written.count() == 6
+        assert written.count() == 8
         assert not Notice.objects.exists()
     assert not [word for word in told if word in details]
     assert mail.outbox == []
-    lines = [JsonFormatter().format(record) for record in caplog.records]
+    took = re.compile(r'"duration_ms": [\d.]+')
+    lines = [took.sub("", JsonFormatter().format(record)) for record in caplog.records]
     assert not [line for line in lines if any(word in line for word in told)]
 
 
