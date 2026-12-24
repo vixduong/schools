@@ -9,7 +9,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api } from "@/api/client";
-import { type DaySheet, type DayStudent, dayQuery, logQuery } from "@/api/preschool";
+import {
+  type DaySheet,
+  type DayStudent,
+  dayMedicineQuery,
+  dayQuery,
+  logQuery,
+} from "@/api/preschool";
 import { meQuery } from "@/api/queries";
 import { FormError, formMessage } from "@/components/auth-page";
 import { DayLog } from "@/components/day-log";
@@ -234,6 +240,7 @@ function Sheet({ sheet, today }: { sheet: DaySheet; today: string }) {
       confirmDraft(draftId, sent); // also when the page was left meanwhile
       // Its rows are the children marked present.
       void queryClient.invalidateQueries({ queryKey: logQuery(classId, on).queryKey });
+      void queryClient.invalidateQueries({ queryKey: dayMedicineQuery(classId, on).queryKey });
       setGone([]);
       setSavedAt(schoolClock(new Date()).time);
     },

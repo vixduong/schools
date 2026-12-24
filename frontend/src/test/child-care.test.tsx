@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ChildDayLog, ChildMedicine } from "@/api/portal";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { BLANK, healthNote, TODAY } from "./class-day-fixtures";
-import { ME, renderApp } from "./render-app";
+import { ME, type Reply, renderApp } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -58,7 +58,7 @@ function careApi() {
   const care = {
     days: {} as Record<string, ChildDayLog[]>, // by child and month: "11 2027-01"
     medicine: {} as Record<number, ChildMedicine[]>,
-    answer: undefined as (() => { status: number; body?: unknown }) | undefined,
+    answer: undefined as (() => Reply | Promise<Reply>) | undefined,
     fail: undefined as string | undefined,
   };
   const writes: { path: string; body: any }[] = [];
@@ -267,8 +267,50 @@ test("a request typed for one child does not go over to the other", async () => 
   await renderApp("/guardian", handler);
   await seeBoth();
   fill(await medicine(), "Tên thuốc", "Hạ sốt");
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
   fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("radio", { name: "Bông" })).toBeChecked();
+  expect(within(await medicine()).getByLabelText("Tên thuốc")).toHaveValue("Hạ sốt");
+  ask.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
+  expect(screen.getByRole("radio", { name: "Cún" })).toBeChecked();
   expect(within(await medicine()).getByLabelText("Tên thuốc")).toHaveValue("");
+  // What was typed is gone with it: going back does not ask.
+  fireEvent.click(screen.getByRole("radio", { name: "Bông" }));
+  expect(ask).toHaveBeenCalledTimes(2);
+});
+
+test("leaving with a request typed and not sent asks first", async () => {
+  const { handler } = careApi();
+  const { history } = await renderApp("/guardian", handler);
+  fill(await medicine(), "Tên thuốc", "Hạ sốt");
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+  fireEvent.click(screen.getByRole("link", { name: "Thông báo" }));
+  await waitFor(() => expect(ask).toHaveBeenCalled());
+  expect(history.location.pathname).toBe("/guardian");
+});
+
+test("while a request goes out its fields are held, and typing the next takes Đã gửi away", async () => {
+  const { care, handler } = careApi();
+  await renderApp("/guardian", handler);
+  const region = await medicine();
+  fill(region, "Tên thuốc", "Hạ sốt");
+  fill(region, "Liều mỗi lần", "1 gói");
+  fill(region, "Khi nào cho", "Khi sốt");
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  care.answer = async () => {
+    await answered;
+    return { status: 201, body: request() };
+  };
+  fireEvent.click(within(region).getByRole("button", { name: "Gửi yêu cầu cho Bông" }));
+  for (const label of ["Tên thuốc", "Liều mỗi lần", "Khi nào cho", "Từ ngày", "Đến hết ngày"])
+    await waitFor(() => expect(within(region).getByLabelText(label)).toBeDisabled());
+  answer();
+  expect(await within(region).findByRole("status")).toHaveTextContent("Đã gửi.");
+  fill(region, "Tên thuốc", "Men");
+  expect(within(region).queryByRole("status")).not.toBeInTheDocument();
 });
 
 test("a request whose answer was lost shows in the list, and the same words are not sent twice", async () => {

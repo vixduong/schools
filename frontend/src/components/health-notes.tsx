@@ -26,6 +26,7 @@ import { noteFailure } from "@/lib/day-log";
 import { useUnkeptText } from "@/lib/drafts";
 import { FormFailure } from "@/lib/messages";
 import { hhmm, schoolClock } from "@/lib/timetable";
+import { useFocusBack } from "@/lib/use-focus-back";
 
 /** The health notes of a child on a day, in the order of the day. One put right stays, marked;
  * with `onCorrect`, those that stand can be. */
@@ -76,11 +77,16 @@ const notesOf = (sheet: LogSheet, child: number) =>
 /** Writes a health note of one child, or one that puts `corrects` right. No draft keeps the text:
  * it is of a child's health, on a device that is shared. */
 export function HealthNoteDialog({
+  rowId,
+  otherwiseId,
   child,
   corrects,
   sheet,
   onClose,
 }: {
+  /** Where the focus goes back to, as `useFocusBack` takes it. */
+  rowId: string;
+  otherwiseId: string;
   child: { id: number; name: string };
   corrects?: HealthNote;
   sheet: LogSheet;
@@ -178,10 +184,17 @@ export function HealthNoteDialog({
   }, [saved, onClose]);
   useFocusRefused(form, save.error);
 
+  const unchanged =
+    !!corrects && time === hhmm(corrects.time) && text.trim() === corrects.text.trim();
+  const focusBack = useFocusBack(rowId, otherwiseId);
   const close = () => !busy && mayGo() && onClose();
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={false}>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        showCloseButton={false}
+        onCloseAutoFocus={focusBack}
+      >
         <form
           ref={form}
           noValidate
@@ -238,7 +251,7 @@ export function HealthNoteDialog({
             >
               Đóng
             </Button>
-            <Button type="submit" className="max-sm:h-11" disabled={busy}>
+            <Button type="submit" className="max-sm:h-11" disabled={busy || unchanged}>
               Lưu, phụ huynh thấy ngay
             </Button>
           </DialogFooter>

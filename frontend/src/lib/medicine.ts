@@ -10,6 +10,12 @@ export function momentText(iso: string): string {
   return `${time} ngày ${viDate(day)}`;
 }
 
+/** The same without the day when it is `on`: "12:00". */
+export const momentOn = (moment: string | number, on: string): string => {
+  const { day, time } = schoolClock(new Date(moment));
+  return day === on ? time : `${time} ngày ${viDate(day)}`;
+};
+
 /** A giving on the class's page of `on`: "Đã cho lúc 11:30 · Cô Mai ghi". A correction may have
  * moved it to another day. */
 export function givenText(given: MedicineGiven, on: string): string {

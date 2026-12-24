@@ -98,6 +98,35 @@ test("a tap for the class leaves what is written; a second tap mends the first",
   ]);
 });
 
+test("a class tap mends only the children it filled itself, not one set by hand", async () => {
+  const { handler } = classDayApi([kid(11, "Bông"), kid(12, "Cún"), kid(13, "Dâu")]);
+  await openLog(handler);
+  await open("Cún");
+  await pick("Cún", "Bữa ăn", "most");
+  forAll("Bữa ăn", "Gần hết");
+  await open("Dâu");
+  await pick("Dâu", "Bữa ăn", "none"); // filled by the tap, then set by hand
+  await pick("Dâu", "Bữa ăn", "most");
+  forAll("Bữa ăn", "Một ít");
+  expect(await row("Bông")).toHaveTextContent("Ăn một ít");
+  expect(await row("Cún")).toHaveTextContent("Ăn gần hết");
+  expect(await row("Dâu")).toHaveTextContent("Ăn gần hết");
+});
+
+test("a child who comes before the save is filled by the same tap, and the next tap mends all", async () => {
+  const { handler, day } = classDayApi([kid(11, "Bông")]);
+  const { queryClient } = await openLog(handler);
+  forAll("Bữa ăn", "Hết suất");
+  day.students = [...day.students, kid(12, "Cún")];
+  await queryClient.invalidateQueries({ queryKey: ["preschool", "log"] });
+  await row("Cún");
+  forAll("Bữa ăn", "Hết suất");
+  expect(await row("Cún")).toHaveTextContent("Ăn hết suất");
+  forAll("Bữa ăn", "Một ít");
+  expect(await row("Bông")).toHaveTextContent("Ăn một ít");
+  expect(await row("Cún")).toHaveTextContent("Ăn một ít");
+});
+
 test("after a save the same tap fills a child who came later", async () => {
   const { handler, saves, day } = classDayApi([kid(11, "Bông")]);
   const { queryClient } = await openLog(handler);
@@ -254,8 +283,59 @@ test("a day is not sent with text not saved, or an offered draft not answered", 
     await screen.findByRole("region", { name: "Bản nháp nhật ký chưa lưu" }),
   ).toHaveTextContent("Còn 1 trẻ chưa lưu từ lần trước");
   expect(sendButton()).toBeDisabled();
+  // Nor filled or saved: the draft would be offered over what was written since.
+  expect(screen.getByRole("group", { name: "Cả lớp" })).toBeDisabled();
+  await open("Bông");
+  await pick("Bông", "Bữa ăn", "some");
+  expect(saveButton()).toBeDisabled();
+  expect(status()).toHaveTextContent("Chọn Khôi phục hoặc Bỏ bản nháp trước khi lưu hoặc gửi.");
   fireEvent.click(screen.getByRole("button", { name: "Khôi phục" }));
   expect(await row("Bông")).toHaveTextContent("Con ăn ngoan");
+});
+
+test.each([
+  ["fails", (day: { fail?: string }) => void (day.fail = "/log/")],
+  ["waits for the network", () => void goOffline()],
+])("a day whose read before sending %s is not sent, and the dialog says so", async (_, cut) => {
+  const { handler, writes, day } = classDayApi([kid(11, "Bông", log({ meal: "all" }))]);
+  await openLog(handler);
+  cut(day);
+  fireEvent.click(sendButton());
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không đọc lại được nhật ký.");
+  const confirm = within(dialog).getByRole("button", { name: "Gửi phụ huynh" });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  await pause();
+  expect(writes).toHaveLength(0);
+});
+
+test("before sending, an absent child who has a log is named", async () => {
+  const { handler } = classDayApi([
+    kid(11, "Bông", log({ meal: "all" })),
+    kid(12, "Cún", log({ meal: "all" }), { attendance: "absent_excused" }),
+  ]);
+  await openLog(handler);
+  fireEvent.click(sendButton());
+  expect(await screen.findByRole("dialog")).toHaveTextContent("1 trẻ vắng mà có nhật ký: Cún.");
+});
+
+test("a save and a send read the medicine again", async () => {
+  const { handler } = classDayApi([kid(11, "Bông")]);
+  const { calls } = await openLog(handler);
+  const reads = () => calls.filter((r) => r.url.endsWith("/medicine/")).length;
+  await waitFor(() => expect(reads()).toBe(1));
+  forAll("Bữa ăn", "Hết suất");
+  save();
+  await waitFor(() => expect(reads()).toBe(2));
+  await screen.findByText(/^Đã lưu lúc/);
+  fireEvent.click(sendButton());
+  const confirm = within(await screen.findByRole("dialog")).getByRole("button", {
+    name: "Gửi phụ huynh",
+  });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  await waitFor(() => expect(reads()).toBe(3));
 });
 
 test("a sending whose answer was lost reads as sent once the day is read again", async () => {
@@ -380,7 +460,8 @@ test("going to the attendance and back keeps the text, and leaving asks for both
 
 test("a child marked present comes into the log without a reload", async () => {
   const { handler, day } = classDayApi([kid(11, "Bông", null, { attendance: null })]);
-  await renderApp(PAGE, handler);
+  const { calls } = await renderApp(PAGE, handler);
+  const reads = () => calls.filter((r) => r.url.endsWith("/medicine/")).length;
   await screen.findByRole("group", { name: "Bông" });
   day.answer = () => {
     day.students = [kid(11, "Bông")];
@@ -398,6 +479,7 @@ test("a child marked present comes into the log without a reload", async () => {
   };
   fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
   await screen.findByText(/^Đã lưu lúc/);
+  await waitFor(() => expect(reads()).toBe(2)); // a medicine may be given only to who is present
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Nhật ký" }));
   expect(await row("Bông")).toBeInTheDocument();
 });
@@ -443,6 +525,17 @@ test("the principal board reads the log and changes nothing in it", async () => 
   expect(screen.queryByRole("group", { name: "Cả lớp" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /nhật ký/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Gửi phụ huynh" })).not.toBeInTheDocument();
+});
+
+test("a log written on another day says which", async () => {
+  const before = shiftDay(TODAY, -1);
+  const { handler } = classDayApi([
+    kid(11, "Bông", log({ meal: "all" })),
+    kid(12, "Cún", log({ meal: "all", at: `${before}T09:00:00Z` })),
+  ]);
+  await openLog(handler);
+  expect(await row("Cún")).toHaveTextContent(`Cô Mai ghi lúc 16:00 ngày ${viDate(before)}`);
+  expect(await row("Bông")).toHaveTextContent(/ghi lúc 07:40$/);
 });
 
 test("a log that cannot be read is said, and the attendance stays", async () => {
@@ -589,10 +682,15 @@ test("a health note is mended by a new one; the old one stays, marked", async ()
   fireEvent.click(within(bong).getByRole("button", { name: "Sửa ghi nhận lúc 09:10, Bông" }));
   const dialog = await screen.findByRole("dialog", { name: "Sửa ghi nhận sức khỏe của Bông" });
   expect(within(dialog).getByLabelText("Nội dung")).toHaveValue("Sốt 38,5 độ");
+  const saves = within(dialog).getByRole("button", { name: "Lưu, phụ huynh thấy ngay" });
+  expect(saves).toBeDisabled(); // nothing changed yet
   typeNote(dialog, "09:15", "Sốt 38,5 độ, đã hạ sốt");
   submitNote(dialog);
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0]!.body).toMatchObject({ corrects: 71, time: "09:15" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  // The button pressed went with the old note: the focus stays in the child's row.
+  await waitFor(() => expect(bong.contains(document.activeElement)).toBe(true));
 });
 
 test("a health note typed is on no storage, address or title, and closing asks", async () => {
@@ -600,6 +698,12 @@ test("a health note typed is on no storage, address or title, and closing asks",
   const { history } = await openLog(handler);
   const dialog = await noteDialog("Bông");
   typeNote(dialog, "09:10", "Sốt 38 độ");
+  const kept = () =>
+    JSON.stringify([{ ...localStorage }, { ...sessionStorage }]) +
+    document.title +
+    history.location.href;
+  await pause(); // for an effect to write
+  expect(kept()).not.toMatch(/Sốt/);
   expect(within(dialog).getByLabelText("Nội dung")).toHaveAttribute("autocomplete", "off");
   const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
   fireEvent.click(within(dialog).getByRole("button", { name: "Đóng" }));
@@ -607,9 +711,7 @@ test("a health note typed is on no storage, address or title, and closing asks",
   expect(dialog).toBeInTheDocument();
   submitNote(dialog);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  const kept =
-    JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.title;
-  expect(kept + history.location.href).not.toMatch(/Sốt/);
+  expect(kept()).not.toMatch(/Sốt/);
 });
 
 test("the principal board writes a health note though the log is only read", async () => {

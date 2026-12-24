@@ -32,32 +32,34 @@ import { reachesStudent } from "@/lib/capabilities";
 import { leaveDays } from "@/lib/leave";
 import { givenToFamily, momentText, requestFailure } from "@/lib/medicine";
 import { schoolClock } from "@/lib/timetable";
+import { useFocusBack } from "@/lib/use-focus-back";
 import { useNow } from "@/lib/use-now";
 
 const SHOWN = 3; // requests before the older ones are asked for
 
 /** The medicine the School is asked to give one Preschool child, and each time it was given. Keyed
  * by child where it is used: what is typed is for one child. */
-export function ChildMedicineBlock({ child }: { child: Child }) {
+export function ChildMedicineBlock({
+  child,
+  onTyped,
+}: {
+  child: Child;
+  /** Whether a request is typed and not sent: no draft keeps it. */
+  onTyped: (typed: boolean) => void;
+}) {
   const { data: me } = useSuspenseQuery(meQuery);
   const today = schoolClock(useNow()).day;
   const requests = useQuery(childMedicineQuery(child.id));
   const [all, setAll] = useState(false);
   const [withdrawing, setWithdrawing] = useState<ChildMedicine>();
-  const heading = useRef<HTMLHeadingElement>(null);
   const asks = reachesStudent(me, "medicine.request", child.id);
   const list = requests.data ?? [];
   return (
     <section aria-labelledby="child-medicine" className="mt-8 grid max-w-xl gap-4">
-      <h2
-        id="child-medicine"
-        ref={heading}
-        tabIndex={-1}
-        className="font-serif text-2xl font-bold outline-none"
-      >
+      <h2 id="child-medicine" tabIndex={-1} className="font-serif text-2xl font-bold outline-none">
         Nhờ trường cho thuốc
       </h2>
-      {asks && <RequestForm child={child} today={today} />}
+      {asks && <RequestForm child={child} today={today} onTyped={onTyped} />}
       {requests.isPending && <p className="italic text-ink-3">Đang tải…</p>}
       {requests.isError && (
         <p role="alert" className="text-destructive">
@@ -92,12 +94,13 @@ export function ChildMedicineBlock({ child }: { child: Child }) {
           request={withdrawing}
           withdrawn={list.some((r) => r.id === withdrawing.id && r.status === "withdrawn")}
           onClose={() => setWithdrawing(undefined)}
-          onClosed={() => heading.current?.focus()}
         />
       )}
     </section>
   );
 }
+
+const rowOf = (request: ChildMedicine) => `request-${request.id}`;
 
 /** Whether the School gives it, and why not. */
 function stateOf({ withdrawn_at, in_force, from_on, to_on }: ChildMedicine, today: string) {
@@ -121,7 +124,7 @@ function Request({
   const { medicine, dose, when_to_give, given, in_force, status, from_on, to_on } = request;
   const holds = in_force && from_on <= today && today <= to_on;
   return (
-    <li className="grid gap-1 py-3 wrap-anywhere">
+    <li id={rowOf(request)} className="grid gap-1 py-3 wrap-anywhere">
       <h3 className="font-semibold">{medicine}</h3>
       <p>
         Liều: {dose}
@@ -153,13 +156,26 @@ function Request({
   );
 }
 
-function RequestForm({ child, today }: { child: Child; today: string }) {
+function RequestForm({
+  child,
+  today,
+  onTyped,
+}: {
+  child: Child;
+  today: string;
+  onTyped: (typed: boolean) => void;
+}) {
   const queryClient = useQueryClient();
   const form = useRef<HTMLFormElement>(null);
   const { queryKey } = childMedicineQuery(child.id);
   const [fromOn, setFromOn] = useState(today);
   const [toOn, setToOn] = useState(today);
   const [words, setWords] = useState({ medicine: "", dose: "", when_to_give: "" });
+  const typed = Object.values(words).some(Boolean);
+  useEffect(() => {
+    onTyped(typed);
+    return () => onTyped(false);
+  }, [typed, onTyped]);
 
   const send = useMutation({
     mutationFn: async () => {
@@ -193,6 +209,7 @@ function RequestForm({ child, today }: { child: Child; today: string }) {
         maxLength={maxLength}
         className="max-sm:h-11"
         value={words[name]}
+        disabled={busy}
         onChange={(event) => setWords({ ...words, [name]: event.target.value })}
       />
     </Field>
@@ -202,6 +219,7 @@ function RequestForm({ child, today }: { child: Child; today: string }) {
       ref={form}
       autoComplete="off"
       className="grid gap-4"
+      onChange={() => send.isSuccess && send.reset()} // "Đã gửi" is of the one before
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy) send.mutate();
@@ -224,6 +242,7 @@ function RequestForm({ child, today }: { child: Child; today: string }) {
             min={today}
             className="max-sm:h-11"
             value={fromOn}
+            disabled={busy}
             onChange={(event) => {
               setFromOn(event.target.value);
               if (toOn < event.target.value) setToOn(event.target.value);
@@ -241,6 +260,7 @@ function RequestForm({ child, today }: { child: Child; today: string }) {
             max={fromOn ? shiftDay(fromOn, 13) : undefined}
             className="max-sm:h-11"
             value={toOn}
+            disabled={busy}
             onChange={(event) => setToOn(event.target.value)}
             {...invalidProps(send.error, "medicine-to")}
           />
@@ -270,13 +290,11 @@ function WithdrawDialog({
   request,
   withdrawn,
   onClose,
-  onClosed,
 }: {
   child: Child;
   request: ChildMedicine;
   withdrawn: boolean;
   onClose: () => void;
-  onClosed: () => void;
 }) {
   const queryClient = useQueryClient();
   const { queryKey } = childMedicineQuery(child.id);
@@ -299,15 +317,13 @@ function WithdrawDialog({
   useEffect(() => {
     if (withdrawn) onClose();
   }, [withdrawn, onClose]);
+  const focusBack = useFocusBack(rowOf(request), "child-medicine");
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         showCloseButton={false}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault(); // the button that asked may be gone
-          onClosed();
-        }}
+        onCloseAutoFocus={focusBack}
       >
         <DialogHeader>
           <DialogTitle className="wrap-anywhere">Rút yêu cầu cho {child.name}?</DialogTitle>

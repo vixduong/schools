@@ -7,7 +7,13 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { type HealthNote, type LogSheet, type LogStudent, logQuery } from "@/api/preschool";
+import {
+  dayMedicineQuery,
+  type HealthNote,
+  type LogSheet,
+  type LogStudent,
+  logQuery,
+} from "@/api/preschool";
 import { meQuery } from "@/api/queries";
 import { Field, FormError, formMessage } from "@/components/auth-page";
 import { ConflictChoice, DraftBanner, GoneNote } from "@/components/draft-controls";
@@ -49,6 +55,7 @@ import {
   useDraftedEdits,
   useGoneStudents,
 } from "@/lib/drafts";
+import { momentOn } from "@/lib/medicine";
 import { FormFailure } from "@/lib/messages";
 import { schoolClock } from "@/lib/timetable";
 import { cn } from "@/lib/utils";
@@ -67,14 +74,15 @@ export function DayLog({
   notes: boolean;
 }) {
   const log = useQuery(logQuery(classId, on));
-  if (log.isPending) return <p className="italic text-ink-3">Đang tải nhật ký…</p>;
+  const unread = log.isError || log.isPaused; // offline a read waits, and says nothing
+  if (log.isPending && !unread) return <p className="italic text-ink-3">Đang tải nhật ký…</p>;
   if (!log.data)
     return (
       <p role="alert" className="text-destructive">
         Không mở được nhật ký. Kiểm tra mạng rồi tải lại trang.
       </p>
     );
-  return <Sheet sheet={log.data} today={today} notes={notes} />;
+  return <Sheet sheet={log.data} unread={unread} today={today} notes={notes} />;
 }
 
 /** What is typed in one field of a child's log, kept in a draft as text: over which text of the
@@ -85,6 +93,7 @@ const typedIn = (edits: Edits, student: LogStudent, part: LogPart) => {
   return edit && (JSON.parse(edit.text) as Typed);
 };
 const savedText = (student: LogStudent, part: LogPart) => textOf(student.log ?? BLANK_LOG, part);
+const rowOf = (student: LogStudent) => `log-${student.id}`;
 const isPresent = (student: LogStudent) => student.attendance === "present";
 const isAbsent = (student: LogStudent) => !!student.attendance && !isPresent(student);
 
@@ -94,7 +103,18 @@ const counted = (children: LogStudent[], what: string) =>
 
 /** The log of the day, a row per present child. A row shows the server's log with what is typed
  * over it, field by field, so that two teachers of a class write beside each other. */
-function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes: boolean }) {
+function Sheet({
+  sheet,
+  unread,
+  today,
+  notes,
+}: {
+  sheet: LogSheet;
+  /** The last try to read it did not work. */
+  unread: boolean;
+  today: string;
+  notes: boolean;
+}) {
   const { school_class: classId, on, students, sent, can_write: editable } = sheet;
   const queryClient = useQueryClient();
   const { data: me } = useSuspenseQuery(meQuery);
@@ -106,8 +126,27 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
   const [asking, setAsking] = useState(false);
   const [warned, setWarned] = useState(false); // that a save now publishes
   const [noting, setNoting] = useState<{ child: LogStudent; corrects?: HealthNote }>();
-  /** What was last set for the whole class, by field. */
+  /** What was last set for the whole class, by field, while the class is the same: for a child who
+   * comes, the same tap is needed again. */
   const [forAll, setForAll] = useState<Partial<Record<LogPart, string>>>({});
+  const present = students
+    .filter(isPresent)
+    .map((s) => s.id)
+    .join();
+  const [setFor, setSetFor] = useState(present);
+  if (present !== setFor) {
+    setSetFor(present);
+    setForAll({});
+  }
+  /** The children whose field the class's taps filled, and nobody has set by hand since. */
+  const [filled, setFilled] = useState<Partial<Record<LogPart, number[]>>>({});
+  const byHand = (student: LogStudent, parts: LogPart[]) =>
+    setFilled((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        parts.map((part) => [part, current[part]?.filter((id) => id !== student.id)]),
+      ),
+    }));
 
   /** Whether the family sees at once what is saved for the child. */
   const isSeen = (student: LogStudent) => !!sent || !!student.log?.sent;
@@ -165,10 +204,13 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
       [keyOf(student.id, part)]: { text: JSON.stringify(typed), expected: null },
     };
   };
-  const change = (student: LogStudent, part: LogPart, value: string) =>
+  const change = (student: LogStudent, part: LogPart, value: string) => {
+    byHand(student, [part]);
     setEdits((current) => typedOver(current, student, part, value));
+  };
   /** Keeps what is typed, over the text somebody else saved. */
-  const keepMine = (student: LogStudent) =>
+  const keepMine = (student: LogStudent) => {
+    byHand(student, conflictsOf(student));
     setEdits((current) =>
       Object.fromEntries(
         Object.entries(current).map(([key, edit]) => {
@@ -179,17 +221,20 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
         }),
       ),
     );
-  /** Fills the field of each present child who has none, and mends the last tap; what else is
-   * written there, saved or typed, stays. */
+  };
+  /** Fills the field of each present child who has none, and mends those that a tap filled; what
+   * else is written there, saved or typed, stays. */
   function fill(part: LogPart, value: string) {
-    const last = forAll[part];
+    const children = students.filter(
+      (s) =>
+        isPresent(s) &&
+        (textOf(valuesOf(s), part) === "" ||
+          (typedIn(edits, s, part) && filled[part]?.includes(s.id))),
+    );
     setForAll({ ...forAll, [part]: value });
+    setFilled({ ...filled, [part]: children.map((s) => s.id) });
     setEdits((current) =>
-      students.filter(isPresent).reduce((next, student) => {
-        const shown = textOf(valuesOf(student, next), part);
-        const mends = typedIn(next, student, part) && shown === last;
-        return shown === "" || mends ? typedOver(next, student, part, value) : next;
-      }, current),
+      children.reduce((next, student) => typedOver(next, student, part, value), current),
     );
   }
 
@@ -241,7 +286,9 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
       confirmDraft(draftId, typed); // also when the page was left meanwhile
       setGone([]);
       setWarned(false);
-      setForAll({}); // the same tap may be needed again, for a child who comes later
+      setForAll({}); // as for a child who comes
+      setFilled({});
+      void queryClient.invalidateQueries({ queryKey: dayMedicineQuery(classId, on).queryKey });
       setSavedAt(schoolClock(new Date()).time);
     },
     // Said at once, without waiting for the read.
@@ -275,10 +322,11 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
   if (warned && unaware) failure = SENT_MEANWHILE;
   let status = savedAt ? `Đã lưu lúc ${savedAt}.` : "";
   if (save.isPending) status = "Đang lưu…";
+  else if (pending)
+    status = `Chọn Khôi phục hoặc Bỏ bản nháp trước khi lưu${sent ? "" : " hoặc gửi"}.`;
   else if (conflicts.length) status = `${conflicts.length} trẻ cần xem lại.`;
   else if (dirty.length)
     status = `Chưa lưu ${dirty.length} trẻ.${sent ? "" : " Lưu trước khi gửi."}`;
-  else if (pending) status = "Chọn Khôi phục hoặc Bỏ bản nháp trước khi gửi.";
 
   if (students.length === 0)
     return <p className="italic text-ink-3">Lớp chưa có trẻ nào vào ngày này.</p>;
@@ -294,12 +342,8 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
     >
       {sent ? (
         <p ref={sentNote} tabIndex={-1} className="outline-none">
-          <span className="font-semibold">
-            Đã gửi phụ huynh lúc {schoolClock(new Date(sent.at)).time}
-          </span>
-          {schoolClock(new Date(sent.at)).day !== on &&
-            ` ngày ${viDate(schoolClock(new Date(sent.at)).day)}`}
-          , {sent.by_name} gửi.
+          <span className="font-semibold">Đã gửi phụ huynh lúc {momentOn(sent.at, on)}</span>,{" "}
+          {sent.by_name} gửi.
           {editable && " Sửa từ bây giờ thì phụ huynh thấy ngay, kèm chữ đã sửa."}
         </p>
       ) : (
@@ -329,7 +373,7 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
         </DraftBanner>
       )}
       {editable && students.some(isPresent) && (
-        <fieldset disabled={busy} className="grid gap-3 bg-card px-3 py-3 sm:px-4">
+        <fieldset disabled={busy || !!pending} className="grid gap-3 bg-card px-3 py-3 sm:px-4">
           <legend className="sr-only">Cả lớp</legend>
           <p>
             <span className="font-semibold">Cả lớp.</span> Chỉ điền cho trẻ có mặt chưa ghi; trẻ đã
@@ -346,7 +390,7 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
                 name={`all-${part}`}
                 options={options}
                 value={forAll[part] ?? ""}
-                disabled={busy}
+                disabled={busy || !!pending}
                 onChange={(value) => fill(part, value)}
               />
             </div>
@@ -355,6 +399,7 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
       )}
       <ol
         ref={list}
+        id="log-rows"
         tabIndex={-1}
         aria-label="Nhật ký từng trẻ"
         className="divide-y divide-border outline-none [&_button]:scroll-my-40 [&_select]:scroll-my-40 [&_textarea]:scroll-my-40"
@@ -363,6 +408,7 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
           <Row
             key={student.id}
             student={student}
+            on={on}
             values={valuesOf(student)}
             conflicts={conflictsOf(student)}
             editable={editable}
@@ -386,7 +432,7 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
             <Button
               type="submit"
               className="max-sm:h-11"
-              disabled={busy || dirty.length === 0}
+              disabled={busy || dirty.length === 0 || !!pending}
               aria-label={publishes ? undefined : "Lưu nhật ký"}
             >
               {publishes ? "Lưu, phụ huynh thấy ngay" : "Lưu"}
@@ -427,12 +473,19 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
           rows={rows}
           unmarked={unmarked}
           reading={reading}
+          unread={unread}
           onClose={() => setAsking(false)}
           onClosed={() => sentNote.current?.focus()}
         />
       )}
       {noting && (
-        <HealthNoteDialog {...noting} sheet={sheet} onClose={() => setNoting(undefined)} />
+        <HealthNoteDialog
+          {...noting}
+          rowId={rowOf(noting.child)}
+          otherwiseId="log-rows"
+          sheet={sheet}
+          onClose={() => setNoting(undefined)}
+        />
       )}
     </>
   );
@@ -440,6 +493,7 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
 
 function Row({
   student,
+  on,
   values,
   conflicts,
   editable,
@@ -450,6 +504,7 @@ function Row({
   onNote,
 }: {
   student: LogStudent;
+  on: string;
   values: LogValues;
   conflicts: LogPart[];
   editable: boolean;
@@ -469,7 +524,7 @@ function Row({
       : {};
   const label = open ? "Thu gọn" : isBlank(values) ? "Ghi" : "Sửa";
   return (
-    <li className="py-3">
+    <li id={rowOf(student)} className="py-3">
       <fieldset className="grid min-w-0 gap-2">
         <legend className="sr-only">Nhật ký, {name}</legend>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -514,7 +569,7 @@ function Row({
         )}
         {log?.at && (
           <p className="text-sm text-ink-3">
-            {log.by_name} ghi lúc {schoolClock(new Date(log.at)).time}
+            {log.by_name} ghi lúc {momentOn(log.at, on)}
             {log.corrected && " · Đã sửa sau khi gửi"}
           </p>
         )}
@@ -601,6 +656,7 @@ function SendDialog({
   rows,
   unmarked,
   reading,
+  unread,
   onClose,
   onClosed,
 }: {
@@ -609,6 +665,7 @@ function SendDialog({
   rows: LogStudent[];
   unmarked: LogStudent[];
   reading: boolean;
+  unread: boolean;
   onClose: () => void;
   onClosed: () => void;
 }) {
@@ -627,6 +684,7 @@ function SendDialog({
     onSuccess: async (read) => {
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, read);
+      void queryClient.invalidateQueries({ queryKey: dayMedicineQuery(classId, on).queryKey });
     },
     onError: () => void queryClient.invalidateQueries({ queryKey }),
   });
@@ -635,6 +693,12 @@ function SendDialog({
     if (isSent) onClose();
   }, [isSent, onClose]);
   const busy = send.isPending || reading;
+  const old = unread && !busy; // what is on the screen may not be what would be sent
+  const absent = rows.filter((s) => isAbsent(s) && !isBlank(s.log));
+  const failure = [
+    formMessage(send.error),
+    old && "Không đọc lại được nhật ký. Kiểm tra mạng, đóng lại rồi bấm Gửi phụ huynh lần nữa.",
+  ];
   const empty = rows.filter((s) => isBlank(s.log));
   return (
     <Dialog open onOpenChange={(open) => !open && !send.isPending && onClose()}>
@@ -658,9 +722,10 @@ function SendDialog({
         <div className="grid gap-1 wrap-anywhere">
           <p>{rows.length - empty.length} trẻ có nhật ký.</p>
           {empty.length > 0 && <p>{counted(empty, "chưa ghi gì")}</p>}
+          {absent.length > 0 && <p>{counted(absent, "vắng mà có nhật ký")}</p>}
           {unmarked.length > 0 && <p>{counted(unmarked, "chưa điểm danh")}</p>}
         </div>
-        <FormError message={formMessage(send.error)} />
+        <FormError message={failure.filter(Boolean).join(" ") || undefined} />
         <DialogFooter>
           <Button
             type="button"
@@ -674,7 +739,7 @@ function SendDialog({
           <Button
             type="button"
             className="max-sm:h-11"
-            disabled={busy}
+            disabled={busy || old}
             onClick={() => send.mutate()}
           >
             Gửi phụ huynh

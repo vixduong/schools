@@ -28,9 +28,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { viDate } from "@/lib/attendance";
 import { useUnkeptText } from "@/lib/drafts";
-import { endedText, givenFailure, givenText } from "@/lib/medicine";
+import { endedText, givenFailure, givenText, momentOn } from "@/lib/medicine";
 import { FormFailure } from "@/lib/messages";
 import { hhmm, schoolClock } from "@/lib/timetable";
+import { useFocusBack } from "@/lib/use-focus-back";
 
 /** What a giving replaces: `mending` is put right, or with `again` it said that nothing was given,
  * and now the medicine was. */
@@ -38,6 +39,8 @@ type Recording = { mending?: MedicineGiven; again?: boolean };
 
 /** Recorded by mistake and put right, a medicine is still to be given. */
 const isGiven = ({ given }: DayMedicine) => given.some((giving) => giving.was_given);
+
+const rowOf = (asked: DayMedicine) => `medicine-${asked.id}`;
 
 /** What Guardians ask to be given to the class's children on the day, and what was given.
  * `editable`: the member may record a giving, and the day is open. */
@@ -51,10 +54,12 @@ export function DayMedicineList({
   editable: boolean;
 }) {
   const { school_class: classId, on } = sheet;
+  const queryClient = useQueryClient();
+  const { queryKey } = dayMedicineQuery(classId, on);
   const medicine = useQuery(dayMedicineQuery(classId, on));
+  const unread = medicine.isError || medicine.isPaused; // offline a read waits, and says nothing
   // As it was on the screen when it was pressed: the list may be read again in another order.
   const [recording, setRecording] = useState<Recording & { asked: DayMedicine }>();
-  const heading = useRef<HTMLHeadingElement>(null);
   const attendanceOf = (child: number) =>
     sheet.students.find((s) => s.id === child)?.mark?.status ?? null;
   const left = medicine.data?.filter(
@@ -63,22 +68,24 @@ export function DayMedicineList({
   ).length;
   return (
     <section aria-labelledby="medicine" className="grid max-w-3xl gap-2">
-      <h2
-        id="medicine"
-        ref={heading}
-        tabIndex={-1}
-        className="font-serif text-2xl font-bold outline-none"
-      >
+      <h2 id="medicine" tabIndex={-1} className="font-serif text-2xl font-bold outline-none">
         {on === today ? "Thuốc hôm nay" : `Thuốc ngày ${viDate(on)}`}
       </h2>
-      {medicine.isPending && <p className="italic text-ink-3">Đang tải thuốc cần cho trẻ…</p>}
-      {medicine.isError && (
+      {medicine.isPending && !unread && (
+        <p className="italic text-ink-3">Đang tải thuốc cần cho trẻ…</p>
+      )}
+      {unread && (
         <p role="alert" className="text-destructive">
           Không tải được thuốc cần cho trẻ.{" "}
           {medicine.data
             ? "Dưới đây là bản đọc trước đó, có thể đã cũ."
             : "Có thể có trẻ cần uống thuốc."}{" "}
           Kiểm tra mạng rồi tải lại trang.
+        </p>
+      )}
+      {medicine.data && (
+        <p className="text-sm text-ink-3 tabular-nums">
+          Đọc lúc {momentOn(medicine.dataUpdatedAt, today)}.
         </p>
       )}
       {medicine.data?.length === 0 && (
@@ -94,7 +101,15 @@ export function DayMedicineList({
               on={on}
               isToday={on === today}
               attendance={attendanceOf(asked.student)}
-              onRecord={editable ? (recorded) => setRecording({ asked, ...recorded }) : undefined}
+              onRecord={
+                editable
+                  ? (recorded) => {
+                      // A colleague may have given it since the list was read.
+                      void queryClient.invalidateQueries({ queryKey });
+                      setRecording({ asked, ...recorded });
+                    }
+                  : undefined
+              }
             />
           ))}
         </ul>
@@ -103,11 +118,11 @@ export function DayMedicineList({
         <GivingDialog
           {...recording}
           now={medicine.data?.find((asked) => asked.id === recording.asked.id)}
+          unread={unread}
           classId={classId}
           className={sheet.class_name}
           on={on}
           onClose={() => setRecording(undefined)}
-          onClosed={() => heading.current?.focus()}
         />
       )}
     </section>
@@ -128,12 +143,15 @@ function Item({
   onRecord?: (recording: Recording) => void;
 }) {
   const { student_name: name, given, in_force, withdrawn_at } = asked;
-  const what = `${name}, ${asked.medicine}`;
+  const what = `${name}, ${asked.medicine}, ${asked.when_to_give}`;
   const present = attendance === "present";
   const waiting = !isGiven(asked);
   const ended = endedText(asked);
   return (
-    <li className="grid gap-x-4 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+    <li
+      id={rowOf(asked)}
+      className="grid gap-x-4 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+    >
       <div className="grid gap-1 wrap-anywhere">
         <h3 className="font-semibold">{name}</h3>
         <p>
@@ -193,20 +211,21 @@ function GivingDialog({
   mending,
   again = false,
   now,
+  unread,
   classId,
   className,
   on,
   onClose,
-  onClosed,
 }: {
   asked: DayMedicine;
   /** The request as last read. */
   now?: DayMedicine;
+  /** The last try to read it did not work. */
+  unread: boolean;
   classId: number;
   className: string;
   on: string;
   onClose: () => void;
-  onClosed: () => void;
 } & Recording) {
   const queryClient = useQueryClient();
   const { queryKey } = dayMedicineQuery(classId, on);
@@ -214,14 +233,24 @@ function GivingDialog({
   const shown = again ? undefined : mending; // what the fields start from
   const day = shown?.on ?? on;
   const [isToday] = useState(() => schoolClock(new Date()).day === day);
-  const [time, setTime] = useState(() =>
-    shown ? hhmm(shown.time) : isToday ? schoolClock(new Date()).time : "",
-  );
+  const [opened] = useState(() => schoolClock(new Date()).time);
+  const [typedTime, setTime] = useState<string>();
+  // The hour of now is never one before the withdrawal: that one is asked for.
+  const offered = isToday && !(now ?? asked).withdrawn_at ? opened : "";
+  const time = typedTime ?? (shown ? hhmm(shown.time) : offered);
   const [wasGiven, setWasGiven] = useState(shown?.was_given ?? true);
   const hour = wasGiven || !shown ? time : hhmm(shown.time); // its field is only there if given
-  const [note, setNote] = useState(shown?.note ?? "");
+  // A note not touched is of what was recorded: it goes when that did not happen.
+  const [typedNote, setNote] = useState<string>();
+  const recorded = shown?.note ?? "";
+  const note = typedNote ?? (shown?.was_given === wasGiven ? recorded : "");
+  const unchanged =
+    !!shown &&
+    wasGiven === shown.was_given &&
+    hour === hhmm(shown.time) &&
+    note.trim() === recorded;
   const mayGo = useUnkeptText(
-    note !== (shown?.note ?? ""),
+    typedNote !== undefined && typedNote !== recorded,
     "Lần cho thuốc này chưa được ghi. Bỏ những gì đã nhập?",
   );
 
@@ -242,12 +271,16 @@ function GivingDialog({
       return data;
     },
     onSuccess: (created) => {
-      queryClient.setQueryData(queryKey, (list) =>
-        list?.map((one) =>
-          one.id === asked.id
-            ? { ...one, given: [...one.given.filter((g) => g.id !== created.corrects), created] }
-            : one,
-        ),
+      queryClient.setQueryData(
+        queryKey,
+        (list) =>
+          list?.map((one) =>
+            one.id === asked.id
+              ? { ...one, given: [...one.given.filter((g) => g.id !== created.corrects), created] }
+              : one,
+          ),
+        // The rest of the list was not read again.
+        { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt },
       );
       onClose();
     },
@@ -278,21 +311,23 @@ function GivingDialog({
     warning = `Thuốc này đã có người ghi: ${givenText(other, on)}. Đóng lại để xem.`;
   else if (!shown && now?.withdrawn_at)
     warning = `${endedText(now)} Chỉ ghi nếu đã cho trước giờ đó.`;
+  else if (unread && !reading && !save.isError)
+    warning =
+      "Không đọc lại được danh sách: có thể người khác vừa cho thuốc này. Hỏi lại trước khi cho.";
 
   const date = `ngày ${viDate(day)}`;
+  const what = `${asked.medicine} (liều: ${asked.dose}; dặn: ${asked.when_to_give})`;
   const said = wasGiven
-    ? `${asked.student_name} đã được cho ${asked.medicine} (liều: ${asked.dose}) lúc ${time || "…"} ${date}.`
-    : `${asked.student_name} không được cho ${asked.medicine} ${date}.`;
+    ? `${asked.student_name} đã được cho ${what} lúc ${time || "…"} ${date}.`
+    : `${asked.student_name} không được cho ${what} ${date}.`;
+  const focusBack = useFocusBack(rowOf(asked), "medicine");
   const close = () => !busy && mayGo() && onClose();
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         showCloseButton={false}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault(); // the button pressed may be gone
-          onClosed();
-        }}
+        onCloseAutoFocus={focusBack}
       >
         <form
           ref={form}
@@ -301,7 +336,9 @@ function GivingDialog({
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!busy && !other) save.mutate();
+            if (busy) return;
+            setTime(time); // as sent, whatever is read meanwhile
+            save.mutate();
           }}
         >
           <DialogHeader>
@@ -369,7 +406,7 @@ function GivingDialog({
             <Button
               type="submit"
               className="max-sm:h-11"
-              disabled={busy || !!other}
+              disabled={busy || !!other || unchanged}
               aria-describedby="given-said"
             >
               {shown ? "Lưu, phụ huynh thấy ngay" : "Xác nhận đã cho"}
