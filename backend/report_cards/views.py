@@ -164,7 +164,8 @@ class MakeReportCardsView(AskedMixin, GenericAPIView):
                 snapshots, not_made, undecided = primary_snapshots(
                     request, klass, terms, done, elsewhere
                 )
-                if given.get("awards_checked"):
+                # One the request does not name (a card revoked since it was asked) asks again.
+                if {row["id"] for row in undecided} <= set(given.get("awards_checked", [])):
                     undecided = []
             else:
                 snapshots, not_made = class_snapshots(request, klass, terms, done, elsewhere)

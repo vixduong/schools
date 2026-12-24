@@ -120,11 +120,13 @@ def rated(schools, p, make_books, rate, comment, close):
 
 
 @pytest.fixture
-def issue(p, call, client_of):
-    """`issue("4A")`: POST make as the board, the awards looked at (the response)."""
+def issue(schools, p, call, client_of):
+    """`issue("4A")`: POST make as the board, every student's award looked at (the response)."""
 
     def post(klass="4A", who=BOARD, **body):
-        body = {"school_class": p[klass].pk, "awards_checked": True, **body}
+        with school_scope(schools[0].pk):
+            looked_at = list(Enrollment.objects.values_list("student_id", flat=True))
+        body = {"school_class": p[klass].pk, "awards_checked": looked_at, **body}
         return call(client_of(who), "post", "report-cards/make/", body)
 
     return post
@@ -478,19 +480,27 @@ def test_no_card_before_the_last_term_is_locked_or_over(schools, p, make_books, 
 
 
 def test_no_card_is_made_while_an_award_is_not_looked_at(schools, p, rated, issue):
-    for body in ({"awards_checked": False}, {"awards_checked": None}):
-        response = issue(**body)
-        if body["awards_checked"] is None:
-            assert response.status_code == 400
-            continue
-        assert response.status_code == 200, response.content
-        assert response.json()["undecided_awards"] == [{"id": p["khoa"].pk, "name": "Khoa"}]
-        assert (response.json()["cards"], response.json()["not_made"]) == ([], [])
+    response = issue(awards_checked=[])
+    assert response.status_code == 200, response.content
+    assert response.json()["undecided_awards"] == [{"id": p["khoa"].pk, "name": "Khoa"}]
+    assert (response.json()["cards"], response.json()["not_made"]) == ([], [])
+    # The students named, never a yes for whoever is undecided by now.
+    for said in (True, None):
+        assert issue(awards_checked=said).status_code == 400
     with school_scope(schools[0].pk):
         assert not ReportCard.objects.exists()
     response = issue()
     assert response.json()["undecided_awards"] == []
     assert len(response.json()["cards"]) == 3
+
+
+def test_an_undecided_student_the_question_did_not_name_is_asked_about(schools, p, rated, issue):
+    response = issue(awards_checked=[p["hoa"].pk])
+    assert response.status_code == 200, response.content
+    assert response.json()["undecided_awards"] == [{"id": p["khoa"].pk, "name": "Khoa"}]
+    with school_scope(schools[0].pk):
+        assert not ReportCard.objects.exists()
+    assert len(issue(awards_checked=[p["khoa"].pk]).json()["cards"]) == 3
 
 
 def test_the_first_request_need_not_say_anything_of_awards(p, rated, call, client_of):
@@ -503,7 +513,7 @@ def test_the_first_request_need_not_say_anything_of_awards(p, rated, call, clien
 def test_an_entry_given_or_not_decides_it(schools, p, rated, raw, issue, card, given, award):
     with school_scope(schools[0].pk):
         raw("khoa", given=given)
-    body = issue(awards_checked=False).json()
+    body = issue(awards_checked=[]).json()
     assert body["undecided_awards"] == []
     khoa = next(c for c in body["cards"] if c["student_name"] == "Khoa")
     assert card(khoa["id"])["snapshot"]["year"]["award"] == award
@@ -516,11 +526,11 @@ def test_only_who_would_get_a_card_now_is_asked_about(
     rate("khoa")
     rate("lan", honesty=None)
     close()
-    body = issue(awards_checked=False).json()
+    body = issue(awards_checked=[]).json()
     assert [entry["name"] for entry in body["undecided_awards"]] == ["Khoa"]
     assert [entry["name"] for entry in body["not_made"]] == ["Hoa", "Lan"]
     issue()
-    assert issue(awards_checked=False).json()["undecided_awards"] == []  # has a card
+    assert issue(awards_checked=[]).json()["undecided_awards"] == []  # has a card
 
 
 def test_a_live_card_takes_no_award(schools, p, rated, live, raw, enter, revoke, card, refused):

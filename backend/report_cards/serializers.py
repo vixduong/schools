@@ -162,9 +162,10 @@ class AskedClassSerializer(serializers.Serializer):
 
 
 class MakeCardsSerializer(AskedClassSerializer):
-    """`awards_checked`: make the cards although an award that is entered has no entry."""
+    """`awards_checked`: the students of `undecided_awards` the board was shown. Their cards are
+    made although their award is not entered."""
 
-    awards_checked = serializers.BooleanField(required=False)
+    awards_checked = serializers.ListField(child=serializers.IntegerField(), required=False)
 
 
 class RevokeCardSerializer(ReopenSerializer):
@@ -288,8 +289,8 @@ class PrimaryNotMadeSerializer(serializers.Serializer):
 
 class PrimaryMadeCardsSerializer(ClassCardsSerializer):
     """`undecided_awards`: the students who would get a card and whose rating earns an award that is
-    entered, but nobody entered it, given or not. While there is one no card is made, unless the
-    request says `awards_checked`: a card then takes no new award."""
+    entered, but nobody entered it, given or not. While `awards_checked` does not name them all no
+    card is made; a card then takes no new award."""
 
     not_made = PrimaryNotMadeSerializer(many=True)
     undecided_awards = StudentNameSerializer(many=True)

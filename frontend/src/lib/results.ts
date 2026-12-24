@@ -119,7 +119,7 @@ export function awardFailure(status: number, body: unknown): Error {
     | undefined;
   if (refused?.constraint?.includes("primaryaward_report_card_open"))
     return new FormFailure(
-      "Học sinh này đang có học bạ của năm học. Thu hồi học bạ đó trước, rồi đề nghị lại.",
+      "Học sinh này đang có học bạ của năm học. Nhờ ban giám hiệu thu hồi học bạ đó, rồi đề nghị lại.",
       {},
     );
   if (refused?.status?.includes("semester_open"))

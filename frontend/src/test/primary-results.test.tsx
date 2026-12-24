@@ -442,7 +442,7 @@ test.each([
   ],
   [
     { constraint: ["primaryaward_report_card_open"] },
-    "Học sinh này đang có học bạ của năm học. Thu hồi học bạ đó trước, rồi đề nghị lại.",
+    "Học sinh này đang có học bạ của năm học. Nhờ ban giám hiệu thu hồi học bạ đó, rồi đề nghị lại.",
     {},
   ],
 ])(

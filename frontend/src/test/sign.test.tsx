@@ -215,7 +215,11 @@ test("a Primary subject teacher sees the level, score and comment they sign", as
     [`BìnhSố học bạ: ${NUMBER(2)}từ trường cũ`, "Chưa hoàn thành", "—"],
     [],
   ]);
-  // Each comment has its own line under the student.
+  // Each comment has its own line under the student, who heads both rows.
+  expect(within(table).getByRole("rowheader", { name: /^An/ })).toHaveAttribute(
+    "scope",
+    "rowgroup",
+  );
   expect(within(table).getByRole("cell", { name: "Nhận xét: Tính nhanh" })).toBeInTheDocument();
   expect(within(table).getByRole("cell", { name: "Nhận xét: Không có" })).toBeInTheDocument();
   expect(within(math).getByRole("checkbox", { name: "Chọn học bạ của An" })).toBeEnabled();

@@ -508,7 +508,10 @@ function SubjectResults({ group, box }: { group: ToSign; box: Box }) {
                 <td rowSpan={atPrimary ? 2 : undefined} className="py-1.5">
                   {box(card)}
                 </td>
-                <th scope="row" className="py-1.5 pr-3 text-left font-normal wrap-anywhere">
+                <th
+                  scope={atPrimary ? "rowgroup" : "row"}
+                  className="py-1.5 pr-3 text-left font-normal wrap-anywhere"
+                >
                   {card.student_name}
                   <span className="block text-xs text-ink-3">Số học bạ: {card.number}</span>
                   {teachers.size > 1 && (

@@ -23,7 +23,7 @@ Not on the card: mid-term values, semester 1, who entered what.
 - Trigger `reportcard_class_is_secondary` (the name stays) becomes: a Preschool class is refused, and `snapshot->>'form'` is `primary` exactly for a Primary class. A secondary snapshot has no `form`, so the comparison is `IS [NOT] DISTINCT FROM`, never `=`.
 - Locks, semesters, one live card, revoke and re-issue, attendance and term-date holds: the same triggers; a test proves each on a Primary class.
 - **New hold:** no `PrimaryAward` row for a student with a live card of that year (trigger `primaryaward_report_card_open`, on the pattern of `conductexception_report_card_open`, the same lock order; the award view answers with the constraint). The way out is the same: revoke, correct, make again.
-- **Before the hold bites.** "Học sinh Tiêu biểu" can be entered only after the last lock, which is also when cards can be made. A student rated Hoàn thành tốt with no award entry of the year, given or not, is therefore returned by the first `make` as `undecided_awards` (id, name) and **no card of the class is made**; the same request with `awards_checked: true` makes them all. The screen asks: "3 học sinh Hoàn thành tốt chưa được xét danh hiệu Tiêu biểu".
+- **Before the hold bites.** "Học sinh Tiêu biểu" can be entered only after the last lock, which is also when cards can be made. A student rated Hoàn thành tốt with no award entry of the year, given or not, is therefore returned by the first `make` as `undecided_awards` (id, name) and **no card of the class is made**; the same request with `awards_checked: [their ids]` makes them all; a list that leaves out a student undecided by then (a card revoked meanwhile) is answered with the question again. The screen asks: "3 học sinh Hoàn thành tốt chưa được xét danh hiệu Tiêu biểu".
 - **A student who came from Primary to a secondary class inside the year** (semester 1 in Grade 5 and semester 2 in Grade 6 is not expected, but nothing forbids it): `class_snapshots` calls the secondary `class_results` on the Primary class of semester 1, and the secondary `one_semester` cause reads that class's subjects. Both skip a class of another form: semester 1's learning is null, as for a semester spent in no class here. A test for each direction.
 
 ## Signing
@@ -55,7 +55,7 @@ Mid-term slips for Guardians; the Ministry's Primary display template; hand-over
 
 - **Migration** `report_cards/0008_primary_cards.py`: the form rule and the award hold. An unknown `form` is refused for every class, not only `primary` on a secondary one.
 - **Undecided awards** are asked about only for students who would get a card now: one whose year is not final, or who has a live card, does not stop the class. The first answer still carries `not_made`, so the board sees both at once. An entry given and then taken back counts as decided.
-- **"Not given" without an earlier entry** cannot be written today: `PUT class-results/award/` with `given: false` and no entry stores nothing. A student considered and not given is therefore passed with `awards_checked` each time.
+- **"Not given" without an earlier entry** cannot be written today: `PUT class-results/award/` with `given: false` and no entry stores nothing. A student considered and not given is therefore named in `awards_checked` each time.
 - **Reasons.** `rating` is a year that is not final for the student's own data; `rules` is an Assessment Profile Version that cannot say the rating, the completion or the award. An unlocked semester 1 in the class of that time is `first_semester_open`, as for a secondary class.
 - **A Primary student not made** is returned with `year` (what is missing) in place of `learning` and `conduct`: `PrimaryNotMade`, in `PrimaryMadeCards`, which alone has `undecided_awards`. The answer of a secondary class is unchanged.
 - **`traits`** is one flat list in the profile's order, each with its `group`, as `GET traits/` gives it.
@@ -68,6 +68,6 @@ Mid-term slips for Guardians; the Ministry's Primary display template; hand-over
 
 ## Deviations (Part B)
 
-- **The awards question** is in the make dialog: **Hủy**, or **Vẫn lập học bạ** (`awards_checked`), with a link to the class results. It lists who got no card for another reason too, and that list stays on the page after **Hủy**.
+- **The awards question** is in the make dialog: **Hủy**, or **Vẫn lập học bạ** (`awards_checked`, the ids shown), with a link to the class results; it says the homeroom teacher gives the award, as the board may not. It lists who got no card for another reason too, and that list stays on the page after **Hủy**.
 - **Words for codes.** The snapshot names the subjects and traits but holds codes for the levels and the trait groups; their words are in `lib/results.ts` and `lib/grades.ts`, as `wording.py` has them.
 - **A Primary subject** has its comment on a line of its own, on the card and on `/sign`; "từ trường cũ" is with the subject (the card) or the student (`/sign`), for the whole row.

@@ -4996,10 +4996,13 @@ export interface components {
             cards: components["schemas"]["Card"][];
             not_made: components["schemas"]["NotMade"][];
         };
-        /** @description `awards_checked`: make the cards although an award that is entered has no entry. */
+        /**
+         * @description `awards_checked`: the students of `undecided_awards` the board was shown. Their cards are
+         *     made although their award is not entered.
+         */
         MakeCards: {
             school_class: number;
-            awards_checked?: boolean;
+            awards_checked?: number[];
         };
         Mark: {
             status: components["schemas"]["AttendanceStatusEnum"];
@@ -5722,8 +5725,8 @@ export interface components {
         PrimaryCodeEnum: "vietnamese" | "maths" | "foreign_language_1" | "history_geography" | "science" | "informatics_technology" | "ethics" | "nature_society" | "physical_education" | "music" | "fine_arts" | "experiential" | "ethnic_language" | "other";
         /**
          * @description `undecided_awards`: the students who would get a card and whose rating earns an award that is
-         *     entered, but nobody entered it, given or not. While there is one no card is made, unless the
-         *     request says `awards_checked`: a card then takes no new award.
+         *     entered, but nobody entered it, given or not. While `awards_checked` does not name them all no
+         *     card is made; a card then takes no new award.
          */
         PrimaryMadeCards: {
             class_name: string;

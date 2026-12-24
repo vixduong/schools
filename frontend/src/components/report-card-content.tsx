@@ -133,7 +133,7 @@ function Primary({ card, snapshot }: { card: CardDetail; snapshot: PrimarySnapsh
         {snapshot.subjects.map((subject) => (
           <tbody key={subject.subject}>
             <tr className="align-top">
-              <th scope="row" className="pt-1.5 pr-3 text-left font-normal wrap-anywhere">
+              <th scope="rowgroup" className="pt-1.5 pr-3 text-left font-normal wrap-anywhere">
                 {subject.subject_name}
                 <span className="block text-ink-3">
                   {subject.teachers.join(", ") || "Chưa ghi giáo viên"}
@@ -167,10 +167,14 @@ function Primary({ card, snapshot }: { card: CardDetail; snapshot: PrimarySnapsh
         ))}
         <Group id={key("comments")} title="Nhận xét">
           <Value term="Phẩm chất">
-            <span className="wrap-anywhere">{snapshot.qualities_comment || "Không có"}</span>
+            <span className="wrap-anywhere whitespace-pre-line">
+              {snapshot.qualities_comment || "Không có"}
+            </span>
           </Value>
           <Value term="Năng lực">
-            <span className="wrap-anywhere">{snapshot.competencies_comment || "Không có"}</span>
+            <span className="wrap-anywhere whitespace-pre-line">
+              {snapshot.competencies_comment || "Không có"}
+            </span>
           </Value>
         </Group>
         <Group id={key("year")} title="Cả năm">

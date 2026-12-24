@@ -174,22 +174,27 @@ function Chain({ cards }: { cards: ReportCard[] }) {
 function Make({ classId, list, canLock }: { classId: number; list: ClassCards; canLock: boolean }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
-  // A Primary class's students whose award nobody has decided: no card of the class is made until
-  // the board says to go on. Kept here, as a second request forgets the first answer.
+  // Who got no card, and a Primary class's students whose award nobody has decided: no card of the
+  // class is made until the board says to go on. Kept here, as a second request forgets the first
+  // answer.
+  const [notMade, setNotMade] = useState<NotMade[]>([]);
   const [undecided, setUndecided] = useState<StudentName[]>([]);
   const button = useRef<HTMLButtonElement>(null);
   const question = useRef<HTMLParagraphElement>(null);
   const asked = undecided.length > 0;
-  // The question takes the focus: a repeated Enter must not answer it unread.
+  // The question takes the focus, again for a new list: a repeated Enter must not answer it unread.
   useEffect(() => {
-    if (asked) question.current?.focus();
-  }, [asked]);
+    if (undecided.length > 0) question.current?.focus();
+  }, [undecided]);
 
   const make = useMutation({
-    mutationFn: async (awardsChecked: boolean) => {
+    mutationFn: async () => {
       const before = new Set(list.cards.map((card) => card.id));
       const { data, response, error } = await api.POST("/api/setup/report-cards/make/", {
-        body: { school_class: classId, ...(awardsChecked && { awards_checked: true }) },
+        body: {
+          school_class: classId,
+          ...(asked && { awards_checked: undecided.map((student) => student.id) }),
+        },
       });
       if (!data) throw cardFailure(response.status, error);
       const {
@@ -201,8 +206,9 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
       const made = cards.cards.some((card) => !before.has(card.id));
       return { cards, not_made, undecided: undecided_awards, made };
     },
-    onSuccess: ({ cards, undecided }) => {
+    onSuccess: ({ cards, not_made, undecided }) => {
       queryClient.setQueryData(classCardsQuery(classId).queryKey, cards);
+      setNotMade(not_made);
       setUndecided(undecided);
       if (undecided.length === 0) setAsking(false);
     },
@@ -212,9 +218,8 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
     },
   });
 
-  // After the question, what the first answer said stays on the page.
   function close() {
-    if (!asked) make.reset();
+    make.reset();
     setAsking(false);
   }
 
@@ -225,6 +230,7 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
           ref={button}
           onClick={() => {
             make.reset();
+            setNotMade([]);
             setUndecided([]);
             setAsking(true);
           }}
@@ -250,7 +256,7 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
           !make.data.undecided.length &&
           (make.data.made ? "Đã lập học bạ." : "Không có học bạ nào được lập thêm.")}
       </p>
-      <NotMadeList students={make.data?.not_made ?? []} />
+      <NotMadeList students={notMade} />
       {/* A request in flight cannot be called back, so nothing offers to. */}
       <Dialog
         open={asking}
@@ -273,7 +279,8 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
                   {undecided.length} học sinh Hoàn thành tốt chưa được xét danh hiệu Tiêu biểu
                 </DialogTitle>
                 <DialogDescription ref={question} tabIndex={-1}>
-                  Chưa lập học bạ nào. Lập rồi thì muốn đề nghị danh hiệu phải thu hồi học bạ.
+                  Chưa lập học bạ nào. Giáo viên chủ nhiệm đề nghị danh hiệu ở kết quả lớp. Lập rồi
+                  thì muốn đề nghị phải thu hồi học bạ.
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-3 text-sm">
@@ -287,9 +294,9 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
                   params={{ classId: String(classId) }}
                   className="w-fit underline underline-offset-4"
                 >
-                  Xét danh hiệu ở kết quả lớp
+                  Xem kết quả lớp
                 </Link>
-                <NotMadeList students={make.data?.not_made ?? []} />
+                <NotMadeList students={notMade} />
               </div>
             </>
           ) : (
@@ -307,7 +314,7 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
             <Button variant="secondary" disabled={make.isPending} onClick={close}>
               Hủy
             </Button>
-            <Button disabled={make.isPending} onClick={() => make.mutate(asked)}>
+            <Button disabled={make.isPending} onClick={() => make.mutate()}>
               {asked ? "Vẫn lập học bạ" : "Lập học bạ"}
             </Button>
           </DialogFooter>

@@ -248,6 +248,14 @@ test("a Primary card shows every value of its snapshot", async () => {
   expect(found("Năng lực chung")).toEqual({ "Tự chủ và tự học": "Đạt" });
   expect(found("Năng lực đặc thù")).toEqual({ "Ngôn ngữ": "Cần cố gắng" });
   expect(found("Nhận xét")).toEqual({ "Phẩm chất": "Lễ phép", "Năng lực": "Không có" });
+  // These two comments keep their lines, as a subject's does.
+  const comments = within(an).getByRole("group", { name: "Nhận xét" });
+  expect(comments.querySelectorAll("dd > .whitespace-pre-line")).toHaveLength(2);
+  // A subject heads its comment's row too.
+  expect(within(table).getByRole("rowheader", { name: /^Toán/ })).toHaveAttribute(
+    "scope",
+    "rowgroup",
+  );
   expect(found("Cả năm")).toEqual({
     "Xếp loại": "Hoàn thành tốt",
     "Số buổi nghỉ": "0",
@@ -419,17 +427,19 @@ test("awards nobody decided are asked about, then the cards are made", async () 
   expect(items(within(dialog).getByRole("list", { name: "Chưa lập được học bạ" }))).toEqual([
     "Dũng: Chưa có xếp loại cả năm",
   ]);
-  expect(within(dialog).getByRole("link", { name: "Xét danh hiệu ở kết quả lớp" })).toHaveAttribute(
+  expect(within(dialog).getByRole("link", { name: "Xem kết quả lớp" })).toHaveAttribute(
     "href",
     "/classes/5/results",
   );
   // The question takes the focus, so that a repeated Enter does not answer it unread.
   await waitFor(() => expect(document.activeElement).toHaveTextContent("Chưa lập học bạ nào"));
+  // The board cannot give the award itself.
+  expect(dialog).toHaveTextContent("Giáo viên chủ nhiệm đề nghị danh hiệu ở kết quả lớp.");
   expect(screen.queryByText("Không có học bạ nào được lập thêm.")).not.toBeInTheDocument();
   expect(writes).toHaveLength(1);
   fireEvent.click(within(dialog).getByRole("button", { name: "Vẫn lập học bạ" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(await writes[1]?.json()).toEqual({ school_class: 5, awards_checked: true });
+  expect(await writes[1]?.json()).toEqual({ school_class: 5, awards_checked: [101, 103] });
   expect(screen.getByRole("status")).toHaveTextContent(/^Đã lập học bạ\.$/);
   expect(await row("Bình")).toBeInTheDocument();
 });
@@ -453,6 +463,38 @@ test("a failed second request stays on the question and says so", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Vẫn lập học bạ" }));
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(/chưa khóa/);
   expect(screen.getByRole("dialog", { name: UNDECIDED })).toBe(dialog);
+  // Who got no card for another reason is still named, there and then on the page.
+  const why = ["Dũng: Chưa có xếp loại cả năm"];
+  expect(items(within(dialog).getByRole("list", { name: "Chưa lập được học bạ" }))).toEqual(why);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Hủy" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(items(screen.getByRole("list", { name: "Chưa lập được học bạ" }))).toEqual(why);
+});
+
+test("an award left undecided meanwhile is asked about, with the new list", async () => {
+  const undecided_awards = [
+    { id: 101, name: "An" },
+    { id: 103, name: "Chi" },
+    { id: 105, name: "Em" },
+  ];
+  const { writes, dialog } = await openUndecided({
+    status: 200,
+    body: { ...LIST({ class_name: "4A", cards: [] }), not_made: [], undecided_awards },
+  });
+  const go = within(dialog).getByRole("button", { name: "Vẫn lập học bạ" });
+  go.focus();
+  fireEvent.click(go);
+  const again = await screen.findByRole("dialog", { name: UNDECIDED.replace("2", "3") });
+  expect(items(within(again).getByRole("list", { name: "Chưa xét danh hiệu" }))).toEqual([
+    "An",
+    "Chi",
+    "Em",
+  ]);
+  // The new list is not answered unread either.
+  await waitFor(() => expect(document.activeElement).toHaveTextContent("Chưa lập học bạ nào"));
+  fireEvent.click(within(again).getByRole("button", { name: "Vẫn lập học bạ" }));
+  await waitFor(() => expect(writes).toHaveLength(3));
+  expect(await writes[2]?.json()).toEqual({ school_class: 5, awards_checked: [101, 103, 105] });
 });
 
 test.each([
