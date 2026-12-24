@@ -281,6 +281,28 @@ def test_what_the_previous_school_gave_is_marked(
     }
 
 
+def test_a_carried_score_of_a_subject_without_a_test_says_nothing(
+    schools, p, make_books, rate, close, live, card
+):
+    a = schools[0]
+    with school_scope(a.pk):
+        CarriedResult.objects.create(
+            school=a,
+            student=p["lan"],  # who arrived
+            term=p["hk2"],
+            subject=p["ethics"],
+            kind="end_test",
+            index=1,
+            value=6,
+            entered_by=p["t1"],
+        )
+    make_books()
+    rate("lan")
+    close()
+    ethics = card(live()["Lan"]["id"])["snapshot"]["subjects"][0]
+    assert (ethics["subject_name"], ethics["test"], ethics["carried"]) == ("ethics", None, False)
+
+
 @pytest.fixture
 def case_book(schools, p, make_book, monkeypatch):
     """`case_book("4A", {student: case})`: approved HK II books of the case's four subjects, the
@@ -771,11 +793,27 @@ def test_the_other_values_of_a_card_validate_and_are_worded(hoa):
         "<td>3</td>",
     ):
         assert said in html, said
+    # In the subject's cell: the level or the score may be the previous School's.
+    cell = r"<td>ethics<small>[^<]*</small><small>từ trường cũ</small></td>\s*<td>Hoàn thành</td>"
+    assert re.search(cell, html)
     outstanding = with_snapshot(card, lambda s: s["year"].update(award="outstanding"))
     said = "Học sinh Tiêu biểu hoàn thành tốt trong học tập và rèn luyện"
     assert said in pdf.html(outstanding, signatures)
     assert said in xml.build(outstanding, signatures).decode()
     assert "Tiêu biểu" not in html + pdf.html(card, signatures)
+
+
+def test_a_comment_of_control_characters_alone_is_left_out(hoa):
+    card, signatures = hoa
+
+    def controls(snapshot):
+        snapshot["subjects"][1]["comment"] = "\x01"
+        snapshot["qualities_comment"] = "\x01\x0b"
+
+    data = xml.build(with_snapshot(card, controls), signatures)
+    form = etree.fromstring(data).find("DU_LIEU_HOC_BA/KET_QUA_TIEU_HOC")
+    assert form.findall("KET_QUA_MON_HOC/MON_HOC")[1].find("NHAN_XET") is None
+    assert form.find("PHAM_CHAT_NANG_LUC/NHAN_XET_PHAM_CHAT") is None
 
 
 @pytest.mark.parametrize(

@@ -48,8 +48,8 @@ def add(parent, tag, value=None):
 
 
 def put(parent, tag, value):
-    """As `add`, but an empty value is left out."""
-    if value is None or value is False or value == "":
+    """As `add`, but a value empty once cleaned is left out."""
+    if value is None or value is False or not ILLEGAL.sub("", str(value)):
         return
     add(parent, tag, "true" if value is True else value)
 

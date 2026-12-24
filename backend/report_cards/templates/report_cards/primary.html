@@ -11,8 +11,8 @@
   <tbody>
   {% for subject in subjects %}
     <tr>
-      <td>{{ subject.name }}<small>{{ subject.teachers|default:"Chưa ghi giáo viên" }}</small></td>
-      <td>{{ subject.level }}{% if subject.carried %}<small>từ trường cũ</small>{% endif %}</td>
+      <td>{{ subject.name }}<small>{{ subject.teachers|default:"Chưa ghi giáo viên" }}</small>{% if subject.carried %}<small>từ trường cũ</small>{% endif %}</td>
+      <td>{{ subject.level }}</td>
       <td class="n">{{ subject.test|default_if_none:"—" }}</td>
       <td class="comment">{{ subject.comment }}</td>
     </tr>
