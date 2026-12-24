@@ -1,14 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
+import { api } from "@/api/client";
 import { leaveChildrenQuery } from "@/api/leave";
 import { receivedNoticesQuery } from "@/api/notices";
-import { type Child, childDayQuery, childrenQuery, childScoresQuery } from "@/api/portal";
+import {
+  type Child,
+  type ChildAverage,
+  type ChildReportCard,
+  type ChildResults,
+  childDayQuery,
+  childReportCardsQuery,
+  childResultsQuery,
+  childrenQuery,
+  childScoresQuery,
+} from "@/api/portal";
+import { Field } from "@/components/auth-page";
 import { LeaveBlock } from "@/components/leave-block";
 import { PageHead } from "@/components/page-head";
-import { STATUSES } from "@/lib/attendance";
+import { Download } from "@/components/report-card-files";
+import { Group, Value } from "@/components/result-parts";
+import { NativeSelect } from "@/components/ui/native-select";
+import { STATUSES, viDate } from "@/lib/attendance";
+import { conductLabel, labelOf } from "@/lib/conduct";
 import { columnLabel, formatScore, resultLabel } from "@/lib/grades";
 import { sentDay } from "@/lib/notices";
+import { AWARD, PROMOTION } from "@/lib/results";
 import { hhmm, schoolClock } from "@/lib/timetable";
 import { cn } from "@/lib/utils";
 
@@ -86,8 +103,11 @@ function Screen() {
             <div>
               <Today child={child} />
               <Scores child={child} />
+              {/* Keyed: a chosen term or a failed download is of one child. */}
+              <Results key={`results-${child.id}`} child={child} />
             </div>
             <div>
+              <ReportCards key={`cards-${child.id}`} child={child} />
               <Leave child={child} />
               <Notices />
             </div>
@@ -204,6 +224,167 @@ function Scores({ child }: { child: Child }) {
         </ul>
       )}
     </Block>
+  );
+}
+
+/** What the API sends as null, or as a rule that is not there: why is the School's own business. */
+const COMPLETING = "Nhà trường đang hoàn tất kết quả";
+
+const level = (value: string | null) =>
+  value ? <span className="font-semibold">{conductLabel(value)}</span> : COMPLETING;
+
+const verdict = (labels: Partial<Record<string, string>>, value: string | null) =>
+  value && value !== "unavailable" ? (
+    <span className="font-semibold">{labelOf(labels, value)}</span>
+  ) : (
+    COMPLETING
+  );
+
+function Results({ child }: { child: Child }) {
+  const [chosen, setChosen] = useState<number>();
+  const latest = useQuery(childResultsQuery(child.id)); // it names the terms to choose from
+  const results = useQuery(childResultsQuery(child.id, chosen));
+  const terms = latest.data?.terms ?? [];
+  const { data } = results;
+  return (
+    <Block id="results" title="Kết quả học kỳ">
+      {terms.length > 1 && (
+        <div className="max-w-64">
+          <Field id="results-term" label="Học kỳ">
+            <NativeSelect
+              id="results-term"
+              value={chosen ?? latest.data?.term ?? undefined}
+              onChange={(e) => setChosen(Number(e.target.value))}
+            >
+              {terms.map((term) => (
+                <option key={term.id} value={term.id}>
+                  {term.name}
+                  {!term.locked && " (chưa khóa)"}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        </div>
+      )}
+      {results.isPending && LOADING}
+      {results.isError && <Failed what="kết quả học kỳ" />}
+      {data?.term === null && <p className="italic text-ink-3">Năm học này chưa có học kỳ nào.</p>}
+      {data?.term_name && !data.locked && (
+        <p className="italic text-ink-3">
+          Kết quả {data.term_name.replace(/^Học kỳ/, "học kỳ")} sẽ hiện khi nhà trường khóa học kỳ.
+        </p>
+      )}
+      {data?.locked &&
+        (data.semester ? (
+          <SecondaryResults results={data} last={data.term === terms.at(-1)?.id} />
+        ) : (
+          <p className="italic text-ink-3">{COMPLETING}.</p>
+        ))}
+    </Block>
+  );
+}
+
+/** A locked term of a Lower or Upper Secondary class; `last`: the year's last term. */
+function SecondaryResults({ results, last }: { results: ChildResults; last: boolean }) {
+  const { term_name: name, semester, year } = results;
+  if (!name || !semester) return null;
+  return (
+    <div className="grid gap-5">
+      <Group id="semester" title={name}>
+        <Value term="Học tập">{level(semester.learning)}</Value>
+        <Value term="Rèn luyện">{level(semester.conduct)}</Value>
+        {semester.conduct_comment && (
+          <Value term="Nhận xét">
+            <span className="wrap-anywhere">{semester.conduct_comment}</span>
+          </Value>
+        )}
+      </Group>
+      <Averages id="semester-averages" title={`Trung bình môn ${name}`} of={semester.averages} />
+      {last && !year && (
+        <Group id="year" title="Cả năm">
+          <Value term="Kết quả">{COMPLETING}</Value>
+        </Group>
+      )}
+      {last && year && (
+        <>
+          <Group id="year" title="Cả năm">
+            <Value term="Học tập">{level(year.learning)}</Value>
+            <Value term="Rèn luyện">{level(year.conduct)}</Value>
+            <Value term="Số buổi nghỉ">{year.absent_sessions ?? "Chưa tính được"}</Value>
+            <Value term="Kết quả">{verdict(PROMOTION, year.promotion)}</Value>
+            {year.award && <Value term="Danh hiệu">{verdict(AWARD, year.award)}</Value>}
+          </Group>
+          <Averages id="year-averages" title="Trung bình môn cả năm" of={year.averages} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The final averages by subject. One the School is still completing is not in the answer. */
+function Averages({ id, title, of }: { id: string; title: string; of: ChildAverage[] }) {
+  if (of.length === 0) return null;
+  return (
+    <Group id={id} title={title} columns="grid-cols-[minmax(0,1fr)_auto] max-w-sm tabular-nums">
+      {of.map((average) => (
+        <Value key={average.subject_name} term={average.subject_name}>
+          {formatScore(average.value) || resultLabel(average.result)}
+        </Value>
+      ))}
+    </Group>
+  );
+}
+
+function ReportCards({ child }: { child: Child }) {
+  const cards = useQuery(childReportCardsQuery(child.id));
+  return (
+    <Block id="report-cards" title="Học bạ">
+      {cards.isPending && LOADING}
+      {cards.isError && <Failed what="học bạ" />}
+      {cards.data?.length === 0 && (
+        <p className="italic text-ink-3">Chưa có học bạ nào được phát hành.</p>
+      )}
+      {!!cards.data?.length && (
+        <ul className="divide-y divide-border">
+          {cards.data.map((card) => (
+            <ReportCard key={card.id} child={child} card={card} />
+          ))}
+        </ul>
+      )}
+    </Block>
+  );
+}
+
+function ReportCard({ child, card }: { child: Child; card: ChildReportCard }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+      <div>
+        <p className="font-semibold">Năm học {card.school_year}</p>
+        <p className="text-sm text-ink-3 tabular-nums">
+          Lớp {card.class_name} · Phát hành ngày {viDate(card.issued_on)}
+        </p>
+      </div>
+      {card.has_file ? (
+        <Download
+          get={() =>
+            api.GET("/api/portal/children/{id}/report-cards/{card}/pdf/", {
+              params: { path: { id: child.id, card: card.id } },
+              parseAs: "blob",
+            })
+          }
+          name={`report-card-${card.school_year}.pdf`}
+          missing="Không còn tải được học bạ này. Tải lại trang để xem."
+          variant="secondary"
+          aria-label={`Tải PDF học bạ năm học ${card.school_year}`}
+        >
+          Tải PDF
+        </Download>
+      ) : (
+        <p className="text-sm text-ink-3">
+          Chưa có tệp PDF. Nhà trường tạo tệp xong thì bạn tải được.
+        </p>
+      )}
+    </li>
   );
 }
 

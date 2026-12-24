@@ -54,4 +54,13 @@ Notifying families when results appear; re-assessment; asking for a correction (
 - `results/` calculates the one student's row with `class_results` (its `student` argument): no second calculation. The queries grow with the subjects, not with classmates: 153 for a class of 13 subjects, pinned in a test.
 - `locked` in `terms` is of the class the child ended the term in, as the results are. So a term a student arrived after, or left inside, stays `locked: false` for good; the answer does not say which of the two it is.
 
+## Deviations (Part B)
+
+- **Học bạ** is a block of its own: after the results on a phone, first in the second column on a desktop.
+- One term is shown at a time, its averages and then the year's as two lists. A term that is not locked says so in the choice ("chưa khóa").
+- A last term whose year the API leaves out (semester 1 open in another class) says "Nhà trường đang hoàn tất kết quả" under Cả năm, as does a promotion or award the rules cannot give. No award is not said.
+- A term with `locked: false` reads "sẽ hiện khi nhà trường khóa học kỳ" also for one the child was not here at the end of, for the API does not tell them apart. It is for the owner to say whether it should.
+- A Primary child sees the same block, with that line before the lock and "Nhà trường đang hoàn tất kết quả" after it, until Phase 2 slice 5 puts its view beside `SecondaryResults` in `guardian.tsx`.
+- The download button is `Download` of `report-card-files.tsx`, now exported.
+
 For the owner: the issued PDF is the School's official card, and it prints the promotion's failing conditions and "sau rèn luyện hè" for a conduct exception. The results block leaves both out, so a family first reads them on the card.

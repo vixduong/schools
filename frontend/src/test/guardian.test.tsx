@@ -3,6 +3,7 @@ import { schoolClock } from "@/lib/timetable";
 import { ME, renderApp } from "./render-app";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -81,6 +82,51 @@ const NOTICE = {
   read_at: null,
 };
 
+const math = (value: number) => ({ subject_name: "Toán", value, result: null });
+const PE = { subject_name: "Thể dục", value: null, result: "pass" };
+const TERMS = [
+  { id: 1, name: "Học kỳ I", locked: true },
+  { id: 2, name: "Học kỳ II", locked: true },
+];
+const SEMESTER = {
+  learning: "good",
+  conduct: "fair",
+  conduct_comment: "Chăm ngoan, hay giúp bạn",
+  averages: [math(8.5), PE],
+};
+const YEAR = {
+  learning: "pass",
+  conduct: "good",
+  absent_sessions: 3,
+  promotion: "promoted",
+  award: "good",
+  averages: [math(8.2), PE],
+};
+/** `children/<id>/results/` for a term of a year whose last term is Học kỳ II. */
+const RESULTS = (over: Record<string, unknown> = {}) => ({
+  term: 1,
+  term_name: "Học kỳ I",
+  terms: [TERMS[0], { ...TERMS[1], locked: false }],
+  locked: true,
+  semester: SEMESTER,
+  year: null,
+  ...over,
+});
+const LAST = { term: 2, term_name: "Học kỳ II", terms: TERMS };
+const NOT_LOCKED = RESULTS({
+  terms: TERMS.map((t) => ({ ...t, locked: false })),
+  locked: false,
+  semester: null,
+});
+const CARD = {
+  id: 5,
+  school_year: "2025-2026",
+  class_name: "6A",
+  issued_on: "2026-05-30",
+  has_file: true,
+};
+const COMPLETING = "Nhà trường đang hoàn tất kết quả";
+
 type Portal = {
   me?: unknown;
   children?: unknown[];
@@ -88,19 +134,32 @@ type Portal = {
   leaveChildrenStatus?: number;
   day?: Record<number, unknown>;
   scores?: Record<number, unknown>;
+  /** By child, and by `?term=` as "11?term=2"; a status alone is a failure. */
+  results?: Record<string, unknown>;
+  cards?: Record<number, unknown>;
+  pdf?: number;
   notices?: unknown[];
 };
 
 /** The portal API: children, their day and scores, the leave children and received notices. */
 function portalApi(p: Portal = {}) {
   return (r: Request) => {
-    const { pathname } = new URL(r.url);
+    const { pathname, search } = new URL(r.url);
     const id = Number(pathname.split("/").at(-3));
     if (pathname === "/api/auth/me/") return { status: 200, body: p.me ?? ME };
     if (pathname === "/api/portal/children/")
       return { status: 200, body: p.children ?? [AN, BINH] };
     if (pathname.endsWith("/today/")) return { status: 200, body: (p.day ?? DAY)[id] };
     if (pathname.endsWith("/scores/")) return { status: 200, body: (p.scores ?? SCORES)[id] };
+    if (pathname.endsWith("/results/")) {
+      const body = (p.results ?? {})[`${id}${search}`] ?? NOT_LOCKED;
+      return typeof body === "number" ? { status: body } : { status: 200, body };
+    }
+    if (pathname.endsWith("/report-cards/")) {
+      const body = p.cards?.[id] ?? [];
+      return typeof body === "number" ? { status: body } : { status: 200, body };
+    }
+    if (pathname.endsWith("/pdf/")) return { status: p.pdf ?? 200, body: "%PDF" };
     if (pathname === "/api/setup/leave-requests/children/")
       return { status: p.leaveChildrenStatus ?? 200, body: p.leaveChildren ?? [AN, BINH] };
     if (pathname === "/api/setup/leave-requests/") return { status: 200, body: [] };
@@ -125,6 +184,214 @@ test("a Guardian with two children switches between them with pills", async () =
   expect(await screen.findByText("Đạt")).toBeInTheDocument();
   expect(screen.queryByText("8,5")).not.toBeInTheDocument();
 });
+
+const results = () => screen.findByRole("region", { name: "Kết quả học kỳ" });
+const cards = () => screen.findByRole("region", { name: "Học bạ" });
+/** What a term of a titled list says. */
+const value = (group: HTMLElement, term: string) =>
+  within(group).getByText(term, { selector: "dt" }).nextElementSibling;
+
+test("a locked semester shows its ratings in words, the comment and the averages", async () => {
+  await renderApp("/guardian", portalApi({ children: [AN], results: { 11: RESULTS() } }));
+  const semester = await within(await results()).findByRole("group", { name: "Học kỳ I" });
+  expect(value(semester, "Học tập")).toHaveTextContent(/^Tốt$/);
+  expect(value(semester, "Rèn luyện")).toHaveTextContent(/^Khá$/);
+  expect(value(semester, "Nhận xét")).toHaveTextContent("Chăm ngoan, hay giúp bạn");
+  const averages = within(await results()).getByRole("group", { name: "Trung bình môn Học kỳ I" });
+  expect(value(averages, "Toán")).toHaveTextContent(/^8,5$/);
+  expect(value(averages, "Thể dục")).toHaveTextContent(/^Đạt$/);
+  expect(within(await results()).queryByRole("group", { name: /[Cc]ả năm/ })).toBeNull();
+});
+
+test("the last term adds the year, its promotion and its award", async () => {
+  const { calls } = await renderApp(
+    "/guardian",
+    portalApi({ children: [AN], results: { 11: RESULTS({ ...LAST, year: YEAR }) } }),
+  );
+  const year = await within(await results()).findByRole("group", { name: "Cả năm" });
+  expect(value(year, "Học tập")).toHaveTextContent(/^Đạt$/);
+  expect(value(year, "Rèn luyện")).toHaveTextContent(/^Tốt$/);
+  expect(value(year, "Số buổi nghỉ")).toHaveTextContent(/^3$/);
+  expect(value(year, "Kết quả")).toHaveTextContent(/^Được lên lớp$/);
+  expect(value(year, "Danh hiệu")).toHaveTextContent(/^Học sinh Giỏi$/);
+  const averages = within(await results()).getByRole("group", { name: "Trung bình môn cả năm" });
+  expect(value(averages, "Toán")).toHaveTextContent(/^8,2$/);
+  // One request: the term shown first is the server's choice.
+  expect(calls.filter((r) => r.url.includes("/results/"))).toHaveLength(1);
+});
+
+test("another term is chosen from those of the year, and one not locked says when it shows", async () => {
+  await renderApp(
+    "/guardian",
+    portalApi({
+      children: [AN],
+      results: {
+        11: RESULTS(),
+        "11?term=1": RESULTS(),
+        "11?term=2": RESULTS({ ...LAST, terms: undefined, locked: false, semester: null }),
+      },
+    }),
+  );
+  const choice = await screen.findByRole("combobox", { name: "Học kỳ" });
+  expect(choice).toHaveDisplayValue("Học kỳ I");
+  expect(
+    within(choice)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["Học kỳ I", "Học kỳ II (chưa khóa)"]);
+  fireEvent.change(choice, { target: { value: "2" } });
+  expect(
+    await screen.findByText("Kết quả học kỳ II sẽ hiện khi nhà trường khóa học kỳ."),
+  ).toBeInTheDocument();
+  expect(choice).toHaveDisplayValue("Học kỳ II (chưa khóa)");
+  expect(screen.queryByText("Chăm ngoan, hay giúp bạn")).not.toBeInTheDocument();
+  fireEvent.change(choice, { target: { value: "1" } });
+  expect(await screen.findByText("Chăm ngoan, hay giúp bạn")).toBeInTheDocument();
+});
+
+test("what the School is still completing is said without naming a subject", async () => {
+  const open = { learning: null, conduct: null, averages: [] };
+  await renderApp(
+    "/guardian",
+    portalApi({
+      children: [AN],
+      results: {
+        11: RESULTS({
+          ...LAST,
+          semester: { ...open, conduct_comment: "" },
+          year: { ...open, absent_sessions: null, promotion: null, award: null },
+        }),
+      },
+    }),
+  );
+  const semester = await within(await results()).findByRole("group", { name: "Học kỳ II" });
+  const year = within(await results()).getByRole("group", { name: "Cả năm" });
+  for (const group of [semester, year])
+    for (const term of ["Học tập", "Rèn luyện"])
+      expect(value(group, term)).toHaveTextContent(COMPLETING);
+  expect(value(year, "Kết quả")).toHaveTextContent(COMPLETING);
+  expect(value(year, "Số buổi nghỉ")).toHaveTextContent("Chưa tính được");
+  for (const absent of ["Nhận xét", "Danh hiệu"])
+    expect(within(await results()).queryByText(absent)).not.toBeInTheDocument();
+  expect(within(await results()).queryByRole("group", { name: /^Trung bình/ })).toBeNull();
+});
+
+test("rules that give no promotion or award read as results being completed", async () => {
+  const year = { ...YEAR, promotion: "unavailable", award: "unavailable" };
+  await renderApp(
+    "/guardian",
+    portalApi({ children: [AN], results: { 11: RESULTS({ ...LAST, year }) } }),
+  );
+  const group = await within(await results()).findByRole("group", { name: "Cả năm" });
+  for (const term of ["Kết quả", "Danh hiệu"])
+    expect(value(group, term)).toHaveTextContent(COMPLETING);
+});
+
+test("a last term without its year, or a locked term without results, says so", async () => {
+  await renderApp(
+    "/guardian",
+    portalApi({
+      results: { 11: RESULTS(LAST), 12: RESULTS({ semester: null }) },
+    }),
+  );
+  const year = await within(await results()).findByRole("group", { name: "Cả năm" });
+  expect(year).toHaveTextContent(COMPLETING);
+  expect(within(year).queryByText("Học tập")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await waitFor(() => expect(year).not.toBeInTheDocument());
+  expect(await within(await results()).findByText(`${COMPLETING}.`)).toBeInTheDocument();
+});
+
+test("a year without terms says so", async () => {
+  const none = RESULTS({ term: null, term_name: null, terms: [], locked: false, semester: null });
+  await renderApp("/guardian", portalApi({ children: [AN], results: { 11: none } }));
+  expect(
+    await within(await results()).findByText("Năm học này chưa có học kỳ nào."),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "Học kỳ" })).not.toBeInTheDocument();
+});
+
+test("each issued card has its PDF, and one not built yet says so", async () => {
+  const saved: string[] = [];
+  URL.createObjectURL = vi.fn(() => "blob:file");
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push(this.download);
+  });
+  const older = { ...CARD, id: 4, school_year: "2024-2025", class_name: "5B", has_file: false };
+  const { calls } = await renderApp(
+    "/guardian",
+    portalApi({ children: [AN], cards: { 11: [CARD, older] } }),
+  );
+  const rows = await within(await cards()).findAllByRole("listitem");
+  const [first, second] = rows as [HTMLElement, HTMLElement];
+  expect(first).toHaveTextContent("Năm học 2025-2026");
+  expect(first).toHaveTextContent("Lớp 6A · Phát hành ngày 30/05/2026");
+  expect(second).toHaveTextContent("Chưa có tệp PDF. Nhà trường tạo tệp xong thì bạn tải được.");
+  expect(within(second).queryByRole("button")).not.toBeInTheDocument();
+  fireEvent.click(within(first).getByRole("button", { name: "Tải PDF học bạ năm học 2025-2026" }));
+  await waitFor(() => expect(saved).toEqual(["report-card-2025-2026.pdf"]));
+  expect(calls.map((r) => new URL(r.url).pathname)).toContain(
+    "/api/portal/children/11/report-cards/5/pdf/",
+  );
+});
+
+test.each([
+  [404, "Không còn tải được học bạ này. Tải lại trang để xem."],
+  [500, "Không kết nối được máy chủ."],
+])("a failed download (%i) says why beside its button", async (pdf, words) => {
+  await renderApp("/guardian", portalApi({ children: [AN], cards: { 11: [CARD] }, pdf }));
+  const button = await screen.findByRole("button", { name: /^Tải PDF/ });
+  fireEvent.click(button);
+  const row = button.closest("li") as HTMLElement;
+  expect(await within(row).findByRole("alert")).toHaveTextContent(words);
+});
+
+test("switching children leaves nothing of the other: the term, the card, the failed download", async () => {
+  const { calls } = await renderApp(
+    "/guardian",
+    portalApi({
+      results: {
+        11: RESULTS(),
+        "11?term=2": RESULTS({ ...LAST, year: YEAR }),
+        12: RESULTS({ semester: { ...SEMESTER, conduct_comment: "Cần cố gắng" } }),
+      },
+      cards: { 11: [CARD] },
+      pdf: 404,
+    }),
+  );
+  fireEvent.change(await screen.findByRole("combobox", { name: "Học kỳ" }), {
+    target: { value: "2" },
+  });
+  expect(await screen.findByText("Học sinh Giỏi")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: /^Tải PDF/ }));
+  expect(await within(await cards()).findByRole("alert")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  expect(await screen.findByText("Cần cố gắng")).toBeInTheDocument();
+  expect(await screen.findByText("Chưa có học bạ nào được phát hành.")).toBeInTheDocument();
+  for (const gone of ["Học sinh Giỏi", "Chăm ngoan, hay giúp bạn", /2025-2026/])
+    expect(screen.queryByText(gone)).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Học kỳ" })).toHaveDisplayValue("Học kỳ I");
+  expect(calls.some((r) => r.url.includes("/12/results/?term="))).toBe(false);
+});
+
+test("results and report cards that fail to load each say so", async () => {
+  await renderApp(
+    "/guardian",
+    portalApi({ children: [AN], results: { 11: 500 }, cards: { 11: 500 } }),
+  );
+  const wait = [{}, { timeout: 15_000 }] as const;
+  expect(await within(await results()).findByRole("alert", ...wait)).toHaveTextContent(
+    "Không tải được kết quả học kỳ.",
+  );
+  expect(await within(await cards()).findByRole("alert", ...wait)).toHaveTextContent(
+    "Không tải được học bạ.",
+  );
+}, 20_000); // the queries retry twice before they give up
 
 test("a failed leave-children query shows an error instead of hiding Đơn xin nghỉ", async () => {
   await renderApp("/guardian", portalApi({ children: [AN], leaveChildrenStatus: 500 }));

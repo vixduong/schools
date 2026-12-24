@@ -6,6 +6,9 @@ import { ok } from "./timetable";
 export type Child = components["schemas"]["Child"];
 export type ChildPeriod = components["schemas"]["ChildPeriod"];
 export type ChildGradebook = components["schemas"]["ChildGradebook"];
+export type ChildResults = components["schemas"]["ChildResults"];
+export type ChildAverage = components["schemas"]["ChildAverage"];
+export type ChildReportCard = components["schemas"]["ChildReportCard"];
 
 /** Every portal key starts here, so one invalidation refreshes them all. */
 export const PORTAL_KEY = ["portal"] as const;
@@ -32,5 +35,30 @@ export const childScoresQuery = (id: number) =>
       ok(
         api.GET("/api/portal/children/{id}/scores/", { params: { path: { id } } }),
         "child scores",
+      ),
+  });
+
+/** The child's results of a term of their latest school year here; without `term`, of the latest
+ * locked one, else the current one. */
+export const childResultsQuery = (id: number, term?: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "results", id, term],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/results/", {
+          params: { path: { id }, query: { term } },
+        }),
+        "child results",
+      ),
+  });
+
+/** The child's issued report cards, of every year. */
+export const childReportCardsQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "report-cards", id],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/report-cards/", { params: { path: { id } } }),
+        "child report cards",
       ),
   });

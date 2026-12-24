@@ -12,7 +12,7 @@ const XML_NOTE = "xml-not-accepted";
 
 /** A button that fetches a file and saves it, and says beside itself why it could not. Every fetch
  * is an entry of the card's log, so it is made on a press only. */
-function Download({
+export function Download({
   get,
   name,
   missing,
