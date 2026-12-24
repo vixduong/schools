@@ -9,6 +9,9 @@ import { hhmm } from "@/lib/timetable";
  * says. */
 export const ASK_THE_SCHOOL = "ask_the_school";
 
+/** From here on a list is said to be old: whoever else may change it may have done so. */
+export const OLD_AFTER_MS = 5 * 60_000;
+
 const RELATIONS: Record<string, string> = {
   mother: "Mẹ",
   father: "Bố",

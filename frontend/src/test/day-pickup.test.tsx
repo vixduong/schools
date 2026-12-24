@@ -739,6 +739,7 @@ test("a teacher takes somebody off the list, by an answer without a body", async
   const bong = await openChild("Bông");
   fireEvent.click(within(bong).getByRole("button", { name: "Bỏ khỏi danh sách, Bông, Bà Sáu" }));
   const dialog = await screen.findByRole("dialog", { name: "Bỏ Bà Sáu khỏi danh sách đón Bông?" });
+  expect(dialog).toHaveTextContent("Giấy phép đón một ngày của phụ huynh, nếu có, vẫn còn.");
   door.answer = () => {
     door.fail = true; // the list cannot be read after it
     return { status: 204 };

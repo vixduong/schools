@@ -35,6 +35,7 @@ import {
   handOverText,
   lastOf,
   mayNotText,
+  OLD_AFTER_MS,
   type Person,
   peopleOf,
   personText,
@@ -49,7 +50,6 @@ import { cn } from "@/lib/utils";
 
 const rowOf = (child: { id: number }) => `pickup-${child.id}`;
 const HEADING = "pickup";
-const OLD_AFTER_MS = 5 * 60_000; // a colleague at the same door may have changed the list by then
 
 /** Who is left first; then who has no mark yet and may be here too; who has gone; who is away. */
 const rankOf = ({ status, hand_over }: PickupChild) => {
@@ -260,7 +260,7 @@ export function DayPickup({ classId, on, today }: { classId: number; on: string;
         <PickupDialog
           {...dialog}
           title={`Bỏ ${asked.person.name} khỏi danh sách đón ${asked.child.name}?`}
-          lead="Từ lúc này người này không đón trẻ được nữa, trừ khi được thêm lại."
+          lead="Từ lúc này người này không còn trong danh sách đón. Giấy phép đón một ngày của phụ huynh, nếu có, vẫn còn."
           label="Bỏ khỏi danh sách"
           destructive
           done={!!live && !live.collectors.some(({ id }) => id === asked.person.id)}
@@ -292,7 +292,7 @@ export function DayPickup({ classId, on, today }: { classId: number; on: string;
         <PickupDialog
           {...dialog}
           title={`Bỏ chặn người đón ${asked.child.name}?`}
-          lead="Giáo viên không còn thấy cảnh báo này. Phụ huynh có tên trong đó lại đón được trẻ."
+          lead="Giáo viên không còn thấy cảnh báo này, và máy không còn chặn ai theo nó."
           label="Bỏ chặn"
           destructive
           done={!!live && !live.bars.some(({ id }) => id === asked.bar.id)}

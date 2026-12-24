@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { File as NodeFile } from "node:buffer";
 import type { components } from "@/api/schema";
@@ -302,6 +303,7 @@ test("a permission is withdrawn when the server says so, by an answer without a 
   await renderApp("/guardian", handler);
   const dialog = await dialogOf(/^Rút giấy phép, Chú Tư/);
   expect(dialog).toHaveTextContent("Chú Tư, số điện thoại 0987654322, đón Bông hôm nay");
+  expect(dialog).toHaveTextContent("Nếu có tên trong danh sách người đón thì vẫn đón được.");
   home.answer = () => ({ status: 503 });
   press(dialog, "Rút giấy phép");
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
@@ -317,7 +319,7 @@ test("a permission is withdrawn when the server says so, by an answer without a 
   expect(writes.at(-1)!.path).toBe("/api/portal/children/11/day-permissions/61/withdraw/");
   const region = await block();
   expect(within(region).getByRole("status")).toHaveTextContent(
-    "Đã rút: Chú Tư không còn được đón Bông",
+    "Đã rút giấy phép: Chú Tư đón Bông hôm nay",
   );
   expect(within(region).queryByText("0987654322")).not.toBeInTheDocument();
 });
@@ -333,7 +335,7 @@ test("a withdrawal whose answer was lost is read again", async () => {
   };
   press(dialog, "Rút giấy phép");
   await closed();
-  expect(within(await block()).getByRole("status")).toHaveTextContent("Đã rút: Chú Tư");
+  expect(within(await block()).getByRole("status")).toHaveTextContent("Đã rút giấy phép: Chú Tư");
   expect(writes).toHaveLength(1);
 });
 
@@ -458,10 +460,49 @@ test("somebody is taken off the list", async () => {
   await renderApp("/guardian", handler);
   const dialog = await dialogOf("Bỏ khỏi danh sách, Bà Sáu");
   expect(dialog).toHaveAccessibleName("Bỏ Bà Sáu khỏi danh sách đón Bông?");
+  // Off the list is not the same as may not collect.
+  expect(dialog).toHaveTextContent("Giấy phép đón một ngày, nếu có, phải rút riêng.");
   press(dialog, "Bỏ khỏi danh sách");
   await closed();
   expect(writes[0]!.path).toBe("/api/portal/children/11/collectors/51/end/");
   expect(await within(await block()).findByText(/Chưa có ai ngoài phụ huynh/)).toBeInTheDocument();
+});
+
+test("a page left open since the morning says when it was read and that it may be old", async () => {
+  const { home, handler } = homeApi();
+  vi.useFakeTimers({ now: new Date(`${TODAY}T02:00:00Z`), toFake: ["Date"] });
+  await renderApp("/guardian", handler);
+  const region = await block();
+  await waitFor(() => expect(region).toHaveTextContent("Đọc lúc 09:00."));
+  expect(region).not.toHaveTextContent("có thể đã cũ");
+  vi.setSystemTime(new Date(`${TODAY}T09:10:00Z`));
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() => expect(region).toHaveTextContent("Có thể đã cũ."));
+  home.handovers[11] = [handed()];
+  fireEvent.click(within(region).getByRole("button", { name: "Đọc lại" }));
+  await waitFor(() => expect(region).toHaveTextContent("Đọc lúc 16:10."));
+  expect(region).not.toHaveTextContent("Có thể đã cũ.");
+  expect(region).toHaveTextContent("Bà Sáu (trong danh sách) đã đón.");
+});
+
+test("without a connection a permission is not sent later by itself, and what was typed stays", async () => {
+  const { handler, writes } = homeApi();
+  await renderApp("/guardian", handler);
+  const dialog = await dialogOf(ONE_DAY);
+  type(dialog, "Họ tên", "Chú Tư");
+  type(dialog, "Số điện thoại", "0987654322");
+  let tried: Request[] = [];
+  act(() => void (tried = goOffline()));
+  press(dialog, "Cho phép đón");
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  expect(within(dialog).getByRole("button", { name: "Đóng" })).toBeEnabled();
+  expect(within(dialog).getByLabelText("Họ tên")).toHaveValue("Chú Tư");
+  const posts = () => tried.filter((r) => r.method === "POST").length;
+  expect(posts()).toBe(1);
+  await act(async () => onlineManager.setOnline(true));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(posts()).toBe(1);
+  expect(writes).toHaveLength(0);
 });
 
 // --- what must not be shown -----------------------------------------------------------------------

@@ -17,7 +17,8 @@ import { CollectorDialog, PersonPhoto, PickupDialog, PickupInput } from "@/compo
 import { Button } from "@/components/ui/button";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { reachesStudent } from "@/lib/capabilities";
-import { familyDay } from "@/lib/pickup";
+import { momentOn } from "@/lib/medicine";
+import { familyDay, OLD_AFTER_MS } from "@/lib/pickup";
 import { schoolClock } from "@/lib/timetable";
 import { useNow } from "@/lib/use-now";
 import { useOnline } from "@/lib/use-online";
@@ -43,7 +44,8 @@ type Asked =
 export function ChildPickupBlock({ child }: { child: Child }) {
   const { data: me } = useSuspenseQuery(meQuery);
   const queryClient = useQueryClient();
-  const today = schoolClock(useNow()).day;
+  const now = useNow();
+  const today = schoolClock(now).day;
   const online = useOnline();
   const collectors = useQuery(collectorsQuery(child.id));
   const permissions = useQuery(dayPermissionsQuery(child.id));
@@ -53,6 +55,7 @@ export function ChildPickupBlock({ child }: { child: Child }) {
   const [all, setAll] = useState(false);
   const queries = [collectors, permissions, handOvers];
   const unread = !online || queries.some((query) => query.isError || query.isPaused);
+  const readAt = Math.min(...queries.map((query) => query.dataUpdatedAt)); // 0: not all are read
   const queryKey = childPickupKey(child.id);
   if (!reachesStudent(me, "pickup.manage", child.id)) return null;
 
@@ -85,8 +88,28 @@ export function ChildPickupBlock({ child }: { child: Child }) {
         <p role="alert" className="text-destructive">
           {online ? "Không tải được hết phần đón trẻ." : "Không có mạng."}{" "}
           {queries.some((query) => query.data) && "Dưới đây là bản đọc trước đó, có thể đã cũ. "}
-          Kiểm tra mạng rồi tải lại trang.
+          Kiểm tra mạng rồi đọc lại.
         </p>
+      )}
+      {(readAt > 0 || unread) && (
+        <div className="flex flex-wrap items-center gap-x-3 text-sm">
+          {readAt > 0 && (
+            <p className="text-ink-3 tabular-nums">
+              Đọc lúc {momentOn(readAt, today)}.
+              {!unread && now.getTime() - readAt > OLD_AFTER_MS && (
+                <span className="font-semibold text-foreground"> Có thể đã cũ.</span>
+              )}
+            </p>
+          )}
+          <Button
+            variant="quiet"
+            className="max-sm:h-11"
+            disabled={queries.some((query) => query.isFetching)}
+            onClick={() => void queryClient.invalidateQueries({ queryKey })}
+          >
+            Đọc lại
+          </Button>
+        </div>
       )}
       {!unread && queries.some((query) => query.isPending) && (
         <p className="italic text-ink-3">Đang tải…</p>
@@ -204,7 +227,7 @@ export function ChildPickupBlock({ child }: { child: Child }) {
               list?.filter(({ id }) => id !== asked.permission.id),
             );
             finish(
-              `Đã rút: ${asked.permission.name} không còn được đón ${child.name} ${dayText(asked.permission.on, today)}.`,
+              `Đã rút giấy phép: ${asked.permission.name} đón ${child.name} ${dayText(asked.permission.on, today)}.`,
             );
           }}
         />
@@ -237,7 +260,7 @@ export function ChildPickupBlock({ child }: { child: Child }) {
           {...dialog}
           rowId={`collector-${asked.collector.id}`}
           title={`Bỏ ${asked.collector.name} khỏi danh sách đón ${child.name}?`}
-          lead="Từ lúc này người này không đón trẻ được nữa, trừ khi được thêm lại."
+          lead="Từ lúc này người này không còn trong danh sách đón. Giấy phép đón một ngày, nếu có, phải rút riêng."
           label="Bỏ khỏi danh sách"
           destructive
           done={!!collectors.data && !collectors.data.some(({ id }) => id === asked.collector.id)}
@@ -433,7 +456,7 @@ function WithdrawDialog({
       {...dialog}
       rowId={`permission-${id}`}
       title={`Rút giấy phép đón ${child.name}?`}
-      lead="Người này sẽ không đón được trẻ theo giấy phép này nữa."
+      lead="Người này sẽ không đón được trẻ theo giấy phép này nữa. Nếu có tên trong danh sách người đón thì vẫn đón được."
       label="Rút giấy phép"
       destructive
       // The list has only today and later: one of a day that is over has not been withdrawn.

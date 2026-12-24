@@ -81,4 +81,9 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 - **A lost answer is read again**, never sent again by itself: it counts as recorded only when the list holds that hand-over.
 - **Who does what on the card**: homeroom teachers add and end Collectors, the board adds and ends bars. No other screen has them.
 - **"Ghi lúc"**: the hour of a hand-over is that of the record, corrections too, so the words are "ghi lúc" and not "đón lúc".
-- **The family's page** shows today and the 3 last days with a hand-over; the rest of the 30 days on a press. A mistake stands under what is true now, with who put it right. A Guardian who may not collect the child sees only that the School must be asked.
+- **Off the list and may not collect are two things**: somebody can be on the list and hold a permission for the day, so each question says what the other one still allows.
+- **The family's page** says when it was read and that it may be old, as the class's does, with "Đọc lại". It shows today and the 3 last days with a hand-over; the rest of the 30 days on a press. A mistake stands under what is true now, with who put it right. A Guardian who may not collect the child sees only that the School must be asked.
+
+### Known limits
+
+- **Two people of one name on a child's list**: a recorded hand-over says the kind and the name of who collected, not which row. Both show as the one recorded, and neither can be put in the other's place but by taking the hand-over back first.
