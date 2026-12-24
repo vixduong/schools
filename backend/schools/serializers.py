@@ -495,7 +495,8 @@ class LeaveSerializer(serializers.Serializer):
 
 class GuardianLinkSerializer(PeriodSerializer):
     """A Guardian's link to a student. End it with `valid_to`; to link again later, create a new
-    one. Never deleted. The relation can be corrected until the link has ended. A student's own
+    one. Never deleted. The relation can be corrected until the link has ended. `may_collect` says
+    whether the Guardian collects a Preschool child and names who else does. A student's own
     sign-in is no Guardian."""
 
     IMMUTABLE = ("membership", "student", "valid_from")
@@ -508,6 +509,7 @@ class GuardianLinkSerializer(PeriodSerializer):
             "membership",
             "student",
             "relation",
+            "may_collect",
             "valid_from",
             "valid_to",
         ]

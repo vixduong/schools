@@ -514,6 +514,8 @@ class GuardianLink(TenantModel):
     relation = models.CharField(max_length=20, choices=Relation)
     valid_from = models.DateField()
     valid_to = models.DateField(null=True, blank=True)
+    # Preschool: may this Guardian collect the child, and name who else does (preschool.Collector)?
+    may_collect = models.BooleanField(default=True, db_default=True)
 
     class Meta:
         constraints = [

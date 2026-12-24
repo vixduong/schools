@@ -1114,6 +1114,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portal/children/{id}/collectors/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Who may collect the child beside their Guardians, whoever listed them; and a Guardian lists
+         *     somebody, from today or a later day on.
+         */
+        get: operations["portal_children_collectors_list"];
+        put?: never;
+        /**
+         * @description Who may collect the child beside their Guardians, whoever listed them; and a Guardian lists
+         *     somebody, from today or a later day on.
+         */
+        post: operations["portal_children_collectors_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/collectors/{collector}/end/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Any Guardian of the child takes somebody off the list, whoever listed them. */
+        post: operations["portal_children_collectors_end_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/collectors/{collector}/photo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portal_children_collectors_photo_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/day-permissions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The permissions for today and later that nobody withdrew, whichever Guardian gave them; and
+         *     a Guardian gives one, for at most 14 days ahead.
+         */
+        get: operations["portal_children_day_permissions_list"];
+        put?: never;
+        /**
+         * @description The permissions for today and later that nobody withdrew, whichever Guardian gave them; and
+         *     a Guardian gives one, for at most 14 days ahead.
+         */
+        post: operations["portal_children_day_permissions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/day-permissions/{permission}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Any Guardian of the child withdraws a permission until it is used. One already withdrawn
+         *     stays so.
+         */
+        post: operations["portal_children_day_permissions_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/children/{id}/days/": {
         parameters: {
             query?: never;
@@ -1127,6 +1228,26 @@ export interface paths {
          *     nothing and is left out.
          */
         get: operations["portal_children_days_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/handovers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description To whom the child was handed in the last 30 days, latest first, corrections and what they
+         *     correct alike.
+         */
+        get: operations["portal_children_handovers_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1432,6 +1553,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/preschool/classes/{id}/days/{on}/pickup/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A Preschool class going home: GET each child in the class that day with their hand-over and,
+         *     today, everyone who may collect them; POST a hand-over, today, of a child who is present.
+         */
+        get: operations["preschool_classes_days_pickup_retrieve"];
+        put?: never;
+        /**
+         * @description A Preschool class going home: GET each child in the class that day with their hand-over and,
+         *     today, everyone who may collect them; POST a hand-over, today, of a child who is present.
+         */
+        post: operations["preschool_classes_days_pickup_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/collectors/{id}/end/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preschool_collectors_end_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/collectors/{id}/photo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The photo of somebody on the list, for the teachers of the child's class and the principal
+         *     board.
+         */
+        get: operations["preschool_collectors_photo_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preschool/medicine/{id}/given/": {
         parameters: {
             query?: never;
@@ -1452,6 +1633,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/preschool/pickup-bars/{id}/document/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The document behind a bar, for who reads the bars of the child's class; each read is
+         *     logged.
+         */
+        get: operations["preschool_pickup_bars_document_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/pickup-bars/{id}/end/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ends a bar, at once. One already ended stays so. */
+        post: operations["preschool_pickup_bars_end_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/students/{id}/collectors/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A homeroom teacher puts somebody on a child's list on a Guardian's word, from tomorrow on. */
+        post: operations["preschool_students_collectors_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preschool/students/{id}/health-notes/": {
         parameters: {
             query?: never;
@@ -1466,6 +1701,23 @@ export interface paths {
          *     puts right an earlier note of the child, once.
          */
         post: operations["preschool_students_health_notes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/students/{id}/pickup-bars/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The principal board bars somebody from collecting a child. */
+        post: operations["preschool_students_pickup_bars_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5044,6 +5296,41 @@ export interface components {
             /** Format: int64 */
             school_class: number;
         };
+        /**
+         * @description Somebody on the child's list. `added_by`: `guardian`, `former_guardian` (whose link has
+         *     ended: the person may still collect the child) or `school`. With `ask_the_school` the person
+         *     may not collect the child now, and only the School says why.
+         */
+        Collector: {
+            readonly id: number;
+            name: string;
+            relation: string;
+            phone: string;
+            readonly has_photo: boolean;
+            /** Format: date */
+            from_on: string;
+            readonly added_by_name: string;
+            readonly added_by: string;
+            readonly ask_the_school: boolean;
+        };
+        /**
+         * @description A new row on the list (multipart). The photo is a PNG, a JPEG or a WebP, judged by its first
+         *     bytes; what is stored is its pixels.
+         */
+        CollectorInput: {
+            readonly id: number;
+            name: string;
+            relation: string;
+            phone: string;
+            readonly has_photo: boolean;
+            /** Format: date */
+            from_on: string;
+            readonly added_by_name: string;
+            readonly added_by: string;
+            readonly ask_the_school: boolean;
+            /** Format: uri */
+            photo?: string | null;
+        };
         Column: {
             readonly id: number;
             readonly kind: components["schemas"]["ColumnKindEnum"];
@@ -5355,6 +5642,20 @@ export interface components {
             extra: number[];
         };
         /**
+         * @description Somebody who may collect the child on one day, once. With `ask_the_school` it does not
+         *     count: who gave it may no longer do so.
+         */
+        DayPermission: {
+            readonly id: number;
+            /** Format: date */
+            on: string;
+            name: string;
+            phone: string;
+            readonly given_by_name: string;
+            readonly used: boolean;
+            readonly ask_the_school: boolean;
+        };
+        /**
          * @description Nothing was saved: `school_class` (`not_preschool`), `on` (`not_after_today`,
          *     `more_than_7_days_ago`, `outside_school_year`), the children who are `missing` or `extra`, the
          *     `marks` another teacher changed, a field error of the body, or `constraint`.
@@ -5636,7 +5937,8 @@ export interface components {
         GradebookStepActionEnum: "submit" | "withdraw" | "return" | "approve" | "reopen";
         /**
          * @description A Guardian's link to a student. End it with `valid_to`; to link again later, create a new
-         *     one. Never deleted. The relation can be corrected until the link has ended. A student's own
+         *     one. Never deleted. The relation can be corrected until the link has ended. `may_collect` says
+         *     whether the Guardian collects a Preschool child and names who else does. A student's own
          *     sign-in is no Guardian.
          */
         GuardianLink: {
@@ -5644,6 +5946,7 @@ export interface components {
             membership: number;
             student: number;
             relation: components["schemas"]["RelationEnum"];
+            may_collect?: boolean;
             /** Format: date */
             valid_from: string;
             /** Format: date */
@@ -5653,6 +5956,43 @@ export interface components {
         HandIn: {
             /** @default false */
             unanswered_ok: boolean;
+        };
+        /**
+         * @description To whom the child was handed, when and by whom. One that `corrects` another takes its
+         *     place.
+         */
+        HandOver: {
+            readonly id: number;
+            /** Format: date */
+            readonly on: string;
+            /** Format: time */
+            readonly time: string;
+            /** @description `guardian`, `collector` or `permission`. */
+            readonly kind: string;
+            readonly name: string;
+            readonly by_name: string;
+            readonly corrects: number | null;
+        };
+        /**
+         * @description `POST classes/{id}/days/{on}/pickup/`: the child and exactly one of who collects them.
+         *     `corrects` is the hand-over in force of that day, when that was wrong.
+         */
+        HandOverInput: {
+            student: number;
+            guardian?: number | null;
+            collector?: number | null;
+            permission?: number | null;
+            corrects?: number | null;
+        };
+        /**
+         * @description Nothing was recorded: `student` (`not_in_class`), or `constraint`, of which
+         *     `handover_may_collect` says that the one named may not collect this child now.
+         */
+        HandOverRefused: {
+            school_class?: string[];
+            on?: string[];
+            student?: string[];
+            constraint?: string[];
         };
         /** @description `corrected`: a later note, which may be of another day, corrects this one. */
         HealthNote: {
@@ -6822,7 +7162,8 @@ export interface components {
         };
         /**
          * @description A Guardian's link to a student. End it with `valid_to`; to link again later, create a new
-         *     one. Never deleted. The relation can be corrected until the link has ended. A student's own
+         *     one. Never deleted. The relation can be corrected until the link has ended. `may_collect` says
+         *     whether the Guardian collects a Preschool child and names who else does. A student's own
          *     sign-in is no Guardian.
          */
         PatchedGuardianLink: {
@@ -6830,6 +7171,7 @@ export interface components {
             membership?: number;
             student?: number;
             relation?: components["schemas"]["RelationEnum"];
+            may_collect?: boolean;
             /** Format: date */
             valid_from?: string;
             /** Format: date */
@@ -7001,6 +7343,90 @@ export interface components {
          * @enum {string}
          */
         PeriodEnum: "semester" | "year";
+        /**
+         * @description Whom the School barred. With a `guardian` (a Membership) the server holds to it; without
+         *     one it is shown and no more. `from_on` may be to come.
+         */
+        PickupBar: {
+            readonly id: number;
+            who: string;
+            guardian?: number | null;
+            /** Format: date */
+            from_on: string;
+            readonly has_document: boolean;
+        };
+        /** @description `POST students/{id}/pickup-bars/` (multipart). The document is a PDF, a JPEG or a PNG. */
+        PickupBarInput: {
+            readonly id: number;
+            who: string;
+            guardian?: number | null;
+            /** Format: date */
+            from_on: string;
+            readonly has_document: boolean;
+            /** Format: uri */
+            document?: string | null;
+        };
+        /** @description A child and, today only, everyone who may collect them; `bars` go above the list. */
+        PickupChild: {
+            id: number;
+            name: string;
+            status: (components["schemas"]["DayAttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            hand_over: components["schemas"]["HandOver"] | null;
+            bars: components["schemas"]["PickupBar"][];
+            guardians: components["schemas"]["PickupGuardian"][];
+            collectors: components["schemas"]["PickupCollector"][];
+            permissions: components["schemas"]["PickupPermission"][];
+        };
+        /**
+         * @description Somebody on the child's list. `may_collect` is false before `from_on`, and while the School
+         *     bars who added them.
+         */
+        PickupCollector: {
+            id: number;
+            name: string;
+            relation: string;
+            phone: string;
+            readonly has_photo: boolean;
+            /** Format: date */
+            from_on: string;
+            readonly may_collect: boolean;
+        };
+        PickupGuardian: {
+            id: number;
+            name: string;
+            relation: string;
+            phone: string | null;
+            may_collect: boolean;
+        };
+        PickupPermission: {
+            id: number;
+            name: string;
+            phone: string;
+            given_by_name: string;
+        };
+        /**
+         * @description Nothing was saved: a field's error (`invalid_phone`; of a file `too_large`,
+         *     `too_many_pixels` or `unsupported_type`), or `constraint`.
+         */
+        PickupRefused: {
+            name?: string[];
+            relation?: string[];
+            phone?: string[];
+            on?: string[];
+            from_on?: string[];
+            who?: string[];
+            photo?: string[];
+            document?: string[];
+            constraint?: string[];
+        };
+        PickupSheet: {
+            school_class: number;
+            class_name: string;
+            /** Format: date */
+            on: string;
+            can_record: boolean;
+            children: components["schemas"]["PickupChild"][];
+        };
         /**
          * @description `PUT class-results/award/`: give the award that is entered, or take it back. `expected` is
          *     the student's `award_id` as the client last saw it (null without one).
@@ -10551,6 +10977,188 @@ export interface operations {
             };
         };
     };
+    portal_children_collectors_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collector"][];
+                };
+            };
+        };
+    };
+    portal_children_collectors_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CollectorInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collector"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupRefused"];
+                };
+            };
+        };
+    };
+    portal_children_collectors_end_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collector: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    portal_children_collectors_photo_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collector: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+        };
+    };
+    portal_children_day_permissions_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayPermission"][];
+                };
+            };
+        };
+    };
+    portal_children_day_permissions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DayPermission"];
+                "application/x-www-form-urlencoded": components["schemas"]["DayPermission"];
+                "multipart/form-data": components["schemas"]["DayPermission"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayPermission"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupRefused"];
+                };
+            };
+        };
+    };
+    portal_children_day_permissions_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                permission: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupRefused"];
+                };
+            };
+        };
+    };
     portal_children_days_retrieve: {
         parameters: {
             query?: {
@@ -10571,6 +11179,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChildMonth"];
+                };
+            };
+        };
+    };
+    portal_children_handovers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandOver"][];
                 };
             };
         };
@@ -11059,6 +11688,113 @@ export interface operations {
             };
         };
     };
+    preschool_classes_days_pickup_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                on: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandOverRefused"];
+                };
+            };
+        };
+    };
+    preschool_classes_days_pickup_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                on: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandOverInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["HandOverInput"];
+                "multipart/form-data": components["schemas"]["HandOverInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandOver"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandOverRefused"];
+                };
+            };
+        };
+    };
+    preschool_collectors_end_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    preschool_collectors_photo_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+        };
+    };
     preschool_medicine_given_create: {
         parameters: {
             query?: never;
@@ -11094,6 +11830,80 @@ export interface operations {
             };
         };
     };
+    preschool_pickup_bars_document_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    preschool_pickup_bars_end_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    preschool_students_collectors_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CollectorInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collector"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupRefused"];
+                };
+            };
+        };
+    };
     preschool_students_health_notes_create: {
         parameters: {
             query?: never;
@@ -11125,6 +11935,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthNoteRefused"];
+                };
+            };
+        };
+    };
+    preschool_students_pickup_bars_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PickupBarInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupBar"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupRefused"];
                 };
             };
         };

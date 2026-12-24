@@ -189,3 +189,6 @@ def ask():
         return send(f"/api/{path}", body, content_type="application/json", HTTP_HOST=host)
 
     return request
+
+
+from .pickup import door, lock_wait, rows, second_conn  # noqa: E402, F401

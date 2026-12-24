@@ -86,6 +86,22 @@ _Avoid_: Incident, medical record
 A Guardian's request that the School give a child one medicine once a day, over at most 14 days, in the Guardian's words. Its words never change: a mistake is withdrawn and sent again. Each giving is recorded with who gave it and when; one recorded by mistake is corrected by a new one.
 _Avoid_: Prescription, medicine order
 
+**Collector**:
+An adult beside the Guardians who may collect a Preschool child, with a phone and perhaps a photo, listed by a Guardian or by a homeroom teacher on a Guardian's word. Off the list, they collect no more from that moment.
+_Avoid_: Authorised person, contact, Guardian (one is never both for a child)
+
+**Day permission**:
+A Guardian's word that somebody not on the list collects a child on one day, once. Withdrawn until it is used.
+_Avoid_: Consent (that is an Activity's), one-time code
+
+**Pick-up bar**:
+The School's decision that somebody does not collect a child, entered by the principal board. The app records it and does not judge custody; a barred Guardian is told only to ask the School.
+_Avoid_: Block, ban, custody order (that is the document behind it)
+
+**Hand-over**:
+The record that a child who was present was given to a Guardian, a Collector or the holder of a Day permission: when, to whom and by whom. Never edited; a correction is another one, naming the one it corrects.
+_Avoid_: Check-out, departure, pick-up (that is the whole of it)
+
 ### Assessment
 
 **Carried results**:

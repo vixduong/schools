@@ -27,3 +27,34 @@ As slice 2, and: a collector of another child, ended yesterday, starting tomorro
 ## Not in this slice
 
 QR codes; face matching; the school bus; notices on hand-over; late fees.
+
+## Deviations (Part A)
+
+### For the owner to confirm
+
+- **A teacher lists somebody from the next day on** (`collector_by_the_school_from_tomorrow`). The plan lets a homeroom teacher add a Collector on a Guardian's word; from today on, a teacher at the door could list a stranger and hand the child over two taps later. For the same day there is a Guardian's permission.
+- **A bar can name a Guardian** (`PickupBar.guardian`, may be empty). The plan has `who` in words, and also "a bar on them": words cannot be held to. While such a bar is in force the Guardian does not collect, lists nobody, takes nobody off, gives no permission and reads nothing of it; their permissions do not count, **nor do the Collectors they listed**, until another Guardian lists them again. A bar in words alone is shown and refuses nobody: if that person is on the list, a homeroom teacher takes them off.
+- **`GuardianLink.may_collect`** (new, default true): the link held no such thing, only the relation and the period. The School admin sets it with the other fields of the link. False does what a bar on that Guardian does, and the family is told the same.
+
+### Choices
+
+- **Off the list means now**, on the same day: `ended_on` is the first day that no longer counts, for a Collector and for a bar, and the database sets it to today. A Guardian link keeps its own rule: it holds through its last day. A deactivated member does not collect on that day.
+- **An ended link's Collectors** still count, and the family's list says `former_guardian`. An ended link's permissions do not.
+- **A hand-over is recorded on the day itself**, with the database's clock, corrections too: the plan's POST has no time. No mark of attendance is as good as absent.
+- **A correction** (`corrects` in the POST) names the hand-over in force of that child and day; one row corrects another once, so exactly one is in force. A permission is used once, also when its hand-over was corrected since. Both rows stay on show, to the family too.
+- **Every "this one may not"** is one answer, `handover_may_collect`: the screen reads the list again.
+- **Endpoints the plan leaves out**: for the teachers `POST preschool/students/<id>/collectors/`, `collectors/<id>/end/`, `GET collectors/<id>/photo/`; for the board `POST students/<id>/pickup-bars/`, `pickup-bars/<id>/end/`, `GET pickup-bars/<id>/document/` (homeroom teachers too, each read logged); in the portal the photo and `GET day-permissions/`. The lists themselves are in the class's sheet, on the day itself only: another day shows who collected and no phone.
+- **Guardians' phones** are in the sheet for who sees "sensitive details" anyway; every reading of today's sheet is logged as `pickup.view` on the class. The portal shows no Guardian's phone to another.
+- **The photo of somebody off the list** is served to nobody. A photo and a document go by the rights of today, and the browser keeps neither (`no-store`).
+- **The same name and phone twice** on a list, or in two open permissions for a day, is refused: ending one would leave the other in force.
+- **Phones** are Vietnamese mobile numbers, as an Account's.
+- **What the database refuses it writes to its own log**: the API asks the rule first (`…_refusal`), so no refused statement carries a name.
+- **Hidden from the audit log**: name, relation, phone, photo; of a bar the words, the document and the Guardian. That a bar was entered for a child, by whom and when, is there.
+- **Locks**: a hand-over takes the child FOR SHARE, then the day's mark, the row of the list or the permission, the Membership, the link. A change of a child's list, permissions or bars takes that one child FOR NO KEY UPDATE, so that it and a hand-over take turns; it takes no enrollment, which a class change holds while it waits for the child.
+- **Going back** to before this slice stops while an age group exists, as slice 1's.
+
+### Known limits
+
+- **A hand-over recorded for the wrong child** cannot be taken back, only corrected to another person: that child counts as gone until then. When they leave, the teacher records it as a correction.
+- **A child marked absent after the hand-over** keeps the record: attendance does not look at it.
+- **Yesterday's hand-over** cannot be added or corrected.

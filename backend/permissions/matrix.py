@@ -173,6 +173,22 @@ MATRIX: dict[str, Row] = {
         "Ask for a medicine to be given",
         guardian=W(S.LINKED, "linked"),
     ),
+    # The Guardians and phones of a child with who may collect them: not for the School admin.
+    "pickup_record": row(
+        "Record who collects a Preschool child",
+        principal_board=R(S.SCHOOL),
+        homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
+    ),
+    "pickup_manage": row(
+        "Say who may collect a Preschool child",
+        homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
+        guardian=W(S.LINKED, "linked"),
+    ),
+    "pickup_bar": row(
+        "Bar somebody from collecting a Preschool child",
+        principal_board=W(S.SCHOOL),
+        homeroom_teacher=R(S.HOMEROOM_CLASS, "own class"),
+    ),
     "attendance_view": row(
         "See attendance",
         principal_board=R(S.SCHOOL, "all"),
@@ -405,6 +421,9 @@ ACTIONS: dict[str, ActionDef] = {
     "child_health.view": _read("child_health_view"),
     "child_health.write": _write("child_health_write"),
     "medicine.request": _write("medicine_request"),
+    "pickup.record": _write("pickup_record"),
+    "pickup.manage": _write("pickup_manage"),
+    "pickup.bar": _write("pickup_bar"),
     "attendance.view": _read("attendance_view"),
     "leave_request.send": _write("leave_request_send"),
     "leave_request.approve": _write("leave_request_approve"),
