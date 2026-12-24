@@ -1,0 +1,60 @@
+# Phase 5, slice 1: Activities and registration
+
+Slice 1 of `docs/phase-5.md` (design notes and decisions A1 to A6 there). Standing rules: `backend/CODING_STANDARDS.md`, `frontend/CODING_STANDARDS.md`, `docs/slices/README.md`, `docs/roles.md`. Builds on enrollment, Guardian links and the portal.
+
+Two parts, each committed on its own: **Part A, backend**, then **Part B, frontend**.
+
+Done when two registrations at once for the last place give one place and one on the waiting list, and a student whose Guardian has not agreed is never on the list of participants.
+
+## Terms (`GLOSSARY.md`)
+
+- **Activity**: an extracurricular event or club of the School or of one class, with sessions.
+- **Registration**: one student's request to take part, and what became of it.
+- **Consent**: a Guardian's agreement to one registration, with the text agreed to.
+
+## Model (new app `activities`)
+
+- **`Activity`** (tenant): `school_year`, `school_class` (null: the whole School), `title` (at most 150), `description` (plain text, at most 5,000), `place`, `capacity` (1 to 5,000, or null), `grades` (list of Grade numbers, empty: all), `needs_consent` (default true), `consent_text` (not blank when needed), `registers_until` (date), `lead` (Membership: the person in charge), `status` (`draft`, `open`, `closed`, `cancelled`), `made_by`. Once `open`: `school_class`, `grades`, `needs_consent` and `consent_text` do not change, and `capacity` does not go below the places taken (trigger `activity_frozen`). `cancelled` is final and has a reason.
+- **`ActivitySession`**: `activity`, `on`, `starts_at`, `ends_at` (check: after start); at least one before opening (view and trigger).
+- **`Registration`**: `activity`, `student`, `status`, `asked_by` (Membership), `asked_at`. One per activity x student (unique); asking again after a withdrawal uses the same row at the back of the queue. Status:
+  - `awaiting_consent` → `waiting` or `accepted`; `accepted` → `withdrawn`, `removed`; `waiting` → `accepted`, `withdrawn`, `removed`; `withdrawn` → asked again.
+  - `accepted` needs a place, and a consent in force where the activity asks for it. Trigger `registration_rules`: takes the activity row FOR UPDATE first, checks the status moves, the place, the consent, that the activity is open and its date not past (the School's day), and that the student is in a class of the activity's class or Grades today.
+- **`RegistrationStep`** (append-only): each move: from, to, by, at, reason. Written by the trigger.
+- **`ActivityConsent`** (append-only): `registration`, `guardian` (Membership), `given` (bool), `text` (copied from the activity), `at`; the latest row counts. Only a Guardian linked to the student today (trigger `activityconsent_giver_may`).
+- When a place is freed the first in the queue (`asked_at`, id) is accepted in the same transaction, in one SQL function `activity_fill(activity)` that withdrawal, removal and a raised capacity all call.
+- Withdrawing consent before the first session withdraws the registration; after it, the lead is told on the screen and the row stays with the consent withdrawn.
+- A student who leaves the School or the class of the activity: their registration is shown as "đã rời lớp" and their place freed by the next `activity_fill` (worked out from the enrollment, no job).
+- Audited: all but the steps, with `description`, `consent_text`, `text`, `reason` hidden. RLS on all.
+
+## Permissions
+
+| Action | Who |
+|---|---|
+| `activity.manage` **Make and run activities** | ✔ principal board (School), ✔ homeroom teacher own class; the lead edits nothing but takes attendance (slice 2) |
+| `activity.view_participants` **See an activity's participants** | 👁 principal board, 👁 homeroom teacher own class's students, 👁 the lead of it |
+| `activity.register` **Register for an activity** | ✔ student self, ✔ Guardian linked |
+| `activity.consent` **Agree to a registration** | ✔ Guardian linked |
+
+`class_activities.view` (roles.md, "Class-level reads") covers seeing the activities of a class one is or was in; whole-School ones are seen by every student at the School and their Guardians. The School admin sees none. The post-leave rule is roles.md's.
+
+## API
+
+- Setup: `GET/POST activities/`, `GET/PATCH activities/<id>/`, `POST …/open/`, `/close/`, `/cancel/` {reason}, `GET …/registrations/` (names, class, status, consent; no contact details), `POST …/registrations/<id>/remove/` {reason}. Editing takes `expected` (the pattern of the other editors) or refuses `changed_meanwhile`.
+- Portal: `GET children/<id>/activities/` (open ones they may join, and theirs), `POST children/<id>/activities/<activity>/register/`, `/withdraw/`, `/consent/` {given, text_sha256}: what was shown is what is agreed to. Another's child: 404.
+- A Guardian who registers and agrees does both in one request (`consent: {text_sha256}`).
+- The answer says the status and, when waiting, the place in the queue; never other students' names.
+
+## Screen (Part B)
+
+- `/activities` for staff: list by status, an editor, the participants with counts ("18/20 chỗ, 3 đang chờ, 2 chờ phụ huynh đồng ý"), remove, close, cancel.
+- Student and Guardian: block **Hoạt động** on their page: what is open, until when, places left; **Đăng ký**; for a Guardian the consent text and **Đồng ý**; **Rút đăng ký**; each status in words.
+
+## Checks
+
+1. `make check` green; new tests seen failing first.
+2. Backend: every status move, allowed and refused, by API and by direct write as the app role; two at once for the last place; a withdrawal while another asks; capacity raised; consent missing, given, withdrawn, by an unlinked or ended Guardian, over a changed text; the deadline day; another class, Grade, School; student left; roles; audit without texts; RLS; query counts.
+3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed.
+
+## Not in this slice
+
+Attendance and points (slice 2); fees; notices on a change of status (the lists show it); files and photos; teams; repeating sessions made by a rule.
