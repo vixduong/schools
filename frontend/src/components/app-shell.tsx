@@ -16,6 +16,7 @@ import {
   countDayDrafts,
   countDrafts,
   countLessonDrafts,
+  countLogDrafts,
   countMarkDrafts,
   countQuestionDrafts,
   countRatingDrafts,
@@ -60,6 +61,7 @@ export function AppShell() {
     const days = countDayDrafts(me.account.id);
     const marks = countMarkDrafts(me.account.id);
     const participants = countSessionDrafts(me.account.id);
+    const logs = countLogDrafts(me.account.id);
     const counted =
       comments +
       ratings.parts +
@@ -69,7 +71,8 @@ export function AppShell() {
       lessons +
       days +
       marks +
-      participants;
+      participants +
+      logs.parts;
     const unsaved = unsavedText(
       waiting - counted,
       comments,
@@ -81,6 +84,7 @@ export function AppShell() {
       days,
       marks,
       participants,
+      logs.children,
     );
     if (
       waiting > 0 &&

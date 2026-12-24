@@ -9,15 +9,25 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api } from "@/api/client";
-import { type DaySheet, type DayStudent, dayQuery } from "@/api/preschool";
+import {
+  type DaySheet,
+  type DayStudent,
+  dayMedicineQuery,
+  dayQuery,
+  logQuery,
+} from "@/api/preschool";
 import { meQuery } from "@/api/queries";
 import { FormError, formMessage } from "@/components/auth-page";
+import { DayLog } from "@/components/day-log";
+import { DayMedicineList } from "@/components/day-medicine";
 import { ConflictChoice, DraftBanner, GoneNote } from "@/components/draft-controls";
 import { PageHead } from "@/components/page-head";
 import { type Edits, keyOf, LevelRadios } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { shiftDay, viDate } from "@/lib/attendance";
+import { reach } from "@/lib/capabilities";
 import {
   confirmDraft,
   type DraftEdit,
@@ -43,7 +53,7 @@ function Screen() {
   return (
     <section className="grid gap-6">
       <PageHead
-        title="Điểm danh"
+        title="Ngày của lớp"
         lead={`${sheet ? `Lớp ${sheet.class_name} · ` : ""}${on === today ? "Hôm nay, " : ""}${weekday} ${viDate(on)}`}
         art="attendance"
       />
@@ -76,8 +86,55 @@ function Screen() {
       {day.data?.preschool && !sheet && (
         <p className="italic text-ink-3">Ngày này nằm ngoài năm học của lớp.</p>
       )}
-      {sheet && <Sheet key={`${classId}-${on}`} sheet={sheet} today={today} />}
+      {sheet && <ClassDay key={`${classId}-${on}`} sheet={sheet} today={today} />}
     </section>
+  );
+}
+
+/** The day of a Preschool class: its medicine above, then the attendance and the daily log, for
+ * whoever may read them. */
+function ClassDay({ sheet, today }: { sheet: DaySheet; today: string }) {
+  const { school_class: classId, on } = sheet;
+  const { data: me } = useSuspenseQuery(meQuery);
+  const [tab, setTab] = useState("attendance");
+  const [logOpened, setLogOpened] = useState(false);
+  const readsHealth = !!reach(me, "child_health.view");
+  // The principal board too, whose log is only read: `can_take` and `can_write` are not theirs.
+  const writesHealth =
+    reach(me, "child_health.write") === "write" && on <= today && on >= shiftDay(today, -7);
+  return (
+    <>
+      {readsHealth && <DayMedicineList sheet={sheet} today={today} editable={writesHealth} />}
+      {!reach(me, "day_log.write") ? (
+        <Sheet sheet={sheet} today={today} />
+      ) : (
+        <Tabs
+          value={tab}
+          onValueChange={(to) => {
+            setTab(to);
+            if (to === "log") setLogOpened(true);
+          }}
+        >
+          <TabsList variant="line" className="max-sm:h-11 max-sm:w-full">
+            <TabsTrigger value="attendance">Điểm danh</TabsTrigger>
+            <TabsTrigger value="log">Nhật ký</TabsTrigger>
+          </TabsList>
+          {/* Both stay mounted, with what is typed. The log is read once it is opened: a read of
+              health notes is an entry of the audit log. */}
+          <TabsContent value="attendance" forceMount hidden={tab !== "attendance"} className="pt-4">
+            <Sheet sheet={sheet} today={today} />
+          </TabsContent>
+          <TabsContent
+            value="log"
+            forceMount={logOpened || undefined}
+            hidden={tab !== "log"}
+            className="pt-4"
+          >
+            <DayLog classId={classId} on={on} today={today} notes={writesHealth} />
+          </TabsContent>
+        </Tabs>
+      )}
+    </>
   );
 }
 
@@ -181,6 +238,9 @@ function Sheet({ sheet, today }: { sheet: DaySheet; today: string }) {
       await queryClient.cancelQueries({ queryKey }); // a read from before the save
       queryClient.setQueryData(queryKey, { preschool: true, sheet: saved });
       confirmDraft(draftId, sent); // also when the page was left meanwhile
+      // Its rows are the children marked present.
+      void queryClient.invalidateQueries({ queryKey: logQuery(classId, on).queryKey });
+      void queryClient.invalidateQueries({ queryKey: dayMedicineQuery(classId, on).queryKey });
       setGone([]);
       setSavedAt(schoolClock(new Date()).time);
     },

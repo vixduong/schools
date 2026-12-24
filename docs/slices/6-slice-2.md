@@ -68,3 +68,24 @@ Photos; reminders at a time; advice on medicine; incidents with witnesses; push 
 - **A log taken over by the new class at the very moment the old class sends its day**: one of two happens. The save is refused by `daylog_not_after_sending`, and the database's own log keeps the refused statement with the note; or the log ends up in the new class's day, unsent. The old class's row is not locked by the save.
 - **The same words sent by both parents at the same moment**, for periods that start in different classes of the child (a class change already recorded for a later day): one is refused by the database (`medicinerequest_not_sent_twice`), whose own log keeps the refused statement with the words. The two take turns only on one class.
 - **For Part B**: `capabilities` gives `day_log.write` and `child_health.*` to every homeroom teacher, and `medicine.request` to every Guardian, whatever the Level: the class's Grade tells, as for `day_attendance.take`. The database refuses the other Levels.
+
+## Deviations (Part B)
+
+- **One page for the class's day**, titled "Ngày của lớp": the medicine on top, then two tabs, "Điểm danh" and "Nhật ký". Both forms stay mounted, so going from one to the other loses nothing. No new link leads there: it is the day page teachers already open.
+- **The log is read once its tab is opened, and nothing is polled**: every staff read of a health note or a request is audited. Another teacher's change shows at a save, a send, or a return to the page. The medicine says when it was read, and is read again when a giving is opened, when the attendance or the log is saved, and at a send: a stale list is how a second dose is given. A read that failed or waits for the network is said, and a day is not sent on one.
+- **Which class**: the page shows log and medicine only once the day's sheet says that the class is Preschool; the Guardian's page only for a child whose `day_attendance` is given. Capabilities do not tell (Part A).
+- **"Cả lớp"** fills only present children who have nothing in that field, and mends only those its own taps filled, while they are not saved: a field set by hand, or saved, is changed child by child. It waits, as Lưu does, while a draft is offered.
+- **Rows** are of the present children, and of any other who has a log, a health note or typed text. Those without a mark are named or counted, here and before sending, as is an absent child who has a log.
+- **Drafts are kept field by field**, with the text they were typed over: two teachers write different fields of one child side by side, and the same field asks which text to keep.
+- **Text typed before the day was sent** needs a second press of Lưu, after the page says that the family sees it at once.
+- **No draft for a health note, the note of a giving, or the Guardian's request**: they are of a child's health, and the device may be shared. Leaving with such text asks first, and so does going to the Guardian's other child. A log is kept as a draft, as attendance is, and sign-out warns of it and removes it.
+- **The server takes the same health note twice.** After a lost answer the day is read again, and the note is sent again only if it is not there.
+- **The day of a giving cannot be changed in the screen**, though the API allows it: only its hour, its note, and whether it was given at all. A note not touched goes when it was not given.
+- **A giving mended as "not given" counts as still to give**, and giving it after all is a further correction (Part A keeps one first giving per day).
+- **The principal board** records givings and health notes on the same page and only reads the log. No menu leads it there from its own pages.
+- **The Guardian's page** shows the month's latest 3 days and 3 requests first, and the rest on a press.
+
+### Known limits
+
+- **A log held by the child's other class** is not named as such on the sheet.
+- **A send says nothing of what a colleague saved in the last moment**: the dialog reads the day again when it opens, and the API's `send` takes no `expected`.

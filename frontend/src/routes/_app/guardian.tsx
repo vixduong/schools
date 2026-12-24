@@ -21,6 +21,8 @@ import {
 import { meQuery } from "@/api/queries";
 import { ActivitiesBlock } from "@/components/activities-block";
 import { Field } from "@/components/auth-page";
+import { ChildDaysBlock } from "@/components/child-days";
+import { ChildMedicineBlock } from "@/components/child-medicine";
 import { LeaveBlock } from "@/components/leave-block";
 import { MyTestTickets } from "@/components/my-test-tickets";
 import { PageHead } from "@/components/page-head";
@@ -31,6 +33,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { STATUSES, viDate } from "@/lib/attendance";
 import { conductLabel, labelOf } from "@/lib/conduct";
 import { reach } from "@/lib/capabilities";
+import { useUnkeptText } from "@/lib/drafts";
 import { columnLabel, formatAverage, formatScore, LEVELS, resultLabel } from "@/lib/grades";
 import { sentDay } from "@/lib/notices";
 import { markText } from "@/lib/preschool";
@@ -66,6 +69,8 @@ function Screen() {
   const { data: me } = useSuspenseQuery(meQuery);
   const children = useQuery(childrenQuery);
   const [chosen, setChosen] = useState<number>();
+  const [asking, setAsking] = useState(false); // a request for medicine is typed, for this child
+  const mayGo = useUnkeptText(asking, "Yêu cầu cho thuốc chưa gửi. Bỏ những gì đã nhập?");
   const child = children.data?.find((c) => c.id === chosen) ?? children.data?.[0];
   const day = useQuery({ ...childDayQuery(child?.id ?? 0), enabled: !!child });
   // Only a Preschool child has a mark of the day, and none has scores, results or report cards,
@@ -102,7 +107,7 @@ function Screen() {
                     name="child"
                     value={c.id}
                     checked={c.id === child.id}
-                    onChange={() => setChosen(c.id)}
+                    onChange={() => mayGo() && setChosen(c.id)}
                   />
                   {c.name}
                 </label>
@@ -118,6 +123,7 @@ function Screen() {
           <div className="grid gap-x-16 lg:grid-cols-2 [&_section]:mt-0 [&_section]:pt-8">
             <div>
               <Today child={child} />
+              {preschool && <ChildDaysBlock key={`days-${child.id}`} child={child} />}
               {!preschool && (
                 <>
                   <Scores child={child} />
@@ -127,6 +133,13 @@ function Screen() {
               )}
             </div>
             <div>
+              {preschool && (
+                <ChildMedicineBlock
+                  key={`medicine-${child.id}`}
+                  child={child}
+                  onTyped={setAsking}
+                />
+              )}
               <ActivitiesBlock key={`activities-${child.id}`} child={child} />
               {!preschool && <ReportCards key={`cards-${child.id}`} child={child} />}
               <Leave child={child} />
