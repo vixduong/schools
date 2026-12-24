@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { type Clock, clockOf } from "@/lib/attempts";
+import { type Clock, clockOf, LIMIT, within } from "@/lib/attempts";
 import type { ContentDocument } from "@/lib/content";
 import { api } from "./client";
 import type { Rich } from "./questions";
@@ -27,7 +27,8 @@ export const MY_TESTS_KEY = ["my-tests"] as const;
 export const myTestsQuery = (account: number) =>
   queryOptions({
     queryKey: [...MY_TESTS_KEY, account],
-    queryFn: async () => (await ok(api.GET("/api/online-tests/my-tests/"), "my tests")) as MyTest[],
+    queryFn: async () =>
+      (await within(LIMIT, ok(api.GET("/api/online-tests/my-tests/"), "my tests"))) as MyTest[],
     refetchInterval: 60_000,
   });
 
@@ -37,12 +38,9 @@ export const attemptQuery = (account: number, id: number) =>
   queryOptions({
     queryKey: [...MY_TESTS_KEY, account, "attempts", id],
     queryFn: async () => {
-      const askedAt = performance.now();
-      const take = (await ok(
-        api.GET("/api/online-tests/my-attempts/{id}/", { params: { path: { id } } }),
-        "attempt",
-      )) as Omit<Take, "clock">;
-      return { ...take, clock: clockOf(take, askedAt) };
+      const asked = api.GET("/api/online-tests/my-attempts/{id}/", { params: { path: { id } } });
+      const take = (await within(LIMIT, ok(asked, "attempt"))) as Omit<Take, "clock">;
+      return { ...take, clock: clockOf(take) };
     },
     gcTime: 0,
     refetchInterval: ({ state }) => (state.data?.status === "running" ? 60_000 : false),

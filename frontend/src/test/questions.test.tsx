@@ -415,6 +415,40 @@ test("a tab closed after a sign-out elsewhere writes no draft back", async () =>
   expect(countQuestionDrafts(ME.account.id)).toBe(0);
 });
 
+test("a sign-out marked later than now, by a clock since put right, does not stop the draft", async () => {
+  localStorage.setItem("drafts-cleared:" + location.host, String(Date.now() + 86_400_000));
+  await renderApp("/questions/new", bank().handler);
+  await type("Nội dung", "Chưa xong");
+  await waitFor(() => expect(countQuestionDrafts(ME.account.id)).toBe(1));
+  for (const key of draftKeys()) localStorage.removeItem(key); // another tab
+  fireEvent(window, new Event("beforeunload", { cancelable: true }));
+  expect(countQuestionDrafts(ME.account.id)).toBe(1);
+});
+
+test("a sign-out elsewhere counts also after the device's clock went back", async () => {
+  await renderApp("/questions/new", bank().handler);
+  await type("Nội dung", "Chưa xong");
+  await waitFor(() => expect(countQuestionDrafts(ME.account.id)).toBe(1));
+  const earlier = Date.now() - 3_600_000;
+  vi.spyOn(Date, "now").mockReturnValue(earlier);
+  clearDrafts(ME.account.id);
+  fireEvent(window, new Event("beforeunload", { cancelable: true }));
+  expect(countQuestionDrafts(ME.account.id)).toBe(0);
+});
+
+test("a sign-out goes through where the storage is off", async () => {
+  const { handler } = bank();
+  const { history } = await renderApp("/questions", (r) =>
+    new URL(r.url).pathname === "/api/auth/logout/" ? { status: 204 } : handler(r),
+  );
+  await screen.findByText("Chất nào là axit?");
+  vi.spyOn(Storage.prototype, "length", "get").mockImplementation(() => {
+    throw new DOMException("off", "SecurityError");
+  });
+  await press("Đăng xuất");
+  await waitFor(() => expect(history.location.pathname).toBe("/login"));
+});
+
 test("a sign-out goes through when this browser cannot store anything", async () => {
   const { handler } = bank();
   const { history } = await renderApp("/questions", (r) =>

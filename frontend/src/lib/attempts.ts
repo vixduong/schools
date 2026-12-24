@@ -1,13 +1,13 @@
 import type { Given, SavedAnswers, SentAnswer, Take, TakeItem } from "@/api/my-tests";
-import { attemptDraftKey, readDraft, signedOutSince, writeDraft } from "@/lib/drafts";
+import { attemptDraftKey, readDraft, signedOutSince, signOutMark, writeDraft } from "@/lib/drafts";
 
 /** The server's time by the browser's running count, never by its clock, which may be set wrong. */
 export type Clock = { deadline: number; ahead: number };
 
-/** From a reply's `now`, taken for the middle of the time the request was out. */
-export const clockOf = (said: { now: string; deadline: string }, askedAt: number): Clock => ({
+/** From a reply's `now`, as it arrives: the way there may have been long, for a large saving. */
+export const clockOf = (said: { now: string; deadline: string }): Clock => ({
   deadline: Date.parse(said.deadline),
-  ahead: Date.parse(said.now) - (askedAt + performance.now()) / 2,
+  ahead: Date.parse(said.now) - performance.now(),
 });
 export const timeLeft = ({ deadline, ahead }: Clock) => deadline - ahead - performance.now();
 /** How long after the deadline the server still takes an answer; then it ends the attempt. */
@@ -15,6 +15,7 @@ export const GRACE = 10_000;
 
 type Kept = { seq: number; answer: Given };
 export type Answer = {
+  number: number; // of the question, for the student
   answer: Given; // as it is on the screen
   base: number; // the `seq` this device last had from the server, 0 for none
   counted?: Given; // and its answer; not known yet of one restored from storage
@@ -38,7 +39,7 @@ const same = (a: Given | undefined, b: Given | undefined) =>
     ? Object.keys(a).length === Object.keys(b).length &&
       Object.entries(a).every(([id, value]) => b[id] === value)
     : a === b;
-export const isUnsaved = (a: Answer) => !!a.sent || !same(a.answer, a.counted);
+export const isUnsaved = (a: Answer) => !!a.sent || !!a.elsewhere || !same(a.answer, a.counted);
 
 /** As the server counts it: every statement answered, a text that is not blank. */
 export const isAnswered = (item: TakeItem, given: Given | undefined) =>
@@ -49,19 +50,31 @@ export const isAnswered = (item: TakeItem, given: Given | undefined) =>
 const PAUSE = 1000; // after a change
 const LONGEST = 10_000; // while typing does not pause
 const RETRY = 3000;
+// In the ten seconds after the deadline.
+const LAST_PATIENCE = 2500;
+const LAST_RETRY = 1000;
 // In characters: at most three bytes each, so under the server's 1 MiB.
 const PART = 300_000;
 /** A saving that hangs is given up and repeated: longer for a long one on a slow line. */
 const patience = (rows: SentAnswer[]) => 8000 + JSON.stringify(rows).length / 5;
 
+/** How long a start, a handing in or a reading may take. */
+export const LIMIT = 15_000;
+
 /** Fails when `request` takes longer. It may still arrive: the same again is stored once. */
-function within<T>(ms: number, request: Promise<T>): Promise<T> {
+export function within<T>(ms: number, request: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const over = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("timeout")), ms);
   });
   return Promise.race([request, over]).finally(() => clearTimeout(timer));
 }
+
+/** The open sheets, with what no storage keeps of them. */
+const sheets = new Set<{ account: number; unkept: () => number }>();
+/** The answers that only an open page holds: the sign-out warning counts them too. */
+export const countUnkeptAnswers = (account: number) =>
+  [...sheets].reduce((sum, s) => sum + (s.account === account ? s.unkept() : 0), 0);
 
 /** The answers of an attempt: on the screen at once, in this browser's storage until the server has
  * taken them, and sent one saving at a time (docs/slices/3-slice-3.md, Deviations). `put` sends
@@ -72,8 +85,14 @@ export function openAnswers(
   put: (answers: SentAnswer[]) => Promise<SavedAnswers | "refused">,
 ) {
   const key = attemptDraftKey(account, take.id);
-  const openedAt = Date.now();
+  const mark = signOutMark();
   const kept: Record<string, string> = {}; // as this page stored them: another tab's stay
+  const unkept = new Set<number>(); // unsaved, and not in the storage as they are on the screen
+  // Counted once where the storage still has an older one.
+  const sheet = {
+    account,
+    unkept: () => [...unkept].filter((item) => !readDraft(key)?.[item]).length,
+  };
   const listeners = new Set<() => void>();
   let state: Answers = {
     of: {},
@@ -96,33 +115,40 @@ export function openAnswers(
 
   /** What can go out now. After a sign-out nothing does: the session may be somebody else's. */
   const sendable = () =>
-    signedOutSince(openedAt)
+    signedOutSince(mark)
       ? []
       : Object.entries(state.of)
           .filter(([, a]) => isUnsaved(a) && !a.elsewhere && !a.refused && !a.late)
           .map(([item]) => Number(item));
 
   function store(items: number[]) {
-    if (signedOutSince(openedAt)) return;
+    if (signedOutSince(mark)) return;
     const draft = readDraft(key) ?? {};
+    const texts: Record<string, string> = {};
     for (const item of items) {
-      const { answer, sent, base } = one(item);
+      const { answer, sent, base, number } = one(item);
       if (isUnsaved(one(item))) {
-        const text = JSON.stringify({ answer, sent });
-        kept[item] = text;
+        const text = JSON.stringify({ answer, sent, number });
+        texts[item] = text;
         draft[item] = { text, expected: base };
       } else if (draft[item]?.text === kept[item]) delete draft[item];
     }
-    set({ stored: writeDraft(key, draft) });
+    const written = writeDraft(key, draft);
+    if (written) Object.assign(kept, texts);
+    for (const item of items)
+      if (written || !texts[item]) unkept.delete(item);
+      else unkept.add(item);
+    set({ stored: unkept.size === 0 });
   }
 
-  /** It only comes nearer (a class closed early): an older reading does not move it back. */
+  /** It only comes nearer: a class may close early, and neither an older reading nor a reply long
+   * on its way moves it back. */
   const moved = ({ ahead, deadline }: Clock): Clock => ({
-    ahead,
+    ahead: Math.max(ahead, state.clock.ahead),
     deadline: Math.min(deadline, state.clock.deadline),
   });
 
-  function heard(reply: SavedAnswers, askedAt: number) {
+  function heard(reply: SavedAnswers) {
     const of = { ...state.of };
     let unclear = false;
     for (const { item, seq, taken, newer_elsewhere, given } of reply.answers) {
@@ -137,7 +163,7 @@ export function openAnswers(
     set({
       of,
       status: reply.status,
-      clock: moved(clockOf(reply, askedAt)),
+      clock: moved(clockOf(reply)),
       ...(reply.answers.some(({ item }) => !isUnsaved(of[item] as Answer)) && {
         savedAt: reply.now,
       }),
@@ -166,9 +192,10 @@ export function openAnswers(
       }
       store(part); // before it goes: after a reload the same is sent again
       try {
-        const askedAt = performance.now();
-        const reply = await within(patience(rows), put(rows));
-        if (reply !== "refused") heard(reply, askedAt);
+        const left = Math.max(0, timeLeft(state.clock)) + LAST_PATIENCE;
+        const ms = ended() ? patience(rows) : Math.min(patience(rows), left);
+        const reply = await within(ms, put(rows));
+        if (reply !== "refused") heard(reply);
         else if (part.length > 1) {
           alone = true;
           continue;
@@ -185,11 +212,16 @@ export function openAnswers(
     set({ failed: false });
   }
 
+  /** The server takes nothing more: it is only asked what became of the rest. */
+  const ended = () => timeLeft(state.clock) < -GRACE;
+
   /** One saving at a time: who asks meanwhile waits for the one that is out. */
   function save() {
     saving ??= send().finally(() => {
       saving = undefined;
-      if (sendable().length) schedule(state.failed ? RETRY : PAUSE);
+      if (!sendable().length) return;
+      if (timeLeft(state.clock) > 0 || ended()) schedule(state.failed ? RETRY : PAUSE);
+      else schedule(state.failed ? LAST_RETRY : 0);
     });
     return saving;
   }
@@ -202,9 +234,9 @@ export function openAnswers(
   function read(taken: Take) {
     const of = { ...state.of };
     const settled: number[] = [];
-    for (const { id, given, seq } of taken.items) {
+    for (const [i, { id, given, seq }] of taken.items.entries()) {
       const was = of[id];
-      const fresh = { answer: given, counted: given, base: seq };
+      const fresh = { number: i + 1, answer: given, counted: given, base: seq };
       if (!was || (!isUnsaved(was) && seq > was.base)) of[id] = fresh;
       else if (was.counted === undefined) {
         // Over an answer this device had not seen nothing is assumed: the saving asks.
@@ -234,12 +266,14 @@ export function openAnswers(
      * the network is back. */
     start: () => {
       open = true;
+      sheets.add(sheet);
       saveNow();
       window.addEventListener("online", saveNow);
       document.addEventListener("visibilitychange", saveNow);
       document.addEventListener("focusout", saveNow);
       return () => {
         open = false;
+        sheets.delete(sheet);
         clearTimeout(timer);
         window.removeEventListener("online", saveNow);
         document.removeEventListener("visibilitychange", saveNow);
@@ -264,7 +298,12 @@ export function openAnswers(
       const { elsewhere, ...was } = one(item);
       if (!elsewhere) return;
       const { seq, answer } = elsewhere;
-      setOne(item, { answer: own ? was.answer : answer, counted: answer, base: seq });
+      setOne(item, {
+        number: was.number,
+        answer: own ? was.answer : answer,
+        counted: answer,
+        base: seq,
+      });
       store([item]);
       saveNow();
     },

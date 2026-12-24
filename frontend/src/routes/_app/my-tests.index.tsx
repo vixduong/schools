@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { LIMIT, within } from "@/lib/attempts";
 import { sayTime, startFailure, TEST_KINDS } from "@/lib/online-tests";
 
 export const Route = createFileRoute("/_app/my-tests/")({ component: Screen });
@@ -125,15 +126,18 @@ function StartDialog({
   const start = useMutation({
     mutationKey,
     mutationFn: async () => {
-      const { data, response, error } = await api.POST(
-        "/api/online-tests/my-tests/{id}/attempts/",
-        {
+      const { data, response, error } = await within(
+        LIMIT,
+        api.POST("/api/online-tests/my-tests/{id}/attempts/", {
           params: { path: { id: test.id } },
-        },
+        }),
       );
       if (!data) throw startFailure(response.status, error);
       return data;
     },
+    // Here, not beside the press: this dialog goes when the list hears of the start first.
+    onSuccess: ({ id }) =>
+      void navigate({ to: "/my-tests/attempts/$attemptId", params: { attemptId: String(id) } }),
     // Started or not, the list is the server's word. A failure is said without waiting for it.
     onSettled: (_, error) => {
       const read = queryClient.invalidateQueries({ queryKey: MY_TESTS_KEY });
@@ -170,13 +174,7 @@ function StartDialog({
             onClick={() => {
               // A second press may come before the button is off.
               if (queryClient.isMutating({ mutationKey })) return;
-              start.mutate(undefined, {
-                onSuccess: ({ id }) =>
-                  navigate({
-                    to: "/my-tests/attempts/$attemptId",
-                    params: { attemptId: String(id) },
-                  }),
-              });
+              start.mutate();
             }}
           >
             Bắt đầu làm

@@ -35,6 +35,9 @@ export const testsQuery = (status?: TestStatus) =>
       (next && new URL(next, location.origin).searchParams.get("cursor")) || undefined,
   });
 
+/** A published test is read again each minute: windows open and close, students sit it. */
+const EACH_MINUTE = 60_000;
+
 export const testQuery = (id: number) =>
   queryOptions({
     queryKey: [...TESTS_KEY, id],
@@ -43,6 +46,7 @@ export const testQuery = (id: number) =>
         api.GET("/api/online-tests/tests/{id}/", { params: { path: { id } } }),
         "test",
       )) as OnlineTestDetail,
+    refetchInterval: ({ state }) => (state.data?.status === "published" ? EACH_MINUTE : false),
   });
 
 /** Per class, how far each student is with it. */
@@ -54,6 +58,7 @@ export const testAttemptsQuery = (id: number) =>
         api.GET("/api/online-tests/tests/{id}/attempts/", { params: { path: { id } } }),
         "test attempts",
       ),
+    refetchInterval: EACH_MINUTE,
   });
 
 /** The periodic tests that wait for this member, oldest first. */

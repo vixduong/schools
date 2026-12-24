@@ -1,4 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { SavedAnswers, Take } from "@/api/my-tests";
+import { clockOf, openAnswers } from "@/lib/attempts";
+import { clearDrafts } from "@/lib/drafts";
 import { ME, type Reply, renderApp } from "./render-app";
 
 // The device's clock is wrong by a day and two hours in every test: only the server's counts.
@@ -309,6 +312,36 @@ describe("the list", () => {
     expect(server.posts).toHaveLength(1);
   });
 
+  test("a start that hangs is given up, and can be pressed again", async () => {
+    const server = school();
+    server.net.hold = new Promise(() => {});
+    const { history } = await renderApp("/my-tests", server.handler);
+    await press("Bắt đầu làm, Kiểm tra axit");
+    fireEvent.click(inDialog("Bắt đầu làm"));
+    await later(20_000);
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toBeInTheDocument();
+    server.net.hold = undefined;
+    await waitFor(() => expect(inDialog("Bắt đầu làm")).toBeEnabled());
+    fireEvent.click(inDialog("Bắt đầu làm"));
+    await waitFor(() => expect(history.location.pathname).toBe("/my-tests/attempts/9"));
+  });
+
+  test("a start opens the test also when the list hears of it first", async () => {
+    const server = school();
+    let release!: () => void;
+    server.net.hold = new Promise<void>((resolve) => (release = resolve));
+    const { history } = await renderApp("/my-tests", server.handler);
+    await screen.findByRole("region", { name: "Đang mở" });
+    await later(50_000);
+    await press("Bắt đầu làm, Kiểm tra axit");
+    fireEvent.click(inDialog("Bắt đầu làm"));
+    server.list = [{ ...MY_TEST, running: 9 }];
+    await later(11_000);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    act(() => release());
+    await waitFor(() => expect(history.location.pathname).toBe("/my-tests/attempts/9"));
+  });
+
   test("a refused start says why", async () => {
     const server = school();
     server.net.reply = () => ({ status: 400, body: { constraint: ["attempt_in_window"] } });
@@ -575,6 +608,45 @@ describe("saving", () => {
     expect(screen.getByRole("status", { name: "Lưu bài" })).toHaveTextContent("đừng đóng trang");
   });
 
+  test("leaving what this browser does not keep says that it is lost", async () => {
+    const { server, history } = await sit();
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    server.net.down = true;
+    type(3, "2");
+    act(() => history.push("/my-tests"));
+    await later(100);
+    expect(asked.mock.lastCall?.[0]).toContain("được giữ trên máy này");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    type(4, "Rót axit");
+    act(() => history.push("/my-tests"));
+    await later(100);
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(asked.mock.lastCall?.[0]).not.toContain("được giữ trên máy này");
+    expect(asked.mock.lastCall?.[0]).toContain("sẽ mất");
+  });
+
+  test("an answer that could not be kept once leaves no older one behind", async () => {
+    const { server } = await sit();
+    refuseSavings(server);
+    type(3, "1");
+    await later(1100);
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    type(3, "2");
+    server.net.reply = undefined;
+    await later(5000);
+    full.mockRestore();
+    expect(server.stored.get(33)?.answer).toBe("2");
+    expect(JSON.stringify(localStorage)).not.toContain("attempt-9");
+    await reload(server);
+    await later(1100);
+    expect(field(3)).toHaveValue("2");
+    expect(screen.queryByRole("button", { name: /^Giữ của tôi/ })).not.toBeInTheDocument();
+  });
+
   test("leaving with something unsaved asks, and saves first when it can", async () => {
     const { server, history } = await sit();
     const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -646,6 +718,19 @@ describe("another device", () => {
     expect(server.stored.get(34)?.answer).toBe("Ở máy kia");
   });
 
+  test("the old answer typed back does not give way to the other device's unasked", async () => {
+    const server = await conflict();
+    type(4, ""); // as it was before
+    await later(MINUTE + 1000);
+    expect(field(4)).toHaveValue("");
+    expect(button("Giữ của tôi, câu 4")).toBeInTheDocument();
+    expect(savedText()).not.toBeInTheDocument();
+    await reload(server);
+    await later(100);
+    expect(field(4)).toHaveValue("");
+    expect(button("Giữ của tôi, câu 4")).toBeInTheDocument();
+  });
+
   test("the same answer on both devices asks nothing", async () => {
     const { server } = await sit();
     server.net.down = true;
@@ -672,8 +757,68 @@ describe("another device", () => {
   });
 });
 
+describe("two tabs of one browser", () => {
+  /** The attempt open in a tab; its own way to the server can be down. */
+  const tab = (server: Server) => {
+    const take = server.take();
+    const way = { down: false };
+    const answers = openAnswers(
+      1,
+      { ...take, clock: clockOf(take) } as unknown as Take,
+      async (rows) => {
+        if (way.down) throw new Error("offline");
+        return server.save(rows as Row[]) as unknown as SavedAnswers;
+      },
+    );
+    const close = answers.start();
+    onTestFinished(close);
+    return { ...answers, way, close };
+  };
+
+  test("what one has saved takes nothing of the other's out of the storage", async () => {
+    const server = school();
+    const [one, two] = [tab(server), tab(server)];
+    one.way.down = two.way.down = true;
+    one.change(33, "2");
+    two.change(34, "Rót axit");
+    await later(1100);
+    two.close();
+    one.way.down = false;
+    await later(3100);
+    expect(server.stored.get(33)?.answer).toBe("2");
+    expect(server.stored.has(34)).toBe(false);
+    expect(tab(server).get().of[34]?.answer).toBe("Rót axit");
+    await later(100);
+    expect(server.stored.get(34)?.answer).toBe("Rót axit");
+    expect(JSON.stringify(localStorage)).not.toContain("attempt-9");
+  });
+
+  test("of one question answered in both, the second is asked", async () => {
+    const server = school();
+    const [one, two] = [tab(server), tab(server)];
+    one.change(33, "một");
+    await later(1100);
+    two.change(33, "hai");
+    await later(1100);
+    expect(server.stored.get(33)?.answer).toBe("một");
+    expect(two.get().of[33]).toMatchObject({ answer: "hai", elsewhere: { answer: "một" } });
+    two.choose(33, true);
+    await later(100);
+    expect(server.stored.get(33)?.answer).toBe("hai");
+  });
+});
+
 describe("the clock", () => {
   const left = () => screen.getByRole("timer").textContent;
+  /** By how many seconds the screen is off. */
+  const off = (server: Server) => {
+    const [minutes, seconds] = left()!.replace("Còn ", "").split(":").map(Number) as [
+      number,
+      number,
+    ];
+    return Math.abs(minutes * 60 + seconds - (server.attempt.deadline - server.now()) / 1000);
+  };
+  const reads = (r: Request) => r.method === "GET" && r.url.endsWith("/my-attempts/9/");
 
   test("goes by the server's, whatever the device's says or does", async () => {
     await sit();
@@ -691,6 +836,51 @@ describe("the clock", () => {
     vi.setSystemTime(Date.now() + 20 * MINUTE);
     await later(1500);
     expect(left()).toMatch(/^Còn 24:5\d$/);
+  });
+
+  test("counts from the arrival of a reply, however long the request was on its way", async () => {
+    const server = school();
+    let arrive!: () => void;
+    const way = new Promise<void>((resolve) => (arrive = resolve));
+    await renderApp("/my-tests/attempts/9", async (r) => {
+      if (reads(r)) await way;
+      return server.handler(r);
+    });
+    await later(10_000);
+    act(() => arrive());
+    await screen.findByRole("timer");
+    await later(600);
+    expect(off(server)).toBeLessThan(2);
+  });
+
+  test("a reply that was long on its way back gives no time back", async () => {
+    const server = school();
+    let slow = false;
+    await renderApp("/my-tests/attempts/9", async (r) => {
+      const reply = await server.handler(r);
+      if (slow && reads(r)) await new Promise((resolve) => setTimeout(resolve, 10_000));
+      return reply;
+    });
+    await screen.findByRole("timer");
+    slow = true;
+    await later(MINUTE + 11_000);
+    expect(off(server)).toBeLessThan(2);
+  });
+
+  test("a reading that hangs does not keep an early close from being heard", async () => {
+    const server = school();
+    let hangs = false;
+    await renderApp("/my-tests/attempts/9", (r) => {
+      if (!hangs || !reads(r)) return server.handler(r);
+      hangs = false;
+      return new Promise(() => {});
+    });
+    await screen.findByRole("timer");
+    hangs = true;
+    server.attempt.deadline = server.now();
+    await later(2 * MINUTE);
+    expect(hangs).toBe(false);
+    expect(screen.getByText(/Bài đã nộp lúc/)).toBeInTheDocument();
   });
 
   test("is announced at 10, 5 and 1 minutes, not each second", async () => {
@@ -733,6 +923,22 @@ describe("the deadline", () => {
     expect(server.posts).toHaveLength(0);
   });
 
+  test("what is typed behind a request that hangs still arrives in the ten seconds", async () => {
+    const { server } = await sit(school({ minutes: 2 }));
+    await later(server.attempt.deadline - server.now() - 1600);
+    server.net.hold = new Promise(() => {});
+    type(3, "2");
+    await later(1100);
+    type(4, "Rót axit");
+    await later(2000);
+    server.net.hold = undefined;
+    await later(15_000);
+    expect(server.stored.get(33)?.answer).toBe("2");
+    expect(server.stored.get(34)?.answer).toBe("Rót axit");
+    expect(screen.getByText(/Bài đã nộp lúc/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   test("what does not arrive is not said to be handed in, now or after coming back late", async () => {
     const { server } = await sit(school({ minutes: 2 }));
     await later(MINUTE);
@@ -744,11 +950,11 @@ describe("the deadline", () => {
     server.net.down = false;
     await later(15_000);
     expect(screen.getByText(/Bài đã nộp lúc/)).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(/1 câu trả lời .*không được tính/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Câu 3 .*không được tính/);
     cleanup();
     await sit(server);
     await later(1000);
-    expect(screen.getByRole("alert")).toHaveTextContent(/1 câu trả lời .*không được tính/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Câu 3 .*không được tính/);
   });
 
   test("a saving that had arrived with its reply lost is counted, and said so", async () => {
@@ -835,6 +1041,19 @@ describe("handing in", () => {
     expect(await screen.findByText(/^Bài đã nộp lúc/)).toBeInTheDocument();
   });
 
+  test("that hangs is given up, is not shown as done, and can be sent again", async () => {
+    const { server } = await sit();
+    await press("Nộp bài");
+    server.net.hold = new Promise(() => {});
+    fireEvent.click(inDialog("Nộp luôn"));
+    await later(20_000);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Chưa biết bài đã nộp chưa/);
+    server.net.hold = undefined;
+    await waitFor(() => expect(inDialog("Nộp luôn")).toBeEnabled());
+    fireEvent.click(inDialog("Nộp luôn"));
+    expect(await screen.findByText(/^Bài đã nộp lúc/)).toBeInTheDocument();
+  });
+
   test("whose reply was lost is shown as done once the server says so", async () => {
     const { server } = await sit();
     server.net.lost = true;
@@ -857,10 +1076,11 @@ describe("handing in", () => {
   test("on another device ends it here, and says what did not count", async () => {
     const { server } = await sit();
     server.end("student");
+    type(4, "Rót axit");
     type(3, "2");
     await later(1500);
     expect(await screen.findByText(/^Bài đã nộp lúc/)).toBeInTheDocument();
-    expect(await screen.findByRole("alert")).toHaveTextContent(/1 câu trả lời .*không được tính/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Câu 3, 4 .*không được tính/);
   });
 });
 
@@ -896,6 +1116,43 @@ describe("a shared device", () => {
     await later(10_000);
     expect(server.puts).toHaveLength(0);
     expect(JSON.stringify(localStorage)).not.toContain("của An");
+  });
+
+  test("a sign-out marked later than now, by a clock since put right, stops nothing", async () => {
+    localStorage.setItem("drafts-cleared:" + location.host, String(DEVICE + 24 * 60 * MINUTE));
+    const { server } = await sit();
+    refuseSavings(server);
+    type(3, "2");
+    expect(JSON.stringify(localStorage)).toContain("attempt-9");
+    server.net.reply = undefined;
+    await later(1100);
+    expect(server.stored.get(33)?.answer).toBe("2");
+    expect(savedText()).toBeInTheDocument();
+  });
+
+  test("a sign-out in another tab counts also after the device's clock went back", async () => {
+    const { server } = await sit();
+    vi.setSystemTime(DEVICE - 60 * MINUTE);
+    clearDrafts(AN.account.id);
+    type(4, "của An");
+    await later(10_000);
+    expect(server.puts).toHaveLength(0);
+    expect(JSON.stringify(localStorage)).not.toContain("của An");
+  });
+
+  test("signing out names also what only the open page holds", async () => {
+    const { server } = await sit();
+    refuseSavings(server);
+    type(3, "1");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    type(3, "2");
+    type(4, "Rót axit");
+    await later(1100);
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(button("Đăng xuất"));
+    expect(asked.mock.calls[0]?.[0]).toContain("Còn 2 câu trả lời bài kiểm tra chưa lưu");
   });
 
   test("another account in this browser sees and sends nothing of the first one's", async () => {

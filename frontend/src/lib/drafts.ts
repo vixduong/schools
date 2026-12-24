@@ -46,8 +46,7 @@ export const attemptDraftKey = (account: number, attempt: number) =>
  * Calling it again does nothing. */
 export function adoptNewQuestionDraft(account: number, key: string) {
   if (readDraft(key)) return;
-  // Listing the keys of storage that is off throws: there is nothing to take up.
-  const [newest] = storedOr([], () => draftKeysOf(account))
+  const [newest] = draftKeysOf(account)
     .filter((k) => k.startsWith(`${prefixOf(account)}question-new`))
     .flatMap((k) => {
       const edits = readDraft(k);
@@ -147,17 +146,20 @@ function storedOr<T>(none: T, read: () => T): T {
   }
 }
 
-/** Signed out since `openedAt`, from this tab or another: what that removed stays removed. */
-export const signedOutSince = (openedAt: number) =>
-  storedOr(0, () => Number(localStorage.getItem(signedOutKey()))) >= openedAt;
+/** The mark of the last sign-out here, for `signedOutSince`. */
+export const signOutMark = () => storedOr(null, () => localStorage.getItem(signedOutKey()));
+
+/** Signed out, from this tab or another, since the mark read `mark`: what that removed stays
+ * removed. Marks are not put in order: the device's clock may have been set in between. */
+export const signedOutSince = (mark: string | null) => ![null, mark].includes(signOutMark());
 
 /** Leaving says the draft is kept, and another tab on the same draft writes only its own over it:
  * the typed parts are written again, beside what is stored. Returns that write, for the screen's
  * router blocker; a tab closed or reloaded is listened for here. */
 export function useKeptOnLeave(key: string, edits: Draft, pending: Draft | null) {
-  const [openedAt] = useState(Date.now);
+  const [mark] = useState(signOutMark);
   function keep() {
-    if (!Object.keys(edits).length || signedOutSince(openedAt)) return;
+    if (!Object.keys(edits).length || signedOutSince(mark)) return;
     writeDraft(key, { ...readDraft(key), ...pending, ...edits });
   }
   useEffect(() => {
@@ -263,14 +265,9 @@ export function useGoneStudents({
   return [gone, setGone] as const;
 }
 
-function draftKeysOf(account: number): string[] {
-  const keys: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key?.startsWith(prefixOf(account))) keys.push(key);
-  }
-  return keys;
-}
+/** None where storage is off. */
+const draftKeysOf = (account: number): string[] =>
+  storedOr([], () => Object.keys(localStorage).filter((k) => k.startsWith(prefixOf(account))));
 
 const countParts = (keys: string[]) =>
   keys.reduce((sum, key) => sum + Object.keys(readDraft(key) ?? {}).length, 0);

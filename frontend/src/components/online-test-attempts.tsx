@@ -21,7 +21,7 @@ export function TestAttempts({ test }: { test: number }) {
   const classes = useQuery(testAttemptsQuery(test));
   if (classes.isPending)
     return <p className="italic text-ink-3">Đang tải danh sách học sinh làm bài…</p>;
-  if (classes.isError)
+  if (!classes.data)
     return (
       <p role="alert" className="text-destructive">
         Không tải được danh sách học sinh làm bài. Kiểm tra mạng rồi tải lại trang.

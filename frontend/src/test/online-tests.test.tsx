@@ -931,3 +931,29 @@ test("a class cannot be closed over unsaved changes, nor the dialog while it is 
   await waitFor(() => expect(button("Huỷ")).toBeDisabled());
   cannotClose();
 });
+
+test("a published test and who sits it are read again each minute; a failed reading takes nothing away", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  onTestFinished(() => void vi.useRealTimers());
+  const minute = () => act(() => vi.advanceTimersByTimeAsync(70_000));
+  const attempts = [{ ...WINDOW, students: [sat(1, "An", "running")] }];
+  const server = api({ test: PUBLISHED, attempts });
+  let refused = 0;
+  let broken = false;
+  await renderApp("/tests/7", (r) => {
+    if (!broken || !r.url.endsWith("/attempts/")) return server.handler(r);
+    refused++;
+    return { status: 500 };
+  });
+  expect(await screen.findByRole("row", { name: /An/ })).toHaveTextContent("Đang làm");
+  expect(button("Đóng sớm lớp 8A")).toBeInTheDocument();
+  attempts[0] = { ...WINDOW, students: [sat(1, "An", "submitted")] };
+  server.become({ can: NONE as typeof CAN }); // every window is over
+  await minute();
+  expect(screen.getByRole("row", { name: /An/ })).toHaveTextContent("Đã nộp");
+  expect(screen.queryByRole("button", { name: /^Đóng sớm/ })).not.toBeInTheDocument();
+  broken = true;
+  await minute();
+  expect(refused).toBeGreaterThan(2); // the retries are over
+  expect(screen.getByRole("row", { name: /An/ })).toHaveTextContent("Đã nộp");
+});

@@ -33,8 +33,10 @@ import {
   GRACE,
   isAnswered,
   isUnsaved,
+  LIMIT,
   openAnswers,
   timeLeft,
+  within,
 } from "@/lib/attempts";
 import { FormFailure, refusal } from "@/lib/messages";
 import { sayTime, schoolClockTime } from "@/lib/online-tests";
@@ -42,6 +44,8 @@ import { cn } from "@/lib/utils";
 
 const LEAVE =
   "Còn câu trả lời chưa gửi được. Câu trả lời được giữ trên máy này và chỉ gửi đi khi mở lại bài trước lúc hết giờ. Rời trang?";
+const LEAVE_UNKEPT =
+  "Còn câu trả lời chưa gửi được, và máy này không giữ được. Rời trang thì câu trả lời đó sẽ mất. Rời trang?";
 const FAILED = "Không nộp được bài. Tải lại trang rồi thử lại.";
 const NOT_SENT =
   "Chưa nộp được: còn câu trả lời chưa gửi được. Bài vẫn đang làm; có mạng lại thì bấm nộp lần nữa.";
@@ -99,7 +103,7 @@ export function AttemptSheet({
   useBlocker({
     shouldBlockFn: async ({ next }) => {
       if (next.pathname === "/login" || (await answers.flush())) return false;
-      return !window.confirm(LEAVE);
+      return !window.confirm(answers.get().stored ? LEAVE : LEAVE_UNKEPT);
     },
     enableBeforeUnload: running && unsaved.length > 0,
     disabled: !running || unsaved.length === 0,
@@ -138,21 +142,24 @@ function Over({ take, unsaved, focus }: { take: Take; unsaved: Answer[]; focus: 
   useEffect(() => {
     if (focus) said.current?.focus(); // the questions and their buttons are gone
   }, [focus]);
-  const lost = unsaved.filter((a) => a.late || a.elsewhere || a.refused).length;
+  const lost = unsaved
+    .filter((a) => a.late || a.elsewhere || a.refused)
+    .map((a) => a.number)
+    .sort((a, b) => a - b);
   return (
     <div className="grid max-w-3xl gap-3">
       <p ref={said} tabIndex={-1} className="text-lg font-semibold">
         {take.submitted_by === "time" && "Hết giờ. "}Bài đã nộp lúc{" "}
         {take.submitted_at && sayTime(take.submitted_at)}.
       </p>
-      {unsaved.length > lost && (
+      {unsaved.length > lost.length && (
         <p role="status" className="italic text-ink-3">
-          Đang hỏi máy chủ về {unsaved.length - lost} câu trả lời còn trên máy này…
+          Đang hỏi máy chủ về {unsaved.length - lost.length} câu trả lời còn trên máy này…
         </p>
       )}
-      {lost > 0 && (
+      {lost.length > 0 && (
         <FormError
-          message={`Còn ${lost} câu trả lời trên máy này không đến kịp trước lúc nộp nên không được tính.`}
+          message={`Câu ${lost.join(", ")} trả lời trên máy này không đến kịp trước lúc nộp nên không được tính.`}
         />
       )}
       <p>
@@ -199,12 +206,12 @@ function Running({
       if (check.length)
         throw new FormFailure(`Chưa nộp được: xem lại ${named(check)} trước khi nộp.`, {});
       if (!(await answers.flush())) throw new FormFailure(NOT_SENT, {});
-      const { data, response, error } = await api.POST(
-        "/api/online-tests/my-attempts/{id}/submit/",
-        {
+      const { data, response, error } = await within(
+        LIMIT,
+        api.POST("/api/online-tests/my-attempts/{id}/submit/", {
           params: { path: { id: take.id } },
           body: { unanswered_ok: asked.length > 0 },
-        },
+        }),
       );
       if (data) return data;
       const found = (error as { unanswered?: number[] } | undefined)?.unanswered;
