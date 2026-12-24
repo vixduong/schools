@@ -838,7 +838,8 @@ export interface paths {
         /**
          * @description The periods of the class the child is enrolled in on `?on=` (the School's day, default
          *     today), with the teacher's name and the child's mark. Empty when the member may not read that
-         *     class's records (a child who left) or the class has no periods that day.
+         *     class's records (a child who left) or the class has no periods that day. A Preschool class has
+         *     none: `day_attendance` is the child's one mark of the day.
          */
         get: operations["portal_children_today_retrieve"];
         put?: never;
@@ -887,6 +888,32 @@ export interface paths {
          *     consent already withdrawn is returned as it is.
          */
         post: operations["portal_children_transfer_consents_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/classes/{id}/days/{on}/attendance/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The attendance of a Preschool class for one day of its School year: GET the children in the
+         *     class that day (and anyone marked in it who has left the class since) with each one's mark;
+         *     PUT the whole sheet, all or nothing, from the day itself to 7 days after it.
+         */
+        get: operations["preschool_classes_days_attendance_retrieve"];
+        /**
+         * @description The attendance of a Preschool class for one day of its School year: GET the children in the
+         *     class that day (and anyone marked in it who has left the class since) with each one's mark;
+         *     PUT the whole sheet, all or nothing, from the day itself to 7 days after it.
+         */
+        put: operations["preschool_classes_days_attendance_update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4076,6 +4103,13 @@ export interface components {
             /** Format: date */
             on: string;
             periods: components["schemas"]["ChildPeriod"][];
+            day_attendance: components["schemas"]["ChildDayMark"] | null;
+        };
+        /** @description A Preschool child's attendance of the day (nulls when not taken or not readable). */
+        ChildDayMark: {
+            status: (components["schemas"]["DayAttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: time */
+            arrived_at: string | null;
         };
         ChildGradebook: {
             subject_name: string;
@@ -4499,6 +4533,72 @@ export interface components {
             /** Format: date-time */
             rated_at: string;
         };
+        /**
+         * @description * `present` - Present
+         *     * `absent_excused` - Absent Excused
+         *     * `absent_unexcused` - Absent Unexcused
+         * @enum {string}
+         */
+        DayAttendanceStatusEnum: "present" | "absent_excused" | "absent_unexcused";
+        DayMark: {
+            status: components["schemas"]["DayAttendanceStatusEnum"];
+            /** Format: time */
+            arrived_at: string | null;
+            /** Format: date-time */
+            at: string;
+        };
+        DayMarkError: {
+            student: number;
+            code: components["schemas"]["DayMarkErrorCodeEnum"];
+        };
+        /**
+         * @description * `changed_meanwhile` - changed_meanwhile
+         * @enum {string}
+         */
+        DayMarkErrorCodeEnum: "changed_meanwhile";
+        /**
+         * @description A child's mark to save. `arrived_at` only when present. `expected` is the `at` of the mark as
+         *     the client last saw it (null without one).
+         */
+        DayMarkInput: {
+            student: number;
+            status: components["schemas"]["DayAttendanceStatusEnum"];
+            /** Format: time */
+            arrived_at: string | null;
+            /** Format: date-time */
+            expected: string | null;
+        };
+        DayMisfit: {
+            missing: number[];
+            extra: number[];
+        };
+        /**
+         * @description Nothing was saved: `school_class` (`not_preschool`), `on` (`not_after_today`,
+         *     `more_than_7_days_ago`, `outside_school_year`), the children who are `missing` or `extra`, the
+         *     `marks` another teacher changed, a field error of the body, or `constraint`.
+         */
+        DayRefused: {
+            school_class?: string[];
+            on?: string[];
+            students?: components["schemas"]["DayMisfit"];
+            marks?: components["schemas"]["DayMarkError"][];
+            constraint?: string[];
+        };
+        /** @description A Preschool class's day and its children, each with their mark or null. */
+        DaySheet: {
+            school_class: number;
+            class_name: string;
+            /** Format: date */
+            on: string;
+            can_take: boolean;
+            students: components["schemas"]["DaySheetStudent"][];
+        };
+        DaySheetStudent: {
+            id: number;
+            name: string;
+            mark: components["schemas"]["DayMark"] | null;
+            leave: components["schemas"]["SheetLeave"] | null;
+        };
         /** @description `.../approve/`: the comment is optional. */
         DecideLeaveRequest: {
             /** @default  */
@@ -4688,6 +4788,7 @@ export interface components {
             readonly id: number;
             level: number;
             number: number;
+            readonly grade_name: string;
         };
         /**
          * @description The grid: header, `form` (whose rules it follows), columns, and a row per student enrolled in
@@ -5490,6 +5591,7 @@ export interface components {
             readonly id?: number;
             level?: number;
             number?: number;
+            readonly grade_name?: string;
         };
         /**
          * @description A Guardian's link to a student. End it with `valid_to`; to link again later, create a new
@@ -6304,6 +6406,10 @@ export interface components {
             term: number;
             school_class: number;
             ratings: components["schemas"]["ConductRatingInput"][];
+        };
+        /** @description `PUT classes/{id}/days/{on}/attendance/`: a mark for every child in the class that day. */
+        SaveDay: {
+            marks: components["schemas"]["DayMarkInput"][];
         };
         /**
          * @description The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`
@@ -8508,6 +8614,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChildTransferConsent"];
+                };
+            };
+        };
+    };
+    preschool_classes_days_attendance_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                on: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayRefused"];
+                };
+            };
+        };
+    };
+    preschool_classes_days_attendance_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                on: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveDay"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaveDay"];
+                "multipart/form-data": components["schemas"]["SaveDay"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayRefused"];
                 };
             };
         };

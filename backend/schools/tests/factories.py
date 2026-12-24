@@ -62,6 +62,19 @@ def make_primary_class(school, year=None, name="3A"):
     return klass
 
 
+def make_preschool_class(school, year=None, name="Mầm", number=104):
+    level = Level.objects.get_or_create(school=school, kind=Level.Kind.PRESCHOOL)[0]
+    grade = Grade.objects.get_or_create(school=school, number=number, defaults={"level": level})[0]
+    klass = SchoolClass.objects.get_or_create(
+        school=school,
+        school_year=year or make_year(school),
+        name=name,
+        defaults={"grade": grade},
+    )[0]
+    klass.school_year  # noqa: B018  (load now, inside the scope: tests read its dates later)
+    return klass
+
+
 def make_student(school, full_name="Nguyen An", **fields):
     return Student.objects.create(
         school=school,

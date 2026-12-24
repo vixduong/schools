@@ -144,6 +144,14 @@ KINDS = Level.Kind
         (KINDS.UPPER_SECONDARY, 12, True),
         (KINDS.UPPER_SECONDARY, 13, False),
         (KINDS.PRESCHOOL, 1, False),
+        (KINDS.PRESCHOOL, 12, False),
+        (KINDS.PRESCHOOL, 100, False),
+        (KINDS.PRESCHOOL, 101, True),
+        (KINDS.PRESCHOOL, 106, True),
+        (KINDS.PRESCHOOL, 107, False),
+        (KINDS.PRIMARY, 101, False),
+        (KINDS.LOWER_SECONDARY, 106, False),
+        (KINDS.UPPER_SECONDARY, 103, False),
     ],
 )
 def test_grade_number_must_fit_its_level(schools, kind, number, fits):

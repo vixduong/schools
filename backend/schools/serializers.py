@@ -89,7 +89,9 @@ SchoolYearSerializer = setup_serializer(SchoolYear, "name", "starts_on", "ends_o
 TermSerializer = setup_serializer(Term, "school_year", "name", "starts_on", "ends_on")
 LevelSerializer = setup_serializer(Level, "kind")
 # A grade's number and level never change; a class never moves to another year or grade.
-GradeSerializer = setup_serializer(Grade, "level", "number", immutable=("level", "number"))
+GradeSerializer = setup_serializer(
+    Grade, "level", "number", "grade_name", immutable=("level", "number")
+)
 SubjectGroupSerializer = setup_serializer(SubjectGroup, "name")
 
 

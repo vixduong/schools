@@ -10,7 +10,7 @@ from django.db import DataError, ProgrammingError, connection
 
 from audit.models import AuditEvent
 from schools.models import Enrollment, GuardianLink
-from schools.tests.factories import make_membership, make_student
+from schools.tests.factories import make_membership, make_preschool_class, make_student
 from tenancy.rls import school_scope
 from testing import A, enroll, make_account, member, owner_role, sign_in
 from timetable.models import AttendanceMark, TimetableEntry
@@ -666,6 +666,18 @@ def test_who_may_read_a_class_overview(schools, admin_a, class_7a):
         assert overview(sign_in(A, identifier), seven_a, TODAY, TODAY).status_code == 403
     missing = board.get(overview_url(0), {"from": str(TODAY), "to": str(TODAY)}, HTTP_HOST=A)
     assert missing.status_code == 404
+
+
+def test_a_preschool_class_has_no_overview_of_periods(schools, class_7a):
+    a, _ = schools
+    member(a, make_account("board@example.com", display_name="Board"), "principal_board")
+    with school_scope(a.pk):
+        klass = make_preschool_class(a, class_7a["year"])
+    response = overview(sign_in(A, "board@example.com"), klass, TODAY, TODAY)
+    assert (response.status_code, response.json()) == (
+        400,
+        {"school_class": ["not_for_preschool"]},
+    )
 
 
 def test_an_overview_spans_at_most_31_days(schools, class_7a):

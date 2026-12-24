@@ -9,7 +9,7 @@ from django.utils import timezone
 from accounts.models import Membership, RoleAssignment
 from audit.models import AuditEvent
 from schools.models import GuardianLink, Room, SchoolYear
-from schools.tests.factories import make_membership, make_subject
+from schools.tests.factories import make_membership, make_preschool_class, make_subject
 from tenancy.rls import school_scope
 from testing import A, make_account, member, sign_in
 from timetable.models import BellPeriod, TimetableEntry
@@ -497,6 +497,22 @@ def test_a_class_cannot_have_two_entries_in_one_slot_of_the_week(admin, world):
         ["timetableentry_teacher_clash"],
     )
     assert refused_body["clash"]["subject"] == world["math"].pk
+
+
+def test_a_preschool_class_has_no_timetable(admin, schools, world):
+    """The teacher teaches the subject there, so only the Level is at fault."""
+    a, _ = schools
+    with school_scope(a.pk):
+        klass = make_preschool_class(a, world["year"])
+        teach(a, world["t1"], world["math"], klass)
+    asked = [slot(world, 1, ("morning", 1), world["math"], world["t1"])]
+    response = save(admin, klass, TOMORROW, asked)
+    assert (response.status_code, response.json()) == (400, {"constraint": ["not_for_preschool"]})
+    assert save(admin, klass, TOMORROW, []).status_code == 201
+    assert get(admin, url(klass)).json() == []
+    with pytest.raises(IntegrityError) as raised, school_scope(a.pk):
+        entry(world, a, school_class=klass)
+    assert raised.value.__cause__.diag.constraint_name == "not_for_preschool"
 
 
 def test_a_teacher_who_does_not_teach_it_is_refused(admin, world):

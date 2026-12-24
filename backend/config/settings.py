@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "content",
     "online_tests",
     "activities",
+    "preschool",
     "django_tasks",
     "django_tasks_db",
 ]
@@ -152,6 +153,7 @@ SPECTACULAR_SETTINGS = {
         "InvitationKindEnum": "accounts.models.Invitation.Kind",
         "ImportBatchKindEnum": "schools.models.ImportBatch.Kind",
         "AttendanceStatusEnum": "timetable.models.AttendanceMark.Status",
+        "DayAttendanceStatusEnum": "preschool.models.DayAttendance.Status",
         "GradebookStatusEnum": "grades.models.Gradebook.Status",
         "GradebookStepActionEnum": "grades.models.GradebookStep.Action",
         "SemesterLockActionEnum": "grades.models.SemesterLockStep.Action",

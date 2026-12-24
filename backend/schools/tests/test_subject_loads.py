@@ -4,7 +4,7 @@ import pytest
 from django.db import IntegrityError, ProgrammingError, connection
 
 from schools.models import Grade, Level, SubjectLoad
-from schools.tests.factories import make_subject
+from schools.tests.factories import make_preschool_class, make_subject
 from tenancy.rls import school_scope
 from testing import A, make_account, member, sign_in
 
@@ -133,3 +133,20 @@ def test_the_app_role_never_deletes_a_load_or_moves_its_keys(schools, load_body)
         with pytest.raises(ProgrammingError, match="permission denied"), school_scope(a.pk):
             with connection.cursor() as cursor:
                 cursor.execute(sql)
+
+
+def test_a_preschool_class_has_no_subject_load(admin, load_body, schools):
+    a, _ = schools
+    with school_scope(a.pk):
+        age_group = make_preschool_class(a).grade_id
+    asked = {**load_body, "grade": age_group, "periods_per_year": 70}
+    refused = send(admin, "post", URL, asked)
+    assert (refused.status_code, refused.json()) == (400, {"constraint": ["not_for_preschool"]})
+    with pytest.raises(IntegrityError, match="Preschool"), school_scope(a.pk):
+        SubjectLoad.objects.create(
+            school=a,
+            school_year_id=load_body["school_year"],
+            grade_id=age_group,
+            subject_id=load_body["subject"],
+            periods_per_year=70,
+        )

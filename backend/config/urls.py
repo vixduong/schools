@@ -15,4 +15,5 @@ urlpatterns = [
     path("api/portal/", include("activities.portal_urls")),
     path("api/content/", include("content.urls")),
     path("api/online-tests/", include("online_tests.urls")),
+    path("api/preschool/", include("preschool.urls")),
 ]

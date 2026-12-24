@@ -22,6 +22,10 @@ _Avoid_: Grade (that is a year within a Level), cấp (in English text)
 A year of study within a Level, e.g. Grade 7.
 _Avoid_: Khối (in English text), year
 
+**Age group** (nhóm tuổi):
+What a Preschool class has in place of a Grade: nhà trẻ 3-12, 12-24 and 24-36 months, mẫu giáo 3-4, 4-5 and 5-6 years. Always shown by name.
+_Avoid_: Grade (on a Preschool screen), nursery level
+
 ### People
 
 **Account**:
@@ -59,6 +63,12 @@ _Avoid_: Parent (in English text, as a type), phụ huynh (in English text)
 **Enrollment**:
 A student's place in one School for one school year, in one class. A transfer ends one Enrollment and starts another in the new School; records stay with the School that made them.
 _Avoid_: Registration, admission
+
+### Preschool
+
+**Day attendance**:
+One mark per Preschool child per day, taken by a homeroom teacher of the class: present (with the time of arrival, or without), absent with leave, absent without. In place of the attendance of each period.
+_Avoid_: Period attendance (that of the other Levels)
 
 ### Assessment
 

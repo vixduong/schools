@@ -18,7 +18,7 @@ from permissions.actor import Actor, TeachingPair
 from permissions.drf import Can, CanPermission
 from permissions.engine import can, visible_students
 from report_cards.models import ReportCard
-from schools.models import Enrollment, SchoolClass, Student
+from schools.models import Enrollment, Level, SchoolClass, Student
 from schools.views import SetupViewSet, database_rules
 
 from . import serializers
@@ -247,6 +247,49 @@ class CanUseSheet(CanPermission):
         return Can(action, sheet_pair)().has_permission(request, view)
 
 
+def roster(klass, on, marks):
+    """(id, name, enrolled) by name: the students enrolled in the class on the date, and those of
+    `marks` (the sheet's own) who have left the class since (a move or a leave, even backdated),
+    who stay on the sheet so their mark can be corrected."""
+    enrolled = set(
+        Enrollment.objects.in_force(on)
+        .filter(school_class=klass)
+        .values_list("student_id", flat=True)
+    )
+    students = Student.objects.filter(
+        models.Q(pk__in=enrolled) | models.Q(pk__in=marks.values("student_id"))
+    )
+    return [
+        (pk, name, pk in enrolled)
+        for pk, name in students.order_by("full_name", "id").values_list("id", "full_name")
+    ]
+
+
+def approved_leaves(on, students):
+    """{student id: the approved leave request covering the day}. The screen defaults an untaken
+    sheet from it; nothing here writes a mark."""
+    return {
+        leave.student_id: leave
+        for leave in LeaveRequest.objects.filter(
+            student_id__in=students,
+            status=LeaveRequest.Status.APPROVED,
+            from_on__lte=on,
+            to_on__gte=on,
+        )
+    }
+
+
+def sheet_misfit(roster, given):
+    """What is wrong with the student ids of a sheet to save, or None: every enrolled student is on
+    it once; one marked already may be."""
+    enrolled = {pk for pk, _, here in roster if here}
+    allowed = {pk for pk, _, _ in roster}
+    # An id listed twice counts as extra, so each student has exactly one mark.
+    extra = sorted({pk for pk in given if pk not in allowed or given.count(pk) > 1})
+    missing = sorted(enrolled - set(given))
+    return {"students": {"missing": missing, "extra": extra}} if extra or missing else None
+
+
 class PeriodAttendanceView(GenericAPIView):
     """The attendance of one held period (a timetable entry on a date): GET the class list as of
     that date (and anyone marked in it who has left the class since) with each student's mark; PUT
@@ -280,35 +323,12 @@ class PeriodAttendanceView(GenericAPIView):
 
     @staticmethod
     def roster(entry, on):
-        """(id, name, enrolled) by name: the students enrolled in the entry's class on the date,
-        and those already marked in this period that day who have left the class since (a move or
-        a leave, even backdated), who stay on the sheet so their mark can be corrected."""
-        enrolled = set(
-            Enrollment.objects.in_force(on)
-            .filter(school_class=entry.school_class)
-            .values_list("student_id", flat=True)
-        )
-        marked = AttendanceMark.objects.filter(entry=entry, on=on).values("student_id")
-        students = Student.objects.filter(models.Q(pk__in=enrolled) | models.Q(pk__in=marked))
-        return [
-            (pk, name, pk in enrolled)
-            for pk, name in students.order_by("full_name", "id").values_list("id", "full_name")
-        ]
+        return roster(entry.school_class, on, AttendanceMark.objects.filter(entry=entry, on=on))
 
     def sheet(self, request, entry, on):
         marks = {m.student_id: m for m in AttendanceMark.objects.filter(entry=entry, on=on)}
         roster = self.roster(entry, on)
-        # The approved request covering the day; the screen defaults an untaken sheet from it and
-        # nothing here writes a mark.
-        leaves = {
-            leave.student_id: leave
-            for leave in LeaveRequest.objects.filter(
-                student_id__in=[pk for pk, _, _ in roster],
-                status=LeaveRequest.Status.APPROVED,
-                from_on__lte=on,
-                to_on__gte=on,
-            )
-        }
+        leaves = approved_leaves(on, [pk for pk, _, _ in roster])
         period = entry.bell_period
         return {
             "entry": entry.pk,
@@ -348,18 +368,9 @@ class PeriodAttendanceView(GenericAPIView):
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         given = [mark["student"] for mark in body.validated_data["marks"]]
-        roster = self.roster(entry, on)
-        enrolled = {pk for pk, _, here in roster if here}
-        allowed = {pk for pk, _, _ in roster}  # also the marked ones, who need not be listed
-        # An id listed twice counts as extra, so each student has exactly one mark.
-        extra = sorted({pk for pk in given if pk not in allowed or given.count(pk) > 1})
-        missing = sorted(enrolled - set(given))
-        if extra or missing:
+        if misfit := sheet_misfit(self.roster(entry, on), given):
             # Not a ValidationError, which would turn the ids into text.
-            return Response(
-                {"students": {"missing": missing, "extra": extra}},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return Response(misfit, status=status.HTTP_400_BAD_REQUEST)
         with database_rules():
             held = self.save_marks(request, entry, on, body.validated_data["marks"])
         if held:  # the whole sheet is refused; as above, the ids stay numbers
@@ -507,6 +518,8 @@ class ClassAttendanceView(GenericAPIView):
     def get(self, request, pk):
         first, last = date_range(request)
         klass = class_to_view(request, self)
+        if klass.grade.level.kind == Level.Kind.PRESCHOOL:  # has a mark for the day instead
+            raise ValidationError({"school_class": ["not_for_preschool"]})
         enrollments = Enrollment.objects.filter(
             models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=first),
             school_class=klass,

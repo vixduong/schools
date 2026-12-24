@@ -40,3 +40,56 @@ Done when a School with Preschool and Primary sets up both, a nursery teacher ta
 ## Not in this slice
 
 The daily log; hand-over; meals; weekly plans of the class; moving children between age groups inside the year other than by class change.
+
+## Deviations (Part A)
+
+### Every use of a Grade number or a Level kind, and what it does with a Preschool class
+
+Listed before the code was changed. "Refused" is in the database; the rule's name is what a direct write meets.
+
+| Where | With a Preschool class |
+|---|---|
+| `Grade` (`grade_number_in_1_to_12`, `grade_number_fits_level`) | Changed: 101 to 106, in a `preschool` Level only (`schools/0018`) |
+| Subject loads | Nothing refused one: new `not_for_preschool` (`schools/0018`) |
+| Bell times | Of the School year, not of a class or a Level: nothing to refuse |
+| Timetable entries | Nothing refused one (only that a teacher teaches the pair): new `not_for_preschool` (`timetable/0008`). Reading the class's timetable gives an empty one |
+| Period attendance | A mark needs an entry, so there is none. The overview of a class answers 400 `not_for_preschool` |
+| Leave requests | By enrollment: work |
+| Gradebooks, so scores, comments and steps | Refused: `gradebook_secondary_level`. The API: `not_secondary` |
+| Semester locks | Refused: `semesterlockstep_gradebooks_approved` (it has no approved gradebook). The list of locks leaves the class out |
+| Results of the year | Worked out on read, from gradebooks: 400 `not_secondary` |
+| Conduct, and its exceptions | Refused: `conductrating_secondary_level`; an exception needs a year that failed, which a Preschool class cannot have (`conductexception_after_failed_year`) |
+| Traits | Refused: `traitrating_primary_level`. The API: `not_primary` |
+| Primary awards | Refused: `primaryaward_primary_level` |
+| Carried results (previous School) | `carriedresult_fits_level` took a secondary result for a child in a Preschool class, by direct write: it takes none now (`grades/0017`) |
+| Assessment profile | None is of the `preschool` Level: `in_force_for` gives none |
+| Report cards | Refused: `reportcard_class_is_secondary`. The API: `not_secondary` |
+| Question bank, online tests | Refused: `question_grade_6_to_12`, `onlinetest_grade_6_to_12`; `onlinetestclass_fits` compares the Grade numbers |
+| Activities | `grades` stays 1 to 12 (`activity_grades_1_to_12`): an activity is not aimed at an age group. One of the whole School or of a Preschool class takes its children |
+| Notices | By class and enrollment: work |
+| Student import | Finds a class by its name: works |
+| Student sign-in | Refused below Lower Secondary: `student_membership_needs_secondary_level` |
+| Closing the year, next year's classes | By enrollment and class: work |
+| Role assignments | A class takes several homeroom teachers at once (`roleassignment_no_overlapping_periods` counts the member): M1 holds |
+| `capabilities`, the teacher's subjects | Question bank and tests look at secondary classes only: 403 for who teaches Preschool alone |
+| The portal | Scores, results, conduct, traits and report cards: none. The child's day is by periods: it gains the day's mark |
+
+### Choices
+
+- **The check keeps its name** `grade_number_in_1_to_12`: the names of the rules are part of the API.
+- **`grade_name`** is on the Grade (`grades/`), beside `number`: no answer about a class gives a Grade number today, a class gives its Grade's id. The names are `AGE_GROUPS` in `schools/models.py`; the frontend's twin, and the test of one against the other, are Part B's.
+- **7 days** hold for the first taking as for a correction, through the 7th day after, by the School's day (`dayattendance_open_for_7_days`; the API: `more_than_7_days_ago`).
+- **Audited** is every change of a mark, on the day too. The taking itself is not: the row says by whom and when.
+- **`expected`** is the mark's `at`, the time of its last change, not an id: the row is corrected in place, so its id does not tell. A mark saved as it is stays untouched, whoever saw what. One that changed refuses the whole sheet: `{marks: [{student, code: "changed_meanwhile"}]}`.
+- **A child whose class changed**, recorded after the day was taken: the mark stays on the old class's sheet until the new class saves its own, which takes it over. One who left keeps the mark, and it can still be corrected, as with period attendance.
+- **To read**: any day of the School year, by `attendance.view` (homeroom teachers of the class, principal board); `can_take` says whether it can be saved now. Another class answers 400 `not_preschool`, a day outside the year 400 `outside_school_year`.
+- **The portal**: `children/<id>/today/?on=` gains `day_attendance` ({status, arrived_at}), null for a child of another Level. There is no other attendance page of a child in the portal.
+- **Locks of a save**: year, class, children, then the enrollments its rule reads, as the coding standards say; a student import that holds a child no longer deadlocks with it.
+- **Shared with period attendance**: who is on a sheet and which leave is proposed are the same functions (`timetable/views.py`).
+
+### Known limits
+
+- **A child who moves from a Preschool class to Grade 1 inside a School year** gets no Primary report card for that year: it waits for the lock of semester 1 in the class the child was in, and a Preschool class is never locked. Decided 2026-12-24: it stays a known limit.
+- **A subject teacher of a Preschool class** can still be assigned (music, English): it gives what any teacher reads, and no gradebook, question bank or test. Decided 2026-12-24: it stays allowed.
+- **A student import and a save of the same class at once** can still deadlock when the file lists two of its children in another order than their ids: the import locks its students row by row. Period attendance has the same limit. One of the two fails whole and is sent again.
+- **For Part B**: `setup/subject-loads` lists every Grade as "Khối <number>", so an age group shows as "Khối 101" there until it is left out. `capabilities` gives `day_attendance.take` to every homeroom teacher; the class's Grade tells which class is a Preschool one.

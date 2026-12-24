@@ -29,7 +29,7 @@ from schools.models import (
     SubjectLoad,
     Term,
 )
-from schools.tests.factories import make_student
+from schools.tests.factories import make_preschool_class, make_student
 from tenancy.rls import school_scope
 from testing import A, enroll, owner_role
 
@@ -300,25 +300,11 @@ def test_a_book_has_the_profile_of_its_classs_level(schools, p, raw, refused):
 
 @pytest.fixture
 def preschool(schools, p):
-    """A Preschool class: no Grade fits that Level yet (`grade_number_fits_level`), so the trigger
-    is off while its Grade is made; and a version of its own, so only the Level is at fault."""
+    """A Preschool class, and a version of its own, so only the Level is at fault."""
     a = schools[0]
-
-    def grade_trigger(state):
-        with connection.cursor() as cursor:
-            cursor.execute(f"ALTER TABLE schools_grade {state} TRIGGER grade_number_fits_level")
-
+    with school_scope(a.pk):
+        p["Lá"] = make_preschool_class(a, p["year"], "Lá")
     with owner_role():
-        grade_trigger("DISABLE")
-        try:
-            with school_scope(a.pk):
-                level = Level.objects.create(school=a, kind=Level.Kind.PRESCHOOL)
-                grade = Grade.objects.create(school=a, level=level, number=12)
-                p["Lá"] = SchoolClass.objects.create(
-                    school=a, school_year=p["year"], grade=grade, name="Lá"
-                )
-        finally:
-            grade_trigger("ENABLE")
         AssessmentProfileVersion.objects.create(
             level_kind="preschool", effective_from=TODAY - 400 * DAY, source="test", rules={}
         )
@@ -628,6 +614,39 @@ def test_the_database_holds_what_a_carried_result_takes(schools, p, refused):
         carried("lan", "end_test", value=10)
         carried("lan", "end_test")
         carried("eve", "regular", subject="math", value=Decimal("7.5"))
+
+
+def test_a_child_who_arrived_in_a_preschool_class_carries_no_result(schools, preschool, refused):
+    a, p = schools[0], preschool
+    second_term(a, p)
+    with school_scope(a.pk):
+        bong = make_student(a, "Bông")
+        Enrollment.objects.create(
+            school=a,
+            student=bong,
+            school_year=p["year"],
+            school_class=p["Lá"],
+            valid_from=TODAY - 3 * DAY,
+            reason_started=Enrollment.ReasonStarted.TRANSFER_IN,
+        )
+    for subject, kind, given in (
+        ("math", "regular", {"value": 7}),
+        ("vietnamese", "mid_level", {"result": "done"}),
+    ):
+        refused(
+            "carriedresult_fits_level",
+            a,
+            lambda s=subject, k=kind, g=given: CarriedResult.objects.create(
+                school=a,
+                student=bong,
+                term=p["hk2"],
+                subject=p[s],
+                kind=k,
+                index=1,
+                entered_by=p["head"],
+                **g,
+            ),
+        )
 
 
 @pytest.fixture

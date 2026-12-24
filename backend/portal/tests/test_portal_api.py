@@ -1,15 +1,17 @@
 """The portal API (slice 8): the member's own and linked children, a child's day and their
 released scores. A child outside the member's reach is a 404, never a 403."""
 
-from datetime import timedelta
+from datetime import time, timedelta
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from preschool.models import DayAttendance
 from schools.models import Enrollment, SchoolYear, Term
-from schools.tests.factories import make_student, make_year
+from schools.tests.factories import make_preschool_class, make_student, make_year
 from tenancy.rls import school_scope
+from testing import enroll
 from timetable.models import AttendanceMark, TimetableEntry
 
 from .conftest import link
@@ -140,6 +142,7 @@ def test_today_lists_the_classs_periods_with_the_childs_mark(p, client_of, porta
                 "status": None,
             },
         ],
+        "day_attendance": None,
     }
     binh = ok(portal(g, f"children/{p['binh'].pk}/today/"))["periods"]
     assert [(x["subject_name"], x["teacher_name"], x["status"]) for x in binh] == [
@@ -153,8 +156,43 @@ def test_a_day_without_periods_is_an_empty_list_and_a_bad_date_a_400(p, client_o
     assert ok(portal(g, f"children/{p['an'].pk}/today/?on={tomorrow}")) == {
         "on": tomorrow.isoformat(),
         "periods": [],
+        "day_attendance": None,
     }
     assert portal(g, f"children/{p['an'].pk}/today/?on=nope").status_code == 400
+
+
+def test_a_preschool_childs_day_has_one_mark_instead_of_periods(schools, p, client_of, portal):
+    a = schools[0]
+    with school_scope(a.pk):
+        klass = make_preschool_class(a, p["year"])
+        bong = make_student(a, "Bông")
+        enroll(a, bong, klass)
+        link(a, p["g"], bong)
+        DayAttendance.objects.create(
+            school=a,
+            student=bong,
+            school_class=klass,
+            on=TODAY,
+            status=DayAttendance.Status.PRESENT,
+            arrived_at=time(7, 35),
+            by=p["t1"],
+        )
+    g = client_of("g@example.com")
+
+    def day(on):
+        found = ok(portal(g, f"children/{bong.pk}/today/?on={on}"))
+        assert found["periods"] == []
+        return found["day_attendance"]
+
+    assert day(TODAY) == {"status": "present", "arrived_at": "07:35:00"}
+    assert day(TODAY - DAY) == {"status": None, "arrived_at": None}  # not taken
+    assert day(p["year"].starts_on - DAY) is None  # in no class
+    # Who left no longer reads the days, as with the marks of periods.
+    with school_scope(a.pk):
+        Enrollment.objects.filter(student=bong).update(
+            valid_to=TODAY - DAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
+        )
+    assert day(TODAY - DAY) is None
 
 
 # --- scores/ -----------------------------------------------------------------------------------

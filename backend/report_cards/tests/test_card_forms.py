@@ -11,7 +11,8 @@ from grades.models import CarriedResult, ConductRating, GradebookColumn, ScoreEn
 from grades.tests.conftest import BOARD, DAY, TODAY, primary_profile
 from grades.tests.test_primary_results import p
 from report_cards.tests.conftest import without_triggers
-from schools.models import Enrollment, Grade, Level, SchoolClass
+from schools.models import Enrollment
+from schools.tests.factories import make_preschool_class
 from tenancy.rls import school_scope
 from testing import owner_role
 
@@ -31,17 +32,9 @@ def lock_4a(lock):
 
 @pytest.fixture
 def preschool(schools, p, r):
-    """A Preschool class: no Grade fits that Level yet (`grade_number_fits_level`)."""
     a = schools[0]
-    with without_triggers("schools_grade"), school_scope(a.pk):
-        grade = Grade.objects.create(
-            school=a,
-            number=12,
-            level=Level.objects.create(school=a, kind=Level.Kind.PRESCHOOL),
-        )
-        p["Lá"] = r["Lá"] = SchoolClass.objects.create(
-            school=a, school_year=p["year"], grade=grade, name="Lá"
-        )
+    with school_scope(a.pk):
+        p["Lá"] = r["Lá"] = make_preschool_class(a, p["year"], "Lá")
 
 
 def test_a_preschool_class_has_no_cards(p, preschool, make, call, client_of):

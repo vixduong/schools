@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from grades.models import ConductLevel, GradebookColumn, ScoreEntry
 from grades.serializers import AWARDS, PROMOTION_RESULTS
+from preschool.models import DayAttendance
 from report_cards.models import TransferConsent
 from timetable.models import AttendanceMark, BellPeriod
 
@@ -29,9 +30,18 @@ class ChildPeriodSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=AttendanceMark.Status.choices, allow_null=True)
 
 
+class ChildDayMarkSerializer(serializers.Serializer):
+    """A Preschool child's attendance of the day (nulls when not taken or not readable)."""
+
+    status = serializers.ChoiceField(choices=DayAttendance.Status.choices, allow_null=True)
+    arrived_at = serializers.TimeField(allow_null=True)
+
+
 class ChildDaySerializer(serializers.Serializer):
     on = serializers.DateField()  # the School's day the periods are for
     periods = ChildPeriodSerializer(many=True)
+    # Of a child in a Preschool class that day, which has no periods; null for any other.
+    day_attendance = ChildDayMarkSerializer(allow_null=True)
 
 
 class ReleasedCellSerializer(serializers.Serializer):

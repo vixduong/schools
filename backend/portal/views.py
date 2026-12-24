@@ -31,10 +31,11 @@ from grades.views import SECONDARY, latest_per_cell
 from permissions.actor import Actor
 from permissions.engine import can
 from permissions.matrix import Scope
+from preschool.models import DayAttendance
 from report_cards.file_views import BINARY, CONTENT_TYPES, attachment, downloaded
 from report_cards.models import CardEvent, CardFile, FileKind, ReportCard, TransferConsent
 from report_cards.transfer_views import in_force as consent_in_force
-from schools.models import Enrollment, Student, Term
+from schools.models import Enrollment, Level, Student, Term
 from schools.views import database_rules
 from timetable.models import AttendanceMark, TimetableEntry
 from timetable.views import MORNING_FIRST, ON, date_param, in_force
@@ -111,7 +112,8 @@ class ChildrenView(GenericAPIView):
 class ChildDayView(GenericAPIView):
     """The periods of the class the child is enrolled in on `?on=` (the School's day, default
     today), with the teacher's name and the child's mark. Empty when the member may not read that
-    class's records (a child who left) or the class has no periods that day."""
+    class's records (a child who left) or the class has no periods that day. A Preschool class has
+    none: `day_attendance` is the child's one mark of the day."""
 
     permission_classes = [HasMembership]
     serializer_class = serializers.ChildDaySerializer
@@ -122,9 +124,11 @@ class ChildDayView(GenericAPIView):
         on = date_param(request)
         actor = Actor.of(request)
         enrollment = (
-            Enrollment.objects.in_force(on).filter(student=child).select_related("school_class")
+            Enrollment.objects.in_force(on)
+            .filter(student=child)
+            .select_related("school_class__grade__level")
         ).first()
-        periods = []
+        periods, day_attendance = [], None
         if enrollment and can(actor, "class_records.view", enrollment.school_class):
             klass = enrollment.school_class
             entries = in_force(
@@ -142,8 +146,15 @@ class ChildDayView(GenericAPIView):
             )
             # Cannot be false today when class_records.view holds; kept as defence.
             names = can(actor, "class_teachers.view", klass)
-            marks = {}
-            if can(actor, "attendance.view", child):
+            marks, readable = {}, can(actor, "attendance.view", child)
+            if klass.grade.level.kind == Level.Kind.PRESCHOOL:
+                marked = DayAttendance.objects.filter(student=child, on=on)
+                mark = marked.first() if readable else None
+                day_attendance = {
+                    "status": mark and mark.status,
+                    "arrived_at": mark and mark.arrived_at,
+                }
+            if readable:
                 marks = dict(
                     AttendanceMark.objects.filter(
                         entry__in=entries.values("pk"), on=on, student=child
@@ -162,7 +173,8 @@ class ChildDayView(GenericAPIView):
                 }
                 for entry, session, number, starts_at, ends_at, subject, teacher, room in rows
             ]
-        return Response(serializers.ChildDaySerializer({"on": on, "periods": periods}).data)
+        body = {"on": on, "periods": periods, "day_attendance": day_attendance}
+        return Response(serializers.ChildDaySerializer(body).data)
 
 
 def asked_term(request, terms):

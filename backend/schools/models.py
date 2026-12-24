@@ -112,6 +112,17 @@ class Level(TenantModel):
         return self.kind
 
 
+# The age groups of a Preschool Level: its Grades, whose numbers never reach a screen.
+AGE_GROUPS = {
+    101: "Nhà trẻ 3-12 tháng",
+    102: "Nhà trẻ 12-24 tháng",
+    103: "Nhà trẻ 24-36 tháng",
+    104: "Mẫu giáo 3-4 tuổi",
+    105: "Mẫu giáo 4-5 tuổi",
+    106: "Mẫu giáo 5-6 tuổi",
+}
+
+
 class Grade(TenantModel):
     level = models.ForeignKey(Level, on_delete=models.PROTECT, db_constraint=False)
     number = models.PositiveSmallIntegerField()
@@ -121,13 +132,19 @@ class Grade(TenantModel):
             models.UniqueConstraint(fields=["school", "number"], name="grade_number_key"),
             models.UniqueConstraint(fields=["school", "id"], name="grade_school_id_key"),
             # Which numbers fit which Level is a trigger (grade_number_fits_level).
+            # The name is older than the age groups, and is what the API answers.
             models.CheckConstraint(
-                condition=Q(number__gte=1, number__lte=12), name="grade_number_in_1_to_12"
+                condition=Q(number__gte=1, number__lte=12) | Q(number__gte=101, number__lte=106),
+                name="grade_number_in_1_to_12",
             ),
         ]
 
     def __str__(self):
         return f"Grade {self.number}"
+
+    @property
+    def grade_name(self) -> str:
+        return AGE_GROUPS.get(self.number, f"Khối {self.number}")
 
 
 class SubjectGroup(TenantModel):

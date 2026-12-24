@@ -146,6 +146,10 @@ MATRIX: dict[str, Row] = {
         "Take attendance per period",
         subject_teacher=W(S.TEACHING_PAIR, "own periods"),
     ),
+    "day_attendance_take": row(
+        "Take a Preschool class's attendance for the day",
+        homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
+    ),
     "attendance_view": row(
         "See attendance",
         principal_board=R(S.SCHOOL, "all"),
@@ -367,6 +371,7 @@ ACTIONS: dict[str, ActionDef] = {
     "student_profile.view": _read("student_profile"),
     "student_profile.view_sensitive": _read("student_profile_sensitive"),
     "attendance.take": _write("attendance_take"),
+    "day_attendance.take": _write("day_attendance_take"),
     "attendance.view": _read("attendance_view"),
     "leave_request.send": _write("leave_request_send"),
     "leave_request.approve": _write("leave_request_approve"),

@@ -2148,7 +2148,7 @@
         "/api/portal/children/{id}/today/": {
             "get": {
                 "operationId": "portal_children_today_retrieve",
-                "description": "The periods of the class the child is enrolled in on `?on=` (the School's day, default\ntoday), with the teacher's name and the child's mark. Empty when the member may not read that\nclass's records (a child who left) or the class has no periods that day.",
+                "description": "The periods of the class the child is enrolled in on `?on=` (the School's day, default\ntoday), with the teacher's name and the child's mark. Empty when the member may not read that\nclass's records (a child who left) or the class has no periods that day. A Preschool class has\nnone: `day_attendance` is the child's one mark of the day.",
                 "parameters": [
                     {
                         "in": "path",
@@ -2328,6 +2328,132 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ChildTransferConsent"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/classes/{id}/days/{on}/attendance/": {
+            "get": {
+                "operationId": "preschool_classes_days_attendance_retrieve",
+                "description": "The attendance of a Preschool class for one day of its School year: GET the children in the\nclass that day (and anyone marked in it who has left the class since) with each one's mark;\nPUT the whole sheet, all or nothing, from the day itself to 7 days after it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "on",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DaySheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DayRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "preschool_classes_days_attendance_update",
+                "description": "The attendance of a Preschool class for one day of its School year: GET the children in the\nclass that day (and anyone marked in it who has left the class since) with each one's mark;\nPUT the whole sheet, all or nothing, from the day itself to 7 days after it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "on",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveDay"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveDay"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveDay"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DaySheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DayRefused"
                                 }
                             }
                         },
@@ -11901,11 +12027,46 @@
                         "items": {
                             "$ref": "#/components/schemas/ChildPeriod"
                         }
+                    },
+                    "day_attendance": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChildDayMark"
+                            }
+                        ],
+                        "nullable": true
                     }
                 },
                 "required": [
+                    "day_attendance",
                     "on",
                     "periods"
+                ]
+            },
+            "ChildDayMark": {
+                "type": "object",
+                "description": "A Preschool child's attendance of the day (nulls when not taken or not readable).",
+                "properties": {
+                    "status": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DayAttendanceStatusEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "arrived_at": {
+                        "type": "string",
+                        "format": "time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "arrived_at",
+                    "status"
                 ]
             },
             "ChildGradebook": {
@@ -13228,6 +13389,206 @@
                     "rated_by_name"
                 ]
             },
+            "DayAttendanceStatusEnum": {
+                "enum": [
+                    "present",
+                    "absent_excused",
+                    "absent_unexcused"
+                ],
+                "type": "string",
+                "description": "* `present` - Present\n* `absent_excused` - Absent Excused\n* `absent_unexcused` - Absent Unexcused"
+            },
+            "DayMark": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "$ref": "#/components/schemas/DayAttendanceStatusEnum"
+                    },
+                    "arrived_at": {
+                        "type": "string",
+                        "format": "time",
+                        "nullable": true
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "arrived_at",
+                    "at",
+                    "status"
+                ]
+            },
+            "DayMarkError": {
+                "type": "object",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/DayMarkErrorCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "student"
+                ]
+            },
+            "DayMarkErrorCodeEnum": {
+                "enum": [
+                    "changed_meanwhile"
+                ],
+                "type": "string",
+                "description": "* `changed_meanwhile` - changed_meanwhile"
+            },
+            "DayMarkInput": {
+                "type": "object",
+                "description": "A child's mark to save. `arrived_at` only when present. `expected` is the `at` of the mark as\nthe client last saw it (null without one).",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/DayAttendanceStatusEnum"
+                    },
+                    "arrived_at": {
+                        "type": "string",
+                        "format": "time",
+                        "nullable": true
+                    },
+                    "expected": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "arrived_at",
+                    "expected",
+                    "status",
+                    "student"
+                ]
+            },
+            "DayMisfit": {
+                "type": "object",
+                "properties": {
+                    "missing": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "extra": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "required": [
+                    "extra",
+                    "missing"
+                ]
+            },
+            "DayRefused": {
+                "type": "object",
+                "description": "Nothing was saved: `school_class` (`not_preschool`), `on` (`not_after_today`,\n`more_than_7_days_ago`, `outside_school_year`), the children who are `missing` or `extra`, the\n`marks` another teacher changed, a field error of the body, or `constraint`.",
+                "properties": {
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "on": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "students": {
+                        "$ref": "#/components/schemas/DayMisfit"
+                    },
+                    "marks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DayMarkError"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "DaySheet": {
+                "type": "object",
+                "description": "A Preschool class's day and its children, each with their mark or null.",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "can_take": {
+                        "type": "boolean"
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DaySheetStudent"
+                        }
+                    }
+                },
+                "required": [
+                    "can_take",
+                    "class_name",
+                    "on",
+                    "school_class",
+                    "students"
+                ]
+            },
+            "DaySheetStudent": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "mark": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DayMark"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "leave": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SheetLeave"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "leave",
+                    "mark",
+                    "name"
+                ]
+            },
             "DecideLeaveRequest": {
                 "type": "object",
                 "description": "`.../approve/`: the comment is optional.",
@@ -13804,9 +14165,14 @@
                         "type": "integer",
                         "maximum": 32767,
                         "minimum": 0
+                    },
+                    "grade_name": {
+                        "type": "string",
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "grade_name",
                     "id",
                     "level",
                     "number"
@@ -16079,6 +16445,10 @@
                         "type": "integer",
                         "maximum": 32767,
                         "minimum": 0
+                    },
+                    "grade_name": {
+                        "type": "string",
+                        "readOnly": true
                     }
                 }
             },
@@ -18188,6 +18558,21 @@
                     "ratings",
                     "school_class",
                     "term"
+                ]
+            },
+            "SaveDay": {
+                "type": "object",
+                "description": "`PUT classes/{id}/days/{on}/attendance/`: a mark for every child in the class that day.",
+                "properties": {
+                    "marks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DayMarkInput"
+                        }
+                    }
+                },
+                "required": [
+                    "marks"
                 ]
             },
             "SaveRefused": {
