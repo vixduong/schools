@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { api } from "@/api/client";
 import { leaveChildrenQuery } from "@/api/leave";
 import { receivedNoticesQuery } from "@/api/notices";
@@ -35,6 +35,7 @@ import { sentDay } from "@/lib/notices";
 import { markText } from "@/lib/preschool";
 import { ANNUAL_RATING, AWARD, PRIMARY_AWARD, PROMOTION, TRAIT_LEVEL } from "@/lib/results";
 import { hhmm, schoolClock } from "@/lib/timetable";
+import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/guardian")({ component: Screen });
@@ -137,16 +138,6 @@ function Screen() {
       )}
     </section>
   );
-}
-
-/** The clock, refreshed each minute so the current period moves on its own. */
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 function Today({ child }: { child: Child }) {

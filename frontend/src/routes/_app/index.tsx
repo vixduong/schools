@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
 import { conductQuery, traitQuery } from "@/api/grades";
 import { childrenQuery } from "@/api/portal";
 import { type DaySheet, dayQuery, usePreschoolOnly } from "@/api/preschool";
@@ -19,6 +18,7 @@ import { resultLabel } from "@/lib/attendance";
 import { reach } from "@/lib/capabilities";
 import { signsCards } from "@/lib/report-cards";
 import { hhmm, isCurrent, schoolClock } from "@/lib/timetable";
+import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/")({
@@ -32,16 +32,6 @@ export const Route = createFileRoute("/_app/")({
   },
   component: Screen,
 });
-
-/** The clock, refreshed each minute so the current period moves on its own. */
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /** Lower and Upper Secondary classes rate conduct; Primary classes rate qualities and
  * competencies. Each sheet refuses the other classes. Both have results. */

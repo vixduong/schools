@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api } from "@/api/client";
 import { type DaySheet, type DayStudent, dayQuery } from "@/api/preschool";
 import { meQuery } from "@/api/queries";
@@ -28,6 +29,7 @@ import {
 import { FormFailure } from "@/lib/messages";
 import { DAY_STATUSES, dayFailure, type Entry, markText, sameEntry } from "@/lib/preschool";
 import { hhmm, schoolClock } from "@/lib/timetable";
+import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/classes/$classId/days/$on")({ component: Screen });
@@ -36,7 +38,7 @@ function Screen() {
   const { classId, on } = Route.useParams();
   const day = useQuery(dayQuery(Number(classId), on));
   const sheet = day.data?.sheet;
-  const { day: today } = schoolClock(new Date());
+  const { day: today } = schoolClock(useNow());
   const weekday = new Date(`${on}T00:00:00`).toLocaleDateString("vi-VN", { weekday: "long" });
   return (
     <section className="grid gap-6">
@@ -236,7 +238,12 @@ function Sheet({ sheet, today }: { sheet: DaySheet; today: string }) {
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || pending) return;
-        if (conflicts.length) showFirstConflict();
+        // "07:--" reads as no time: it is not saved as one.
+        const half = [...(list.current?.querySelectorAll("input") ?? [])].find(
+          (input) => input.validity.badInput,
+        );
+        if (half) half.focus();
+        else if (conflicts.length) showFirstConflict();
         else save.mutate(edits);
       }}
     >
@@ -270,6 +277,7 @@ function Sheet({ sheet, today }: { sheet: DaySheet; today: string }) {
             student={student}
             entry={entryOf(student)}
             conflict={conflicts.includes(student)}
+            on={on}
             isToday={on === today}
             busy={busy}
             onChange={(entry) => change(student, entry)}
@@ -316,6 +324,7 @@ function Row({
   student,
   entry,
   conflict,
+  on,
   isToday,
   busy,
   onChange,
@@ -325,6 +334,7 @@ function Row({
   student: DayStudent;
   entry: Entry;
   conflict: boolean;
+  on: string;
   isToday: boolean;
   busy: boolean;
   onChange: (entry: Entry) => void;
@@ -335,8 +345,15 @@ function Row({
   const problemId = `day-problem-${id}`;
   // Today the field comes with the first tap, and stays while its time is typed anew.
   const [typing, setTyping] = useState(false);
+  const timeBefore = useRef<string | null>(undefined); // what "absent" took off, for a slip
+  const row = useRef<HTMLLIElement>(null);
+  /** The buttons of a conflict go once used: the focus stays on the row. */
+  const choose = (choice: () => void) => {
+    flushSync(choice);
+    row.current?.querySelector<HTMLElement>("input:checked")?.focus();
+  };
   return (
-    <li className="py-3">
+    <li ref={row} className="py-3">
       <fieldset
         disabled={busy}
         className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-4"
@@ -366,11 +383,11 @@ function Row({
                   className="w-22 max-sm:h-11"
                   aria-label={`${entry.arrived_at ? "Bỏ giờ" : "Đến lúc này"}, ${name}`}
                   onClick={() => {
-                    setTyping(false);
-                    onChange({
-                      ...entry,
-                      arrived_at: entry.arrived_at ? null : schoolClock(new Date()).time,
-                    });
+                    // Past midnight on a page left open, the time now is not of this day.
+                    const now = schoolClock(new Date());
+                    const late = !entry.arrived_at && now.day !== on;
+                    setTyping(late);
+                    onChange({ ...entry, arrived_at: entry.arrived_at || late ? null : now.time });
                   }}
                 >
                   {entry.arrived_at ? "Bỏ giờ" : "Đến lúc này"}
@@ -386,12 +403,14 @@ function Row({
             options={DAY_STATUSES}
             value={entry.status}
             disabled={busy}
-            onChange={(value) =>
+            onChange={(value) => {
+              if (entry.status === "present") timeBefore.current = entry.arrived_at;
+              const { current: before = student.mark?.arrived_at ?? null } = timeBefore;
               onChange({
                 status: value as Entry["status"],
-                arrived_at: value === "present" ? entry.arrived_at : null,
-              })
-            }
+                arrived_at: value === "present" ? before : null,
+              });
+            }}
             {...(conflict ? { "aria-invalid": true as const, "aria-describedby": problemId } : {})}
           />
         </div>
@@ -404,8 +423,8 @@ function Row({
               name={name}
               takeLabel="Dùng điểm danh đang có"
               disabled={busy}
-              onKeep={onKeepMine}
-              onTake={onTakeTheirs}
+              onKeep={() => choose(onKeepMine)}
+              onTake={() => choose(onTakeTheirs)}
             />
           </div>
         )}

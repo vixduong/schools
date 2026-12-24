@@ -150,6 +150,74 @@ test("a day before today takes a typed time, not the time now", async () => {
   );
 });
 
+test("a page left open past midnight is no longer today, and notes no arrival on the day before", async () => {
+  vi.useFakeTimers({ now: new Date("2027-01-11T16:50:00Z"), toFake: ["Date"] }); // 23:50 in Vietnam
+  const { handler, saves, day } = dayApi([child(11, "Bông")]);
+  day.on = "2027-01-11";
+  await renderApp("/classes/5/days/2027-01-11", handler);
+  const now = within(await row("Bông")).getByRole("button", { name: "Đến lúc này, Bông" });
+  expect(screen.getByText(/Hôm nay, /)).toBeInTheDocument();
+  vi.setSystemTime(new Date("2027-01-12T00:30:00Z")); // 07:30 the next day
+  // Tapped before the page has noticed: the time is asked for, not made up.
+  fireEvent.click(now);
+  expect(screen.getByLabelText("Giờ đến, Bông")).toHaveValue("");
+  fireEvent(document, new Event("visibilitychange"));
+  expect(screen.queryByText(/Hôm nay, /)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Đến lúc này, Bông" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Ngày sau" })).toBeInTheDocument();
+  save();
+  await waitFor(() => expect(saves).toHaveLength(1));
+  expect(saves[0]?.[0]).toMatchObject({ status: "present", arrived_at: null });
+});
+
+test("absent by mistake and back to present keeps the time, saved or typed", async () => {
+  const { handler } = dayApi([
+    child(11, "Bông", mark("present", "07:15:00")),
+    child(12, "Cún"),
+    child(13, "Dâu", mark("present", "07:20:00")),
+  ]);
+  await renderApp(PAGE, handler);
+  await pick("Bông", "Vắng có phép");
+  await pick("Bông", "Có mặt");
+  expect(screen.getByLabelText("Giờ đến, Bông")).toHaveValue("07:15");
+  fireEvent.click(screen.getByRole("button", { name: "Đến lúc này, Cún" }));
+  fireEvent.change(screen.getByLabelText("Giờ đến, Cún"), { target: { value: "07:05" } });
+  await pick("Cún", "Vắng không phép");
+  await pick("Cún", "Có mặt");
+  expect(screen.getByLabelText("Giờ đến, Cún")).toHaveValue("07:05");
+  // A time taken off stays off.
+  fireEvent.click(screen.getByRole("button", { name: "Bỏ giờ, Dâu" }));
+  await pick("Dâu", "Vắng có phép");
+  await pick("Dâu", "Có mặt");
+  expect(screen.queryByLabelText("Giờ đến, Dâu")).not.toBeInTheDocument();
+  // Also when the page was opened again in between.
+  await pick("Bông", "Vắng có phép");
+  cleanup();
+  await renderApp(PAGE, handler);
+  fireEvent.click(await screen.findByRole("button", { name: "Khôi phục" }));
+  await pick("Bông", "Có mặt");
+  expect(screen.getByLabelText("Giờ đến, Bông")).toHaveValue("07:15");
+});
+
+test("a time typed by half is shown again, not saved as no time", async () => {
+  const { handler, saves } = dayApi([child(11, "Bông"), child(12, "Cún")]);
+  await renderApp(PAGE, handler);
+  await row("Cún");
+  fireEvent.click(screen.getByRole("button", { name: "Đến lúc này, Cún" }));
+  const time = screen.getByLabelText<HTMLInputElement>("Giờ đến, Cún");
+  fireEvent.change(time, { target: { value: "" } });
+  // What a browser says of "07:--", which jsdom cannot hold.
+  const validity = vi.spyOn(time, "validity", "get");
+  validity.mockReturnValue({ ...time.validity, badInput: true });
+  save();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(saves).toHaveLength(0);
+  expect(time).toHaveFocus();
+  validity.mockRestore();
+  save();
+  await waitFor(() => expect(saves).toHaveLength(1));
+});
+
 test("a correction sends the marks nobody touched as they were read", async () => {
   const at = `${TODAY}T07:41:09.000001+07:00`;
   const { handler, saves } = dayApi([
@@ -188,7 +256,10 @@ test("another teacher's mark, read before the save, is not saved over without a 
   await new Promise((resolve) => setTimeout(resolve, 50)); // long enough for a save to go out
   expect(saves).toHaveLength(0);
   expect(screen.getByRole("status")).toHaveTextContent("1 trẻ cần xem lại.");
-  fireEvent.click(screen.getByRole("button", { name: "Giữ của tôi, Bông" }));
+  const keep = screen.getByRole("button", { name: "Giữ của tôi, Bông" });
+  keep.focus();
+  fireEvent.click(keep);
+  expect(within(await row("Bông")).getByRole("radio", { name: "Vắng không phép" })).toHaveFocus();
   save();
   await waitFor(() => expect(saves).toHaveLength(1));
   expect(saves[0]?.[0]).toEqual({
@@ -235,6 +306,7 @@ test("a save another teacher was ahead of is refused, names the child and offers
   );
   fireEvent.click(screen.getByRole("button", { name: "Dùng điểm danh đang có, Bông" }));
   expect(within(await row("Bông")).getByRole("radio", { name: "Vắng có phép" })).toBeChecked();
+  expect(within(await row("Bông")).getByRole("radio", { name: "Vắng có phép" })).toHaveFocus();
   expect(screen.getByRole("status")).toHaveTextContent("Đã điểm danh.");
   expect(saves).toHaveLength(1);
 });
