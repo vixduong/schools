@@ -1,4 +1,4 @@
-"""Image files for the tests, honest and hostile."""
+"""Files for the tests, honest and hostile, and the blocks that show them."""
 
 import io
 import struct
@@ -6,7 +6,30 @@ import zlib
 
 from PIL import Image
 
+FIGURE = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0L9 9" /></svg>'
+PDB = b"ATOM      1  N   GLY A   1      -0.966   0.493   1.500  1.00  0.00           N  \nEND\n"
+SDF = b"metan\n\n\n  1  0  0  0  0  0            999 V2000\n    0 0 0 C\nM  END\n"
 MARKERS = [b"MARKER-EXIF", b"MARKER-COMMENT", b"MARKER-XMP", b"MARKER-ICC", b"MARKER-TAIL"]
+
+
+def block_nodes(image, figure, file, file_format="pdb"):
+    """One of each subject block: a board, a structure, a molecule and a labelled image."""
+    point = {"id": "A", "kind": "point", "label": "A", "color": "ink", "x": 1, "y": 2}
+    spec = {"box": [-5, 5, 5, -5], "axis": True, "grid": False, "elements": [point]}
+    methane = {"type": "molecule", "atoms": [{"label": "C", "location": [0, 0, 0]}]}
+    ket = {"root": {"nodes": [{"$ref": "mol0"}]}, "mol0": methane}
+    look = {"format": file_format, "style": "stick", "spin": False}
+    labels = [{"x": 0.5, "y": 0.5, "text": "Nhân"}]
+    attributes = {
+        "board": {"spec": spec, "snapshot": figure},
+        "molecule": {"ket": ket, "molfile": SDF.decode(), "snapshot": image},
+        "molecule3d": {"file": file, **look, "snapshot": image},
+        "labelledImage": {"image": image, "labels": labels},
+    }
+    return [
+        {"type": kind, "attrs": {"v": 1, "alt": "Hình", **attrs}}
+        for kind, attrs in attributes.items()
+    ]
 
 
 def encoded(image, kind, **options):

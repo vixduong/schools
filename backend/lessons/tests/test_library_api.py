@@ -7,7 +7,7 @@ from django.test.utils import CaptureQueriesContext
 from accounts.models import Membership
 from grades.tests.conftest import behind
 from lessons.models import Lesson, LessonVersion
-from online_tests.tests.conftest import image_document
+from online_tests.tests.conftest import block_document, image_document
 from schools.models import Subject
 from tenancy.rls import school_scope
 from testing import A, B
@@ -292,6 +292,37 @@ def test_what_is_no_longer_shared_is_gone_and_its_copies_stay(
     sent = {**dict(zip(("title", "chapter", "content"), said(mine), strict=True)), "expected": 1}
     response = call("chem2", "post", f"lessons/{mine['id']}/versions/", sent)
     assert response.status_code == 201, response.content
+
+
+def test_what_blocks_use_is_read_while_it_is_shared_and_through_a_copy(
+    call, see, stored, shared, saved, share, unshare, copied
+):
+    """A board's figure, a molecule's image and its data file."""
+    old, new = stored(), stored()
+    lesson = shared(content=block_document(old))
+    saved(lesson, content=block_document(new))
+
+    def readable(who, ids):
+        return [what for what, pk in ids.items() if see(who, pk, what=what).status_code == 200]
+
+    everything = ["images", "figures", "files"]
+    for who in ("chem2", "physics", "gl_science", "board"):
+        assert readable(who, old) == everything, who
+    for who in ("chem2", "physics"):
+        assert readable(who, new) == [], who  # a later draft
+    for who in OUTSIDERS:
+        assert readable(who, old) == [], who
+    found = call("chem2", "get", f"lessons/library/{lesson['id']}/").json()
+    assert found["content"] == block_document(old)
+    mine = copied(lesson)
+    assert mine["content"] == block_document(old)
+
+    assert share(lesson, version=2).status_code == 200
+    assert (readable("chem2", new), readable("physics", new)) == (everything, everything)
+    assert unshare(lesson).status_code == 200
+    assert (readable("chem2", new), readable("physics", new)) == ([], [])
+    assert (readable("chem2", old), readable("physics", old)) == (everything, [])
+    assert saved(mine, who="chem2", content=block_document(old))["number"] == 2
 
 
 def test_a_restored_lesson_is_shared_as_it_was(call, shared):

@@ -8,7 +8,7 @@ from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from content.schema import InvalidDocument, check_characters
+from content.checks import InvalidDocument, check_characters
 from schools.views import database_rules
 
 from . import serializers

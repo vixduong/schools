@@ -306,6 +306,14 @@ _Avoid_: Publication (that is to a class), publishing
 The Lessons shared with the readers of a subject group's bank. A colleague copies one into a Lesson of their own; the copy and the original change apart.
 _Avoid_: Subject group's bank (that holds Questions), lesson bank
 
+**Subject block**:
+A figure of a subject in a Lesson or a Question: a board (geometry, graphs), a chemical structure, a 3D molecule, an image with labels. It keeps its source, a description in words and its Block snapshot; it is only shown, never an answer.
+_Avoid_: Widget, embed, applet
+
+**Block snapshot**:
+The still picture of a Subject block made when it is saved: shown first, printed, and shown when its library cannot be.
+_Avoid_: Snapshot (alone: that is a Report card's), preview, thumbnail
+
 ### Activities
 
 **Activity**:

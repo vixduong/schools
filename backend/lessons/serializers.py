@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from content.schema import MAX_ID
+from content.checks import MAX_ID
 from content.serializers import DocumentField
 from schools.models import Subject
 
@@ -67,8 +67,8 @@ class NewLessonVersionSerializer(LessonInputSerializer):
 
 
 class LessonRefusedSerializer(serializers.Serializer):
-    """The 400 of a save: a field's own error; `content` as a question's (`unknown_node` and so on),
-    `bad_link` or `image_not_found`; `expected` `changed_meanwhile`; or `constraint`."""
+    """The 400 of a save: a field's own error; `content` as a question's (`unknown_node`,
+    `image_not_found` and so on) or `bad_link`; `expected` `changed_meanwhile`; or `constraint`."""
 
     title = serializers.ListField(child=serializers.CharField(), required=False)
     content = serializers.ListField(child=serializers.CharField(), required=False)

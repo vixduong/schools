@@ -7,13 +7,14 @@ from collections.abc import Iterable
 from django.db import connection
 from django.db.models import DateTimeField, DurationField, Func, QuerySet
 
-from content.models import ContentImage
-from content.schema import image_ids
+from content.models import STORED, Stored
+from content.schema import uses
 from permissions.actor import Actor
 from permissions.engine import visible_classes
 
 from .marking import share
 from .models import (
+    USED,
     Attempt,
     AttemptAnswer,
     ItemMark,
@@ -184,22 +185,23 @@ def unanswered(attempt: Attempt) -> list[int]:
     ]
 
 
-def taken_image(actor: Actor, pk: int) -> ContentImage | None:
-    """The image, if it is shown in an attempt that `actor` is in now: in the content or an option
-    of a question. `QuestionVersionImage` does not say when it is the solution's: the documents
-    do. Or if a test that uses it was released to them with its answers: then anywhere in it."""
+def taken_stored(actor: Actor, kind: str, pk: int) -> Stored | None:
+    """The image, figure or file, if it is shown in an attempt that `actor` is in now: in the
+    content or an option of a question. The tables of uses (`models.USED`) do not say when it is
+    the solution's: the documents do. Or if a test that uses it was released to them with its
+    answers: then anywhere in it."""
     if not actor.own_student_ids or not takes_tests(actor):
         return None
     running = own_attempts(actor).filter(status=Attempt.Status.RUNNING, deadline__gt=CLOCK)
     items = OnlineTestItem.objects.filter(test__in=running.values("test"))
-    versions = QuestionVersion.objects.filter(
-        pk__in=items.values("question_version"), questionversionimage__image=pk
+    using = QuestionVersion.objects.filter(
+        pk__in=USED[kind].objects.filter(**{kind: pk}).values("version")
     )
+    versions = using.filter(pk__in=items.values("question_version"))
     for content, options in versions.values_list("content", "options"):
-        if any(pk in image_ids(shown) for shown in (content, *(o["content"] for o in options))):
-            return ContentImage.objects.get(pk=pk)
-    using = QuestionVersion.objects.filter(questionversionimage__image=pk)
+        if any(pk in uses(shown)[kind] for shown in (content, *(o["content"] for o in options))):
+            return STORED[kind].objects.get(pk=pk)
     tests = OnlineTestItem.objects.filter(question_version__in=using).values("test")
     if any(released_attempts(own_attempts(actor).filter(test__in=tests)).values()):
-        return ContentImage.objects.get(pk=pk)
+        return STORED[kind].objects.get(pk=pk)
     return None

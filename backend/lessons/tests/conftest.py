@@ -13,6 +13,7 @@ from online_tests.tests.conftest import (  # noqa: F401
     assign,
     client_of,
     see,
+    stored,
     text_document,
     upload,
     world,

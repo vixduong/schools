@@ -319,6 +319,28 @@ def test_images_are_read_with_the_answers_only(
     assert readable() == [False] * 3
 
 
+def test_what_a_block_uses_is_read_with_the_answers_only(
+    world, scope, blocks_in_a_test, see, release
+):
+    test, ids = blocks_in_a_test("true_false")
+    with scope():
+        sit(test, world["7A"], pupil_of(world), {"true_false": {STATEMENTS[0]: True}})
+    over(test)
+
+    def readable():
+        return {
+            see("student", pk, what=what).status_code == 200
+            for stored in ids.values()
+            for what, pk in stored.items()
+        }
+
+    assert readable() == {False}
+    release(test)
+    assert readable() == {False}
+    release(test, show_answers=True)
+    assert readable() == {True}
+
+
 # --- who ------------------------------------------------------------------------------------------
 
 

@@ -10,7 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from accounts.models import Membership, RoleAssignment
-from content.tests.pictures import picture
+from content.tests.pictures import FIGURE, PDB, block_nodes, picture
 from grades.models import Gradebook, GradebookColumn
 from grades.tests.conftest import (  # noqa: F401
     behind,
@@ -87,6 +87,12 @@ def text_document(*lines):
 def image_document(*ids, line="Quan sát hình"):
     images = [{"type": "image", "attrs": {"id": pk, "alt": "Bình tam giác"}} for pk in ids]
     return {"v": 1, "type": "doc", "content": [*text_document(line)["content"], *images]}
+
+
+def block_document(ids):
+    """Each subject block, over what `stored` gave."""
+    nodes = block_nodes(ids["images"], ids["figures"], ids["files"])
+    return {"v": 1, "type": "doc", "content": [*text_document("Quan sát")["content"], *nodes]}
 
 
 @pytest.fixture(autouse=True)
@@ -187,12 +193,13 @@ def call(client_of):
 
 @pytest.fixture
 def upload(client_of):
-    """`upload("chem")`: POST a picture (the response)."""
+    """`upload("chem")`: POST a picture (the response); `what="figures"` or `"files"`."""
 
-    def send(who, data=None, host=A, name="hinh.png", **extra):
-        file = SimpleUploadedFile(name, picture() if data is None else data)
+    def send(who, data=None, host=A, name="hinh.png", what="images", **extra):
+        samples = {"images": picture(), "figures": FIGURE, "files": PDB}
+        file = SimpleUploadedFile(name, samples[what] if data is None else data)
         return client_of(who, host).post(
-            "/api/content/images/", {"file": file}, HTTP_HOST=host, **extra
+            f"/api/content/{what}/", {"file": file}, HTTP_HOST=host, **extra
         )
 
     return send
@@ -200,12 +207,24 @@ def upload(client_of):
 
 @pytest.fixture
 def see(client_of):
-    """`see("chem2", 1)`: GET the image."""
+    """`see("chem2", 1)`: GET the image; `what="figures"` or `"files"`."""
 
-    def get(who, pk, host=A):
-        return client_of(who, host).get(f"/api/content/images/{pk}/", HTTP_HOST=host)
+    def get(who, pk, host=A, what="images"):
+        return client_of(who, host).get(f"/api/content/{what}/{pk}/", HTTP_HOST=host)
 
     return get
+
+
+@pytest.fixture
+def stored(upload):
+    """`stored("chem")`: one of each kind uploaded: {"images": 1, "figures": 1, "files": 1}."""
+
+    def make(who="chem"):
+        return {
+            what: upload(who, what=what).json()["id"] for what in ("images", "figures", "files")
+        }
+
+    return make
 
 
 @pytest.fixture
@@ -218,6 +237,29 @@ def made(call, body):
         return response.json()
 
     return save
+
+
+@pytest.fixture
+def blocks_in_a_test(world, scope, stored, made, body, open_test):
+    """An open test, its second question with subject blocks in its content, in an option and in its
+    solution: (test, {place: what `stored` gave}). Beside it one of `kind`."""
+
+    def make(kind="written"):
+        ids = {place: stored() for place in ("content", "option", "solution")}
+        choices = body()["options"]
+        choices[2]["content"] = block_document(ids["option"])
+        question = made(
+            content=block_document(ids["content"]),
+            options=choices,
+            solution=block_document(ids["solution"]),
+        )
+        with scope():
+            test = open_test(kinds=(kind,), status="draft")
+            add_item(test, QuestionVersion.objects.get(question=question["id"]), 2)
+            step(test, "published", world["chem"])
+        return test, ids
+
+    return make
 
 
 @pytest.fixture

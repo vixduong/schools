@@ -141,6 +141,171 @@
                 }
             }
         },
+        "/api/content/figures/": {
+            "post": {
+                "operationId": "content_figures_create",
+                "description": "Upload the SVG snapshot of a board: what is stored is written anew from an allow-list.\nWhoever writes questions and lessons may.",
+                "tags": [
+                    "content"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Upload"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Figure"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FigureRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/content/figures/{id}/": {
+            "get": {
+                "operationId": "content_figures_retrieve",
+                "description": "The SVG snapshot of a board, for an `<img>` only; to whom an image is given.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "image/svg+xml": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/content/files/": {
+            "post": {
+                "operationId": "content_files_create",
+                "description": "Upload a molecule, a PDB or SDF file. Whoever writes questions and lessons may.",
+                "tags": [
+                    "content"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Upload"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Molecule"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MoleculeRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/content/files/{id}/": {
+            "get": {
+                "operationId": "content_files_retrieve",
+                "description": "The text of a molecule, a PDB or SDF file; to whom an image is given.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/content/images/": {
             "post": {
                 "operationId": "content_images_create",
@@ -18103,6 +18268,33 @@
                     "expected"
                 ]
             },
+            "Figure": {
+                "type": "object",
+                "description": "An uploaded SVG, reduced: `id` is the `snapshot` of a `board` node.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            },
+            "FigureRefused": {
+                "type": "object",
+                "description": "The 400 of an upload: `required`, `too_large` (500 kB, as sent or as reduced),\n`too_complex` (32 levels, 5,000 elements, 50 in a clip), `empty` (nothing listed is drawn) or\n`unsupported_type` (not a whole SVG in UTF-8, or one with a document type).",
+                "properties": {
+                    "file": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "file"
+                ]
+            },
             "FirstSemester": {
                 "type": "object",
                 "description": "The semester 1 rating (`id` and `level` null without one). `can_carry`: this member may\nenter the previous School's, the student having arrived after that term.",
@@ -18143,6 +18335,14 @@
                 ],
                 "type": "string",
                 "description": "* `primary` - primary\n* `secondary` - secondary"
+            },
+            "FormatEnum": {
+                "enum": [
+                    "pdb",
+                    "sdf"
+                ],
+                "type": "string",
+                "description": "* `pdb` - pdb\n* `sdf` - sdf"
             },
             "FrozenAverage": {
                 "type": "object",
@@ -19976,7 +20176,7 @@
             },
             "LessonRefused": {
                 "type": "object",
-                "description": "The 400 of a save: a field's own error; `content` as a question's (`unknown_node` and so on),\n`bad_link` or `image_not_found`; `expected` `changed_meanwhile`; or `constraint`.",
+                "description": "The 400 of a save: a field's own error; `content` as a question's (`unknown_node`,\n`image_not_found` and so on) or `bad_link`; `expected` `changed_meanwhile`; or `constraint`.",
                 "properties": {
                     "title": {
                         "type": "array",
@@ -20761,6 +20961,37 @@
                 "required": [
                     "index",
                     "kind"
+                ]
+            },
+            "Molecule": {
+                "type": "object",
+                "description": "An uploaded molecule: `file` and `format` of a `molecule3d` node.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "format": {
+                        "$ref": "#/components/schemas/FormatEnum"
+                    }
+                },
+                "required": [
+                    "format",
+                    "id"
+                ]
+            },
+            "MoleculeRefused": {
+                "type": "object",
+                "description": "The 400 of an upload: `required`, `too_large` (1 MB) or `unsupported_type` (not a PDB or\nSDF file in ASCII).",
+                "properties": {
+                    "file": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "file"
                 ]
             },
             "MoodEnum": {
@@ -24351,7 +24582,7 @@
             },
             "QuestionRefused": {
                 "type": "object",
-                "description": "The 400 of a save: a field's own error; for a document its reason (`unknown_node`,\n`misplaced_node`, `unknown_attribute`, `unknown_mark`, `malformed`, `too_deep`,\n`too_many_nodes`, `too_many_images`, `too_large`, `latex_too_long`, `latex_command`,\n`bad_character`, `required`) or `image_not_found`; `options` also `wrong_count` or `duplicate`,\nor each wrong option's errors by its position; `answer` `does_not_fit`; `expected`\n`changed_meanwhile`; or `constraint`.",
+                "description": "The 400 of a save: a field's own error; for a document its reason (`unknown_node`,\n`misplaced_node`, `unknown_attribute`, `unknown_mark`, `malformed`, `too_deep`,\n`too_many_nodes`, `too_many_images`, `too_large`, `latex_too_long`, `latex_command`,\n`bad_character`, `required`; of a subject block also `bad_text`, `bad_expression`,\n`too_many_elements`) or `image_not_found`, `figure_not_found`, `file_not_found`; `options` also\n`wrong_count` or `duplicate`, or each wrong option's errors by its position; `answer`\n`does_not_fit`; `expected` `changed_meanwhile`; or `constraint`.",
                 "properties": {
                     "content": {
                         "type": "array",
@@ -28320,6 +28551,19 @@
                     "reason",
                     "school_class",
                     "term"
+                ]
+            },
+            "Upload": {
+                "type": "object",
+                "description": "`POST figures/` and `files/` (multipart). The type is judged by what the file holds, the size\nby the request's length before it is read.",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "uri"
+                    }
+                },
+                "required": [
+                    "file"
                 ]
             },
             "WithdrawTest": {

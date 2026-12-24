@@ -3,13 +3,14 @@
 from django.db.models import OuterRef, Q, QuerySet, Subquery
 from rest_framework.exceptions import ValidationError
 
-from content.models import ContentImage
-from content.schema import image_ids, plain_text
-from online_tests.bank import folded, readable_images
+from content.models import STORED, Stored
+from content.schema import plain_text
+from content.uses import missing_use, write_uses
+from online_tests.bank import folded, readable_stored
 from permissions.actor import Actor
 from permissions.engine import visible_subjects
 
-from .models import Lesson, LessonPublication, LessonShare, LessonVersion, LessonVersionImage
+from .models import USED, Lesson, LessonPublication, LessonShare, LessonVersion
 
 
 def readable_lessons(actor: Actor) -> QuerySet[Lesson]:
@@ -54,25 +55,26 @@ def library_shares(actor: Actor) -> QuerySet[LessonShare]:
     )
 
 
-def lesson_images(actor: Actor) -> QuerySet[ContentImage]:
-    """The images of any version of a lesson staff may read, of a version shared with them, and of
-    the version a student is shown."""
+def lesson_stored(actor: Actor, kind: str) -> QuerySet[Stored]:
+    """What any version of a lesson staff may read uses, of a kind of `STORED`, what a version
+    shared with them does, and what the version a student is shown does."""
     versions = LessonVersion.objects.filter(
         Q(lesson__in=readable_lessons(actor))
         | Q(pk__in=library_shares(actor).values("version"))
         | Q(pk__in=shown_publications(actor).values("version"))
     )
-    used = LessonVersionImage.objects.filter(version__in=versions)
-    return ContentImage.objects.filter(pk__in=used.values("image"))
+    used = USED[kind].objects.filter(version__in=versions)
+    return STORED[kind].objects.filter(pk__in=used.values(kind))
 
 
 def write_version(actor: Actor, lesson: Lesson, number: int, data: dict) -> LessonVersion:
     """Save `data` (`LessonInputSerializer`) as this version of the lesson."""
-    named = image_ids(data["content"])
-    images = readable_images(actor) | lesson_images(actor)
-    # The same words for an image the author may not read and for one that does not exist.
-    if named - set(images.filter(pk__in=named).values_list("pk", flat=True)):
-        raise ValidationError({"content": ["image_not_found"]})
+    code = missing_use(
+        [data["content"]],
+        lambda kind: readable_stored(actor, kind) | lesson_stored(actor, kind),
+    )
+    if code:
+        raise ValidationError({"content": [code]})
     version = LessonVersion.objects.create(
         school_id=lesson.school_id,
         lesson=lesson,
@@ -83,8 +85,5 @@ def write_version(actor: Actor, lesson: Lesson, number: int, data: dict) -> Less
         search_text=folded(f"{data['title']} {plain_text(data['content'])}"),
         made_by=actor.membership,
     )
-    LessonVersionImage.objects.bulk_create(
-        LessonVersionImage(school_id=lesson.school_id, version=version, image_id=pk)
-        for pk in sorted(named)
-    )
+    write_uses(USED, version, [data["content"]])
     return version

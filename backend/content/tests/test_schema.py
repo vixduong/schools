@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from content.schema import InvalidDocument, image_ids, plain_text, validate
+from content.schema import InvalidDocument, plain_text, uses, validate
 
 
 def text(value="abc", *marks):
@@ -547,5 +547,5 @@ def test_plain_text_is_the_words_and_the_latex_in_order():
 
 
 def test_image_ids_are_found_at_any_depth():
-    assert image_ids(EVERYTHING) == {7, 8}
-    assert image_ids(doc()) == set()
+    assert uses(EVERYTHING)["image"] == {7, 8}
+    assert uses(doc())["image"] == set()

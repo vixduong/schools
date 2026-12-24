@@ -103,6 +103,54 @@ class LessonVersionImage(TenantModel):
         return f"{self.version_id}: image {self.image_id}"
 
 
+class LessonVersionFigure(TenantModel):
+    """A `ContentFigure` that a version's subject blocks use, as `LessonVersionImage`."""
+
+    version = models.ForeignKey(LessonVersion, on_delete=models.PROTECT, db_constraint=False)
+    figure = models.ForeignKey(
+        "content.ContentFigure", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school", "id"], name="lessonversionfigure_school_id_key"
+            ),
+            models.UniqueConstraint(
+                fields=["school", "version", "figure"], name="lessonversionfigure_key"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.version_id}: figure {self.figure_id}"
+
+
+class LessonVersionFile(TenantModel):
+    """A `ContentFile` that a version's subject blocks use, as `LessonVersionImage`."""
+
+    version = models.ForeignKey(LessonVersion, on_delete=models.PROTECT, db_constraint=False)
+    file = models.ForeignKey(
+        "content.ContentFile", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school", "id"], name="lessonversionfile_school_id_key"
+            ),
+            models.UniqueConstraint(
+                fields=["school", "version", "file"], name="lessonversionfile_key"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.version_id}: file {self.file_id}"
+
+
+# The tables of what a version uses, by `content.schema.uses`'s name for it.
+USED = {"image": LessonVersionImage, "figure": LessonVersionFigure, "file": LessonVersionFile}
+
+
 class LessonPublication(TenantModel):
     """One version given to one class from a day on (GLOSSARY "Publication"). The newest per lesson
     and class counts, alone: withdrawn, or before its day, the class sees nothing of the lesson.
