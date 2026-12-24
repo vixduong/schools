@@ -264,6 +264,26 @@ MATRIX: dict[str, Row] = {
         homeroom_teacher=W(S.HOMEROOM_CLASS, "own class's Guardians"),
         subject_teacher=W(S.TEACHING_CLASSES, "own classes"),
     ),
+    # The lead of an activity reads its participants too (docs/roles.md): a person, not a role.
+    "activity_manage": row(
+        "Make and run activities",
+        principal_board=W(S.SCHOOL),
+        homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
+    ),
+    "activity_participants": row(
+        "See an activity's participants",
+        principal_board=R(S.SCHOOL, "all"),
+        homeroom_teacher=R(S.HOMEROOM_CLASS, "own class"),
+    ),
+    "activity_register": row(
+        "Register for an activity",
+        student=W(S.SELF, "self"),
+        guardian=W(S.LINKED, "linked"),
+    ),
+    "activity_consent": row(
+        "Agree to a registration",
+        guardian=W(S.LINKED, "linked"),
+    ),
     "report_card_sign_subject": row(
         "Sign the digital report card: own subject's results",
         subject_teacher=W(S.TEACHING_PAIR, "own subject × class"),
@@ -361,6 +381,10 @@ ACTIONS: dict[str, ActionDef] = {
     "tests.take": _write("tests_take"),
     "tests.grade": _write("tests_grade"),
     "notices.send": _write("notices_send"),
+    "activity.manage": _write("activity_manage"),
+    "activity.view_participants": _read("activity_participants"),
+    "activity.register": _write("activity_register"),
+    "activity.consent": _write("activity_consent"),
     "report_card.sign_subject": _write("report_card_sign_subject"),
     "report_card.sign_class": _write("report_card_sign_class"),
     "report_card.sign_principal": _write("report_card_sign_principal"),

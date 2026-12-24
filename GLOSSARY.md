@@ -193,3 +193,17 @@ _Avoid_: Revision, edit, draft
 **Subject group's bank**:
 The Questions the teachers of a subject group share, read also by its group leader and the principal board. A subject in no group has a bank of its own teachers only. There is none at Primary.
 _Avoid_: Library, question pool, ngân hàng câu hỏi (in English text)
+
+### Activities
+
+**Activity**:
+An extracurricular event or club of the whole School (or some of its Grades) or of one class, with one or more sessions. Made as a draft, opened for registration, then closed or cancelled. Its lead, a staff member, is in charge on the day and edits nothing.
+_Avoid_: Event, club (alone), Lesson, hoạt động (in English text)
+
+**Registration**:
+One student's request to take part in an Activity, and what became of it: awaiting consent, waiting in the queue, accepted, withdrawn or removed. There is one per student and Activity; asking again after a withdrawal goes to the back of the queue.
+_Avoid_: Enrollment (that is a class), sign-up, booking
+
+**Consent**:
+A Guardian's agreement to one Registration, kept with the text agreed to; the latest one counts, and it can be taken back. Never given by staff or by the student.
+_Avoid_: Approval, permission (that is the matrix), signature

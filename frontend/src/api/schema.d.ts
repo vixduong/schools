@@ -291,6 +291,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portal/children/{id}/activities/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The activities the child may join now, and those they asked for, whatever became of it. */
+        get: operations["portal_children_activities_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/activities/{activity}/consent/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A Guardian agrees, or takes it back: before the first session that ends the registration. */
+        post: operations["portal_children_activities_consent_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/activities/{activity}/register/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ask for a place, again after a withdrawal. It is the database that gives one. */
+        post: operations["portal_children_activities_register_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/activities/{activity}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A write to the child's registration, under the activity's lock; answers with the activity. */
+        post: operations["portal_children_activities_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/children/{id}/report-cards/": {
         parameters: {
             query?: never;
@@ -386,6 +454,141 @@ export interface paths {
         get: operations["portal_children_today_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/activities/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET: the activities the member runs, is in charge of or has students in, the latest first.
+         *     POST: make a draft.
+         */
+        get: operations["setup_activities_list"];
+        put?: never;
+        /**
+         * @description GET: the activities the member runs, is in charge of or has students in, the latest first.
+         *     POST: make a draft.
+         */
+        post: operations["setup_activities_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/activities/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["setup_activities_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["setup_activities_partial_update"];
+        trace?: never;
+    };
+    "/api/setup/activities/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Final, from any status. */
+        post: operations["setup_activities_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/activities/{id}/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Open a draft, or close an open activity: no one registers any more. */
+        post: operations["setup_activities_close_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/activities/{id}/open/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Open a draft, or close an open activity: no one registers any more. */
+        post: operations["setup_activities_open_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/activities/{id}/registrations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Who asked to take part, in the order they asked: everyone, or a homeroom teacher's own
+         *     students of an activity they do not run.
+         */
+        get: operations["setup_activities_registrations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/activities/{id}/registrations/{registration}/remove/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Whoever runs the activity takes a student off it, for good; the answer is the list after
+         *     it, as the queue moved.
+         */
+        get: operations["setup_activities_registrations_remove_list"];
+        put?: never;
+        /**
+         * @description Whoever runs the activity takes a student off it, for good; the answer is the list after
+         *     it, as the queue moved.
+         */
+        post: operations["setup_activities_registrations_remove_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2888,6 +3091,58 @@ export interface components {
             display_name?: string;
         };
         /**
+         * @description An activity as the staff who run it see it. The counts are of the students who are still in
+         *     its class or Grades. `lead` left out of a new one is who makes it. `revision` stands for all
+         *     that an edit may change.
+         */
+        Activity: {
+            readonly id: number;
+            school_year: number;
+            school_class?: number | null;
+            readonly class_name: string;
+            title: string;
+            description?: string;
+            place?: string;
+            capacity?: number | null;
+            grades?: number[];
+            needs_consent?: boolean;
+            consent_text?: string;
+            /** Format: date */
+            registers_until: string;
+            lead?: number;
+            readonly lead_name: string;
+            readonly status: components["schemas"]["ActivityStatusEnum"];
+            readonly cancel_reason: string;
+            sessions?: components["schemas"]["Session"][];
+            readonly accepted: number;
+            readonly waiting: number;
+            readonly awaiting_consent: number;
+            readonly can_manage: boolean;
+            readonly revision: string;
+        };
+        /**
+         * @description The 400 of the staff API, beside a field's own error: `expected` (`changed_meanwhile`),
+         *     `status` (`wrong_state`), `sessions` (`unknown`), or `constraint`, the database's rule.
+         */
+        ActivityRefused: {
+            expected?: string[];
+            status?: string[];
+            sessions?: string[];
+            reason?: string[];
+            constraint?: string[];
+        };
+        /**
+         * @description * `draft` - Draft
+         *     * `open` - Open
+         *     * `closed` - Closed
+         *     * `cancelled` - Cancelled
+         * @enum {string}
+         */
+        ActivityStatusEnum: "draft" | "open" | "closed" | "cancelled";
+        Agreement: {
+            text_sha256: string;
+        };
+        /**
          * @description The key, by `kind`: `option` (single_choice), `statements` (true_false: true or false by
          *     option id), `accepted` and `match_case` (short_answer), nothing (written). Staff only.
          */
@@ -3269,6 +3524,27 @@ export interface components {
             class_name: string | null;
             left: boolean;
         };
+        /**
+         * @description An activity as a family sees it: no name of another person. `consent_text_sha256` is sent
+         *     back with an agreement: what was shown is what is agreed to.
+         */
+        ChildActivity: {
+            id: number;
+            title: string;
+            description: string;
+            place: string;
+            class_name?: string | null;
+            status: components["schemas"]["ActivityStatusEnum"];
+            capacity: number | null;
+            readonly places_left: number | null;
+            /** Format: date */
+            registers_until: string;
+            needs_consent: boolean;
+            consent_text: string;
+            readonly consent_text_sha256: string;
+            sessions: components["schemas"]["Session"][];
+            registration: components["schemas"]["ChildRegistration"] | null;
+        };
         /** @description A final average: `value` for a scored subject, `result` for a comment-only one. */
         ChildAverage: {
             subject_name: string;
@@ -3301,6 +3577,13 @@ export interface components {
             teacher_name: string | null;
             room_name: string | null;
             status: (components["schemas"]["AttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
+        /** @description `queue_place` counts from 1 and is null when not waiting. */
+        ChildRegistration: {
+            status: components["schemas"]["RegistrationStatusEnum"];
+            queue_place: number | null;
+            readonly consent: components["schemas"]["ConsentEnum"];
+            readonly left: boolean;
         };
         /** @description An issued card; `has_file`: its PDF is built. */
         ChildReportCard: {
@@ -3566,6 +3849,19 @@ export interface components {
          * @enum {string}
          */
         ConductYearStateEnum: "final" | "missing" | "unavailable";
+        /**
+         * @description * `not_needed` - not_needed
+         *     * `missing` - missing
+         *     * `given` - given
+         *     * `withdrawn` - withdrawn
+         * @enum {string}
+         */
+        ConsentEnum: "not_needed" | "missing" | "given" | "withdrawn";
+        /** @description `text_sha256` is needed to agree, not to take an agreement back. */
+        ConsentInput: {
+            given: boolean;
+            text_sha256?: string;
+        };
         /** @description Where a question goes: `POST questions/{id}/copy/`. */
         Copy: {
             subject: number;
@@ -4314,6 +4610,36 @@ export interface components {
             ends_at?: string;
         };
         /**
+         * @description `PATCH`: what is left out stays. `expected` is the `revision` the editor was opened with.
+         *     `sessions` is the whole list: one that is left out goes, from a draft only.
+         */
+        PatchedEditActivity: {
+            readonly id?: number;
+            school_year?: number;
+            school_class?: number | null;
+            readonly class_name?: string;
+            title?: string;
+            description?: string;
+            place?: string;
+            capacity?: number | null;
+            grades?: number[];
+            needs_consent?: boolean;
+            consent_text?: string;
+            /** Format: date */
+            registers_until?: string;
+            lead?: number;
+            readonly lead_name?: string;
+            readonly status?: components["schemas"]["ActivityStatusEnum"];
+            readonly cancel_reason?: string;
+            sessions?: components["schemas"]["Session"][];
+            readonly accepted?: number;
+            readonly waiting?: number;
+            readonly awaiting_consent?: number;
+            readonly can_manage?: boolean;
+            readonly revision?: string;
+            expected?: string;
+        };
+        /**
          * @description A student's period in a class. Student, year, start and `reason_started` never change;
          *     `valid_to` (with `reason_ended`) only ends the period, never clears it, and the only reason
          *     accepted here is `year_end`: a class change goes through `enrollments/{id}/move/` and a
@@ -4842,6 +5168,9 @@ export interface components {
             levels: components["schemas"]["RatingLevel"][];
             is_active?: boolean;
         };
+        Reason: {
+            reason: string;
+        };
         /**
          * @description * `transfer_out` - Transfer Out
          *     * `class_change` - Class Change
@@ -4878,6 +5207,44 @@ export interface components {
             /** Format: date-time */
             read_at: string | null;
         };
+        /** @description `consent`: a Guardian agrees in the same request. */
+        Register: {
+            consent?: components["schemas"]["Agreement"];
+        };
+        /**
+         * @description The 400 of the family's side: `status` (`wrong_state`), `text_sha256` (`changed_meanwhile`:
+         *     not the text the activity has), or `constraint` (`registration_deadline`,
+         *     `registration_activity_open`, ...).
+         */
+        RegisterRefused: {
+            status?: string[];
+            text_sha256?: string[];
+            constraint?: string[];
+        };
+        /**
+         * @description A row of the participants. `class_name` is null and `left` true for a student who is no
+         *     longer in the activity's class or Grades.
+         */
+        Registration: {
+            id: number;
+            student: number;
+            student_name: string;
+            class_name: string | null;
+            readonly left: boolean;
+            status: components["schemas"]["RegistrationStatusEnum"];
+            readonly consent: components["schemas"]["ConsentEnum"];
+            /** Format: date-time */
+            asked_at: string;
+        };
+        /**
+         * @description * `awaiting_consent` - Awaiting Consent
+         *     * `waiting` - Waiting
+         *     * `accepted` - Accepted
+         *     * `withdrawn` - Withdrawn
+         *     * `removed` - Removed
+         * @enum {string}
+         */
+        RegistrationStatusEnum: "awaiting_consent" | "waiting" | "accepted" | "withdrawn" | "removed";
         /**
          * @description * `mother` - Mother
          *     * `father` - Father
@@ -5290,6 +5657,15 @@ export interface components {
             subject_group_name?: string | null;
             recipient_count: number;
             read_count: number;
+        };
+        Session: {
+            id?: number;
+            /** Format: date */
+            on: string;
+            /** Format: time */
+            starts_at: string;
+            /** Format: time */
+            ends_at: string;
         };
         /**
          * @description * `morning` - Morning
@@ -6226,6 +6602,129 @@ export interface operations {
             };
         };
     };
+    portal_children_activities_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildActivity"][];
+                };
+            };
+        };
+    };
+    portal_children_activities_consent_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["ConsentInput"];
+                "multipart/form-data": components["schemas"]["ConsentInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildActivity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterRefused"];
+                };
+            };
+        };
+    };
+    portal_children_activities_register_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Register"];
+                "application/x-www-form-urlencoded": components["schemas"]["Register"];
+                "multipart/form-data": components["schemas"]["Register"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildActivity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterRefused"];
+                };
+            };
+        };
+    };
+    portal_children_activities_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildActivity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterRefused"];
+                };
+            };
+        };
+    };
     portal_children_report_cards_list: {
         parameters: {
             query?: never;
@@ -6337,6 +6836,286 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChildDay"];
+                };
+            };
+        };
+    };
+    setup_activities_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"][];
+                };
+            };
+        };
+    };
+    setup_activities_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Activity"];
+                "application/x-www-form-urlencoded": components["schemas"]["Activity"];
+                "multipart/form-data": components["schemas"]["Activity"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRefused"];
+                };
+            };
+        };
+    };
+    setup_activities_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+        };
+    };
+    setup_activities_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedEditActivity"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedEditActivity"];
+                "multipart/form-data": components["schemas"]["PatchedEditActivity"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRefused"];
+                };
+            };
+        };
+    };
+    setup_activities_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+                "application/x-www-form-urlencoded": components["schemas"]["Reason"];
+                "multipart/form-data": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRefused"];
+                };
+            };
+        };
+    };
+    setup_activities_close_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRefused"];
+                };
+            };
+        };
+    };
+    setup_activities_open_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRefused"];
+                };
+            };
+        };
+    };
+    setup_activities_registrations_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registration"][];
+                };
+            };
+        };
+    };
+    setup_activities_registrations_remove_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                registration: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registration"][];
+                };
+            };
+        };
+    };
+    setup_activities_registrations_remove_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                registration: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+                "application/x-www-form-urlencoded": components["schemas"]["Reason"];
+                "multipart/form-data": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registration"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityRefused"];
                 };
             };
         };

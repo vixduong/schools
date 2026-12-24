@@ -678,6 +678,246 @@
                 }
             }
         },
+        "/api/portal/children/{id}/activities/": {
+            "get": {
+                "operationId": "portal_children_activities_list",
+                "description": "The activities the child may join now, and those they asked for, whatever became of it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildActivity"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/activities/{activity}/consent/": {
+            "post": {
+                "operationId": "portal_children_activities_consent_create",
+                "description": "A Guardian agrees, or takes it back: before the first session that ends the registration.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "activity",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConsentInput"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConsentInput"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConsentInput"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildActivity"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RegisterRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/activities/{activity}/register/": {
+            "post": {
+                "operationId": "portal_children_activities_register_create",
+                "description": "Ask for a place, again after a withdrawal. It is the database that gives one.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "activity",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Register"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Register"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Register"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildActivity"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RegisterRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/activities/{activity}/withdraw/": {
+            "post": {
+                "operationId": "portal_children_activities_withdraw_create",
+                "description": "A write to the child's registration, under the activity's lock; answers with the activity.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "activity",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildActivity"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RegisterRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/portal/children/{id}/report-cards/": {
             "get": {
                 "operationId": "portal_children_report_cards_list",
@@ -886,6 +1126,505 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ChildDay"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/activities/": {
+            "get": {
+                "operationId": "setup_activities_list",
+                "description": "GET: the activities the member runs, is in charge of or has students in, the latest first.\nPOST: make a draft.",
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Activity"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "setup_activities_create",
+                "description": "GET: the activities the member runs, is in charge of or has students in, the latest first.\nPOST: make a draft.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Activity"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Activity"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Activity"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Activity"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ActivityRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/activities/{id}/": {
+            "get": {
+                "operationId": "setup_activities_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Activity"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "setup_activities_partial_update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedEditActivity"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedEditActivity"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedEditActivity"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Activity"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ActivityRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/activities/{id}/cancel/": {
+            "post": {
+                "operationId": "setup_activities_cancel_create",
+                "description": "Final, from any status.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Reason"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Reason"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Reason"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Activity"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ActivityRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/activities/{id}/close/": {
+            "post": {
+                "operationId": "setup_activities_close_create",
+                "description": "Open a draft, or close an open activity: no one registers any more.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Activity"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ActivityRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/activities/{id}/open/": {
+            "post": {
+                "operationId": "setup_activities_open_create",
+                "description": "Open a draft, or close an open activity: no one registers any more.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Activity"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ActivityRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/activities/{id}/registrations/": {
+            "get": {
+                "operationId": "setup_activities_registrations_list",
+                "description": "Who asked to take part, in the order they asked: everyone, or a homeroom teacher's own\nstudents of an activity they do not run.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Registration"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/activities/{id}/registrations/{registration}/remove/": {
+            "get": {
+                "operationId": "setup_activities_registrations_remove_list",
+                "description": "Whoever runs the activity takes a student off it, for good; the answer is the list after\nit, as the queue moved.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "registration",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Registration"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "setup_activities_registrations_remove_create",
+                "description": "Whoever runs the activity takes a student off it, for good; the answer is the list after\nit, as the queue moved.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "registration",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Reason"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Reason"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Reason"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Registration"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ActivityRefused"
                                 }
                             }
                         },
@@ -8329,6 +9068,181 @@
                     "password"
                 ]
             },
+            "Activity": {
+                "type": "object",
+                "description": "An activity as the staff who run it see it. The counts are of the students who are still in\nits class or Grades. `lead` left out of a new one is who makes it. `revision` stands for all\nthat an edit may change.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "school_year": {
+                        "type": "integer"
+                    },
+                    "school_class": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "class_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 5000
+                    },
+                    "place": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "capacity": {
+                        "type": "integer",
+                        "maximum": 5000,
+                        "minimum": 1,
+                        "nullable": true
+                    },
+                    "grades": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "maximum": 12,
+                            "minimum": 1
+                        }
+                    },
+                    "needs_consent": {
+                        "type": "boolean"
+                    },
+                    "consent_text": {
+                        "type": "string",
+                        "maxLength": 5000
+                    },
+                    "registers_until": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "lead": {
+                        "type": "integer"
+                    },
+                    "lead_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ActivityStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "cancel_reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "sessions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Session"
+                        }
+                    },
+                    "accepted": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "waiting": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "awaiting_consent": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "can_manage": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "revision": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "accepted",
+                    "awaiting_consent",
+                    "can_manage",
+                    "cancel_reason",
+                    "class_name",
+                    "id",
+                    "lead_name",
+                    "registers_until",
+                    "revision",
+                    "school_year",
+                    "status",
+                    "title",
+                    "waiting"
+                ]
+            },
+            "ActivityRefused": {
+                "type": "object",
+                "description": "The 400 of the staff API, beside a field's own error: `expected` (`changed_meanwhile`),\n`status` (`wrong_state`), `sessions` (`unknown`), or `constraint`, the database's rule.",
+                "properties": {
+                    "expected": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "sessions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "reason": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ActivityStatusEnum": {
+                "enum": [
+                    "draft",
+                    "open",
+                    "closed",
+                    "cancelled"
+                ],
+                "type": "string",
+                "description": "* `draft` - Draft\n* `open` - Open\n* `closed` - Closed\n* `cancelled` - Cancelled"
+            },
+            "Agreement": {
+                "type": "object",
+                "properties": {
+                    "text_sha256": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "text_sha256"
+                ]
+            },
             "Answer": {
                 "type": "object",
                 "description": "The key, by `kind`: `option` (single_choice), `statements` (true_false: true or false by\noption id), `accepted` and `match_case` (short_answer), nothing (written). Staff only.",
@@ -9477,6 +10391,83 @@
                     "name"
                 ]
             },
+            "ChildActivity": {
+                "type": "object",
+                "description": "An activity as a family sees it: no name of another person. `consent_text_sha256` is sent\nback with an agreement: what was shown is what is agreed to.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "place": {
+                        "type": "string"
+                    },
+                    "class_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/ActivityStatusEnum"
+                    },
+                    "capacity": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "places_left": {
+                        "type": "integer",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "registers_until": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "needs_consent": {
+                        "type": "boolean"
+                    },
+                    "consent_text": {
+                        "type": "string"
+                    },
+                    "consent_text_sha256": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "sessions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Session"
+                        }
+                    },
+                    "registration": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChildRegistration"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "capacity",
+                    "consent_text",
+                    "consent_text_sha256",
+                    "description",
+                    "id",
+                    "needs_consent",
+                    "place",
+                    "places_left",
+                    "registers_until",
+                    "registration",
+                    "sessions",
+                    "status",
+                    "title"
+                ]
+            },
             "ChildAverage": {
                 "type": "object",
                 "description": "A final average: `value` for a scored subject, `result` for a comment-only one.",
@@ -9602,6 +10593,37 @@
                     "status",
                     "subject_name",
                     "teacher_name"
+                ]
+            },
+            "ChildRegistration": {
+                "type": "object",
+                "description": "`queue_place` counts from 1 and is null when not waiting.",
+                "properties": {
+                    "status": {
+                        "$ref": "#/components/schemas/RegistrationStatusEnum"
+                    },
+                    "queue_place": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "consent": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ConsentEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "left": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "consent",
+                    "left",
+                    "queue_place",
+                    "status"
                 ]
             },
             "ChildReportCard": {
@@ -10417,6 +11439,31 @@
                 ],
                 "type": "string",
                 "description": "* `final` - final\n* `missing` - missing\n* `unavailable` - unavailable"
+            },
+            "ConsentEnum": {
+                "enum": [
+                    "not_needed",
+                    "missing",
+                    "given",
+                    "withdrawn"
+                ],
+                "type": "string",
+                "description": "* `not_needed` - not_needed\n* `missing` - missing\n* `given` - given\n* `withdrawn` - withdrawn"
+            },
+            "ConsentInput": {
+                "type": "object",
+                "description": "`text_sha256` is needed to agree, not to take an agreement back.",
+                "properties": {
+                    "given": {
+                        "type": "boolean"
+                    },
+                    "text_sha256": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "given"
+                ]
             },
             "Copy": {
                 "type": "object",
@@ -12610,6 +13657,113 @@
                     }
                 }
             },
+            "PatchedEditActivity": {
+                "type": "object",
+                "description": "`PATCH`: what is left out stays. `expected` is the `revision` the editor was opened with.\n`sessions` is the whole list: one that is left out goes, from a draft only.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "school_year": {
+                        "type": "integer"
+                    },
+                    "school_class": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "class_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 5000
+                    },
+                    "place": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "capacity": {
+                        "type": "integer",
+                        "maximum": 5000,
+                        "minimum": 1,
+                        "nullable": true
+                    },
+                    "grades": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "maximum": 12,
+                            "minimum": 1
+                        }
+                    },
+                    "needs_consent": {
+                        "type": "boolean"
+                    },
+                    "consent_text": {
+                        "type": "string",
+                        "maxLength": 5000
+                    },
+                    "registers_until": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "lead": {
+                        "type": "integer"
+                    },
+                    "lead_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ActivityStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "cancel_reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "sessions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Session"
+                        }
+                    },
+                    "accepted": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "waiting": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "awaiting_consent": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "can_manage": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "revision": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "expected": {
+                        "type": "string",
+                        "writeOnly": true
+                    }
+                }
+            },
             "PatchedEnrollment": {
                 "type": "object",
                 "description": "A student's period in a class. Student, year, start and `reason_started` never change;\n`valid_to` (with `reason_ended`) only ends the period, never clears it, and the only reason\naccepted here is `year_end`: a class change goes through `enrollments/{id}/move/` and a\nleave through `students/{id}/leave/`, so the history and the student's status stay\nconsistent. The class changes in place only for a period that is open and has not started\nyet; `reason_ended` changes only in the request that sets `valid_to`. Only a student who is\nstudying on the first day can start a period (a student who left and returns first gets a\n`studying` status event, then a `return` period).",
@@ -13913,6 +15067,18 @@
                     "period"
                 ]
             },
+            "Reason": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "reason"
+                ]
+            },
             "ReasonEndedEnum": {
                 "enum": [
                     "transfer_out",
@@ -13981,6 +15147,98 @@
                     "sent_at",
                     "title"
                 ]
+            },
+            "Register": {
+                "type": "object",
+                "description": "`consent`: a Guardian agrees in the same request.",
+                "properties": {
+                    "consent": {
+                        "$ref": "#/components/schemas/Agreement"
+                    }
+                }
+            },
+            "RegisterRefused": {
+                "type": "object",
+                "description": "The 400 of the family's side: `status` (`wrong_state`), `text_sha256` (`changed_meanwhile`:\nnot the text the activity has), or `constraint` (`registration_deadline`,\n`registration_activity_open`, ...).",
+                "properties": {
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "text_sha256": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "Registration": {
+                "type": "object",
+                "description": "A row of the participants. `class_name` is null and `left` true for a student who is no\nlonger in the activity's class or Grades.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "student": {
+                        "type": "integer"
+                    },
+                    "student_name": {
+                        "type": "string"
+                    },
+                    "class_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "left": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/RegistrationStatusEnum"
+                    },
+                    "consent": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ConsentEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "asked_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "asked_at",
+                    "class_name",
+                    "consent",
+                    "id",
+                    "left",
+                    "status",
+                    "student",
+                    "student_name"
+                ]
+            },
+            "RegistrationStatusEnum": {
+                "enum": [
+                    "awaiting_consent",
+                    "waiting",
+                    "accepted",
+                    "withdrawn",
+                    "removed"
+                ],
+                "type": "string",
+                "description": "* `awaiting_consent` - Awaiting Consent\n* `waiting` - Waiting\n* `accepted` - Accepted\n* `withdrawn` - Withdrawn\n* `removed` - Removed"
             },
             "RelationEnum": {
                 "enum": [
@@ -15184,6 +16442,31 @@
                     "sender_name",
                     "sent_at",
                     "title"
+                ]
+            },
+            "Session": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "starts_at": {
+                        "type": "string",
+                        "format": "time"
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "format": "time"
+                    }
+                },
+                "required": [
+                    "ends_at",
+                    "on",
+                    "starts_at"
                 ]
             },
             "SessionEnum": {

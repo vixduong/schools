@@ -19,6 +19,7 @@ leave_request.approve scores.enter carried_results.enter
 gradebook.review gradebook.reopen semester.lock semester.unlock scores.view conduct.rate traits.rate
 internal_ratings.view conduct.exception lessons.author lessons.view question.author question.view
 tests.author tests.publish_regular tests.approve_periodic tests.take tests.grade notices.send
+activity.manage activity.view_participants activity.register activity.consent
 report_card.sign_subject report_card.sign_class report_card.sign_principal
 report_card.manage report_card.view report_card.download report_card.build
 ministry_reports.export support_access.grant audit.read""".split()
@@ -107,6 +108,7 @@ DOC_SCOPES = {
     ("School admin", "👁"): S.SCHOOL,
     ("Student", "✔ own class, in its window"): S.ENROLLED_CLASS,
     ("Student", "👁 published to own class"): S.ENROLLED_CLASS,
+    ("Student", "✔ self"): S.SELF,
     ("Student", "👁 self"): S.SELF,
     ("Student", "👁 self, once released"): S.SELF,
     ("Subject teacher", "✔ own classes"): S.TEACHING_CLASSES,

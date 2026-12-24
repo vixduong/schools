@@ -10,7 +10,9 @@ urlpatterns = [
     path("api/setup/", include("grades.urls")),
     path("api/setup/", include("report_cards.urls")),
     path("api/setup/", include("notices.urls")),
+    path("api/setup/", include("activities.urls")),
     path("api/portal/", include("portal.urls")),
+    path("api/portal/", include("activities.portal_urls")),
     path("api/content/", include("content.urls")),
     path("api/online-tests/", include("online_tests.urls")),
 ]

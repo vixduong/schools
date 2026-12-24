@@ -49,6 +49,21 @@ Done when two registrations at once for the last place give one place and one on
 - `/activities` for staff: list by status, an editor, the participants with counts ("18/20 chỗ, 3 đang chờ, 2 chờ phụ huynh đồng ý"), remove, close, cancel.
 - Student and Guardian: block **Hoạt động** on their page: what is open, until when, places left; **Đăng ký**; for a Guardian the consent text and **Đồng ý**; **Rút đăng ký**; each status in words.
 
+## Deviations (Part A)
+
+- **More moves**: `awaiting_consent` → `withdrawn` and `removed` are allowed too (a family changes its mind before agreeing). `removed` is final. `closed` does not open again; a draft may be cancelled.
+- **Open and the last day** hold for asking and for agreeing, not for a withdrawal, a removal or a place from the queue: the queue still moves in a closed activity and after the last day, never in a cancelled one.
+- **Asking again needs a new consent**: only one given since the student last asked counts.
+- **A student who left**: `activity_fill` moves an accepted one to `withdrawn` and passes over a waiting one. The answers say `left`, and the counts leave them out at once. A continuing student between two school years has not left.
+- **Consent taken back after the first session** keeps only a participant; one who still waits is withdrawn.
+- **One path to a place**: only `activity_fill` accepts, called by triggers. An agreement goes through `waiting`, so it makes two steps; the `by` of a step is the member whose act it followed.
+- **Added columns**: `Activity.cancel_reason` and `Registration.reason` (of a removal). An activity of one class has no `grades`. `school_year` is frozen once open too, and a session is removed only from a draft.
+- **The lead** holds a Role Assignment in force when chosen, and is whoever makes the activity when left out. A lead whose assignments have ended sees nothing.
+- **`expected`** is `revision`, a digest of what an edit may change and of the sessions; there is no version column. The portal gives `consent_text_sha256` to send back.
+- **Who sees which (staff)**: the principal board all; a homeroom teacher those of the own class and the whole-School ones that are not drafts; the lead the own ones. Subject teachers and group leaders who lead none get an empty list, though `class_activities.view` would let them read a class's: no screen asks for it yet.
+- **The portal list** leaves out an open activity after its last day, unless the child asked for it.
+- **Open for Part B**: a homeroom teacher has no endpoint that lists the staff to choose a lead from; without one the lead is themselves.
+
 ## Checks
 
 1. `make check` green; new tests seen failing first.

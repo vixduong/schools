@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "portal",
     "content",
     "online_tests",
+    "activities",
     "django_tasks",
     "django_tasks_db",
 ]
@@ -184,6 +185,8 @@ SPECTACULAR_SETTINGS = {
         "SignatureStepEnum": "report_cards.models.SignatureStep",
         "SigningRequestStatusEnum": "report_cards.models.SigningRequest.Status",
         "QuestionKindEnum": "online_tests.models.QuestionVersion.Kind",
+        "ActivityStatusEnum": "activities.models.Activity.Status",
+        "RegistrationStatusEnum": "activities.models.Registration.Status",
     },
 }
 
