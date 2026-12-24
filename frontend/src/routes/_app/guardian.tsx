@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { api } from "@/api/client";
 import { leaveChildrenQuery } from "@/api/leave";
 import { receivedNoticesQuery } from "@/api/notices";
@@ -361,14 +361,6 @@ function ReportCards({ child }: { child: Child }) {
 }
 
 function ReportCard({ child, card }: { child: Child; card: ChildReportCard }) {
-  // False once another child is chosen: a PDF that answers then is not saved over their screen.
-  const shown = useRef(false);
-  useEffect(() => {
-    shown.current = true;
-    return () => {
-      shown.current = false;
-    };
-  }, []);
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
       <div>
@@ -379,14 +371,12 @@ function ReportCard({ child, card }: { child: Child; card: ChildReportCard }) {
       </div>
       {card.has_file ? (
         <Download
-          get={async () => {
-            const answer = await api.GET("/api/portal/children/{id}/report-cards/{card}/pdf/", {
+          get={() =>
+            api.GET("/api/portal/children/{id}/report-cards/{card}/pdf/", {
               params: { path: { id: child.id, card: card.id } },
               parseAs: "blob",
-            });
-            if (!shown.current) throw new Error("the child was left");
-            return answer;
-          }}
+            })
+          }
           // The child's name, less what a file system refuses.
           name={`report-card-${child.name.replace(/[\\/:*?"<>|]/g, "-")}-${card.school_year}.pdf`}
           missing="Không còn tải được học bạ này. Tải lại trang để xem."

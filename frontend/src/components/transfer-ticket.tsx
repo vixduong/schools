@@ -19,7 +19,11 @@ export function TransferTicket() {
   return (
     <Ticket pin="open" state="Yêu cầu chuyển học bạ" reference={`${consents.data.length} yêu cầu`}>
       <p className="text-sm text-ink-3">
-        {left > 0 ? `${left} học bạ chưa có gói` : "Các học bạ đều đã có gói"}
+        {left > 0
+          ? `${left} học bạ chưa có gói`
+          : cards.length > 0
+            ? "Các học bạ đều đã có gói"
+            : "Chưa có học bạ nào được phát hành"}
       </p>
       <Button asChild variant="quiet" className="mt-2 justify-self-start">
         <Link to="/transfers">Mở để xem</Link>

@@ -29,7 +29,7 @@ function consentFailure(status: number, body: unknown): Error {
   if (status !== 400) return refusal(status, body, "");
   return new FormFailure(undefined, {
     to_school: refused?.constraint?.includes("transferconsent_one_in_force")
-      ? "Đã có đồng ý gửi học bạ đến trường này. Xem ở danh sách bên dưới."
+      ? "Đã có đồng ý gửi học bạ đến trường này, xem ở danh sách bên dưới. Nếu đồng ý đó không còn hiệu lực, bấm “Rút lại” rồi đồng ý lại."
       : `Cần nhập tên trường, tối đa ${MAX_SCHOOL} ký tự.`,
   });
 }
@@ -38,24 +38,44 @@ function consentFailure(status: number, body: unknown): Error {
  * may be lost. A paused read (offline) does not hold. */
 function useConsentWrite<T>(
   child: Child,
-  write: (input: T) => Promise<{ data?: unknown; error?: unknown; response: Response }>,
+  write: (
+    input: T,
+  ) => Promise<{ data?: ChildTransferConsent; error?: unknown; response: Response }>,
   onSaved: () => void,
 ) {
   const queryClient = useQueryClient();
   const { queryKey } = childTransferConsentsQuery(child.id);
+  // Set at the press: the screen knows of the write only a moment later.
+  const sending = useRef(false);
   const save = useMutation({
     mutationFn: async (input: T) => {
       const { data, response, error } = await write(input);
       if (!data) throw consentFailure(response.status, error);
+      return data;
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey });
+    onSuccess: async (data) => {
+      // A read sent before the write must not land on top of its answer, nor a failed one hide it.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, (list = []) =>
+        list.some((c) => c.id === data.id)
+          ? list.map((c) => (c.id === data.id ? data : c))
+          : [data, ...list],
+      );
       onSaved();
     },
-    onError: () => void queryClient.invalidateQueries({ queryKey }),
+    onSettled: () => {
+      sending.current = false;
+      void queryClient.invalidateQueries({ queryKey });
+    },
   });
   const reading = useIsFetching({ queryKey, exact: true }) > 0;
-  return { save, busy: save.isPending || (save.isError && reading) };
+  const busy = save.isPending || (save.isError && reading);
+  const send = (input: T) => {
+    if (busy || sending.current) return;
+    sending.current = true;
+    save.mutate(input);
+  };
+  return { save, busy, send };
 }
 
 /** Chuyển học bạ, for a child the member may consent for: a linked Guardian, or the student from
@@ -74,8 +94,8 @@ function Transfer({ child }: { child: Child }) {
         Chuyển học bạ
       </h2>
       <p>
-        Khi học sinh chuyển trường, nhà trường chỉ gửi học bạ sang trường mới nếu bạn đồng ý. Đọc
-        các điều sau trước khi đồng ý:
+        Khi học sinh chuyển trường, nhà trường chỉ gửi học bạ sang trường mới nếu phụ huynh, hoặc
+        học sinh từ đủ 18 tuổi, đồng ý. Đọc các điều sau trước khi đồng ý:
       </p>
       <dl className="grid gap-3 [&_dt]:font-semibold">
         <div>
@@ -83,7 +103,7 @@ function Transfer({ child }: { child: Child }) {
           <dd>
             Các học bạ trường đã phát hành cho {child.name}, kể cả học bạ phát hành sau ngày bạn
             đồng ý. Mỗi học bạ là một tệp PDF và một tệp XML, trong đó có họ tên, ngày sinh, giới
-            tính, mã học sinh, số định danh, điểm, nhận xét và kết quả năm học.
+            tính, mã học sinh, số định danh, điểm, nhận xét, số buổi nghỉ và kết quả năm học.
           </dd>
         </div>
         <div>
@@ -97,11 +117,12 @@ function Transfer({ child }: { child: Child }) {
           <dt>Rút lại thế nào</dt>
           <dd>
             Bấm “Rút lại” ở danh sách bên dưới. Từ lúc đó nhà trường không tạo hay tải được gói học
-            bạ cho trường đó nữa, nhưng không lấy lại được tệp đã giao.
+            bạ cho trường đó nữa, nhưng không lấy lại được tệp đã giao. Phụ huynh nào, hoặc học sinh
+            từ đủ 18 tuổi, cũng rút lại được, kể cả đồng ý do người khác cho.
           </dd>
         </div>
       </dl>
-      <ConsentForm child={child} />
+      <ConsentForm child={child} given={consents.data} />
       {consents.isPending && <p className="italic text-ink-3">Đang tải…</p>}
       {consents.isError && (
         <p role="alert" className="text-destructive">
@@ -120,7 +141,7 @@ function Transfer({ child }: { child: Child }) {
   );
 }
 
-function ConsentForm({ child }: { child: Child }) {
+function ConsentForm({ child, given }: { child: Child; given?: ChildTransferConsent[] }) {
   const form = useRef<HTMLFormElement>(null);
   const [typed, setTyped] = useState("");
   // The School that was agreed to, so that another name needs its own agreement.
@@ -128,7 +149,7 @@ function ConsentForm({ child }: { child: Child }) {
   const school = typed.trim();
   const agrees = !!school && agreed === school;
 
-  const { save, busy } = useConsentWrite(
+  const { save, busy, send } = useConsentWrite(
     child,
     (to_school: string) =>
       api.POST("/api/portal/children/{id}/transfer-consents/", {
@@ -142,6 +163,7 @@ function ConsentForm({ child }: { child: Child }) {
     },
   );
   useFocusRefused(form, save.error);
+  const recorded = given?.some((c) => c.id === save.data?.id && !c.withdrawn_at);
 
   return (
     <form
@@ -149,7 +171,7 @@ function ConsentForm({ child }: { child: Child }) {
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (agrees && !busy) save.mutate(school);
+        if (agrees) send(school);
       }}
     >
       <Field id="to_school" label="Tên trường mới" error={fieldError(save.error, "to_school")}>
@@ -183,7 +205,7 @@ function ConsentForm({ child }: { child: Child }) {
         </Button>
         {/* Always there, so that it is read out. */}
         <p role="status" className="text-sm italic text-ink-3 empty:sr-only">
-          {save.isSuccess && "Đã ghi nhận đồng ý. Nhà trường sẽ chuẩn bị học bạ."}
+          {recorded && "Đã ghi nhận đồng ý. Nhà trường sẽ chuẩn bị học bạ."}
         </p>
       </div>
     </form>
@@ -195,12 +217,12 @@ function stateOf({ withdrawn_at, in_force }: ChildTransferConsent) {
   if (withdrawn_at) return `Đã rút lại ngày ${sentDay(withdrawn_at)}`;
   return in_force
     ? "Đang có hiệu lực"
-    : "Hiện không có hiệu lực, vì người đồng ý không còn quyền đồng ý cho học sinh này";
+    : "Hiện không có hiệu lực, vì người đồng ý không còn quyền đồng ý cho học sinh này. Nếu vẫn cần gửi, bấm “Rút lại” rồi đồng ý lại";
 }
 
 function Given({ child, consent }: { child: Child; consent: ChildTransferConsent }) {
   const item = useRef<HTMLLIElement>(null);
-  const { save, busy } = useConsentWrite(
+  const { save, busy, send } = useConsentWrite(
     child,
     () =>
       api.POST("/api/portal/children/{id}/transfer-consents/{consent}/withdraw/", {
@@ -223,9 +245,11 @@ function Given({ child, consent }: { child: Child; consent: ChildTransferConsent
       {!consent.withdrawn_at && (
         <Button
           variant="secondary"
-          disabled={busy}
+          // Not `disabled`: it would drop the keyboard focus.
+          aria-disabled={busy || undefined}
+          className="aria-disabled:opacity-50"
           aria-label={`Rút lại: ${consent.to_school}`}
-          onClick={() => save.mutate(undefined)}
+          onClick={() => send(undefined)}
         >
           Rút lại
         </Button>

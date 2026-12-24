@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ChildTransferConsent } from "@/api/portal";
 import type { TransferConsent } from "@/api/report-cards";
 import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
@@ -11,16 +11,29 @@ afterEach(() => {
 
 const AN = { id: 11, name: "Nguyễn An", class_name: "7A", left: false };
 const BINH = { id: 12, name: "Nguyễn Bình", class_name: "9B", left: false };
-/** May consent for An only. */
-const GUARDIAN = {
+/** May consent for these children only. */
+const GUARDIAN = (students: number[]) => ({
   ...ME,
   capabilities: [
     {
       action: "transfer_consent.give",
-      scopes: [{ kind: "linked", access: "write", once_released: false, students: [11] }],
+      scopes: [{ kind: "linked", access: "write", once_released: false, students }],
     },
   ],
-};
+});
+
+/** The names of the files the page saves from here on. */
+function savedFiles() {
+  const saved: string[] = [];
+  URL.createObjectURL = vi.fn(() => "blob:file");
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push(this.download);
+  });
+  return saved;
+}
 
 type Post = { path: string; body: unknown };
 const read = async (r: Request): Promise<Post> => {
@@ -42,18 +55,19 @@ describe("the family's block", () => {
   async function openBlock(
     consents: ChildTransferConsent[] | number,
     answer: (post: Post) => Reply = () => ({ status: 500 }),
+    students = [11],
   ) {
     const posts: Post[] = [];
     await renderApp("/guardian", async (r) => {
       const { pathname } = new URL(r.url);
-      if (pathname === "/api/auth/me/") return { status: 200, body: GUARDIAN };
+      if (pathname === "/api/auth/me/") return { status: 200, body: GUARDIAN(students) };
       if (pathname === "/api/portal/children/") return { status: 200, body: [AN, BINH] };
       if (r.method === "POST") {
         const post = await read(r);
         posts.push(post);
         return answer(post);
       }
-      if (pathname === "/api/portal/children/11/transfer-consents/")
+      if (/children\/\d+\/transfer-consents\/$/.test(pathname))
         return typeof consents === "number"
           ? { status: consents }
           : { status: 200, body: consents };
@@ -74,9 +88,11 @@ describe("the family's block", () => {
     expect(await within(block).findByText("Chưa có đồng ý nào.")).toBeInTheDocument();
     expect(block).toHaveTextContent(/PDF và một tệp XML/);
     expect(block).toHaveTextContent(/kể cả học bạ phát hành sau ngày bạn đồng ý/);
+    expect(block).toHaveTextContent("phụ huynh, hoặc học sinh từ đủ 18 tuổi, đồng ý");
     expect(block).toHaveTextContent(
-      "họ tên, ngày sinh, giới tính, mã học sinh, số định danh, điểm, nhận xét",
+      "họ tên, ngày sinh, giới tính, mã học sinh, số định danh, điểm, nhận xét, số buổi nghỉ",
     );
+    expect(block).toHaveTextContent("kể cả đồng ý do người khác cho");
     // Only the package for that School stops: the School keeps the card and its files.
     expect(block).toHaveTextContent("không tạo hay tải được gói học bạ cho trường đó nữa");
     expect(block).toHaveTextContent(/nhà trường tự giao/i);
@@ -131,6 +147,8 @@ describe("the family's block", () => {
     fill(block, "THCS Hoà Bình");
     fireEvent.click(agree(block));
     await waitFor(() => expect(school(block)).toHaveAccessibleDescription(/Đã có đồng ý/));
+    // It may be another parent's that no longer counts.
+    expect(school(block)).toHaveAccessibleDescription(/không còn hiệu lực, bấm “Rút lại”/);
     await waitFor(() => expect(school(block)).toHaveFocus());
   });
 
@@ -171,7 +189,9 @@ describe("the family's block", () => {
       return { status: 200, body: gone };
     });
     const item = await within(block).findByRole("listitem");
-    fireEvent.click(within(item).getByRole("button", { name: "Rút lại: THCS Hoà Bình" }));
+    const withdraw = within(item).getByRole("button", { name: "Rút lại: THCS Hoà Bình" });
+    fireEvent.click(withdraw);
+    fireEvent.click(withdraw); // a double press is one request
     await waitFor(() => expect(item).toHaveTextContent("Đã rút lại ngày 03/06/2027"));
     expect(posts.map((p) => p.path)).toEqual([
       "/api/portal/children/11/transfer-consents/5/withdraw/",
@@ -181,21 +201,60 @@ describe("the family's block", () => {
   });
 
   test("a failed withdrawal leaves the consent as it stands and says so", async () => {
-    const { block } = await openBlock([CONSENT()]);
+    const { block, posts } = await openBlock([CONSENT()]);
     const item = await within(block).findByRole("listitem");
     const release = stallReads();
     fireEvent.click(within(item).getByRole("button"));
     expect(await within(item).findByRole("alert")).toHaveTextContent(/Không kết nối được/);
-    expect(within(item).getByRole("button")).toBeDisabled();
+    const withdraw = within(item).getByRole("button");
+    // Not `disabled`, which drops the keyboard focus; a press sends nothing.
+    expect(withdraw).toBeEnabled();
+    expect(withdraw).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(withdraw);
     expect(item).toHaveTextContent("Đang có hiệu lực");
     release();
-    await waitFor(() => expect(within(item).getByRole("button")).toBeEnabled());
+    await waitFor(() => expect(withdraw).not.toHaveAttribute("aria-disabled"));
+    expect(posts).toHaveLength(1);
+  });
+
+  test("a consent just given and taken back is no longer said to be recorded", async () => {
+    const { block } = await openBlock([], ({ path }) =>
+      path.endsWith("/withdraw/")
+        ? {
+            status: 200,
+            body: CONSENT({ withdrawn_at: "2027-06-03T03:00:00Z", in_force: false }),
+          }
+        : { status: 201, body: CONSENT() },
+    );
+    await within(block).findByText("Chưa có đồng ý nào.");
+    // Neither list is read again: the answers themselves are shown.
+    const release = stallReads();
+    fill(block, "THCS Hoà Bình");
+    fireEvent.click(agree(block));
+    const item = await within(block).findByRole("listitem");
+    expect(within(block).getByRole("status")).toHaveTextContent("Đã ghi nhận");
+    fireEvent.click(within(item).getByRole("button", { name: /^Rút lại/ }));
+    await waitFor(() => expect(item).toHaveTextContent("Đã rút lại ngày 03/06/2027"));
+    expect(within(block).getByRole("status")).toBeEmptyDOMElement();
+    release();
+  });
+
+  test("a consent is typed and agreed to for one child, not the next", async () => {
+    const { block } = await openBlock([], undefined, [11, 12]);
+    fill(block, "THCS Hoà Bình");
+    fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+    await screen.findByRole("heading", { level: 1, name: "Nguyễn Bình" });
+    const next = await screen.findByRole("region", { name: "Chuyển học bạ" });
+    expect(school(next)).toHaveValue("");
+    expect(box(next)).toHaveAccessibleName(/Nguyễn Bình/);
+    expect(box(next)).not.toBeChecked();
   });
 
   test("a consent that no longer counts is not shown as in force, and can be withdrawn", async () => {
     const { block } = await openBlock([CONSENT({ in_force: false })]);
     const item = await within(block).findByRole("listitem");
     expect(item).toHaveTextContent("Hiện không có hiệu lực");
+    expect(item).toHaveTextContent("bấm “Rút lại” rồi đồng ý lại");
     expect(item).not.toHaveTextContent("Đang có hiệu lực");
     expect(within(item).getByRole("button", { name: /^Rút lại/ })).toBeEnabled();
   });
@@ -242,7 +301,11 @@ describe("the principal board's requests", () => {
   async function open(
     path: string,
     requests: TransferConsent[] | number,
-    { me = BOARD as unknown, answer = (() => ({ status: 500 })) as (post: Post) => Reply } = {},
+    {
+      me = BOARD as unknown,
+      answer = (() => ({ status: 500 })) as (post: Post) => Reply,
+      file = (() => ({ status: 404 })) as () => Reply | Promise<Reply>,
+    } = {},
   ) {
     const posts: Post[] = [];
     const { calls } = await renderApp(path, async (r) => {
@@ -258,7 +321,7 @@ describe("the principal board's requests", () => {
         return typeof requests === "number"
           ? { status: requests }
           : { status: 200, body: requests };
-      if (pathname === "/api/setup/transfer-packages/8/file/") return { status: 404 };
+      if (pathname === "/api/setup/transfer-packages/8/file/") return file();
     });
     return { posts, calls };
   }
@@ -277,6 +340,13 @@ describe("the principal board's requests", () => {
     await open("/", []);
     await screen.findByRole("complementary", { name: "Cần cô xử lý" });
     expect(screen.queryByText("Yêu cầu chuyển học bạ")).not.toBeInTheDocument();
+  });
+
+  test("without any issued card the ticket does not speak of packages", async () => {
+    await open("/", [REQUEST({ cards: [] })]);
+    const ticket = (await screen.findByText("Yêu cầu chuyển học bạ")).closest("article");
+    expect(ticket).toHaveTextContent("Chưa có học bạ nào được phát hành");
+    expect(ticket).not.toHaveTextContent("gói");
   });
 
   test("a teacher's home does not ask for the requests", async () => {
@@ -308,11 +378,13 @@ describe("the principal board's requests", () => {
     });
     const found = await request();
     expect(within(found).queryByRole("button", { name: /^Tải gói/ })).not.toBeInTheDocument();
-    fireEvent.click(
-      within(found).getByRole("button", { name: "Tạo gói học bạ năm học 2026-2027 của Nguyễn An" }),
-    );
+    const make = within(found).getByRole("button", {
+      name: "Tạo gói học bạ năm học 2026-2027, lớp 7A, của Nguyễn An, gửi THCS Hoà Bình",
+    });
+    fireEvent.click(make);
+    fireEvent.click(make); // a double press is one request
     const download = await within(found).findByRole("button", {
-      name: "Tải gói học bạ năm học 2026-2027 của Nguyễn An",
+      name: "Tải gói học bạ năm học 2026-2027, lớp 7A, của Nguyễn An, gửi THCS Hoà Bình",
     });
     expect(posts).toEqual([
       { path: "/api/setup/transfer-packages/", body: { card: 21, consent: 5 } },
@@ -322,6 +394,57 @@ describe("the principal board's requests", () => {
     // Its consent was withdrawn a moment ago.
     fireEvent.click(download);
     expect(await within(found).findByRole("alert")).toHaveTextContent(/Không còn tải được gói/);
+  });
+
+  test("two students of one name have packages that cannot be mixed up", async () => {
+    const saved = savedFiles();
+    const long = `Trường "Dân lập" A/B ${"rất dài ".repeat(20)}`;
+    const { calls } = await open(
+      "/transfers",
+      [
+        REQUEST({ cards: [CARD({ package: 8 })] }),
+        REQUEST({ id: 6, student: 12, to_school: long, cards: [CARD({ id: 22, package: 8 })] }),
+      ],
+      { file: () => ({ status: 200, body: "PK" }) },
+    );
+    const [first, second] = await screen.findAllByRole("button", { name: /^Tải gói/ });
+    expect(first).toHaveAccessibleName(/THCS Hoà Bình$/);
+    expect(second).toHaveAccessibleName(/Dân lập/);
+    fireEvent.click(first as HTMLElement);
+    await waitFor(() =>
+      expect(saved).toEqual(["report-card-Nguyễn An-7A-2026-2027-THCS Hoà Bình-21.zip"]),
+    );
+    expect(calls.map((r) => new URL(r.url).pathname)).toContain(
+      "/api/setup/transfer-packages/8/file/",
+    );
+    fireEvent.click(second as HTMLElement);
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(saved[1]).toMatch(
+      /^report-card-Nguyễn An-7A-2026-2027-Trường -Dân lập- A-B [^/"]{1,25}-22\.zip$/,
+    );
+  });
+
+  test("a package that arrives after signing out is not saved", async () => {
+    const saved = savedFiles();
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const { calls } = await open("/transfers", [REQUEST({ cards: [CARD({ package: 8 })] })], {
+      answer: () => ({ status: 204 }),
+      file: async () => {
+        await held;
+        return { status: 200, body: "PK" };
+      },
+    });
+    const download = await screen.findByRole("button", { name: /^Tải gói/ });
+    fireEvent.click(download);
+    await waitFor(() => expect(calls.some((r) => r.url.endsWith("/file/"))).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+    await waitFor(() => expect(download).not.toBeInTheDocument());
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(saved).toEqual([]);
   });
 
   test("a card without files says what to do, and offers no package", async () => {
@@ -360,18 +483,20 @@ describe("the principal board's requests", () => {
   });
 
   test("a failed package is said at once and held until the requests are read", async () => {
-    await open("/transfers", [REQUEST()]);
+    const { posts } = await open("/transfers", [REQUEST()]);
     const found = await request();
     const release = stallReads();
     fireEvent.click(within(found).getByRole("button", { name: /^Tạo gói/ }));
     // Beside the button pressed: the top of the page may be out of sight.
     expect(await within(found).findByRole("alert")).toHaveTextContent(/Không kết nối được/);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(within(found).getByRole("button", { name: /^Tạo gói/ })).toBeDisabled();
+    const make = within(found).getByRole("button", { name: /^Tạo gói/ });
+    expect(make).toBeEnabled();
+    expect(make).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(make);
     release();
-    await waitFor(() =>
-      expect(within(found).getByRole("button", { name: /^Tạo gói/ })).toBeEnabled(),
-    );
+    await waitFor(() => expect(make).not.toHaveAttribute("aria-disabled"));
+    expect(posts).toHaveLength(1);
   });
 
   test("a list that did not load says so", async () => {

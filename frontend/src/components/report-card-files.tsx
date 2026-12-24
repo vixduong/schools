@@ -11,7 +11,8 @@ import { FormFailure } from "@/lib/messages";
 const XML_NOTE = "xml-not-accepted";
 
 /** A button that fetches a file and saves it, and says beside itself why it could not. Every fetch
- * is an entry of the card's log, so it is made on a press only. */
+ * is an entry of the card's log, so it is made on a press only. A file that answers once the button
+ * is gone (another child chosen, signed out) is not saved: someone else may be at the screen. */
 export function Download({
   get,
   name,
@@ -29,10 +30,18 @@ export function Download({
   // Set at the press: the screen knows of a fetch only a moment later.
   const sending = useRef(false);
   const noFileYet = useRef(false); // the failure shown is the 404
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const download = useMutation({
     mutationFn: async () => {
       noFileYet.current = false;
       const { data, response, error } = await get();
+      if (!shown.current) return;
       if (response.status === 404) {
         noFileYet.current = true;
         throw new FormFailure(missing, {});

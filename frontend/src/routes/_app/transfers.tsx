@@ -53,6 +53,8 @@ function Screen() {
   const consents = useQuery({ ...transferConsentsQuery, enabled: packs });
   const queryClient = useQueryClient();
   const { queryKey } = transferConsentsQuery;
+  // Set at the press: the screen knows of the request only a moment later.
+  const sending = useRef(false);
   // Of the page, not of a row: a refusal may be the very reason its row is gone.
   const pack = useMutation({
     mutationFn: async ({ consent, card }: Asked) => {
@@ -65,9 +67,17 @@ function Screen() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
     // Its answer may be lost: the list is the server's word. The failure does not wait for it.
     onError: () => void queryClient.invalidateQueries({ queryKey }),
+    onSettled: () => {
+      sending.current = false;
+    },
   });
   const reading = useIsFetching({ queryKey, exact: true }) > 0;
   const busy = pack.isPending || (pack.isError && reading);
+  const send: Pack["send"] = (asked, onPacked) => {
+    if (busy || sending.current) return;
+    sending.current = true;
+    pack.mutate(asked, { onSuccess: onPacked });
+  };
   const failure = formMessage(pack.error);
   // Its row is gone from the list, so there is no place in it to say so.
   const asked = pack.variables;
@@ -107,14 +117,18 @@ function Screen() {
       )}
       <div className="max-w-3xl divide-y divide-border">
         {consents.data?.map((consent) => (
-          <Request key={consent.id} consent={consent} pack={pack} busy={busy} />
+          <Request key={consent.id} consent={consent} pack={pack} busy={busy} send={send} />
         ))}
       </div>
     </section>
   );
 }
 
-type Pack = { pack: UseMutationResult<void, Error, Asked>; busy: boolean };
+type Pack = {
+  pack: UseMutationResult<void, Error, Asked>;
+  busy: boolean;
+  send: (asked: Asked, onPacked: () => void) => void;
+};
 
 function Request({ consent, ...pack }: { consent: TransferConsent } & Pack) {
   const id = `request-${consent.id}`;
@@ -145,11 +159,19 @@ function Request({ consent, ...pack }: { consent: TransferConsent } & Pack) {
   );
 }
 
-function CardRow({ consent, card, pack, busy }: Asked & Pack) {
+/** The file's name, less what a file system refuses. */
+function packageName({ student_name, to_school }: TransferConsent, card: Card): string {
+  const school = to_school.slice(0, 40).trim();
+  const name = [student_name, card.class_name, card.school_year, school, card.id].join("-");
+  return `report-card-${name.replace(/[\\/:*?"<>|]/g, "-")}.zip`;
+}
+
+function CardRow({ consent, card, pack, busy, send }: Asked & Pack) {
   const row = useRef<HTMLLIElement>(null);
   const { variables: asked, error } = pack;
   const failed = asked?.consent.id === consent.id && asked.card.id === card.id;
-  const which = `gói học bạ năm học ${card.school_year} của ${consent.student_name}`;
+  // Two students may have one name: what tells their packages apart is said, and is in the file name.
+  const which = `gói học bạ năm học ${card.school_year}, lớp ${card.class_name}, của ${consent.student_name}, gửi ${consent.to_school}`;
   return (
     <li
       ref={row}
@@ -167,8 +189,7 @@ function CardRow({ consent, card, pack, busy }: Asked & Pack) {
               parseAs: "blob",
             })
           }
-          // The student's name, less what a file system refuses.
-          name={`report-card-${consent.student_name.replace(/[\\/:*?"<>|]/g, "-")}-${card.school_year}.zip`}
+          name={packageName(consent, card)}
           missing="Không còn tải được gói này: đồng ý đã rút lại hoặc học bạ đã thu hồi. Tải lại trang để xem."
           variant="secondary"
           aria-label={`Tải ${which}`}
@@ -177,11 +198,13 @@ function CardRow({ consent, card, pack, busy }: Asked & Pack) {
         </Download>
       ) : card.has_files ? (
         <Button
-          disabled={busy}
+          // Not `disabled`: it would drop the keyboard focus.
+          aria-disabled={busy || undefined}
+          className="aria-disabled:opacity-50"
           aria-label={`Tạo ${which}`}
           onClick={() =>
             // The button pressed is gone once the package is there.
-            pack.mutate({ consent, card }, { onSuccess: () => row.current?.focus() })
+            send({ consent, card }, () => row.current?.focus())
           }
         >
           Tạo gói
