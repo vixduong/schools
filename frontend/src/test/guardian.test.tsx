@@ -387,6 +387,17 @@ test("a locked Primary semester shows its comments, then the traits of each chec
     name: "Nhận xét các môn Học kỳ I",
   });
   expect(within(comments).getByRole("listitem")).toHaveTextContent(/^Tiếng Việt ?Đọc trôi chảy$/);
+  expect(
+    within(await results())
+      .getAllByRole("group")
+      .map((g) => g.firstElementChild?.textContent),
+  ).toEqual([
+    "Nhận xét các môn Học kỳ I",
+    "Phẩm chất giữa học kỳ",
+    "Năng lực giữa học kỳ",
+    "Phẩm chất cuối học kỳ",
+    "Năng lực cuối học kỳ",
+  ]);
   const group = async (name: string) => within(await results()).getByRole("group", { name });
   const qualities = await group("Phẩm chất cuối học kỳ");
   expect(value(qualities, "Yêu nước")).toHaveTextContent(/^Tốt$/);
@@ -402,17 +413,62 @@ test("a locked Primary semester shows its comments, then the traits of each chec
   expect(within(await results()).queryByRole("group", { name: "Cả năm" })).toBeNull();
 });
 
-test("a trait that was not rated is not named, and a comment alone still shows", async () => {
-  await renderApp("/guardian", portalApi({ children: [AN], results: { 11: PRIMARY() } }));
+test("a trait not rated is not named; a group with none says so and keeps its comment", async () => {
+  const end_term = { ...TRAITS.end_term, levels: [], qualities_comment: "" };
+  const semester = { ...PRIMARY_SEMESTER, traits: { ...TRAITS, end_term } };
+  await renderApp(
+    "/guardian",
+    portalApi({ children: [AN], results: { 11: PRIMARY({ semester }) } }),
+  );
   const qualities = await within(await results()).findByRole("group", {
     name: "Phẩm chất giữa học kỳ",
   });
   expect(within(qualities).getAllByRole("term")).toHaveLength(1);
+  expect(qualities).not.toHaveTextContent("Chưa có");
   const competencies = within(await results()).getByRole("group", {
     name: "Năng lực giữa học kỳ",
   });
   expect(within(competencies).queryAllByRole("term")).toHaveLength(0);
+  expect(competencies).toHaveTextContent("Chưa có đánh giá năng lực giữa học kỳ.");
   expect(competencies).toHaveTextContent("Nhận xét: Cần đọc thêm ở nhà");
+  const uncommented = within(await results()).getByRole("group", { name: "Phẩm chất cuối học kỳ" });
+  expect(uncommented).toHaveTextContent("Chưa có đánh giá phẩm chất cuối học kỳ.");
+  expect(uncommented).not.toHaveTextContent("Nhận xét");
+});
+
+test("another Primary term is drawn afresh, not over the last one", async () => {
+  await renderApp(
+    "/guardian",
+    portalApi({
+      children: [AN],
+      results: {
+        11: PRIMARY({ terms: TERMS }),
+        "11?term=1": PRIMARY({ terms: TERMS }),
+        "11?term=2": PRIMARY({ ...LAST, year: PRIMARY_YEAR }),
+      },
+    }),
+  );
+  const choice = await screen.findByRole("combobox", { name: "Học kỳ" });
+  const choose = (term: string) => fireEvent.change(choice, { target: { value: term } });
+  choose("2");
+  await screen.findByText("Nhận xét các môn Học kỳ II");
+  choose("1");
+  const first = await screen.findByRole("group", { name: "Phẩm chất cuối học kỳ" });
+  choose("2"); // read before: shown at once, with no "Đang tải…" between
+  await screen.findByText("Nhận xét các môn Học kỳ II");
+  expect(first).not.toBeInTheDocument();
+});
+
+test("a student now in Lower Secondary reads who gets the results of their Primary term", async () => {
+  // Locked with no results in the Primary form: the answer only to the student's own account.
+  await renderApp(
+    "/guardian",
+    portalApi({ children: [AN], results: { 11: PRIMARY({ semester: null }) } }),
+  );
+  expect(
+    await within(await results()).findByText("Kết quả bậc Tiểu học được gửi cho phụ huynh."),
+  ).toBeInTheDocument();
+  expect(await results()).not.toHaveTextContent(COMPLETING);
 });
 
 test("a locked Primary semester with nothing written says so, and not that it is awaited", async () => {
@@ -448,7 +504,7 @@ test("the last Primary term adds the year: rating, completion and award", async 
     portalApi({ children: [AN], results: { 11: PRIMARY({ ...LAST, year: PRIMARY_YEAR }) } }),
   );
   const year = await within(await results()).findByRole("group", { name: "Cả năm" });
-  expect(value(year, "Xếp loại")).toHaveTextContent(/^Hoàn thành tốt$/);
+  expect(value(year, "Đánh giá cả năm")).toHaveTextContent(/^Hoàn thành tốt$/);
   expect(value(year, "Số buổi nghỉ tại trường")).toHaveTextContent(/^2$/);
   expect(value(year, "Kết quả")).toHaveTextContent(/^Được lên lớp$/);
   expect(value(year, "Danh hiệu")).toHaveTextContent(
@@ -461,7 +517,7 @@ test.each([
   [
     "a year without its rating",
     { ...PRIMARY_YEAR, rating: null, completion: null, award: null },
-    ["Xếp loại", "Kết quả"],
+    ["Đánh giá cả năm", "Kết quả"],
   ],
   [
     "rules that give no completion or award",
@@ -491,12 +547,17 @@ test("two children of two forms: switching leaves nothing of the other", async (
       },
     }),
   );
-  const primary = ["Xếp loại", "Đọc trôi chảy", "Phẩm chất cuối học kỳ", "Mức đạt được giữa kỳ"];
+  const primary = [
+    "Đánh giá cả năm",
+    "Đọc trôi chảy",
+    "Phẩm chất cuối học kỳ",
+    "Mức đạt được giữa kỳ",
+  ];
   const secondary = ["Rèn luyện", "Trung bình môn Học kỳ I", "TX1"];
   fireEvent.change(await screen.findByRole("combobox", { name: "Học kỳ" }), {
     target: { value: "2" },
   });
-  await screen.findByText("Xếp loại");
+  await screen.findByText("Đánh giá cả năm");
   for (const text of primary) expect(await screen.findByText(text)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
@@ -506,7 +567,7 @@ test("two children of two forms: switching leaves nothing of the other", async (
   fireEvent.click(screen.getByRole("radio", { name: "Nguyễn An" }));
   expect(await screen.findByText("Đọc trôi chảy")).toBeInTheDocument();
   expect(await screen.findByText("Mức đạt được giữa kỳ")).toBeInTheDocument();
-  for (const text of [...secondary, "Xếp loại"])
+  for (const text of [...secondary, "Đánh giá cả năm"])
     expect(screen.queryByText(text)).not.toBeInTheDocument();
 });
 

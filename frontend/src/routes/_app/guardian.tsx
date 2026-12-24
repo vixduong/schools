@@ -294,9 +294,13 @@ function Results({ child }: { child: Child }) {
       )}
       {data?.locked &&
         (!data.semester ? (
-          <p className="italic text-ink-3">{COMPLETING}.</p>
+          <p className="italic text-ink-3">
+            {/* A Guardian always gets a locked Primary term: without it, the reader is the student,
+                now in Lower Secondary. */}
+            {"form" in data ? "Kết quả bậc Tiểu học được gửi cho phụ huynh" : COMPLETING}.
+          </p>
         ) : "form" in data ? (
-          <PrimaryResults results={data} last={data.term === terms.at(-1)?.id} />
+          <PrimaryResults key={data.term} results={data} last={data.term === terms.at(-1)?.id} />
         ) : (
           <SecondaryResults results={data} last={data.term === terms.at(-1)?.id} />
         ))}
@@ -398,7 +402,7 @@ function PrimaryResults({ results, last }: { results: PrimaryChildResults; last:
         <Group id="year" title="Cả năm">
           {year ? (
             <>
-              <Value term="Xếp loại">{verdict(ANNUAL_RATING, year.rating)}</Value>
+              <Value term="Đánh giá cả năm">{verdict(ANNUAL_RATING, year.rating)}</Value>
               <Value term="Số buổi nghỉ tại trường">{year.absent_sessions}</Value>
               <Value term="Kết quả">{verdict(PROMOTION, year.completion)}</Value>
               {/* None, or not decided yet: the answer does not tell which, so neither is said. */}
@@ -413,7 +417,8 @@ function PrimaryResults({ results, last }: { results: PrimaryChildResults; last:
   );
 }
 
-/** The traits rated at a Checkpoint and their comment. One not rated is not in the answer. */
+/** The traits of a group rated at a Checkpoint, and their comment. One not rated is not in the
+ * answer, so it is not named; a group with none says so. */
 function Traits({
   id,
   title,
@@ -425,13 +430,14 @@ function Traits({
   of: ChildTrait[];
   comment: string;
 }) {
-  if (of.length === 0 && !comment) return null;
   return (
     <div role="group" aria-labelledby={id} className="grid gap-1">
       <p id={id} className="font-semibold text-ink-3">
         {title}
       </p>
-      {of.length > 0 && (
+      {of.length === 0 ? (
+        <p className="italic text-ink-3">Chưa có đánh giá {title.toLowerCase()}.</p>
+      ) : (
         <dl className="grid max-w-sm grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
           {of.map((trait) => (
             <Value key={trait.code} term={trait.name}>
