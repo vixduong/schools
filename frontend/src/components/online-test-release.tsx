@@ -81,9 +81,14 @@ export function ReleaseDialog({
         )}
         {!withdraw && answers && open.length > 0 && (
           <p role="alert" className="font-semibold">
-            Lớp chưa trả bài:{" "}
+            Lớp khác cùng làm bài này:{" "}
             {open
-              .map((c) => `${c.school_class_name} (đóng lúc ${sayTime(c.closes_at)})`)
+              .map(
+                (c) =>
+                  `${c.school_class_name} (đóng lúc ${sayTime(c.closes_at)}) ${
+                    c.grading ? "chưa trả bài" : "chưa rõ đã trả bài chưa" // not told of it
+                  }`,
+              )
               .join(", ")}
             . Lớp nào còn học sinh chưa làm thì có thể biết trước đáp án từ lớp {name}.
           </p>

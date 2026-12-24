@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { sentDay } from "@/lib/notices";
+import { later } from "./grading-fixtures";
 import { ME, renderApp } from "./render-app";
 
 afterEach(() => {
@@ -158,6 +159,30 @@ test("a refused title is worded under its field and takes focus", async () => {
   const title = screen.getByLabelText("Tiêu đề");
   expect(title).toHaveAttribute("aria-invalid", "true");
   await waitFor(() => expect(title).toHaveFocus());
+});
+
+test("a refusal takes the focus only from one who has not gone on since", async () => {
+  const slow = later();
+  let first = true;
+  const api = noticesApi(AUDIENCES, [], { status: 400, body: { body: ["too_long"] } });
+  await renderApp("/notices", (r) => {
+    if (r.method !== "POST" || !first) return api(r);
+    first = false;
+    return slow.reply;
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Gửi thông báo" }));
+  const title = await screen.findByLabelText("Tiêu đề");
+  const body = screen.getByLabelText("Nội dung");
+  fireEvent.input(body, { target: { value: "Xin chào" } });
+  title.focus();
+  fireEvent.input(title, { target: { value: "x" } });
+  fireEvent.submit(title.closest("form")!); // by Enter
+  fireEvent.input(title, { target: { value: "xy" } });
+  slow.answer({ status: 400, body: { body: ["too_long"] } });
+  await waitFor(() => expect(body).toHaveAttribute("aria-invalid", "true"));
+  expect(title).toHaveFocus();
+  fireEvent.submit(title.closest("form")!);
+  await waitFor(() => expect(body).toHaveFocus());
 });
 
 test("a sent notice closes the composer and refreshes Đã gửi", async () => {

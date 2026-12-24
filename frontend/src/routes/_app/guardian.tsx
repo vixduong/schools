@@ -224,7 +224,8 @@ function Scores({ child }: { child: Child }) {
       {scores.data?.term_name && <p className="-mt-2 italic text-ink-3">{scores.data.term_name}</p>}
       {scores.isPending && LOADING}
       {scores.isError && <Failed what="điểm" />}
-      {gradebooks?.length === 0 && results.length === 0 && (
+      {gradebooks?.length === 0 && tests.isPending && LOADING}
+      {gradebooks?.length === 0 && tests.isSuccess && results.length === 0 && (
         <p className="italic text-ink-3">Chưa có điểm nào được công bố.</p>
       )}
       {!!gradebooks?.length && (

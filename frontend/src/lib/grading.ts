@@ -43,7 +43,6 @@ export const isSame = (typed: TypedMark, mark: SeenMark) => {
 };
 /** Two decimals at the most, as the server takes them: more would have to be rounded unasked. */
 export const isPoints = (text: string) => /^\d{1,3}([.,]\d{1,2})?$/.test(text.trim());
-export const NOT_POINTS = "Nhập điểm bằng số, tối đa 2 số lẻ.";
 
 type Refused = components["schemas"]["MarkRefused"];
 /** `marks` of a 400 is also DRF's own field errors, which name no question. */
@@ -52,7 +51,9 @@ export const refusedMarks = (body: unknown): Refused[] | undefined => {
   const rows = Array.isArray(marks) && marks.length > 0 && marks.every((m) => m?.code && m.item);
   return rows ? (marks as Refused[]) : undefined;
 };
-export const MARK_REFUSED: Record<Refused["code"], string> = {
+export type Problem = Refused["code"] | "not_points"; // the last is found before it is sent
+export const MARK_REFUSED: Record<Problem, string> = {
+  not_points: "Nhập điểm bằng số, tối đa 2 số lẻ.",
   changed_meanwhile: "Người khác vừa chấm câu này.",
   too_many_points: "Điểm quá điểm của câu.",
   comment_required: "Cần ghi lý do sửa điểm máy chấm.",

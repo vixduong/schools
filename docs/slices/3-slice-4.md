@@ -61,12 +61,13 @@ Done when a pushed column holds the released scores and follows the gradebook wo
 
 - **Marking has its own page**, `/tests/$testId/marking?class=&attempt=`, reached from the results. The address names the paper it was opened on; the paper chosen after that, and marking by question, are not in it.
 - **By question** needs one finished paper of the class first: only a paper gives the ids of the test's questions.
-- **The key** is corrected from a paper, by the author, so only once somebody has handed one in. After it the page says how many papers changed, and how many marked by a person differ from the new key at that question (`person_differs`). It cannot name those papers: the reply has only their number.
-- **The answers warning** names every other class not released yet, with its closing time. It does not say whether a class is over: that would be the device's clock.
+- **The key** is corrected from a paper, by the author, so only once somebody has handed one in. After it the page says how many papers changed, and how many marked by a person differ from the new key at that question (`person_differs`). It cannot name those papers: the reply has only their number. When the answer to a correction is lost and the key read again has changed, the dialog says that it may have been saved, without a number.
+- **The answers warning** names every other class not released yet, with its closing time. It does not say whether a class is over: that would be the device's clock. Of a class the member does not mark, it says that a release is not known.
 - **Marks typed and not saved** are kept on the device per account, test and class, by attempt and question, as the drafts of the gradebook are. A save sends one request per paper, one after the other: a later one may fail when the first is saved, and its marks stay.
 - **A mark of the app with more than two decimals** (a third of a point) is shown rounded; a person who corrects it types the points again.
 - **The push** opens on the column that the test was last put into, and says so when another one is chosen: the test would count twice. A tick to replace a score is put on the figures shown, and is void once one of them changes.
 - **Student and Guardian**: a result that cannot be read again, for whatever reason, leaves the page; it may have been withdrawn.
+- **The focus after a refusal** (`useFocusRefused`, every form that uses it) goes to the refused field only from the save button, the page, or the field Enter was pressed in and not typed in since. One who has gone on typing keeps it.
 - **`/tests/$testId`** keeps the list of slice 3 and links to the results above it.
 
 ## Not in this slice

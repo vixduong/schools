@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, type RefObject, useEffect } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { schoolQuery } from "@/api/queries";
 import { SchoolScene } from "@/components/school-scene";
 import { FormFailure, NETWORK } from "@/lib/messages";
@@ -76,10 +76,34 @@ export function invalidProps(error: Error | null, name: string) {
     : {};
 }
 
-/** After a refused submit, focus the first field the API refused (its message is read with it). */
+/** After a refused submit, focus the first field the API refused (its message is read with it).
+ * One who has gone on to another field, or typed on, keeps the focus: half of what is typed would
+ * land in the refused field. */
 export function useFocusRefused(form: RefObject<HTMLElement | null>, error: Error | null) {
+  const submittedIn = useRef<Element | null>(null); // the field of an Enter, until typed in again
   useEffect(() => {
-    if (error) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const onSubmit = () => {
+      submittedIn.current = document.activeElement;
+    };
+    const onInput = () => {
+      submittedIn.current = null;
+    };
+    document.addEventListener("submit", onSubmit, true);
+    document.addEventListener("input", onInput, true);
+    return () => {
+      document.removeEventListener("submit", onSubmit, true);
+      document.removeEventListener("input", onInput, true);
+    };
+  }, []);
+  useEffect(() => {
+    const at = document.activeElement;
+    // A button that is disabled while it saves leaves the focus on the page or the dialog.
+    const free =
+      !at ||
+      at === submittedIn.current ||
+      at.contains(form.current) ||
+      at.matches('[type="submit"]');
+    if (error && free) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [error, form]);
 }
 

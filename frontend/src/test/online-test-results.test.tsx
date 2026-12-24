@@ -65,7 +65,8 @@ test("the answers given to one class are warned of for every class not released 
     .click();
   const alert = await within(dialog).findByRole("alert");
   expect(alert).toHaveTextContent("7B (đóng lúc 10:00 30/12/26)");
-  expect(alert).toHaveTextContent("7C (đóng lúc 10:00 30/12/26)");
+  expect(alert).toHaveTextContent("7C (đóng lúc 10:00 30/12/26) chưa rõ đã trả bài chưa");
+  expect(alert).toHaveTextContent("7B (đóng lúc 10:00 30/12/26) chưa trả bài");
   expect(alert).not.toHaveTextContent("7D");
   await press("Trả bài");
   await waitFor(() => expect(sent).toHaveLength(1));
@@ -125,6 +126,22 @@ test("a release whose answer is lost is not sent again before the class is read 
   await waitFor(() => expect(button("Trả bài")).toBeEnabled());
   expect(sent).toHaveLength(1);
 });
+
+test("a status that cannot be read again is said to be old", async () => {
+  let status = 200;
+  const { queryClient, section } = await open({
+    reply: ({ path }) =>
+      path.endsWith("/tests/7/attempts/") && status !== 200 ? { status } : undefined,
+  });
+  expect(section).toHaveTextContent("Chưa trả bài");
+  expect(section).not.toHaveTextContent("có thể đã cũ");
+  status = 502;
+  void queryClient.invalidateQueries();
+  expect(await screen.findByRole("alert", {}, { timeout: 9000 })).toHaveTextContent(
+    "Không đọc lại được kết quả của các lớp",
+  );
+  expect(section).toHaveTextContent(/Có thể đã cũ: Chưa trả bài/);
+}, 12000);
 
 test("the class says what changed since the release and since the push", async () => {
   const { section } = await open({

@@ -863,6 +863,22 @@ test("a released test is a line with its day and result, of the chosen child onl
   expect(screen.queryByText("Kiểm tra axit")).not.toBeInTheDocument();
 });
 
+test("no scores yet is not said before the released tests are read, nor when they cannot be", async () => {
+  const slow = later();
+  const portal = portalApi({
+    children: [AN],
+    scores: { 11: { ...(SCORES[11] as object), gradebooks: [] } },
+  });
+  await renderApp("/guardian", (r) =>
+    new URL(r.url).pathname.endsWith("/test-results/") ? slow.reply : portal(r),
+  );
+  const scores = await screen.findByRole("region", { name: "Điểm mới" });
+  await within(scores).findByText("Học kỳ I"); // the scores are read
+  expect(within(scores).queryByText(/^Chưa có điểm nào/)).not.toBeInTheDocument();
+  slow.answer({ status: 200, body: [] });
+  expect(await within(scores).findByText(/^Chưa có điểm nào/)).toBeInTheDocument();
+});
+
 test("a result withdrawn since leaves the page", async () => {
   let status = 200;
   const { queryClient } = await renderApp("/guardian", (r) => {

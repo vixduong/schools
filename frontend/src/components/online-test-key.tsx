@@ -1,7 +1,7 @@
-import { useIsFetching, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { api } from "@/api/client";
-import type { PaperItem } from "@/api/grading";
+import { type PaperItem, paperQuery } from "@/api/grading";
 import { TESTS_KEY } from "@/api/online-tests";
 import type { components } from "@/api/schema";
 import { TRUTH } from "@/components/attempt-question";
@@ -21,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { keyFailure } from "@/lib/grading";
+import { FormFailure } from "@/lib/messages";
 import { letterOf } from "@/lib/questions";
 
 type Answer = components["schemas"]["Answer"];
@@ -29,11 +30,15 @@ export type Corrected = components["schemas"]["KeyCorrected"] & { number: number
 /** Another key for a question that students have answered. `item` as it was when this was opened:
  * a key corrected elsewhere since is not corrected over. */
 export function KeyDialog({
+  test,
+  attempt,
   item,
   number,
   onDone,
   onClose,
 }: {
+  test: number;
+  attempt: number; // the paper it was opened from
   item: PaperItem;
   number: number;
   onDone: (corrected: Corrected) => void;
@@ -44,6 +49,7 @@ export function KeyDialog({
   const [lines, setLines] = useState(item.answer.accepted?.join("\n") ?? "");
   const [reason, setReason] = useState("");
   const [missing, setMissing] = useState(false);
+  const [lost, setLost] = useState(false); // an answer, once
   const field = useRef<HTMLInputElement>(null);
   const correct = useMutation({
     mutationFn: async (body: components["schemas"]["CorrectKey"]) => {
@@ -57,6 +63,9 @@ export function KeyDialog({
       if (!data) throw keyFailure(response.status, error);
       return data;
     },
+    onError: (error) => {
+      if (!(error instanceof FormFailure)) setLost(true);
+    },
     // Done or not, the papers are the server's word. A failure is said without waiting for it.
     onSettled: (_, error) => {
       const read = queryClient.invalidateQueries({ queryKey: TESTS_KEY });
@@ -65,7 +74,10 @@ export function KeyDialog({
   });
   const reading = useIsFetching({ queryKey: TESTS_KEY }) > 0;
   const { isPending } = correct;
-  const held = isPending || (correct.isError && reading);
+  const { data: paper } = useQuery(paperQuery(test, attempt));
+  const now = paper?.items.find((i) => i.id === item.id);
+  const maybeSaved = lost && !isPending && !reading && !!now && now.correction !== item.correction;
+  const held = isPending || (correct.isError && reading) || maybeSaved;
   return (
     <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
       <DialogContent
@@ -133,7 +145,13 @@ export function KeyDialog({
               />
             </Field>
           </fieldset>
-          <FormError message={formMessage(correct.error)} />
+          <FormError
+            message={
+              maybeSaved
+                ? `Đáp án câu này đã đổi: lần sửa vừa rồi có thể đã được lưu. Đóng hộp này để xem đáp án mới, rồi xem lại các bài do người chấm có điểm câu ${number}: điểm đó được giữ nguyên.`
+                : formMessage(correct.error)
+            }
+          />
           <DialogFooter>
             <Button type="button" variant="secondary" disabled={isPending} onClick={onClose}>
               Huỷ

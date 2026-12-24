@@ -20,7 +20,7 @@ import {
   isSame,
   MARK_REFUSED,
   markFailure,
-  NOT_POINTS,
+  type Problem,
   refusedMarks,
   type TypedMark,
   typedMark,
@@ -47,7 +47,8 @@ export function useMarks(account: number, test: number, schoolClass: number) {
     openParts: () => new Set(Object.keys(readDraft(draftId) ?? {})),
     leaveMessage: () => LEAVE,
   });
-  const [problems, setProblems] = useState<Record<string, string>>({});
+  // Each with the text it was said of: what is typed since is not refused.
+  const [problems, setProblems] = useState<Record<string, { of: string; code: Problem }>>({});
   const forget = (key: string) => setProblems(({ [key]: _gone, ...rest }) => rest);
 
   /** The marks that count now, wherever they are shown: after them comes the reading. */
@@ -89,6 +90,7 @@ export function useMarks(account: number, test: number, schoolClass: number) {
     if (data) {
       const marks = new Map(data.items.map((item) => [item.id, item.mark]));
       confirmDraft(draftId, sent); // also when the page was left meanwhile
+      Object.keys(sent).forEach(forget);
       // Typed again since: over this mark now, or one's own would read as somebody else's.
       setEdits((current) =>
         Object.fromEntries(
@@ -107,7 +109,12 @@ export function useMarks(account: number, test: number, schoolClass: number) {
     if (!refused) throw markFailure(response.status, error);
     setProblems((current) => ({
       ...current,
-      ...Object.fromEntries(refused.map((r) => [keyOf(attempt, r.item), MARK_REFUSED[r.code]])),
+      ...Object.fromEntries(
+        refused.map((r) => {
+          const key = keyOf(attempt, r.item);
+          return [key, { of: sent[key]?.text ?? "", code: r.code }];
+        }),
+      ),
     }));
     showMarks(attempt, new Map(refused.map((r) => [r.item, r.current])));
     return false;
@@ -123,7 +130,7 @@ export function useMarks(account: number, test: number, schoolClass: number) {
           papers.set(attempt, { ...papers.get(attempt), [key]: edit });
         else {
           whole = false;
-          setProblems((current) => ({ ...current, [key]: NOT_POINTS }));
+          setProblems((current) => ({ ...current, [key]: { of: edit.text, code: "not_points" } }));
         }
       }
       // One after the other: the server takes the marks of a test in turns.
@@ -146,7 +153,10 @@ export function useMarks(account: number, test: number, schoolClass: number) {
 
   return {
     edits,
-    problems,
+    problemOf(key: string) {
+      const problem = problems[key];
+      return problem && problem.of === edits[key]?.text ? problem.code : undefined;
+    },
     pending,
     save,
     unsaved: Object.keys(edits).length,
@@ -221,7 +231,8 @@ export function MarkFields({
   const edit = marks.edits[key];
   const typed = edit ? (JSON.parse(edit.text) as TypedMark) : typedMark(mark);
   const stale = !!edit && edit.expected !== (mark?.id ?? null) && !isSame(typed, mark);
-  const problem = stale ? undefined : marks.problems[key];
+  const problem = stale ? undefined : marks.problemOf(key);
+  const invalid = { "aria-invalid": true, "aria-describedby": `${id}-error` };
   const change = (part: Partial<TypedMark>) => marks.change(attempt, item.id, mark, part);
   const choose = (own: boolean) => {
     marks.choose(attempt, item.id, mark, own);
@@ -244,10 +255,7 @@ export function MarkFields({
               value={typed.points}
               onChange={(event) => change({ points: event.target.value })}
               onKeyDown={toNextPoints}
-              {...((problem || stale) && {
-                "aria-invalid": true,
-                "aria-describedby": `${id}-error`,
-              })}
+              {...((stale || (problem && problem !== "comment_required")) && invalid)}
             />
             /{pointsText(item.points)}
           </div>
@@ -262,13 +270,14 @@ export function MarkFields({
             maxLength={1000}
             value={typed.comment}
             onChange={(event) => change({ comment: event.target.value })}
+            {...(problem === "comment_required" && invalid)}
           />
         </div>
       </div>
       {hint && <p className="text-sm text-ink-3">{hint}</p>}
       {problem && (
         <p id={`${id}-error`} className="text-sm text-destructive">
-          {problem}
+          {MARK_REFUSED[problem]}
         </p>
       )}
       {stale && mark && (

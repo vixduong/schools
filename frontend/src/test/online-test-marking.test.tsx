@@ -226,6 +226,56 @@ test("of two papers sent together the one that is not saved keeps its mark", asy
   expect(sent.map(({ path }) => path)).toEqual([marksOf(51), marksOf(52), marksOf(52)]);
 });
 
+test("a refusal that comes while the next mark is typed leaves the focus where it is", async () => {
+  const slow = later();
+  const { sent } = await open({
+    reply: ({ method }) => (method === "PUT" ? slow.reply : undefined),
+  });
+  await chooseMode("Theo câu");
+  await enter("Điểm của Nguyễn An", "9");
+  button("Lưu điểm").focus();
+  await save();
+  await waitFor(() => expect(sent).toHaveLength(1));
+  const next = await field("Điểm của Trần Bình");
+  next.focus();
+  await enter("Điểm của Trần Bình", "1");
+  slow.answer({
+    status: 400,
+    body: { marks: [{ item: 102, code: "too_many_points", current: null }] },
+  });
+  expect(await screen.findByText("Điểm quá điểm của câu.")).toBeInTheDocument();
+  expect(next).toHaveFocus();
+});
+
+test("a refusal is said of the mark that was sent only, and goes once it is saved", async () => {
+  const slow = later();
+  const refusal = {
+    status: 400,
+    body: { marks: [{ item: 102, code: "too_many_points", current: null }] },
+  };
+  const { sent } = await open({
+    reply: ({ method }) => {
+      if (method !== "PUT" || sent.length > 2) return undefined;
+      return sent.length === 1 ? slow.reply : refusal;
+    },
+  });
+  await enter("Điểm câu 2", "9");
+  await save();
+  await waitFor(() => expect(sent).toHaveLength(1));
+  await enter("Điểm câu 2", "2"); // not what is refused now
+  slow.answer(refusal);
+  await waitFor(() => expect(button("Lưu điểm")).toBeEnabled());
+  expect(screen.queryByText("Điểm quá điểm của câu.")).not.toBeInTheDocument();
+  expect(await field("Điểm câu 2")).not.toHaveAttribute("aria-invalid");
+  await save();
+  expect(await screen.findByText("Điểm quá điểm của câu.")).toBeInTheDocument();
+  await waitFor(() => expect(button("Lưu điểm")).toBeEnabled());
+  await save(); // the same again, which is taken now
+  await saved();
+  expect(screen.queryByText("Điểm quá điểm của câu.")).not.toBeInTheDocument();
+  expect(await field("Điểm câu 2")).not.toHaveAttribute("aria-invalid");
+});
+
 test("a mark of the app is changed with a reason only", async () => {
   const { sent } = await open({
     reply: ({ method, body }) =>
@@ -242,7 +292,11 @@ test("a mark of the app is changed with a reason only", async () => {
   await enter("Điểm câu 1", "1");
   await save();
   expect(await screen.findByText("Cần ghi lý do sửa điểm máy chấm.")).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByLabelText("Điểm câu 1")).toHaveFocus());
+  const reason = await field("Nhận xét câu 1");
+  await waitFor(() => expect(reason).toHaveFocus());
+  expect(reason).toHaveAttribute("aria-invalid", "true");
+  expect(reason).toHaveAccessibleDescription("Cần ghi lý do sửa điểm máy chấm.");
+  expect(await field("Điểm câu 1")).not.toHaveAttribute("aria-invalid");
   await enter("Nhận xét câu 1", "Đề in sai");
   await save();
   await saved();
@@ -331,6 +385,47 @@ test("the paper on the screen stays after its last mark, and names those not sav
   expect(await field("Điểm câu 2")).toHaveValue("2");
 });
 
+test("two students of one name with unsaved marks are two places", async () => {
+  const twins = klass(1, "7A");
+  twins.students = twins.students.map((s) => ({ ...s, student_name: "Nguyễn An" }));
+  await open({ classes: [twins] });
+  await press("Sửa điểm câu 1");
+  await enter("Điểm câu 1", "1");
+  await press("Bài sau");
+  await press("Sửa điểm câu 1");
+  await enter("Điểm câu 1", "0,5");
+  await chooseMode("Theo câu");
+  const places = await screen.findAllByRole("button", { name: "Mở chỗ chưa lưu: Nguyễn An" });
+  expect(places).toHaveLength(2);
+  const hide = screen.getByRole("checkbox", { name: "Ẩn tên học sinh" });
+  fireEvent.click(hide);
+  expect(button("Mở chỗ chưa lưu: chấm theo học sinh")).toBeInTheDocument();
+  expect(button("Mở chỗ chưa lưu: chấm theo học sinh (2)")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Nguyễn An/ })).not.toBeInTheDocument();
+  fireEvent.click(hide);
+  fireEvent.click(screen.getAllByRole("button", { name: "Mở chỗ chưa lưu: Nguyễn An" })[0]!);
+  expect(await field("Điểm câu 1")).toHaveValue("1");
+});
+
+test("an unsaved mark of a paper the question's list lacks is still said to be elsewhere", async () => {
+  await open({
+    reply: ({ path }) => {
+      if (!path.endsWith("/marking/")) return undefined;
+      const { given, mark: _mark, ...item } = paper(51, 11, "Nguyễn An").items[1]!;
+      const an = { attempt: 51, student: 11, student_name: "Nguyễn An", number: 1 };
+      return { status: 200, body: { item, answers: [{ ...an, given, mark: null }] } };
+    },
+  });
+  await enter("Điểm câu 2", "1");
+  await press("Bài sau");
+  await enter("Điểm câu 2", "2");
+  await chooseMode("Theo câu");
+  expect(await field("Điểm của Nguyễn An")).toHaveValue("1");
+  expect(screen.queryByRole("button", { name: /^Mở chỗ.*An$/ })).not.toBeInTheDocument();
+  await press("Mở chỗ chưa lưu: Trần Bình");
+  expect(await field("Điểm câu 2")).toHaveValue("2");
+});
+
 test("a question is marked across the class by keyboard, each mark to its own paper", async () => {
   const { sent } = await open();
   await chooseMode("Theo câu");
@@ -361,9 +456,10 @@ test("with the names hidden nothing on the page and no reply names a student", a
   await chooseMode("Theo câu");
   await field("Điểm của Nguyễn An");
   const plain = globalThis.fetch;
-  vi.stubGlobal("fetch", async (input: RequestInfo) => {
-    const response = await plain(input);
-    if ((input as Request).url.match(/marks|marking/)) replies.push(await response.clone().text());
+  vi.stubGlobal("fetch", async (input: RequestInfo, init?: RequestInit) => {
+    const response = await plain(input, init);
+    if (input instanceof Request && input.url.match(/marks|marking/))
+      replies.push(await response.clone().text());
     return response;
   });
   fireEvent.click(screen.getByRole("checkbox", { name: "Ẩn tên học sinh" }));
@@ -377,10 +473,15 @@ test("with the names hidden nothing on the page and no reply names a student", a
   await press("Câu trước");
   await screen.findByRole("button", { name: "Mở chỗ chưa lưu: câu 3" });
   // What the students wrote holds their names in these fixtures.
-  const page = document.body.textContent!.replaceAll(/(Nguyễn An|Trần Bình) viết/g, "");
-  expect(page).not.toMatch(/Nguyễn An|Trần Bình/);
-  expect(replies.length).toBeGreaterThan(1);
-  for (const reply of replies) expect(JSON.parse(reply).student_name ?? null).toBeNull();
+  const labels = [...document.querySelectorAll("[aria-label], [title], [value]")].flatMap((e) =>
+    ["aria-label", "title", "value"].map((name) => e.getAttribute(name)),
+  );
+  const page = [document.body.textContent, ...labels].join("\n");
+  expect(page.replaceAll(/(Nguyễn An|Trần Bình) viết/g, "")).not.toMatch(/Nguyễn An|Trần Bình/);
+  // Of the paper that was saved and of every answer in the lists.
+  const people = replies.map((r) => JSON.parse(r)).flatMap((r) => r.answers ?? [r]);
+  expect(people.length).toBeGreaterThan(4);
+  for (const one of people) expect(one).toMatchObject({ student: null, student_name: null });
 });
 
 test("a paper sat in a class the member does not mark says so", async () => {
@@ -435,6 +536,23 @@ test("a key corrected elsewhere meanwhile is not corrected over, and a reason is
   await enter("Lý do sửa", "Đề in nhầm");
   await press("Sửa đáp án");
   expect(await screen.findByText(/^Đáp án câu này vừa được sửa ở nơi khác/)).toBeInTheDocument();
+});
+
+test("a corrected key whose answer is lost may have been saved: the key read again tells", async () => {
+  const { sent, state } = await open({
+    reply: ({ path }) => (path === KEY ? { status: 502 } : undefined),
+  });
+  await correctKey();
+  await press("Sửa đáp án");
+  expect(await screen.findByText(/^Không kết nối được máy chủ/)).toBeInTheDocument();
+  await waitFor(() => expect(button("Sửa đáp án")).toBeEnabled()); // read again: not changed
+  expect(screen.queryByText(/có thể đã được lưu/)).not.toBeInTheDocument();
+  state.papers[0]!.items[0]!.correction = 4;
+  await press("Sửa đáp án");
+  const said = await screen.findByText(/có thể đã được lưu/);
+  expect(said).toHaveTextContent("người chấm có điểm câu 1");
+  expect(button("Sửa đáp án")).toBeDisabled();
+  expect(sent).toHaveLength(2);
 });
 
 test("only the author is offered the key", async () => {

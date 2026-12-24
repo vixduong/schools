@@ -25,11 +25,13 @@ export function ClassResults({
   schoolClass,
   classes,
   isFetching,
+  isOld,
 }: {
   test: OnlineTestDetail;
   schoolClass: ClassAttempts;
   classes: ClassAttempts[]; // every one of the test
   isFetching: boolean;
+  isOld: boolean; // the last reading failed: this is of one before
 }) {
   const { school_class: id, school_class_name: name, students, grading } = schoolClass;
   const [asking, setAsking] = useState<"release" | "withdraw" | "push" | null>(null);
@@ -60,6 +62,7 @@ export function ClassResults({
       ) : (
         <>
           <Said>
+            {isOld && "Có thể đã cũ: "}
             {release ? (
               <>
                 Đã trả bài lúc {sayTime(release.at)} · {release.by_name} ·{" "}

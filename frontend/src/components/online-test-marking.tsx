@@ -102,18 +102,39 @@ export function Marking({
     });
   }
 
-  // What is typed and not on the screen: where it is.
-  const elsewhere = new Map<string, () => void>();
+  // What is typed and not on the screen: where it is, by the id of the question or the attempt.
+  const list = useQuery({
+    ...markingQuery(test.id, {
+      item: item ?? 0,
+      school_class: schoolClass.school_class,
+      hide_names: hideNames,
+    }),
+    enabled: byQuestion && item !== undefined,
+  });
+  const elsewhere = new Map<string, { where: string; show: () => void }>();
+  let unnamed = 0;
   for (const key of Object.keys(marks.edits)) {
     const [ofAttempt, ofItem] = placeOf(key);
-    if (byQuestion ? ofItem === item : ofAttempt === attempt) continue;
-    const question = byQuestion && written.find((w) => w.id === ofItem);
-    if (question) elsewhere.set(question.name.toLowerCase(), () => setChosenItem(ofItem));
-    else {
-      const whose = sittings.find((s) => s.id === ofAttempt)?.name;
-      elsewhere.set((!hidden && whose) || "chấm theo học sinh", () => {
-        setMode("paper");
-        setAttempt(ofAttempt);
+    const here = byQuestion
+      ? ofItem === item &&
+        (list.isPending || list.data?.answers.some((a) => a.attempt === ofAttempt))
+      : ofAttempt === attempt;
+    if (here) continue;
+    const question = byQuestion && ofItem !== item && written.find((w) => w.id === ofItem);
+    if (question)
+      elsewhere.set(`question ${ofItem}`, {
+        where: question.name.toLowerCase(),
+        show: () => setChosenItem(ofItem),
+      });
+    else if (!elsewhere.has(`attempt ${ofAttempt}`)) {
+      const whose = !hidden && sittings.find((s) => s.id === ofAttempt)?.name;
+      if (!whose) unnamed += 1;
+      elsewhere.set(`attempt ${ofAttempt}`, {
+        where: whose || `chấm theo học sinh${unnamed > 1 ? ` (${unnamed})` : ""}`,
+        show: () => {
+          setMode("paper");
+          setAttempt(ofAttempt);
+        },
       });
     }
   }
@@ -237,9 +258,9 @@ export function Marking({
           {elsewhere.size > 0 && (
             <p className="flex flex-wrap items-center gap-x-3 text-sm">
               Chưa lưu ở chỗ khác:
-              {[...elsewhere].map(([where, show]) => (
+              {[...elsewhere].map(([place, { where, show }]) => (
                 <Button
-                  key={where}
+                  key={place}
                   type="button"
                   variant="quiet"
                   className="h-auto whitespace-normal"
@@ -281,6 +302,8 @@ export function Marking({
       {correcting && (
         <KeyDialog
           {...correcting}
+          test={test.id}
+          attempt={attempt}
           onDone={(one) => setCorrected((all) => [...all.filter((c) => c.item !== one.item), one])}
           onClose={() => setCorrecting(null)}
         />

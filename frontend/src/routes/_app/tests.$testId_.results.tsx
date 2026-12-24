@@ -40,6 +40,12 @@ function Screen() {
           mạng rồi tải lại trang.
         </p>
       )}
+      {classes.isError && classes.data && (
+        <p role="alert" className="text-destructive">
+          Không đọc lại được kết quả của các lớp. Những gì đang hiện có thể đã cũ; kiểm tra mạng rồi
+          tải lại trang.
+        </p>
+      )}
       {!failed && !(test && classes.data) && <p className="italic text-ink-3">Đang tải kết quả…</p>}
       {classes.data?.length === 0 && (
         <p className="italic text-ink-3">Bài chưa giao cho lớp nào.</p>
@@ -53,6 +59,7 @@ function Screen() {
               schoolClass={schoolClass}
               classes={classes.data}
               isFetching={classes.isFetching}
+              isOld={classes.isError}
             />
           ))}
         </div>
