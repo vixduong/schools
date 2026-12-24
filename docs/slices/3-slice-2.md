@@ -57,3 +57,19 @@ Publishing belongs to the author. When the author's assignment ends, the princip
 ## Not in this slice
 
 Taking (slice 3); grading and release (slice 4); random draws; sections; a test for one student; extra time for one student; telling students that a test was published (the list shows it).
+
+## Deviations (Part A)
+
+- **Actions**: the matrix had this slice's rows already, with the plan's cells, so no action is added: `online_test.author` is `tests.author`, `online_test.view` is `tests.author` with `read=True`, `online_test.approve` is `tests.approve_periodic`.
+- **A draft has no class yet**, so writing, copying and every step of the author ask `question.author` on the subject (taught in a secondary class). Subject × class is asked when the test is published (`onlinetestclass_taught`, the database).
+- **Who reads**: the principal board and the group leader by the subject; another teacher once the test is given to a class they teach the subject in. In every status, drafts too, as the plan's table says.
+- **Steps**: written by the API with `to_status`; the database fills `from_status` and moves the test, as with `GradebookStep`. A return and a withdrawal carry the comment. A step is by the author where the plan says so, in the database as well; that an approver has the role is the view's to check, as with the gradebook.
+- **Editing an approved test** has no step of its own: a change of its fields or questions makes it a draft and is saved, in one transaction. A change of its classes keeps the approval.
+- **`version`** goes up with every edit, of the classes too; every edit takes `expected`, and so does an approval. The database lets it rise by one, never while a test is submitted or withdrawn; that an edit raises it, and that an approval names it, is the view's.
+- **What fits** is held always, not only at publishing: a draft whose subject, Grade, term or length changes must still fit its questions and classes, else the change is refused by the rule's name. Publishing asks again about the classes, because a term may have moved.
+- **Names of the rules** (400 `constraint`): beside the plan's, `onlinetest_own_approval`, `onlinetest_without_items`, `onlinetest_without_classes`, `onlinetest_window_over`, `onlinetestitem_question_once`, `onlinetestclass_taught`, `onlinetestclass_outside_term`, `onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`, `onlinetestclass_once`.
+- **Submitting** does not ask for a question or a class; publishing does.
+- **Instructions hold no image** (`image_not_allowed`): an image is read through the question that uses it.
+- **Answers** are null for an author who may no longer read the subject's questions; such an author does not see their images either.
+- **Withdrawing** by the principal board is open only once the author no longer teaches the subject in any secondary class. "While no student has started" comes with attempts, in slice 3.
+- **For Part B**: a question's list and page now give `version` (the id `PUT items/` takes), and a test's question gives `newest_version`. `PUT items/` and `classes/` take `expected` as well. `tests/to-approve/` is one list without pages.

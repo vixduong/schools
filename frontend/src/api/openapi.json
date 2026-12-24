@@ -649,6 +649,724 @@
                 }
             }
         },
+        "/api/online-tests/subjects/": {
+            "get": {
+                "operationId": "online_tests_subjects_list",
+                "description": "The subjects whose questions the member may read, by name, to filter by and to write for.",
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/BankSubject"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/": {
+            "get": {
+                "operationId": "online_tests_tests_list",
+                "description": "GET: the online tests the member may read, newest first, 50 a page. POST: a new draft.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "class",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "required": false,
+                        "in": "query",
+                        "description": "The pagination cursor value.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "enum": [
+                                "draft",
+                                "submitted",
+                                "approved",
+                                "published",
+                                "withdrawn"
+                            ],
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "description": "* `draft` - Draft\n* `submitted` - Submitted\n* `approved` - Approved\n* `published` - Published\n* `withdrawn` - Withdrawn"
+                    },
+                    {
+                        "in": "query",
+                        "name": "subject",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "term",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedOnlineTestList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "online_tests_tests_create",
+                "description": "GET: the online tests the member may read, newest first, 50 a page. POST: a new draft.",
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewOnlineTest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/": {
+            "get": {
+                "operationId": "online_tests_tests_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "online_tests_tests_partial_update",
+                "description": "Change some fields of one's own test; an approved one is a draft again.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedEditOnlineTest"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/approve/": {
+            "post": {
+                "operationId": "online_tests_tests_approve_create",
+                "description": "One step of a test (the subclasses): who may (403), the body, the status it starts from\n(`wrong_state`), then what the database asks of it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Expected"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/classes/": {
+            "put": {
+                "operationId": "online_tests_tests_classes_update",
+                "description": "The classes of one's own test, each with its window: the whole list. Once the test is\npublished only an end moves, later (the database refuses the rest: `onlinetest_frozen`).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChooseClasses"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/copy/": {
+            "post": {
+                "operationId": "online_tests_tests_copy_create",
+                "description": "A test as a new draft of the member's own, with its questions and without its classes.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/items/": {
+            "put": {
+                "operationId": "online_tests_tests_items_update",
+                "description": "The questions of one's own test, in order: the whole list, all or nothing. An approved test\nis a draft again.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChooseQuestions"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/publish/": {
+            "post": {
+                "operationId": "online_tests_tests_publish_create",
+                "description": "One step of a test (the subclasses): who may (403), the body, the status it starts from\n(`wrong_state`), then what the database asks of it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/return/": {
+            "post": {
+                "operationId": "online_tests_tests_return_create",
+                "description": "One step of a test (the subclasses): who may (403), the body, the status it starts from\n(`wrong_state`), then what the database asks of it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReturnTest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/submit/": {
+            "post": {
+                "operationId": "online_tests_tests_submit_create",
+                "description": "One step of a test (the subclasses): who may (403), the body, the status it starts from\n(`wrong_state`), then what the database asks of it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/take-back/": {
+            "post": {
+                "operationId": "online_tests_tests_take_back_create",
+                "description": "One step of a test (the subclasses): who may (403), the body, the status it starts from\n(`wrong_state`), then what the database asks of it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/{id}/withdraw/": {
+            "post": {
+                "operationId": "online_tests_tests_withdraw_create",
+                "description": "One step of a test (the subclasses): who may (403), the body, the status it starts from\n(`wrong_state`), then what the database asks of it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WithdrawTest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnlineTestRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/tests/to-approve/": {
+            "get": {
+                "operationId": "online_tests_tests_to_approve_list",
+                "description": "The periodic tests that wait for this member to approve or return them, oldest first.",
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/OnlineTest"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/portal/children/": {
             "get": {
                 "operationId": "portal_children_list",
@@ -9613,6 +10331,25 @@
                 "type": "string",
                 "description": "* `excellent` - excellent\n* `good` - good\n* `unavailable` - unavailable"
             },
+            "BankSubject": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "can_author": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "can_author",
+                    "id",
+                    "name"
+                ]
+            },
             "BellPeriod": {
                 "type": "object",
                 "description": "`IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs\nfrom the stored one answers 400 `{\"<field>\": [\"immutable\"]}` (the same value is accepted, so a\nclient may PUT the whole row back).",
@@ -10857,6 +11594,157 @@
                     "promotion"
                 ]
             },
+            "ChoiceOfClass": {
+                "type": "object",
+                "properties": {
+                    "school_class": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64"
+                    },
+                    "opens_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "closes_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "closes_at",
+                    "opens_at",
+                    "school_class"
+                ]
+            },
+            "ChoiceOfQuestion": {
+                "type": "object",
+                "properties": {
+                    "question_version": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64"
+                    },
+                    "points": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,2})?$"
+                    }
+                },
+                "required": [
+                    "points",
+                    "question_version"
+                ]
+            },
+            "ChooseClasses": {
+                "type": "object",
+                "description": "`PUT tests/{id}/classes/`: the whole list.",
+                "properties": {
+                    "expected": {
+                        "type": "integer"
+                    },
+                    "classes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChoiceOfClass"
+                        }
+                    }
+                },
+                "required": [
+                    "classes",
+                    "expected"
+                ]
+            },
+            "ChooseQuestions": {
+                "type": "object",
+                "description": "`PUT tests/{id}/items/`: the whole list, in order.",
+                "properties": {
+                    "expected": {
+                        "type": "integer"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChoiceOfQuestion"
+                        }
+                    }
+                },
+                "required": [
+                    "expected",
+                    "items"
+                ]
+            },
+            "ChosenQuestion": {
+                "type": "object",
+                "description": "A question of a test, in the version chosen. `newest_version` is another one once the\nquestion was edited. Staff only: `answer` and `solution` are null for an author who may no\nlonger read the question.",
+                "properties": {
+                    "question_version": {
+                        "type": "integer"
+                    },
+                    "newest_version": {
+                        "type": "integer"
+                    },
+                    "question": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "points": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,2})?$"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/QuestionKindEnum"
+                    },
+                    "chapter": {
+                        "type": "string"
+                    },
+                    "difficulty": {
+                        "$ref": "#/components/schemas/DifficultyEnum"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Option"
+                        }
+                    },
+                    "answer": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Answer"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "solution": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "answer",
+                    "chapter",
+                    "content",
+                    "difficulty",
+                    "kind",
+                    "newest_version",
+                    "number",
+                    "options",
+                    "points",
+                    "question",
+                    "question_version",
+                    "solution"
+                ]
+            },
             "ClassCards": {
                 "type": "object",
                 "description": "A class's cards, revoked ones included, by the student's name. `locked`: the year's last\nterm is locked for the class. `can`: what this member may do now; `revoke` is for the cards\nnot revoked, `download_xml` for the XML files, which others who see the cards are refused.",
@@ -11699,6 +12587,18 @@
                 "required": [
                     "on",
                     "school_class"
+                ]
+            },
+            "Expected": {
+                "type": "object",
+                "description": "`POST tests/{id}/approve/`, and part of every edit: the `version` that was read.",
+                "properties": {
+                    "expected": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "expected"
                 ]
             },
             "FirstSemester": {
@@ -13304,6 +14204,62 @@
                     "name"
                 ]
             },
+            "NewOnlineTest": {
+                "type": "object",
+                "description": "`POST tests/`.",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "grade_number": {
+                        "type": "integer",
+                        "maximum": 12,
+                        "minimum": 6
+                    },
+                    "term": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/OnlineTestKindEnum"
+                    },
+                    "instructions": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    },
+                    "minutes": {
+                        "type": "integer",
+                        "maximum": 180,
+                        "minimum": 1
+                    },
+                    "attempts": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1,
+                        "default": 1
+                    },
+                    "shuffle_questions": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "shuffle_options": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "grade_number",
+                    "kind",
+                    "minutes",
+                    "subject",
+                    "term",
+                    "title"
+                ]
+            },
             "NewQuestion": {
                 "type": "object",
                 "description": "`POST questions/`.",
@@ -13455,6 +14411,326 @@
                     null
                 ]
             },
+            "OnlineTest": {
+                "type": "object",
+                "description": "An online test as the lists show it.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "grade_number": {
+                        "type": "integer"
+                    },
+                    "term": {
+                        "type": "integer"
+                    },
+                    "term_name": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/OnlineTestKindEnum"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/OnlineTestStatusEnum"
+                    },
+                    "author": {
+                        "type": "integer"
+                    },
+                    "author_name": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "classes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OnlineTestClass"
+                        }
+                    }
+                },
+                "required": [
+                    "author",
+                    "author_name",
+                    "classes",
+                    "created_at",
+                    "grade_number",
+                    "id",
+                    "kind",
+                    "status",
+                    "subject",
+                    "subject_name",
+                    "term",
+                    "term_name",
+                    "title"
+                ]
+            },
+            "OnlineTestCan": {
+                "type": "object",
+                "properties": {
+                    "edit": {
+                        "type": "boolean"
+                    },
+                    "edit_classes": {
+                        "type": "boolean"
+                    },
+                    "submit": {
+                        "type": "boolean"
+                    },
+                    "take_back": {
+                        "type": "boolean"
+                    },
+                    "review": {
+                        "type": "boolean"
+                    },
+                    "publish": {
+                        "type": "boolean"
+                    },
+                    "withdraw": {
+                        "type": "boolean"
+                    },
+                    "copy": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "copy",
+                    "edit",
+                    "edit_classes",
+                    "publish",
+                    "review",
+                    "submit",
+                    "take_back",
+                    "withdraw"
+                ]
+            },
+            "OnlineTestClass": {
+                "type": "object",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "school_class_name": {
+                        "type": "string"
+                    },
+                    "opens_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "closes_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "closes_at",
+                    "opens_at",
+                    "school_class",
+                    "school_class_name"
+                ]
+            },
+            "OnlineTestDetail": {
+                "type": "object",
+                "description": "The whole test, for staff: its questions carry their answers.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "grade_number": {
+                        "type": "integer"
+                    },
+                    "term": {
+                        "type": "integer"
+                    },
+                    "term_name": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/OnlineTestKindEnum"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/OnlineTestStatusEnum"
+                    },
+                    "author": {
+                        "type": "integer"
+                    },
+                    "author_name": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "classes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OnlineTestClass"
+                        }
+                    },
+                    "instructions": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    },
+                    "minutes": {
+                        "type": "integer"
+                    },
+                    "attempts": {
+                        "type": "integer"
+                    },
+                    "shuffle_questions": {
+                        "type": "boolean"
+                    },
+                    "shuffle_options": {
+                        "type": "boolean"
+                    },
+                    "version": {
+                        "type": "integer"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChosenQuestion"
+                        }
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OnlineTestStep"
+                        }
+                    },
+                    "can": {
+                        "$ref": "#/components/schemas/OnlineTestCan"
+                    }
+                },
+                "required": [
+                    "attempts",
+                    "author",
+                    "author_name",
+                    "can",
+                    "classes",
+                    "created_at",
+                    "grade_number",
+                    "id",
+                    "instructions",
+                    "items",
+                    "kind",
+                    "minutes",
+                    "shuffle_options",
+                    "shuffle_questions",
+                    "status",
+                    "steps",
+                    "subject",
+                    "subject_name",
+                    "term",
+                    "term_name",
+                    "title",
+                    "version"
+                ]
+            },
+            "OnlineTestKindEnum": {
+                "enum": [
+                    "regular",
+                    "mid_term",
+                    "end_term"
+                ],
+                "type": "string",
+                "description": "* `regular` - Regular\n* `mid_term` - Mid Term\n* `end_term` - End Term"
+            },
+            "OnlineTestRefused": {
+                "type": "object",
+                "description": "The 400 of an edit or a step: a field's own error; `instructions` as a question's content, or\n`image_not_allowed`; `items` `question_not_found`; `classes` `duplicate`; `status`\n`wrong_state`; `expected` `changed_meanwhile`; or `constraint`: `onlinetest_frozen`,\n`onlinetest_periodic_once`, `onlinetest_without_items`, `onlinetest_without_classes`,\n`onlinetest_window_over`, `onlinetestitem_fits`, `onlinetestitem_question_once`,\n`onlinetestclass_fits`, `onlinetestclass_taught`, `onlinetestclass_outside_term`,\n`onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`.",
+                "properties": {
+                    "instructions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "items": {},
+                    "classes": {},
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "expected": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "OnlineTestStatusEnum": {
+                "enum": [
+                    "draft",
+                    "submitted",
+                    "approved",
+                    "published",
+                    "withdrawn"
+                ],
+                "type": "string",
+                "description": "* `draft` - Draft\n* `submitted` - Submitted\n* `approved` - Approved\n* `published` - Published\n* `withdrawn` - Withdrawn"
+            },
+            "OnlineTestStep": {
+                "type": "object",
+                "properties": {
+                    "from_status": {
+                        "$ref": "#/components/schemas/OnlineTestStatusEnum"
+                    },
+                    "to_status": {
+                        "$ref": "#/components/schemas/OnlineTestStatusEnum"
+                    },
+                    "by": {
+                        "type": "integer"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "comment": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "at",
+                    "by",
+                    "by_name",
+                    "comment",
+                    "from_status",
+                    "to_status"
+                ]
+            },
             "OpenGradebook": {
                 "type": "object",
                 "description": "`POST gradebooks/`: which gradebook to open (or find).",
@@ -13598,6 +14874,32 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/AuditEvent"
+                        }
+                    }
+                }
+            },
+            "PaginatedOnlineTestList": {
+                "type": "object",
+                "required": [
+                    "results"
+                ],
+                "properties": {
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cD00ODY%3D\""
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cj0xJnA9NDg3"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OnlineTest"
                         }
                     }
                 }
@@ -13761,6 +15063,57 @@
                     "expected": {
                         "type": "string",
                         "writeOnly": true
+                    }
+                }
+            },
+            "PatchedEditOnlineTest": {
+                "type": "object",
+                "description": "`PATCH tests/{id}/`: any of the fields; `expected` is always needed.",
+                "properties": {
+                    "expected": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "grade_number": {
+                        "type": "integer",
+                        "maximum": 12,
+                        "minimum": 6
+                    },
+                    "term": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/OnlineTestKindEnum"
+                    },
+                    "instructions": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    },
+                    "minutes": {
+                        "type": "integer",
+                        "maximum": 180,
+                        "minimum": 1
+                    },
+                    "attempts": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1,
+                        "default": 1
+                    },
+                    "shuffle_questions": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "shuffle_options": {
+                        "type": "boolean",
+                        "default": false
                     }
                 }
             },
@@ -14763,6 +16116,9 @@
                     "id": {
                         "type": "integer"
                     },
+                    "version": {
+                        "type": "integer"
+                    },
                     "number": {
                         "type": "integer"
                     },
@@ -14841,7 +16197,8 @@
                     "options",
                     "solution",
                     "subject",
-                    "subject_name"
+                    "subject_name",
+                    "version"
                 ]
             },
             "QuestionCan": {
@@ -14864,6 +16221,9 @@
                 "description": "A question as the list shows it: one of its versions, with no answer and no solution.",
                 "properties": {
                     "id": {
+                        "type": "integer"
+                    },
+                    "version": {
                         "type": "integer"
                     },
                     "number": {
@@ -14926,7 +16286,8 @@
                     "number",
                     "options",
                     "subject",
-                    "subject_name"
+                    "subject_name",
+                    "version"
                 ]
             },
             "QuestionKindEnum": {
@@ -15429,6 +16790,19 @@
             "Return": {
                 "type": "object",
                 "description": "`POST gradebooks/{id}/return/`.",
+                "properties": {
+                    "comment": {
+                        "type": "string",
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "comment"
+                ]
+            },
+            "ReturnTest": {
+                "type": "object",
+                "description": "`POST tests/{id}/return/`.",
                 "properties": {
                     "comment": {
                         "type": "string",
@@ -17886,6 +19260,19 @@
                     "reason",
                     "school_class",
                     "term"
+                ]
+            },
+            "WithdrawTest": {
+                "type": "object",
+                "description": "`POST tests/{id}/withdraw/`: the reason is kept as the step's comment.",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "reason"
                 ]
             },
             "YearConduct": {

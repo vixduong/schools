@@ -286,10 +286,11 @@ def visible_classes(
     return classes.filter(pk__in=ids)
 
 
-def visible_subjects(actor: Actor, action: str) -> QuerySet[Subject]:
-    """The subjects `can(actor, action, subject)` accepts (the question bank's targets)."""
+def visible_subjects(actor: Actor, action: str, *, read: bool = False) -> QuerySet[Subject]:
+    """The subjects `can(actor, action, subject, read=read)` accepts (what a question or an online
+    test belongs to)."""
     reach = Q(pk__in=[])
-    for cell in _cells(actor, action, released=False, read=False):
+    for cell in _cells(actor, action, released=False, read=read):
         match cell.scope:
             case Scope.SCHOOL:
                 return Subject.objects.filter(school_id=actor.school_id)

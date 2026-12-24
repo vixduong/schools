@@ -1,0 +1,390 @@
+"""Online tests (docs/slices/3-slice-2.md): written from the bank, approved, published. One the
+member may not read is a 404. The status moves only by a step (`OnlineTestStep`); the database holds
+the moves and what fits, and answers by the name of the rule."""
+
+from contextlib import contextmanager
+
+from django.db.models import F, OuterRef, Prefetch, Q, Subquery
+from drf_spectacular.utils import extend_schema
+from rest_framework import status
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.response import Response
+
+from config.pagination import NewestFirst
+from permissions.actor import Actor
+from permissions.engine import can, visible_pairs, visible_subjects
+from schools.views import database_rules
+
+from . import serializers
+from .bank import readable_questions
+from .models import (
+    OnlineTest,
+    OnlineTestClass,
+    OnlineTestItem,
+    OnlineTestStep,
+    QuestionVersion,
+)
+from .views import ActorView
+
+Status = OnlineTest.Status
+# What may be done in which status; `rights` says by whom.
+STATES = {
+    "edit": {Status.DRAFT, Status.APPROVED},
+    "edit_classes": {Status.DRAFT, Status.APPROVED, Status.PUBLISHED},
+    "submit": {Status.DRAFT},
+    "take_back": {Status.SUBMITTED},
+    "review": {Status.SUBMITTED},
+    "publish": {Status.APPROVED},
+    "withdraw": {Status.PUBLISHED},
+    "copy": set(Status),
+}
+REGULAR_STATES = {**STATES, "submit": set(), "publish": {Status.DRAFT}}
+COPIED = (
+    "title",
+    "subject",
+    "grade_number",
+    "term",
+    "kind",
+    "instructions",
+    "minutes",
+    "attempts",
+    "shuffle_questions",
+    "shuffle_options",
+)
+ANSWERS = {
+    200: serializers.OnlineTestDetailSerializer,
+    400: serializers.OnlineTestRefusedSerializer,
+}
+
+
+def states(test, action):
+    return (REGULAR_STATES if test.kind == OnlineTest.Kind.REGULAR else STATES)[action]
+
+
+def readable_tests(actor):
+    """Their own; the board's and a group leader's by the subject; and a test given to a class
+    they teach its subject in."""
+    taught = OnlineTestClass.objects.annotate(subject_id=F("test__subject_id")).filter(
+        visible_pairs(actor, "tests.author", read=True)
+    )
+    return OnlineTest.objects.filter(
+        Q(author=actor.membership)
+        | Q(subject__in=visible_subjects(actor, "tests.author", read=True))
+        | Q(pk__in=taught.values("test"))
+    )
+
+
+def listed(tests):
+    """With what `OnlineTestSerializer` shows."""
+    classes = OnlineTestClass.objects.select_related("school_class").order_by(
+        "school_class__name", "pk"
+    )
+    return tests.select_related("subject", "term", "author__account").prefetch_related(
+        Prefetch("onlinetestclass_set", queryset=classes, to_attr="classes")
+    )
+
+
+class OnlineTestPages(NewestFirst):
+    ordering = "-id"
+    page_size = 50
+
+
+class OnlineTestView(ActorView):
+    serializer_class = serializers.OnlineTestDetailSerializer
+
+    def found(self, pk):
+        test = listed(readable_tests(self.actor)).filter(pk=pk).first()
+        if test is None:
+            raise NotFound
+        return test
+
+    def rights(self, test):
+        """{action: may the member do it, in the statuses that allow it}."""
+        writes = can(self.actor, "question.author", test.subject)
+        is_author = test.author_id == self.actor.membership.pk
+        own = is_author and writes
+        reviews = not is_author and can(self.actor, "tests.approve_periodic", test.subject)
+        # Nobody is left who could: then the principal board (no group leader reaches the School).
+        orphan = (
+            not is_author
+            and can(self.actor, "tests.approve_periodic", self.request.school)
+            and not can(Actor(test.author), "question.author", test.subject)
+        )
+        return {
+            **dict.fromkeys(("edit", "edit_classes", "submit", "take_back", "publish"), own),
+            "review": reviews,
+            "withdraw": own or orphan,
+            "copy": writes,
+        }
+
+    def answer(self, pk, status_code=status.HTTP_200_OK):
+        test = self.found(pk)
+        newest = QuestionVersion.objects.filter(
+            question=OuterRef("question_version__question")
+        ).order_by("-number")
+        test.items = list(
+            test.onlinetestitem_set.select_related("question_version")
+            .annotate(newest_version=Subquery(newest.values("pk")[:1]))
+            .order_by("position")
+        )
+        if not can(self.actor, "question.view", test.subject):
+            for item in test.items:
+                item.question_version.answer = item.question_version.solution = None
+        test.steps = test.onlineteststep_set.select_related("by__account").order_by("pk")
+        test.can = {
+            action: may and test.status in states(test, action)
+            for action, may in self.rights(test).items()
+        }
+        return Response(serializers.OnlineTestDetailSerializer(test).data, status=status_code)
+
+    def allowed(self, pk, action):
+        """The test, if the member may do that to it."""
+        test = self.found(pk)
+        if not self.rights(test)[action]:
+            raise PermissionDenied
+        return test
+
+    @staticmethod
+    def lock(test, action, expected=None):
+        """Edits and steps of a test take turns: what is read from here on is what the other one
+        committed. In a `database_rules` block."""
+        test = OnlineTest.objects.select_for_update(no_key=True).get(pk=test.pk)
+        if test.status not in states(test, action):
+            raise ValidationError({"status": ["wrong_state"]})
+        if expected is not None and expected != test.version:
+            raise ValidationError({"expected": ["changed_meanwhile"]})
+        return test
+
+    def move(self, test, to_status, comment=""):
+        OnlineTestStep.objects.create(
+            school=self.request.school,
+            test=test,
+            to_status=to_status,
+            by=self.request.membership,
+            comment=comment,
+        )
+
+    @contextmanager
+    def editing(self, test, action, expected):
+        """The test, locked, for one edit; an approval is lost when what was approved changes."""
+        with database_rules():
+            test = self.lock(test, action, expected)
+            if action == "edit" and test.status == Status.APPROVED:
+                self.move(test, Status.DRAFT)
+            yield test
+            OnlineTest.objects.filter(pk=test.pk).update(version=F("version") + 1)
+
+
+class OnlineTestsView(OnlineTestView):
+    """GET: the online tests the member may read, newest first, 50 a page. POST: a new draft."""
+
+    pagination_class = OnlineTestPages
+
+    @extend_schema(
+        operation_id="online_tests_tests_list",
+        parameters=[serializers.OnlineTestQuerySerializer],
+        responses=serializers.OnlineTestSerializer(many=True),
+    )
+    def get(self, request):
+        self.check_reach("question.view")
+        given = self.given(serializers.OnlineTestQuerySerializer, request.query_params)
+        tests = readable_tests(self.actor)
+        if "class" in given:
+            in_class = OnlineTestClass.objects.filter(school_class=given.pop("class"))
+            tests = tests.filter(pk__in=in_class.values("test"))
+        page = self.paginate_queryset(listed(tests.filter(**given)))
+        return self.get_paginated_response(serializers.OnlineTestSerializer(page, many=True).data)
+
+    @extend_schema(
+        request=serializers.NewOnlineTestSerializer,
+        responses={
+            201: serializers.OnlineTestDetailSerializer,
+            400: serializers.OnlineTestRefusedSerializer,
+        },
+    )
+    def post(self, request):
+        self.check_reach("question.author")
+        data = self.given(serializers.NewOnlineTestSerializer, request.data)
+        if not can(self.actor, "question.author", data["subject"]):
+            raise PermissionDenied
+        with database_rules():
+            test = OnlineTest.objects.create(
+                school=request.school, author=request.membership, **data
+            )
+        return self.answer(test.pk, status.HTTP_201_CREATED)
+
+
+class ToApproveView(OnlineTestView):
+    """The periodic tests that wait for this member to approve or return them, oldest first."""
+
+    @extend_schema(responses=serializers.OnlineTestSerializer(many=True))
+    def get(self, request):
+        self.check_reach("tests.approve_periodic")
+        tests = OnlineTest.objects.filter(
+            status=Status.SUBMITTED,
+            subject__in=visible_subjects(self.actor, "tests.approve_periodic"),
+        ).exclude(author=request.membership)
+        data = serializers.OnlineTestSerializer(listed(tests).order_by("pk"), many=True).data
+        return Response(data)
+
+
+class OneOnlineTestView(OnlineTestView):
+    @extend_schema(operation_id="online_tests_tests_retrieve")
+    def get(self, request, pk):
+        return self.answer(pk)
+
+    @extend_schema(request=serializers.EditOnlineTestSerializer, responses=ANSWERS)
+    def patch(self, request, pk):
+        """Change some fields of one's own test; an approved one is a draft again."""
+        test = self.allowed(pk, "edit")
+        expected = self.given(serializers.ExpectedSerializer, request.data)["expected"]
+        body = serializers.EditOnlineTestSerializer(data=request.data, partial=True)
+        body.is_valid(raise_exception=True)
+        fields = {name: value for name, value in body.validated_data.items() if name != "expected"}
+        if "subject" in fields and not can(self.actor, "question.author", fields["subject"]):
+            raise PermissionDenied
+        with self.editing(test, "edit", expected) as test:
+            if fields:
+                OnlineTest.objects.filter(pk=test.pk).update(**fields)
+        return self.answer(pk)
+
+
+class ItemsView(OnlineTestView):
+    """The questions of one's own test, in order: the whole list, all or nothing. An approved test
+    is a draft again."""
+
+    @extend_schema(request=serializers.ChooseQuestionsSerializer, responses=ANSWERS)
+    def put(self, request, pk):
+        test = self.allowed(pk, "edit")
+        data = self.given(serializers.ChooseQuestionsSerializer, request.data)
+        named = {item["question_version"] for item in data["items"]}
+        readable = QuestionVersion.objects.filter(
+            pk__in=named, question__in=readable_questions(self.actor)
+        )
+        if readable.count() != len(named):
+            raise ValidationError({"items": ["question_not_found"]})
+        with self.editing(test, "edit", data["expected"]) as test:
+            OnlineTestItem.objects.filter(test=test).delete()
+            OnlineTestItem.objects.bulk_create(
+                OnlineTestItem(
+                    school=request.school,
+                    test=test,
+                    position=position,
+                    question_version_id=item["question_version"],
+                    points=item["points"],
+                )
+                for position, item in enumerate(data["items"], 1)
+            )
+        return self.answer(pk)
+
+
+class ClassesView(OnlineTestView):
+    """The classes of one's own test, each with its window: the whole list. Once the test is
+    published only an end moves, later (the database refuses the rest: `onlinetest_frozen`)."""
+
+    @extend_schema(request=serializers.ChooseClassesSerializer, responses=ANSWERS)
+    def put(self, request, pk):
+        test = self.allowed(pk, "edit_classes")
+        data = self.given(serializers.ChooseClassesSerializer, request.data)
+        given = {row["school_class"]: row for row in data["classes"]}
+        if len(given) != len(data["classes"]):
+            raise ValidationError({"classes": ["duplicate"]})
+        with self.editing(test, "edit_classes", data["expected"]) as test:
+            for row in OnlineTestClass.objects.filter(test=test):
+                wanted = given.get(row.school_class_id)
+                if wanted is None or wanted["opens_at"] != row.opens_at:
+                    row.delete()
+                    continue
+                del given[row.school_class_id]
+                if wanted["closes_at"] != row.closes_at:
+                    row.closes_at = wanted["closes_at"]
+                    row.save(update_fields=["closes_at"])
+            for row in given.values():
+                OnlineTestClass.objects.create(
+                    school=request.school,
+                    test=test,
+                    school_class_id=row["school_class"],
+                    opens_at=row["opens_at"],
+                    closes_at=row["closes_at"],
+                )
+        return self.answer(pk)
+
+
+class StepView(OnlineTestView):
+    """One step of a test (the subclasses): who may (403), the body, the status it starts from
+    (`wrong_state`), then what the database asks of it."""
+
+    action: str
+    to_status: str
+    body: type | None = None  # the serializer of the step's one field
+
+    @extend_schema(request=None, responses=ANSWERS)
+    def post(self, request, pk):
+        test = self.allowed(pk, self.action)
+        given = self.given(self.body, request.data) if self.body else {}
+        comment = given.get("comment") or given.get("reason") or ""
+        with database_rules():
+            test = self.lock(test, self.action, given.get("expected"))
+            self.move(test, self.to_status, comment)
+        return self.answer(pk)
+
+
+class SubmitView(StepView):
+    action, to_status = "submit", Status.SUBMITTED
+
+
+class TakeBackView(StepView):
+    action, to_status = "take_back", Status.DRAFT
+
+
+class PublishView(StepView):
+    action, to_status = "publish", Status.PUBLISHED
+
+
+class ReturnView(StepView):
+    action, to_status, body = "review", Status.DRAFT, serializers.ReturnTestSerializer
+
+    @extend_schema(request=serializers.ReturnTestSerializer, responses=ANSWERS)
+    def post(self, request, pk):
+        return super().post(request, pk)
+
+
+class ApproveView(StepView):
+    action, to_status, body = "review", Status.APPROVED, serializers.ExpectedSerializer
+
+    @extend_schema(request=serializers.ExpectedSerializer, responses=ANSWERS)
+    def post(self, request, pk):
+        return super().post(request, pk)
+
+
+class WithdrawView(StepView):
+    action, to_status, body = "withdraw", Status.WITHDRAWN, serializers.WithdrawTestSerializer
+
+    @extend_schema(request=serializers.WithdrawTestSerializer, responses=ANSWERS)
+    def post(self, request, pk):
+        return super().post(request, pk)
+
+
+class CopyTestView(OnlineTestView):
+    """A test as a new draft of the member's own, with its questions and without its classes."""
+
+    @extend_schema(request=None, responses={201: serializers.OnlineTestDetailSerializer})
+    def post(self, request, pk):
+        source = self.allowed(pk, "copy")
+        with database_rules():
+            test = OnlineTest.objects.create(
+                school=request.school,
+                author=request.membership,
+                **{name: getattr(source, name) for name in COPIED},
+            )
+            OnlineTestItem.objects.bulk_create(
+                OnlineTestItem(
+                    school=request.school,
+                    test=test,
+                    position=item.position,
+                    question_version_id=item.question_version_id,
+                    points=item.points,
+                )
+                for item in source.onlinetestitem_set.order_by("position")
+            )
+        return self.answer(test.pk, status.HTTP_201_CREATED)

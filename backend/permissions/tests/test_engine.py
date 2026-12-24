@@ -736,6 +736,18 @@ def test_visible_subjects_agree_with_can(world):
             assert ids(visible_subjects(actor, action)) == seen, (role, action)
 
 
+def test_visible_subjects_for_reading_agree_with_can(world):
+    """An online test is read by its subject: by the board and the group leader."""
+    subjects = [world.targets[f"subject_{n}"] for n in ("math", "geometry", "lit")]
+    math, geometry, lit = (s.pk for s in subjects)
+    expected = {"principal_board": {math, geometry, lit}, "group_leader": {math, geometry}}
+    for role, actor in world.actors.items():
+        reads = visible_subjects(actor, "tests.author", read=True)
+        assert ids(reads) == expected.get(role, set()), role
+        assert ids(reads) == {s.pk for s in subjects if can(actor, "tests.author", s, read=True)}
+        assert ids(visible_subjects(actor, "tests.author")) == set(), role
+
+
 def test_the_bank_follows_the_subjects_taught_in_a_secondary_class(world):
     school, lit = world.school, world.targets["subject_lit"]
     primary = make_primary_class(school, world.year)

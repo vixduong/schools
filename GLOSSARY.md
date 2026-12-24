@@ -194,6 +194,14 @@ _Avoid_: Revision, edit, draft
 The Questions the teachers of a subject group share, read also by its group leader and the principal board. A subject in no group has a bank of its own teachers only. There is none at Primary.
 _Avoid_: Library, question pool, ngân hàng câu hỏi (in English text)
 
+**Online test**:
+A set of Question versions with points, given to one or more classes, each in a time window of its own. Regular (thường xuyên), published by its author alone, or periodic (định kỳ: mid-term or end of term), approved by another person first.
+_Avoid_: Exam, quiz, a bare "test", bài kiểm tra (in English text)
+
+**Publishing**:
+What gives an Online test to its classes: from then on it does not change, only the end of a window may move later. A mistake is withdrawn with a reason, and copied to be put right.
+_Avoid_: Releasing (of scores or results), sending, assigning
+
 ### Activities
 
 **Activity**:

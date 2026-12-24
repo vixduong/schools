@@ -185,6 +185,8 @@ SPECTACULAR_SETTINGS = {
         "SignatureStepEnum": "report_cards.models.SignatureStep",
         "SigningRequestStatusEnum": "report_cards.models.SigningRequest.Status",
         "QuestionKindEnum": "online_tests.models.QuestionVersion.Kind",
+        "OnlineTestKindEnum": "online_tests.models.OnlineTest.Kind",
+        "OnlineTestStatusEnum": "online_tests.models.OnlineTest.Status",
         "ActivityStatusEnum": "activities.models.Activity.Status",
         "RegistrationStatusEnum": "activities.models.Registration.Status",
     },

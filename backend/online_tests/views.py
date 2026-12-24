@@ -35,10 +35,9 @@ class QuestionPages(NewestFirst):
     page_size = 50
 
 
-class BankView(GenericAPIView):
+class ActorView(GenericAPIView):  # what the views of questions and of online tests share
     permission_classes = [HasMembership]
     parser_classes = [ContentJSONParser]
-    serializer_class = serializers.QuestionSerializer
 
     @property
     def actor(self):
@@ -52,6 +51,10 @@ class BankView(GenericAPIView):
         found = serializer(data=data)
         found.is_valid(raise_exception=True)
         return found.validated_data
+
+
+class BankView(ActorView):
+    serializer_class = serializers.QuestionSerializer
 
     def found(self, pk, number=None):
         """A version of the question, the latest one by default, with what the member may do."""
@@ -216,3 +219,15 @@ class ChaptersView(BankView):
             versions.exclude(chapter="").order_by("chapter").values_list("chapter", flat=True)
         )
         return Response({"chapters": list(chapters.distinct())})
+
+
+class SubjectsView(BankView):
+    """The subjects whose questions the member may read, by name, to filter by and to write for."""
+
+    @extend_schema(responses=serializers.BankSubjectSerializer(many=True))
+    def get(self, request):
+        self.check_reach("question.view")
+        subjects = list(visible_subjects(self.actor, "question.view").order_by("name", "pk"))
+        for subject in subjects:
+            subject.can_author = can(self.actor, "question.author", subject)
+        return Response(serializers.BankSubjectSerializer(subjects, many=True).data)

@@ -1,7 +1,7 @@
 """A School with a Science group (Chemistry, Physics), a Maths group, Art and Music in no group, its
 people, and a question's body to send."""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -10,8 +10,15 @@ from django.utils import timezone
 from accounts.models import Membership, RoleAssignment
 from content.tests.pictures import picture
 from grades.tests.conftest import behind, lock_wait, second_conn  # noqa: F401
-from online_tests.models import Question, QuestionVersion
-from schools.models import Student
+from online_tests.models import (
+    OnlineTest,
+    OnlineTestClass,
+    OnlineTestItem,
+    OnlineTestStep,
+    Question,
+    QuestionVersion,
+)
+from schools.models import Student, Term
 from schools.tests.factories import (
     make_class,
     make_group,
@@ -87,6 +94,13 @@ def world(schools):
     with school_scope(a.pk):
         m = {n: Membership.objects.create(school=a, account=accounts[n]) for n in NAMES}
         year = make_year(a)
+        term = Term.objects.create(
+            school=a,
+            school_year=year,
+            name="HK I",
+            starts_on=TODAY - 30 * DAY,
+            ends_on=TODAY + 60 * DAY,
+        )
         k7a, k7b = make_class(a, year, "7A"), make_class(a, year, "7B")
         k3a = make_primary_class(a, year)
         science, maths_group = make_group(a, "Khoa học"), make_group(a, "Toán")
@@ -123,6 +137,8 @@ def world(schools):
         "school": a,
         "other": {"school": b, "chem": chem_b, "CHEM": subject_b},
         "7A": k7a,
+        "7B": k7b,
+        "term": term,
         **subjects,
         **m,
     }
@@ -151,7 +167,8 @@ def call(client_of):
         url = f"/api/online-tests/{path}"
         if method == "get":
             return client.get(url, query, HTTP_HOST=host)
-        return client.post(url, body or {}, content_type="application/json", HTTP_HOST=host)
+        send = getattr(client, method)
+        return send(url, body or {}, content_type="application/json", HTTP_HOST=host)
 
     return request
 
@@ -247,3 +264,75 @@ def raw_version(world):
         )
 
     return make
+
+
+# --- online tests -----------------------------------------------------------------------------
+
+
+def at(days, hour=8, minute=0):
+    """That hour of the School's clock, so many days from today."""
+    return datetime.combine(TODAY + days * DAY, time(hour, minute), timezone.get_current_timezone())
+
+
+@pytest.fixture
+def raw_test(world, raw_question, raw_version):
+    """A test as bare rows, brought to `status` by its steps: a draft of Chemistry for Grade 7 with
+    one question, given to 7A tomorrow from 8 to 10. In a scope."""
+
+    def make(kind="regular", status="draft", items=1, classes=("7A",), **fields):
+        test = OnlineTest.objects.create(
+            school=world["school"],
+            **{
+                "title": "Bài 1",
+                "subject": world["CHEM"],
+                "grade_number": 7,
+                "term": world["term"],
+                "kind": kind,
+                "author": world["chem"],
+                "minutes": 45,
+                "attempts": 1,
+                **fields,
+            },
+        )
+        for position in range(1, items + 1):
+            add_item(test, raw_version(raw_question()), position)
+        for name in classes:
+            give(test, world[name])
+        path = PATHS.get(kind, ["draft"])
+        for reached in path[1 : path.index(status) + 1]:
+            by = world["gl_science" if reached == "approved" else "chem"]
+            step(test, reached, by, "Lý do" if reached == "withdrawn" else "")
+        test.refresh_from_db()
+        return test
+
+    return make
+
+
+PERIODIC = ["draft", "submitted", "approved", "published", "withdrawn"]
+PATHS = {
+    "regular": ["draft", "published", "withdrawn"],
+    "mid_term": PERIODIC,
+    "end_term": PERIODIC,
+}
+
+
+def add_item(test, version, position=1, points="1"):
+    return OnlineTestItem.objects.create(
+        school=test.school, test=test, question_version=version, position=position, points=points
+    )
+
+
+def give(test, klass, opens_at=None, closes_at=None):
+    return OnlineTestClass.objects.create(
+        school=test.school,
+        test=test,
+        school_class=klass,
+        opens_at=opens_at or at(1, 8),
+        closes_at=closes_at or at(1, 10),
+    )
+
+
+def step(test, status, by, comment=""):
+    return OnlineTestStep.objects.create(
+        school=test.school, test=test, to_status=status, by=by, comment=comment
+    )

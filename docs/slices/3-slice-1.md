@@ -80,6 +80,7 @@ Tests, attempts and grading (slices 2 to 4); drag to resize, merged table cells,
 - **`image_not_found`** is under the field that names the image: `content`, `options` or `solution`.
 - **Who may upload an image**: whoever has `question.author` for some subject. There is no limit on how many. `ContentImage` and `QuestionVersionImage` are not audited; both are append-only and the first says who uploaded it. Of an animated picture the first frame is kept, and a colour profile is dropped.
 - **Lists** page by a `cursor`, as the audit log does. Filters and `q` look at the latest version; `q` searches the content and the options, never the solution. `archived=1` lists the archived ones only. A member with no bank gets 403 from the lists and 404 from a question.
+- `GET subjects/` (added with slice 2): the subjects whose questions the member may read, by name, as `{id, name, can_author}`; the screen has no other way to name them.
 - **Copy** goes into any subject the copier writes for, also another one of the group; `can.copy` says there is one. `copied_from` is stored and not shown.
 - A body of more than 1 MB is refused before it is parsed, and one nested past Python's limit is a 400. An upload's length is checked before the sign-in, whose CSRF check would otherwise read the whole form; without a length it is a 411.
 - **For slices 2 and 3**: `QuestionVersionImage` does not say whether an image is the solution's. A student's right to an image is to be taken from the content and the options, not from that table.

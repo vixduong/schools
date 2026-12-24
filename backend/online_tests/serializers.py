@@ -1,12 +1,16 @@
+from decimal import Decimal
+
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from content.schema import MAX_ID, image_ids
 from content.serializers import DocumentField
-from schools.models import Subject
+from schools.models import Subject, Term
 
-from .models import QuestionVersion
+from .models import OnlineTest, QuestionVersion
 
 GRADE = {"min_value": 6, "max_value": 12}
+ROW_ID = {"min_value": 1, "max_value": MAX_ID}
 
 
 class AnswerSerializer(serializers.Serializer):
@@ -36,6 +40,7 @@ class QuestionItemSerializer(serializers.Serializer):
     """A question as the list shows it: one of its versions, with no answer and no solution."""
 
     id = serializers.IntegerField(source="question_id")
+    version = serializers.IntegerField(source="pk")  # what an online test takes
     number = serializers.IntegerField()  # of the version
     subject = serializers.IntegerField(source="question.subject_id")
     subject_name = serializers.CharField(source="question.subject.name")
@@ -136,3 +141,188 @@ class VersionQuerySerializer(serializers.Serializer):
 
 class ChaptersSerializer(serializers.Serializer):
     chapters = serializers.ListField(child=serializers.CharField())
+
+
+class BankSubjectSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    can_author = serializers.BooleanField()  # writes questions and online tests for it
+
+
+# --- online tests ---------------------------------------------------------------------------------
+
+
+class OnlineTestClassSerializer(serializers.Serializer):
+    school_class = serializers.IntegerField(source="school_class_id")
+    school_class_name = serializers.CharField(source="school_class.name")
+    opens_at = serializers.DateTimeField()
+    closes_at = serializers.DateTimeField()
+
+
+class OnlineTestSerializer(serializers.Serializer):
+    """An online test as the lists show it."""
+
+    id = serializers.IntegerField()
+    title = serializers.CharField()
+    subject = serializers.IntegerField(source="subject_id")
+    subject_name = serializers.CharField(source="subject.name")
+    grade_number = serializers.IntegerField()
+    term = serializers.IntegerField(source="term_id")
+    term_name = serializers.CharField(source="term.name")
+    kind = serializers.ChoiceField(choices=OnlineTest.Kind.choices)
+    status = serializers.ChoiceField(choices=OnlineTest.Status.choices)
+    author = serializers.IntegerField(source="author_id")
+    author_name = serializers.CharField(source="author.account.display_name")
+    created_at = serializers.DateTimeField()
+    classes = OnlineTestClassSerializer(many=True)
+
+
+class ChosenQuestionSerializer(serializers.Serializer):
+    """A question of a test, in the version chosen. `newest_version` is another one once the
+    question was edited. Staff only: `answer` and `solution` are null for an author who may no
+    longer read the question."""
+
+    question_version = serializers.IntegerField(source="question_version_id")
+    newest_version = serializers.IntegerField()
+    question = serializers.IntegerField(source="question_version.question_id")
+    number = serializers.IntegerField(source="question_version.number")
+    points = serializers.DecimalField(max_digits=5, decimal_places=2)
+    kind = serializers.ChoiceField(
+        source="question_version.kind", choices=QuestionVersion.Kind.choices
+    )
+    chapter = serializers.CharField(source="question_version.chapter")
+    difficulty = serializers.ChoiceField(
+        source="question_version.difficulty", choices=QuestionVersion.Difficulty.choices
+    )
+    content = DocumentField(source="question_version.content")
+    options = OptionSerializer(source="question_version.options", many=True)
+    answer = AnswerField(source="question_version.answer", allow_null=True)
+    solution = DocumentField(source="question_version.solution", allow_null=True)
+
+
+class OnlineTestStepSerializer(serializers.Serializer):
+    from_status = serializers.ChoiceField(choices=OnlineTest.Status.choices)
+    to_status = serializers.ChoiceField(choices=OnlineTest.Status.choices)
+    by = serializers.IntegerField(source="by_id")
+    by_name = serializers.CharField(source="by.account.display_name")
+    at = serializers.DateTimeField()
+    comment = serializers.CharField()  # of a return, or the reason of a withdrawal
+
+
+class OnlineTestCanSerializer(serializers.Serializer):
+    edit = serializers.BooleanField()  # its fields and questions; an approval is lost by it
+    edit_classes = serializers.BooleanField()  # published: only a later end of a window
+    submit = serializers.BooleanField()
+    take_back = serializers.BooleanField()
+    review = serializers.BooleanField()  # approve or return
+    publish = serializers.BooleanField()
+    withdraw = serializers.BooleanField()
+    copy = serializers.BooleanField()
+
+
+class OnlineTestDetailSerializer(OnlineTestSerializer):
+    """The whole test, for staff: its questions carry their answers."""
+
+    instructions = DocumentField(allow_null=True)
+    minutes = serializers.IntegerField()
+    attempts = serializers.IntegerField()
+    shuffle_questions = serializers.BooleanField()
+    shuffle_options = serializers.BooleanField()
+    version = serializers.IntegerField()  # `expected` of an edit and of an approval
+    items = ChosenQuestionSerializer(many=True)
+    steps = OnlineTestStepSerializer(many=True)
+    can = OnlineTestCanSerializer()
+
+
+class NewOnlineTestSerializer(serializers.Serializer):
+    """`POST tests/`."""
+
+    title = serializers.CharField(max_length=150)
+    subject = serializers.PrimaryKeyRelatedField(queryset=Subject.objects.filter(is_active=True))
+    grade_number = serializers.IntegerField(**GRADE)
+    term = serializers.PrimaryKeyRelatedField(queryset=Term.objects.all())
+    kind = serializers.ChoiceField(choices=OnlineTest.Kind.choices)
+    instructions = DocumentField(required=False, allow_null=True, default=None)
+    minutes = serializers.IntegerField(min_value=1, max_value=180)
+    attempts = serializers.IntegerField(min_value=1, max_value=5, required=False, default=1)
+    shuffle_questions = serializers.BooleanField(required=False, default=False)
+    shuffle_options = serializers.BooleanField(required=False, default=False)
+
+    def validate_instructions(self, document):
+        # An image is read through the question that uses it; instructions are no question.
+        if document and image_ids(document):
+            raise serializers.ValidationError("image_not_allowed")
+        return document
+
+
+class ExpectedSerializer(serializers.Serializer):
+    """`POST tests/{id}/approve/`, and part of every edit: the `version` that was read."""
+
+    expected = serializers.IntegerField()
+
+
+class EditOnlineTestSerializer(ExpectedSerializer, NewOnlineTestSerializer):
+    """`PATCH tests/{id}/`: any of the fields; `expected` is always needed."""
+
+
+class ChoiceOfQuestionSerializer(serializers.Serializer):
+    question_version = serializers.IntegerField(**ROW_ID)
+    points = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0.05"), max_value=100
+    )
+
+
+class ChooseQuestionsSerializer(ExpectedSerializer):
+    """`PUT tests/{id}/items/`: the whole list, in order."""
+
+    items = ChoiceOfQuestionSerializer(many=True)
+
+
+class ChoiceOfClassSerializer(serializers.Serializer):
+    school_class = serializers.IntegerField(**ROW_ID)
+    opens_at = serializers.DateTimeField()
+    closes_at = serializers.DateTimeField()
+
+
+class ChooseClassesSerializer(ExpectedSerializer):
+    """`PUT tests/{id}/classes/`: the whole list."""
+
+    classes = ChoiceOfClassSerializer(many=True)
+
+
+class ReturnTestSerializer(serializers.Serializer):
+    """`POST tests/{id}/return/`."""
+
+    comment = serializers.CharField(max_length=500)
+
+
+class WithdrawTestSerializer(serializers.Serializer):
+    """`POST tests/{id}/withdraw/`: the reason is kept as the step's comment."""
+
+    reason = serializers.CharField(max_length=500)
+
+
+class OnlineTestRefusedSerializer(serializers.Serializer):
+    """The 400 of an edit or a step: a field's own error; `instructions` as a question's content, or
+    `image_not_allowed`; `items` `question_not_found`; `classes` `duplicate`; `status`
+    `wrong_state`; `expected` `changed_meanwhile`; or `constraint`: `onlinetest_frozen`,
+    `onlinetest_periodic_once`, `onlinetest_without_items`, `onlinetest_without_classes`,
+    `onlinetest_window_over`, `onlinetestitem_fits`, `onlinetestitem_question_once`,
+    `onlinetestclass_fits`, `onlinetestclass_taught`, `onlinetestclass_outside_term`,
+    `onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`."""
+
+    instructions = serializers.ListField(child=serializers.CharField(), required=False)
+    items = serializers.JSONField(required=False)
+    classes = serializers.JSONField(required=False)
+    status = serializers.ListField(child=serializers.CharField(), required=False)
+    expected = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class OnlineTestQuerySerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=OnlineTest.Status.choices, required=False)
+    subject = serializers.IntegerField(required=False)
+    term = serializers.IntegerField(required=False)
+
+    def get_fields(self):  # `class` is no name for an attribute
+        return {**super().get_fields(), "class": serializers.IntegerField(required=False)}

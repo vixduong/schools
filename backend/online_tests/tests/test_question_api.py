@@ -318,8 +318,36 @@ def test_who_reads_a_question(call, made):
         assert call(who, "get", f"questions/{pk}/").status_code == 404, who
 
 
+def test_the_subjects_of_the_bank_are_those_whose_questions_are_read(world, call):
+    """Each with whether the member writes for it, by name."""
+    everything = {"CHEM", "PHYS", "MATH", "ART", "MUSIC"}
+    for who, seen, written in (
+        ("board", everything, set()),
+        ("gl_science", {"CHEM", "PHYS"}, set()),
+        ("chem", {"CHEM", "PHYS"}, {"CHEM"}),
+        ("physics", {"CHEM", "PHYS"}, {"PHYS"}),
+        ("maths", {"MATH"}, {"MATH"}),
+        ("art", {"ART"}, {"ART"}),
+    ):
+        expected = sorted(
+            ({"id": world[c].pk, "name": world[c].name, "can_author": c in written} for c in seen),
+            key=lambda s: s["name"],
+        )
+        response = call(who, "get", "subjects/")
+        assert (response.status_code, response.json()) == (200, expected), who
+    for who in NO_BANK:
+        assert call(who, "get", "subjects/").status_code == 403, who
+    theirs = call("chem", "get", "subjects/", host=B).json()
+    assert [s["id"] for s in theirs] == [world["other"]["CHEM"].pk]
+
+
 def test_nothing_is_open_without_signing_in(client, world):
-    for path in ("online-tests/questions/", "online-tests/chapters/", "content/images/1/"):
+    for path in (
+        "online-tests/questions/",
+        "online-tests/chapters/",
+        "online-tests/subjects/",
+        "content/images/1/",
+    ):
         assert client.get(f"/api/{path}", HTTP_HOST=A).status_code == 403
 
 
@@ -698,12 +726,27 @@ STAFF_ONLY = {
     "NewQuestionSerializer",
     "NewVersionSerializer",
     "QuestionRefusedSerializer",
+    "ChosenQuestionSerializer",
+    "OnlineTestDetailSerializer",
+}
+NEW_TEST = {
+    "title",
+    "subject",
+    "grade_number",
+    "term",
+    "kind",
+    "instructions",
+    "minutes",
+    "attempts",
+    "shuffle_questions",
+    "shuffle_options",
 }
 # Every other serializer of the two apps, which a student's endpoint may come to use.
 OPEN = {
     "OptionSerializer": {"id", "content"},
     "QuestionItemSerializer": {
         "id",
+        "version",
         "number",
         "subject",
         "subject_name",
@@ -731,11 +774,57 @@ OPEN = {
     "VersionQuerySerializer": {"version"},
     "ChapterQuerySerializer": {"subject", "grade"},
     "ChaptersSerializer": {"chapters"},
+    "BankSubjectSerializer": {"id", "name", "can_author"},
     "CopySerializer": {"subject", "grade_number"},
     "QuestionCanSerializer": {"edit", "copy"},
     "ImageSerializer": {"id", "width", "height"},
     "ImageUploadSerializer": {"file"},
     "ImageRefusedSerializer": {"file"},
+    "OnlineTestSerializer": {
+        "id",
+        "title",
+        "subject",
+        "subject_name",
+        "grade_number",
+        "term",
+        "term_name",
+        "kind",
+        "status",
+        "author",
+        "author_name",
+        "created_at",
+        "classes",
+    },
+    "OnlineTestClassSerializer": {"school_class", "school_class_name", "opens_at", "closes_at"},
+    "OnlineTestStepSerializer": {"from_status", "to_status", "by", "by_name", "at", "comment"},
+    "OnlineTestCanSerializer": {
+        "edit",
+        "edit_classes",
+        "submit",
+        "take_back",
+        "review",
+        "publish",
+        "withdraw",
+        "copy",
+    },
+    "NewOnlineTestSerializer": NEW_TEST,
+    "EditOnlineTestSerializer": NEW_TEST | {"expected"},
+    "ExpectedSerializer": {"expected"},
+    "ChoiceOfQuestionSerializer": {"question_version", "points"},
+    "ChooseQuestionsSerializer": {"items", "expected"},
+    "ChoiceOfClassSerializer": {"school_class", "opens_at", "closes_at"},
+    "ChooseClassesSerializer": {"classes", "expected"},
+    "ReturnTestSerializer": {"comment"},
+    "WithdrawTestSerializer": {"reason"},
+    "OnlineTestRefusedSerializer": {
+        "instructions",
+        "items",
+        "classes",
+        "status",
+        "expected",
+        "constraint",
+    },
+    "OnlineTestQuerySerializer": {"status", "subject", "term", "class"},
 }
 
 

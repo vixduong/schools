@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import models
 from django.db.models import Func, Q
 
@@ -129,3 +131,160 @@ class QuestionVersionImage(TenantModel):
 
     def __str__(self):
         return f"{self.version_id}: image {self.image_id}"
+
+
+class OnlineTest(TenantModel):
+    """A set of question versions with points, given to classes in a time window (GLOSSARY "Online
+    test"). It changes only as a draft, its classes also once approved; published, only a window's
+    end moves, later (triggers `onlinetest_frozen`, `onlinetestitem_rules`,
+    `onlinetestclass_rules`).
+    `status` follows its steps (`OnlineTestStep`, trigger `onlinetest_lifecycle`): a bare write of
+    it is refused. `version` counts the edits, so that an approval names what was read. No DELETE.
+    Audited, without its instructions."""
+
+    class Kind(models.TextChoices):
+        REGULAR = "regular"
+        MID_TERM = "mid_term"
+        END_TERM = "end_term"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft"
+        SUBMITTED = "submitted"
+        APPROVED = "approved"
+        PUBLISHED = "published"
+        WITHDRAWN = "withdrawn"
+
+    title = models.CharField(max_length=150)
+    subject = models.ForeignKey("schools.Subject", on_delete=models.PROTECT, db_constraint=False)
+    grade_number = models.PositiveSmallIntegerField()
+    term = models.ForeignKey("schools.Term", on_delete=models.PROTECT, db_constraint=False)
+    kind = models.CharField(max_length=20, choices=Kind)
+    instructions = models.JSONField(null=True, blank=True)  # a document of `content.schema`
+    author = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    minutes = models.PositiveSmallIntegerField()
+    attempts = models.PositiveSmallIntegerField(default=1)
+    shuffle_questions = models.BooleanField(default=False)
+    shuffle_options = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=Status, default=Status.DRAFT)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(db_default=NOW)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="onlinetest_school_id_key"),
+            models.CheckConstraint(
+                condition=~Q(title__regex=r"^\s*$"), name="onlinetest_title_not_blank"
+            ),
+            models.CheckConstraint(
+                condition=Q(grade_number__gte=6, grade_number__lte=12),
+                name="onlinetest_grade_6_to_12",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=["regular", "mid_term", "end_term"]),
+                name="onlinetest_kind_is_known",
+            ),
+            models.CheckConstraint(
+                condition=Q(minutes__gte=1, minutes__lte=180), name="onlinetest_minutes_1_to_180"
+            ),
+            models.CheckConstraint(
+                condition=Q(attempts__gte=1, attempts__lte=5), name="onlinetest_attempts_1_to_5"
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="regular") | Q(attempts=1), name="onlinetest_periodic_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    status__in=["draft", "submitted", "approved", "published", "withdrawn"]
+                ),
+                name="onlinetest_status_is_known",
+            ),
+        ]
+
+    def __str__(self):
+        return self.title
+
+
+class OnlineTestItem(TenantModel):
+    """A question of a test, in the version that was chosen: a newer one is never taken by itself.
+    The list is replaced, never edited: no UPDATE. A question is once in a test, of the test's
+    subject (trigger `onlinetestitem_rules`); that its author may read it is checked by the view.
+    Audited."""
+
+    test = models.ForeignKey(OnlineTest, on_delete=models.PROTECT, db_constraint=False)
+    position = models.PositiveIntegerField()
+    question_version = models.ForeignKey(
+        QuestionVersion, on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    points = models.DecimalField(max_digits=5, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="onlinetestitem_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "test", "position"], name="onlinetestitem_position_key"
+            ),
+            models.CheckConstraint(
+                condition=Q(position__gte=1), name="onlinetestitem_position_from_1"
+            ),
+            models.CheckConstraint(
+                condition=Q(points__gte=Decimal("0.05"), points__lte=100),
+                name="onlinetestitem_points",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.test_id}: {self.position}"
+
+
+class OnlineTestClass(TenantModel):
+    """A class that sits a test, and when: each class has its own window, at least as long as the
+    test, inside the days of its term (trigger `onlinetestclass_rules`). Only `closes_at` is ever
+    updated. Audited."""
+
+    test = models.ForeignKey(OnlineTest, on_delete=models.PROTECT, db_constraint=False)
+    school_class = models.ForeignKey(
+        "schools.SchoolClass", on_delete=models.PROTECT, db_constraint=False
+    )
+    opens_at = models.DateTimeField()
+    closes_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="onlinetestclass_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "test", "school_class"], name="onlinetestclass_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(closes_at__gt=models.F("opens_at")),
+                name="onlinetestclass_closes_after_opens",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.test_id}: {self.school_class_id}"
+
+
+class OnlineTestStep(TenantModel):
+    """A move of a test's status, append-only: the history. It is written with `to_status`; the
+    trigger `onlineteststep_applies` fills `from_status` and moves the test, and
+    `onlinetest_lifecycle` says which moves there are and whose. A return and a withdrawal carry
+    a `comment` (its reason), the others none. Audited without the comment."""
+
+    test = models.ForeignKey(OnlineTest, on_delete=models.PROTECT, db_constraint=False)
+    from_status = models.CharField(max_length=20, choices=OnlineTest.Status)
+    to_status = models.CharField(max_length=20, choices=OnlineTest.Status)
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(db_default=NOW)
+    comment = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="onlineteststep_school_id_key"),
+        ]
+
+    def __str__(self):
+        return f"{self.test_id}: {self.to_status}"

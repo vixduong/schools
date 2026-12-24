@@ -271,6 +271,252 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/online-tests/subjects/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The subjects whose questions the member may read, by name, to filter by and to write for. */
+        get: operations["online_tests_subjects_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET: the online tests the member may read, newest first, 50 a page. POST: a new draft. */
+        get: operations["online_tests_tests_list"];
+        put?: never;
+        /** @description GET: the online tests the member may read, newest first, 50 a page. POST: a new draft. */
+        post: operations["online_tests_tests_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["online_tests_tests_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Change some fields of one's own test; an approved one is a draft again. */
+        patch: operations["online_tests_tests_partial_update"];
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/approve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description One step of a test (the subclasses): who may (403), the body, the status it starts from
+         *     (`wrong_state`), then what the database asks of it.
+         */
+        post: operations["online_tests_tests_approve_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/classes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description The classes of one's own test, each with its window: the whole list. Once the test is
+         *     published only an end moves, later (the database refuses the rest: `onlinetest_frozen`).
+         */
+        put: operations["online_tests_tests_classes_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/copy/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A test as a new draft of the member's own, with its questions and without its classes. */
+        post: operations["online_tests_tests_copy_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/items/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description The questions of one's own test, in order: the whole list, all or nothing. An approved test
+         *     is a draft again.
+         */
+        put: operations["online_tests_tests_items_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/publish/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description One step of a test (the subclasses): who may (403), the body, the status it starts from
+         *     (`wrong_state`), then what the database asks of it.
+         */
+        post: operations["online_tests_tests_publish_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/return/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description One step of a test (the subclasses): who may (403), the body, the status it starts from
+         *     (`wrong_state`), then what the database asks of it.
+         */
+        post: operations["online_tests_tests_return_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/submit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description One step of a test (the subclasses): who may (403), the body, the status it starts from
+         *     (`wrong_state`), then what the database asks of it.
+         */
+        post: operations["online_tests_tests_submit_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/take-back/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description One step of a test (the subclasses): who may (403), the body, the status it starts from
+         *     (`wrong_state`), then what the database asks of it.
+         */
+        post: operations["online_tests_tests_take_back_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/{id}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description One step of a test (the subclasses): who may (403), the body, the status it starts from
+         *     (`wrong_state`), then what the database asks of it.
+         */
+        post: operations["online_tests_tests_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/tests/to-approve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The periodic tests that wait for this member to approve or return them, oldest first. */
+        get: operations["online_tests_tests_to_approve_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/children/": {
         parameters: {
             query?: never;
@@ -3267,6 +3513,11 @@ export interface components {
          * @enum {string}
          */
         AwardEnum: "excellent" | "good" | "unavailable";
+        BankSubject: {
+            id: number;
+            name: string;
+            can_author: boolean;
+        };
         /**
          * @description `IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs
          *     from the stored one answers 400 `{"<field>": ["immutable"]}` (the same value is accepted, so a
@@ -3640,6 +3891,54 @@ export interface components {
             award: (components["schemas"]["AwardEnum"] | components["schemas"]["NullEnum"]) | null;
             averages: components["schemas"]["ChildAverage"][];
         };
+        ChoiceOfClass: {
+            /** Format: int64 */
+            school_class: number;
+            /** Format: date-time */
+            opens_at: string;
+            /** Format: date-time */
+            closes_at: string;
+        };
+        ChoiceOfQuestion: {
+            /** Format: int64 */
+            question_version: number;
+            /** Format: decimal */
+            points: string;
+        };
+        /** @description `PUT tests/{id}/classes/`: the whole list. */
+        ChooseClasses: {
+            expected: number;
+            classes: components["schemas"]["ChoiceOfClass"][];
+        };
+        /** @description `PUT tests/{id}/items/`: the whole list, in order. */
+        ChooseQuestions: {
+            expected: number;
+            items: components["schemas"]["ChoiceOfQuestion"][];
+        };
+        /**
+         * @description A question of a test, in the version chosen. `newest_version` is another one once the
+         *     question was edited. Staff only: `answer` and `solution` are null for an author who may no
+         *     longer read the question.
+         */
+        ChosenQuestion: {
+            question_version: number;
+            newest_version: number;
+            question: number;
+            number: number;
+            /** Format: decimal */
+            points: string;
+            kind: components["schemas"]["QuestionKindEnum"];
+            chapter: string;
+            difficulty: components["schemas"]["DifficultyEnum"];
+            content: {
+                [key: string]: unknown;
+            };
+            options: components["schemas"]["Option"][];
+            answer: components["schemas"]["Answer"] | null;
+            solution: {
+                [key: string]: unknown;
+            } | null;
+        };
         /**
          * @description A class's cards, revoked ones included, by the student's name. `locked`: the year's last
          *     term is locked for the class. `can`: what this member may do now; `revoke` is for the cards
@@ -3946,6 +4245,10 @@ export interface components {
             school_class: number;
             /** Format: date */
             on: string;
+        };
+        /** @description `POST tests/{id}/approve/`, and part of every edit: the `version` that was read. */
+        Expected: {
+            expected: number;
         };
         /**
          * @description The semester 1 rating (`id` and `level` null without one). `can_carry`: this member may
@@ -4471,6 +4774,24 @@ export interface components {
             id: number;
             name: string;
         };
+        /** @description `POST tests/`. */
+        NewOnlineTest: {
+            title: string;
+            subject: number;
+            grade_number: number;
+            term: number;
+            kind: components["schemas"]["OnlineTestKindEnum"];
+            instructions?: {
+                [key: string]: unknown;
+            } | null;
+            minutes: number;
+            /** @default 1 */
+            attempts: number;
+            /** @default false */
+            shuffle_questions: boolean;
+            /** @default false */
+            shuffle_options: boolean;
+        };
         /** @description `POST questions/`. */
         NewQuestion: {
             subject: number;
@@ -4530,6 +4851,111 @@ export interface components {
         NoticeList: components["schemas"]["ReceivedNotice"] | components["schemas"]["SentNotice"];
         /** @enum {unknown} */
         NullEnum: null;
+        /** @description An online test as the lists show it. */
+        OnlineTest: {
+            id: number;
+            title: string;
+            subject: number;
+            subject_name: string;
+            grade_number: number;
+            term: number;
+            term_name: string;
+            kind: components["schemas"]["OnlineTestKindEnum"];
+            status: components["schemas"]["OnlineTestStatusEnum"];
+            author: number;
+            author_name: string;
+            /** Format: date-time */
+            created_at: string;
+            classes: components["schemas"]["OnlineTestClass"][];
+        };
+        OnlineTestCan: {
+            edit: boolean;
+            edit_classes: boolean;
+            submit: boolean;
+            take_back: boolean;
+            review: boolean;
+            publish: boolean;
+            withdraw: boolean;
+            copy: boolean;
+        };
+        OnlineTestClass: {
+            school_class: number;
+            school_class_name: string;
+            /** Format: date-time */
+            opens_at: string;
+            /** Format: date-time */
+            closes_at: string;
+        };
+        /** @description The whole test, for staff: its questions carry their answers. */
+        OnlineTestDetail: {
+            id: number;
+            title: string;
+            subject: number;
+            subject_name: string;
+            grade_number: number;
+            term: number;
+            term_name: string;
+            kind: components["schemas"]["OnlineTestKindEnum"];
+            status: components["schemas"]["OnlineTestStatusEnum"];
+            author: number;
+            author_name: string;
+            /** Format: date-time */
+            created_at: string;
+            classes: components["schemas"]["OnlineTestClass"][];
+            instructions: {
+                [key: string]: unknown;
+            } | null;
+            minutes: number;
+            attempts: number;
+            shuffle_questions: boolean;
+            shuffle_options: boolean;
+            version: number;
+            items: components["schemas"]["ChosenQuestion"][];
+            steps: components["schemas"]["OnlineTestStep"][];
+            can: components["schemas"]["OnlineTestCan"];
+        };
+        /**
+         * @description * `regular` - Regular
+         *     * `mid_term` - Mid Term
+         *     * `end_term` - End Term
+         * @enum {string}
+         */
+        OnlineTestKindEnum: "regular" | "mid_term" | "end_term";
+        /**
+         * @description The 400 of an edit or a step: a field's own error; `instructions` as a question's content, or
+         *     `image_not_allowed`; `items` `question_not_found`; `classes` `duplicate`; `status`
+         *     `wrong_state`; `expected` `changed_meanwhile`; or `constraint`: `onlinetest_frozen`,
+         *     `onlinetest_periodic_once`, `onlinetest_without_items`, `onlinetest_without_classes`,
+         *     `onlinetest_window_over`, `onlinetestitem_fits`, `onlinetestitem_question_once`,
+         *     `onlinetestclass_fits`, `onlinetestclass_taught`, `onlinetestclass_outside_term`,
+         *     `onlinetestclass_too_short`, `onlinetestclass_closes_after_opens`.
+         */
+        OnlineTestRefused: {
+            instructions?: string[];
+            items?: unknown;
+            classes?: unknown;
+            status?: string[];
+            expected?: string[];
+            constraint?: string[];
+        };
+        /**
+         * @description * `draft` - Draft
+         *     * `submitted` - Submitted
+         *     * `approved` - Approved
+         *     * `published` - Published
+         *     * `withdrawn` - Withdrawn
+         * @enum {string}
+         */
+        OnlineTestStatusEnum: "draft" | "submitted" | "approved" | "published" | "withdrawn";
+        OnlineTestStep: {
+            from_status: components["schemas"]["OnlineTestStatusEnum"];
+            to_status: components["schemas"]["OnlineTestStatusEnum"];
+            by: number;
+            by_name: string;
+            /** Format: date-time */
+            at: string;
+            comment: string;
+        };
         /** @description `POST gradebooks/`: which gradebook to open (or find). */
         OpenGradebook: {
             term: number;
@@ -4580,6 +5006,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["AuditEvent"][];
+        };
+        PaginatedOnlineTestList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["OnlineTest"][];
         };
         PaginatedQuestionItemList: {
             /**
@@ -4638,6 +5077,25 @@ export interface components {
             readonly can_manage?: boolean;
             readonly revision?: string;
             expected?: string;
+        };
+        /** @description `PATCH tests/{id}/`: any of the fields; `expected` is always needed. */
+        PatchedEditOnlineTest: {
+            expected?: number;
+            title?: string;
+            subject?: number;
+            grade_number?: number;
+            term?: number;
+            kind?: components["schemas"]["OnlineTestKindEnum"];
+            instructions?: {
+                [key: string]: unknown;
+            } | null;
+            minutes?: number;
+            /** @default 1 */
+            attempts: number;
+            /** @default false */
+            shuffle_questions: boolean;
+            /** @default false */
+            shuffle_options: boolean;
         };
         /**
          * @description A student's period in a class. Student, year, start and `reason_started` never change;
@@ -5066,6 +5524,7 @@ export interface components {
          */
         Question: {
             id: number;
+            version: number;
             number: number;
             subject: number;
             subject_name: string;
@@ -5096,6 +5555,7 @@ export interface components {
         /** @description A question as the list shows it: one of its versions, with no answer and no solution. */
         QuestionItem: {
             id: number;
+            version: number;
             number: number;
             subject: number;
             subject_name: string;
@@ -5332,6 +5792,10 @@ export interface components {
         };
         /** @description `POST gradebooks/{id}/return/`. */
         Return: {
+            comment: string;
+        };
+        /** @description `POST tests/{id}/return/`. */
+        ReturnTest: {
             comment: string;
         };
         /**
@@ -6153,6 +6617,10 @@ export interface components {
             school_class: number;
             reason: string;
         };
+        /** @description `POST tests/{id}/withdraw/`: the reason is kept as the step's comment. */
+        WithdrawTest: {
+            reason: string;
+        };
         /**
          * @description As `ConductYearSerializer`; `excepted`: an exception after summer training gave it (its
          *     reason stays on the conduct sheet).
@@ -6579,6 +7047,435 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuestionRefused"];
+                };
+            };
+        };
+    };
+    online_tests_subjects_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankSubject"][];
+                };
+            };
+        };
+    };
+    online_tests_tests_list: {
+        parameters: {
+            query?: {
+                class?: number;
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                /**
+                 * @description * `draft` - Draft
+                 *     * `submitted` - Submitted
+                 *     * `approved` - Approved
+                 *     * `published` - Published
+                 *     * `withdrawn` - Withdrawn
+                 */
+                status?: "draft" | "submitted" | "approved" | "published" | "withdrawn";
+                subject?: number;
+                term?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedOnlineTestList"];
+                };
+            };
+        };
+    };
+    online_tests_tests_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewOnlineTest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+        };
+    };
+    online_tests_tests_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedEditOnlineTest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_approve_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Expected"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_classes_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseClasses"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_copy_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+        };
+    };
+    online_tests_tests_items_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseQuestions"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_publish_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_return_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnTest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_submit_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_take_back_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawTest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTestRefused"];
+                };
+            };
+        };
+    };
+    online_tests_tests_to_approve_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineTest"][];
                 };
             };
         };
