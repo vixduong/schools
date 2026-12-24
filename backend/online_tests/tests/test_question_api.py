@@ -341,6 +341,13 @@ def test_the_subjects_of_the_bank_are_those_whose_questions_are_read(world, call
     assert [s["id"] for s in theirs] == [world["other"]["CHEM"].pk]
 
 
+def test_a_subject_no_longer_in_use_is_read_but_not_written_for(world, call):
+    with school_scope(world["school"].pk):
+        Subject.objects.filter(pk=world["CHEM"].pk).update(is_active=False)
+    found = {s["id"]: s["can_author"] for s in call("chem", "get", "subjects/").json()}
+    assert found[world["CHEM"].pk] is False
+
+
 def test_nothing_is_open_without_signing_in(client, world):
     for path in (
         "online-tests/questions/",

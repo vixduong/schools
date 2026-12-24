@@ -90,6 +90,7 @@ function SharedLesson({ id }: { id: number }) {
   const pending = last?.status === "pending";
   const lost = last?.status === "error" && !(last.error instanceof FormFailure);
   const opener = useRef<HTMLButtonElement>(null);
+  const gone = useRef<HTMLParagraphElement>(null);
   return (
     <section className="grid gap-6">
       <p>
@@ -140,9 +141,22 @@ function SharedLesson({ id }: { id: number }) {
       ) : (
         <PageHead title="Bài giảng" art="subjects" />
       )}
+      {/* Sent before the page was left: one sent from this page opens its copy. */}
+      {last?.status === "success" && last.data && !copy.isSuccess && (
+        <p role="status" className="flex flex-wrap gap-x-4 text-sm">
+          <span>Bạn đã chép bài này.</span>
+          <Link
+            to="/lessons/$lessonId"
+            params={{ lessonId: String(last.data.id) }}
+            className="underline underline-offset-4"
+          >
+            Mở bài chép
+          </Link>
+        </p>
+      )}
       {isPending && <p className="italic text-ink-3">Đang tải bài giảng…</p>}
       {(lesson === null || (isError && !lesson)) && (
-        <p role="alert" className="text-destructive">
+        <p ref={gone} tabIndex={-1} role="alert" className="text-destructive outline-none">
           {isError
             ? "Không tải được bài giảng. Kiểm tra mạng rồi tải lại trang."
             : "Bài giảng này không có, hoặc không còn được chia sẻ với bạn."}
@@ -176,8 +190,11 @@ function SharedLesson({ id }: { id: number }) {
               },
             });
           }}
-          onClose={() => setCopying(null)}
-          onClosed={() => opener.current?.focus()}
+          onClose={() => {
+            copy.reset(); // a refusal; a lost answer stays in `last`
+            setCopying(null);
+          }}
+          onClosed={() => (opener.current ?? gone.current)?.focus()}
         />
       )}
     </section>

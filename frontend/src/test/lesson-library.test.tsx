@@ -316,7 +316,10 @@ test("a refusal is not said again on a later visit", async () => {
 });
 
 test("a copy under way when the page is left is not started again, and holds no other lesson", async () => {
-  const { sent, history } = await open({ reply: () => new Promise<Reply>(() => {}) });
+  const answers: ((reply: Reply) => void)[] = [];
+  const { sent, history, end, queryClient } = await open({
+    reply: () => new Promise((resolve) => answers.push(resolve)),
+  });
   await ask();
   await press("Chép bài");
   await waitFor(() => expect(sent).toHaveLength(1));
@@ -329,6 +332,38 @@ test("a copy under way when the page is left is not started again, and holds no 
   await screen.findByText("Phân số là gì?");
   expect(await screen.findByText("Đang chép…")).toBeInTheDocument();
   expect(button("Chép về của tôi")).toBeDisabled();
+  await act(async () => answers[0]?.({ status: 201, body: COPY }));
+  expect(await screen.findByText("Bạn đã chép bài này.")).toBeInTheDocument();
+  expect(screen.queryByText("Đang chép…")).not.toBeInTheDocument();
+  expect(history.location.pathname).toBe("/lessons/library/7");
+  end(); // the copy is still theirs to find
+  await act(() => queryClient.invalidateQueries());
+  await waitFor(() => expect(screen.queryByText("Phân số là gì?")).not.toBeInTheDocument());
+  const link = screen.getByRole("link", { name: "Mở bài chép" });
+  expect(link).toHaveAttribute("href", "/lessons/9");
+});
+
+test("an old refusal is not said again when the dialog is opened again", async () => {
+  await open({ reply: () => ({ status: 400, body: { subject: ["does_not_exist"] } }) });
+  await ask();
+  await enter("Chép vào môn", "6");
+  await press("Chép bài");
+  await screen.findByText(/^Không chép vào môn này được/);
+  await press("Huỷ");
+  await ask();
+  expect(screen.getByLabelText("Chép vào môn")).toHaveValue("5"); // which nobody refused
+  expect(screen.queryByText(/^Không chép vào môn này được/)).not.toBeInTheDocument();
+});
+
+test("closed after the sharing ended, the keyboard goes to what says so", async () => {
+  const { end } = await open({ reply: () => ({ status: 404 }) });
+  await ask();
+  end();
+  await press("Chép bài");
+  await waitFor(() => expect(screen.queryByText("Phân số là gì?")).not.toBeInTheDocument());
+  await press("Huỷ");
+  const gone = await screen.findByText(/không còn được chia sẻ với bạn/);
+  await waitFor(() => expect(gone).toHaveFocus());
 });
 
 test("pressed twice at once, it is copied once", async () => {

@@ -104,6 +104,7 @@ export function LessonSharing({
       {asking && (
         <SharingDialog
           {...asking}
+          shared={shared}
           held={held}
           pending={step.isPending}
           error={formMessage(step.error)}
@@ -122,7 +123,8 @@ export function LessonSharing({
 
 function SharingDialog({
   step,
-  lesson: { title, latest, copies, shared_version: shared },
+  lesson: { title, latest, copies },
+  shared,
   held,
   pending,
   error,
@@ -132,6 +134,7 @@ function SharingDialog({
 }: {
   step: "share" | "end";
   lesson: Lesson;
+  shared: number | null; // the version the group sees now, not when this opened
   held: boolean;
   pending: boolean; // a request in flight cannot be called back, so nothing offers to
   error?: string;
@@ -154,7 +157,7 @@ function SharingDialog({
           <DialogTitle>{sharing ? "Chia sẻ với tổ" : "Ngừng chia sẻ"}</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">
             {sharing
-              ? `Giáo viên trong tổ sẽ đọc và chép được bản ${latest} của bài "${title}"${shared === null ? "" : `, thay cho bản ${shared}`}.`
+              ? `Giáo viên trong tổ sẽ đọc và chép được bản ${latest} của bài "${title}"${shared === null || shared === latest ? "" : `, thay cho bản ${shared}`}.`
               : `Giáo viên trong tổ không còn thấy bài "${title}".`}
           </DialogDescription>
         </DialogHeader>
@@ -163,6 +166,11 @@ function SharingDialog({
             ? "Bản lưu sau này tổ chưa thấy, cho đến khi bạn chia sẻ bản đó. Học sinh không thấy gì thêm."
             : `${copies ? `${copies} bài` : "Bài"} đồng nghiệp đã chép vẫn còn và không đổi. Các lớp đã giao vẫn đọc được.`}
         </p>
+        {sharing && shared !== null && shared > latest && (
+          <p role="alert" className="text-sm font-semibold">
+            Tổ đang thấy bản {shared}, mới hơn. Chia sẻ thì tổ trở lại bản {latest}.
+          </p>
+        )}
         <FormError message={error} />
         <DialogFooter>
           <Button type="button" variant="secondary" disabled={pending} onClick={onClose}>

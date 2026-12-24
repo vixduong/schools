@@ -787,6 +787,20 @@ test("saved elsewhere while the question is open: the version it names is the on
   expect(sent.map((s) => s.body)).toEqual([{ version: 5 }]);
 });
 
+test("a later version shared elsewhere meanwhile is said before an older one takes its place", async () => {
+  const { become, queryClient } = await open({ lesson: { shared_version: 2 } });
+  await press("Cho tổ thấy bản 5");
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent("thay cho bản 2");
+  expect(dialog).not.toHaveTextContent("mới hơn");
+  become({ number: 6, latest: 6, shared_version: 6 });
+  await act(() => queryClient.invalidateQueries());
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Tổ đang thấy bản 6, mới hơn. Chia sẻ thì tổ trở lại bản 5.",
+  );
+  expect(dialog).toHaveTextContent("thay cho bản 6");
+});
+
 test("ending it says that colleagues' copies stay as they are", async () => {
   const { sent } = await open({ lesson: { shared_version: 5, copies: 3 } });
   await press("Ngừng chia sẻ");
