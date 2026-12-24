@@ -1,0 +1,53 @@
+# Phase 3, slice 3: Taking a test
+
+Slice 3 of `docs/phase-3.md`. Standing rules as slice 1; `docs/roles.md` ("Take a published test": ✔ own class, in its window). Builds on slice 2.
+
+Two parts, each committed on its own: **Part A, backend**, then **Part B, frontend**. Part A gets a review with a security focus before Part B starts.
+
+Done when a student loses the network, comes back on another device and goes on with the same clock; nothing after the deadline counts; no answer key ever reaches the student's browser.
+
+## Terms (`GLOSSARY.md`)
+
+- **Attempt**: one sitting of an online test by one student: its start, its deadline, the order they saw, their answers.
+
+## Model (app `online_tests`)
+
+- **`Attempt`** (tenant): `test`, `school_class`, `student`, `number` (1 to the test's limit), `started_at`, `deadline`, `submitted_at`, `submitted_by` (`student`, `time`), `layout` (JSON: the order of items, and of options per item, drawn when it starts), `status` (`running`, `submitted`).
+  - Unique test x student x number; one `running` per test x student (partial unique).
+  - Trigger `attempt_rules`: the test is published; now (the database's clock) is inside that class's window; the student is in the class today and the test is given to it; the number does not pass the limit; `deadline` is worked out there: start plus the minutes, cut at `closes_at`. Only `submitted_at`, `submitted_by` and `status` change, once.
+- **`AttemptAnswer`** (append-only): `attempt`, `item`, `answer` (JSON by kind: an option id; a boolean per statement id; a text of at most 200; a text of at most 20,000), `saved_at` (database), `seq` (from the browser, per item, rising). The latest `seq` counts. Trigger `attemptanswer_in_time`: the attempt is running and now is not past its deadline **plus 10 seconds** for a request on its way; ids are of the item.
+- **`ItemMark`** (append-only): `attempt`, `item`, `points`, `by` (null: the app), `at`. Objective kinds are marked when the attempt ends; written ones wait for slice 4.
+- An attempt nobody submits ends by itself: whoever reads it after its deadline ends it in the same request (`submitted_by: time`), and a task every five minutes ends the rest. Ending is one SQL function, idempotent.
+- `marking.py`, pure: single choice all or nothing; true or false by Q2's shares; a short answer by Q6. A fixture written before the code, with "," and ".", spaces, case, accents, `-0`, `1e3`, a number with a unit.
+- A published test that is withdrawn after a start: refused (`has_attempts`); the author may close it early (`closes_at` to now), which cuts running attempts' deadlines (function, logged).
+- A student who changes class during the window keeps the attempt they started; they start no new one through the old class.
+- Audited: `Attempt` and `ItemMark`; `AttemptAnswer` like `ScoreEntry`, not copied to the log. RLS on all.
+
+## What the student's browser receives
+
+- `TakeSerializer` lists every field by name: item id, kind, content, options (id, content) in the layout's order, points, their own answers, `deadline`, `now` (the server's). Never: the answer, the solution, whether something was right, the question's id, its author, difficulty or chapter, how others did.
+- Images: readable through the attempt while it runs, by the content and options only, never by a solution (`QuestionVersionImage` does not tell them apart: the check reads the documents).
+- A preview before the window says title, subject, length, window, attempts and instructions: no question, not even how many of which kind.
+
+## API (`/api/online-tests/`)
+
+- `GET my-tests/`: published to a class of the student, upcoming, open, done (with attempts used). `POST my-tests/<id>/attempts/`: starts, or returns the running one (a double press starts one). `GET my-attempts/<id>/`. `PUT my-attempts/<id>/answers/` {answers: [{item, answer, seq}]}: what was taken and the server's time; a late or repeated `seq` is no error. `POST my-attempts/<id>/submit/` {unanswered_ok}.
+- Teacher: `GET tests/<id>/attempts/`: per student of each class: not started, running, submitted (when), nothing about the answers until slice 4.
+- Permission `online_test.take`: ✔ student, self, in the class. A Guardian has none; staff have none.
+
+## Screen (Part B)
+
+- `/my-tests` **Bài kiểm tra** for students, and a ticket on their home when one is open.
+- `/my-tests/attempts/$attemptId`: questions one under the other with a list of numbers (answered or not, a flag); the time left, by the server's clock, announced at 10, 5 and 1 minutes; answers saved 1 second after a change and on leaving a field; "Đã lưu 10:32:05" or "Chưa lưu, đang thử lại"; offline: typing goes on, answers are kept on the device by attempt and sent on return. **Nộp bài** names what is unanswered.
+- At the deadline what is typed is sent, fields close, and the page says the test was handed in.
+- No tricks: copying and leaving the tab are neither blocked nor recorded (no proctoring in the MVP).
+
+## Checks
+
+1. `make check` green; new tests seen failing first.
+2. Backend: the marking fixture; start before, in and after the window; two starts at once; the limit; answers after the deadline, within and past the 10 seconds; another student's attempt, class, School; ids of another item; `seq` out of order; submit twice, submit against the clock; the ending task; class change; **a test that walks every student endpoint's JSON for an answer, a solution or a question id**; images; load: 200 students saving in the same minute (say the time and queries of one save); RLS; audit.
+3. Frontend: clock drift, sleep and wake, offline and back, a second device, deadline while typing, refresh; keyboard only; screenshots at 375, 768 and desktop, light and dark, viewed.
+
+## Not in this slice
+
+Grading written answers, results, release (slice 4); extra time; make-up sittings; proctoring; files or drawings as answers.

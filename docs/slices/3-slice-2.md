@@ -1,0 +1,59 @@
+# Phase 3, slice 2: Online tests, approval and publishing
+
+Slice 2 of `docs/phase-3.md` (decisions Q1 to Q11 there). Standing rules as slice 1; `docs/roles.md` ("Online tests", the rows on authoring, approving and publishing). Builds on the question bank of slice 1.
+
+Two parts, each committed on its own: **Part A, backend**, then **Part B, frontend**.
+
+Done when a regular test is published to 7A alone, a periodic one cannot be published before approval, and a published one no longer changes when its questions do.
+
+## Terms (`GLOSSARY.md`)
+
+- **Online test**: a set of question versions with points, given to classes in a time window. **Regular** (thường xuyên) or **periodic** (định kỳ: mid-term, end of term).
+- **Publishing**: from then on the students of its classes see it, and it does not change.
+
+## Model (app `online_tests`)
+
+- **`OnlineTest`** (tenant): `title` (at most 150), `subject`, `grade_number`, `term`, `kind` (`regular`, `mid_term`, `end_term`), `instructions` (a content document or null), `author` (Membership), `minutes` (1 to 180), `attempts` (1 to 5; a periodic test: 1), `shuffle_questions`, `shuffle_options`, `status`, `version` (counts edits, for `expected`).
+  - `status`: `draft` → `published` for a regular test; `draft` → `submitted` → `approved` → `published` for a periodic one; `submitted` → `draft` (returned, with a comment, or taken back by the author); `approved` → `draft` (the author edits again: approval is lost); `published` → `withdrawn`, final, with a reason, only while no student has started (slice 3 adds what happens after).
+- **`OnlineTestItem`**: `test`, `position`, `question_version`, `points` (0.05 to 100, two decimals). A question at most once per test. The version is the one chosen, not the latest: a newer version is offered, never taken by itself.
+- **`OnlineTestClass`**: `test`, `school_class`, `opens_at`, `closes_at` (after `opens_at`, at least `minutes` long, inside the term's days, the School's time). One row per class, so that 7A and 7B may sit it at different hours.
+- **`OnlineTestStep`** (append-only): from, to, by, at, comment: the history, written by the trigger, as `GradebookStep`.
+- Triggers:
+  - `onlinetest_frozen`: items, and every field but `status`, change only in `draft`; classes and windows also in `approved`, and in `published` only a later `closes_at`.
+  - `onlinetest_lifecycle`: the moves above; `approved` only by someone who is not the author (Q10); publishing needs at least one item, one class, and no window already over.
+  - `onlinetestclass_fits`: the class is of the test's Grade and the term's year, Lower or Upper Secondary, and at publishing the author teaches the subject there.
+  - `onlinetestitem_fits`: the question is of the test's subject, in the School, and the author could read it when it was added (view for the last).
+- Audited, with `title` kept, `instructions`, `comment` and reasons hidden. RLS on all.
+
+## Permissions
+
+| Action | Who |
+|---|---|
+| `online_test.author` | ✔ subject teacher, own subject × class |
+| `online_test.view` | 👁 principal board; 👁 group leader, own group; the author; another teacher of the same subject × class |
+| `online_test.approve` | ✔ group leader, own group; ✔ principal board; never the author |
+
+Publishing belongs to the author. When the author's assignment ends, the principal board may withdraw; nobody edits. Students and Guardians: slice 3.
+
+## API (`/api/online-tests/`)
+
+- `GET tests/?status=&subject=&term=&class=`, `POST tests/`, `GET tests/<id>/` (items with content; answers for who may read the question; `can`; steps), `PATCH tests/<id>/` {…, expected}, `PUT tests/<id>/items/` {items: [{question_version, points}], expected}: the whole list, all or nothing; `PUT tests/<id>/classes/`.
+- `POST tests/<id>/submit/ | take-back/ | return/ {comment} | approve/ {expected} | publish/ | withdraw/ {reason}`. Approving names the `version` read, so that what is approved is what was seen: `changed_meanwhile` otherwise.
+- `POST tests/<id>/copy/`: a new draft of one's own, for reuse next year or in another class.
+- `GET tests/to-approve/`: for the inbox.
+
+## Screen (Part B)
+
+- `/tests` **Bài kiểm tra**: the author's list by status; the approver's inbox as a ticket on the teacher home.
+- `/tests/$testId`: title, kind, time, attempts, shuffling; questions chosen from the bank in a side list with slice 1's filters, or written new; order by buttons (and by keyboard), points per question with the total; "Có bản mới của câu này" with **Dùng bản mới**; classes with their windows; **Xem như học sinh**, which shows no answers.
+- **Nộp duyệt**, **Duyệt**, **Trả lại** (comment), **Phát hành** with what it does said before it; refusals in words by the control.
+
+## Checks
+
+1. `make check` green; new tests seen failing first.
+2. Backend: every status move by API and by direct write; a periodic test published without approval; the author approving as group leader; approval of a version that changed; an edit after approval; a question edited after publishing; a class of another Grade, year, teacher; windows (over, too short, outside the term, across midnight); two edits at once; roles; School B; audit without contents; RLS; query counts.
+3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed.
+
+## Not in this slice
+
+Taking (slice 3); grading and release (slice 4); random draws; sections; a test for one student; extra time for one student; telling students that a test was published (the list shows it).
