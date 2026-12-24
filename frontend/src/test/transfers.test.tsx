@@ -74,7 +74,11 @@ describe("the family's block", () => {
     expect(await within(block).findByText("Chưa có đồng ý nào.")).toBeInTheDocument();
     expect(block).toHaveTextContent(/PDF và một tệp XML/);
     expect(block).toHaveTextContent(/kể cả học bạ phát hành sau ngày bạn đồng ý/);
-    expect(block).toHaveTextContent(/số định danh/);
+    expect(block).toHaveTextContent(
+      "họ tên, ngày sinh, giới tính, mã học sinh, số định danh, điểm, nhận xét",
+    );
+    // Only the package for that School stops: the School keeps the card and its files.
+    expect(block).toHaveTextContent("không tạo hay tải được gói học bạ cho trường đó nữa");
     expect(block).toHaveTextContent(/nhà trường tự giao/i);
     expect(block).toHaveTextContent(/Rút lại/);
     expect(block).toHaveTextContent(/không lấy lại được tệp đã giao/);

@@ -82,8 +82,8 @@ function Transfer({ child }: { child: Child }) {
           <dt>Gửi gì</dt>
           <dd>
             Các học bạ trường đã phát hành cho {child.name}, kể cả học bạ phát hành sau ngày bạn
-            đồng ý. Mỗi học bạ là một tệp PDF và một tệp XML, có họ tên, ngày sinh, số định danh,
-            điểm, nhận xét và kết quả năm học.
+            đồng ý. Mỗi học bạ là một tệp PDF và một tệp XML, trong đó có họ tên, ngày sinh, giới
+            tính, mã học sinh, số định danh, điểm, nhận xét và kết quả năm học.
           </dd>
         </div>
         <div>
@@ -96,8 +96,8 @@ function Transfer({ child }: { child: Child }) {
         <div>
           <dt>Rút lại thế nào</dt>
           <dd>
-            Bấm “Rút lại” ở danh sách bên dưới. Từ lúc đó nhà trường không tạo hay tải thêm tệp được
-            nữa, nhưng không lấy lại được tệp đã giao.
+            Bấm “Rút lại” ở danh sách bên dưới. Từ lúc đó nhà trường không tạo hay tải được gói học
+            bạ cho trường đó nữa, nhưng không lấy lại được tệp đã giao.
           </dd>
         </div>
       </dl>
