@@ -1089,6 +1089,48 @@
                 }
             }
         },
+        "/api/lessons/library/chapters/": {
+            "get": {
+                "operationId": "lessons_library_chapters_retrieve",
+                "description": "The chapters named in the library, to filter it by.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "grade",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "subject",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Chapters"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/my-lessons/": {
             "get": {
                 "operationId": "my_lessons_list",

@@ -75,10 +75,12 @@ export function ConflictChoice({
 export function UnsureSaved({
   name,
   to,
+  again = "viết tiếp",
   onMissing,
 }: {
   name: string;
   to: "/lessons" | "/questions";
+  again?: string; // what `onMissing` does
   onMissing: () => void;
 }) {
   return (
@@ -92,7 +94,7 @@ export function UnsureSaved({
           Xem danh sách ở thẻ mới
         </Link>
         <Button type="button" variant="quiet" onClick={onMissing}>
-          Chưa có, viết tiếp
+          Chưa có, {again}
         </Button>
       </div>
     </section>

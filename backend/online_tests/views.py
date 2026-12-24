@@ -229,5 +229,5 @@ class SubjectsView(BankView):
         self.check_reach("question.view")
         subjects = list(visible_subjects(self.actor, "question.view").order_by("name", "pk"))
         for subject in subjects:
-            subject.can_author = can(self.actor, "question.author", subject)
+            subject.can_author = subject.is_active and can(self.actor, "question.author", subject)
         return Response(serializers.BankSubjectSerializer(subjects, many=True).data)

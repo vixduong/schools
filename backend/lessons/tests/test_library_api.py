@@ -176,7 +176,7 @@ def test_an_author_who_no_longer_teaches_ends_the_sharing_and_starts_none(
 
 
 def test_nothing_is_open_without_signing_in(client, world):
-    for path in ("lessons/library/", "lessons/library/1/"):
+    for path in ("lessons/library/", "lessons/library/1/", "lessons/library/chapters/"):
         assert client.get(f"/api/{path}", HTTP_HOST=A).status_code == 403, path
 
 
@@ -521,6 +521,37 @@ def test_the_library_is_searched_by_what_is_shared_newest_first(world, call, sha
     for query in ({"subject": "x"}, {"grade": "x"}, {"q": "a\x00"}):
         response = call("chem2", "get", "lessons/library/", **query)
         assert (response.status_code, list(response.json())) == (400, list(query))
+
+
+def test_the_chapters_are_those_colleagues_see_now(world, call, written, shared, saved, unshare):
+    path = "lessons/library/chapters/"
+    moved_on = shared(chapter="Muối")
+    saved(moved_on, chapter="Bí mật")  # a later draft
+    shared(chapter="Axit")
+    shared(chapter="Axit", grade_number=9)
+    shared(chapter="")
+    written(chapter="Chưa chia sẻ")
+    unshare(shared(chapter="Đã ngừng"))
+    call("chem", "post", f"lessons/{shared(chapter='Đã cất')['id']}/archive/")
+    shared("physics", subject=world["PHYS"].pk, chapter="Lực")
+
+    def chapters(who="chem2", **query):
+        response = call(who, "get", path, **query)
+        assert response.status_code == 200, (who, response.content)
+        return response.json()["chapters"]
+
+    for who in READERS:
+        assert chapters(who) == ["Axit", "Lực", "Muối"], who
+    assert chapters(subject=world["CHEM"].pk) == ["Axit", "Muối"]
+    assert chapters(subject=world["CHEM"].pk, grade=9) == ["Axit"]
+    assert chapters(subject=world["MATH"].pk) == []
+    for who in OTHER_BANKS:
+        assert chapters(who) == [], who
+    for who in NO_BANK:
+        assert call(who, "get", path).status_code == 403, who
+    assert call("chem", "get", path, host=B).json() == {"chapters": []}
+    response = call("chem2", "get", path, grade="x")
+    assert (response.status_code, list(response.json())) == (400, ["grade"])
 
 
 def test_the_library_takes_a_fixed_number_of_queries_and_loads_no_content(

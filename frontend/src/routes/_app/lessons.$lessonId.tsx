@@ -1,13 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { api } from "@/api/client";
 import { type Lesson, LESSONS_KEY, lessonQuery } from "@/api/lessons";
 import { FormError, formMessage } from "@/components/auth-page";
 import { LessonClasses } from "@/components/lesson-classes";
 import { LessonForm, useLessonDraft } from "@/components/lesson-form";
+import { LessonSharing } from "@/components/lesson-sharing";
 import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
-import { aboutLesson, lessonFailure } from "@/lib/lessons";
+import { aboutLesson, isMine, lessonFailure } from "@/lib/lessons";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** On the page of a copy just made: the author of the original, whom the API does not name. */
+    copiedFrom?: string;
+  }
+}
 
 export const Route = createFileRoute("/_app/lessons/$lessonId")({ component: Screen });
 
@@ -36,6 +44,8 @@ function Screen() {
 
 function LessonPage({ lesson, isFetching }: { lesson: Lesson; isFetching: boolean }) {
   const drafted = useLessonDraft(lesson);
+  const copiedFrom = useLocation({ select: ({ state }) => state.copiedFrom });
+  const unsaved = !!drafted.draft || !!drafted.pending;
   return (
     <>
       <PageHead
@@ -45,14 +55,22 @@ function LessonPage({ lesson, isFetching }: { lesson: Lesson; isFetching: boolea
             {lesson.title}
           </span>
         }
-        lead={`${aboutLesson(lesson)} · ${lesson.author_name}`}
+        lead={`${aboutLesson(lesson)} · ${isMine(lesson) ? "bài của bạn" : lesson.author_name}`}
         art="subjects"
       >
+        {copiedFrom && (
+          <p className="mt-3 text-sm font-semibold">
+            Đây là bài chép của bạn. Sửa ở đây không đổi bài gốc của {copiedFrom}.
+          </p>
+        )}
         <PutAway lesson={lesson} isFetching={isFetching} />
       </PageHead>
       <div className="grid min-w-0 grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <LessonForm drafted={drafted} isFetching={isFetching} />
-        <LessonClasses lesson={lesson} unsaved={!!drafted.draft || !!drafted.pending} />
+        <div className="grid content-start gap-8">
+          <LessonClasses lesson={lesson} unsaved={unsaved} />
+          <LessonSharing lesson={lesson} unsaved={unsaved} isFetching={isFetching} />
+        </div>
       </div>
     </>
   );

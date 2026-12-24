@@ -1,7 +1,19 @@
-import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  type UseInfiniteQueryResult,
+  useInfiniteQuery,
+  useQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { type LessonFilters, lessonsQuery } from "@/api/lessons";
+import {
+  type LessonFilters,
+  type LibraryFilters,
+  lessonsQuery,
+  libraryChaptersQuery,
+  libraryQuery,
+} from "@/api/lessons";
 import { meQuery } from "@/api/queries";
 import { bankSubjectsQuery } from "@/api/questions";
 import rest from "@/art/rest.webp";
@@ -11,8 +23,9 @@ import { Filter } from "@/components/question-bank";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { reach } from "@/lib/capabilities";
-import { aboutLesson } from "@/lib/lessons";
+import { aboutLesson, aboutShared } from "@/lib/lessons";
 import { GRADES } from "@/lib/questions";
 
 export const Route = createFileRoute("/_app/lessons/")({
@@ -21,12 +34,11 @@ export const Route = createFileRoute("/_app/lessons/")({
   component: Screen,
 });
 
-/** The filters an address names; anything else in it is no filter. */
-const filtersOf = (search: Record<string, unknown>): LessonFilters => ({
+/** The filters both tabs have, as the address names them; anything else in it is no filter. */
+const filtersOf = (search: Record<string, unknown>) => ({
   subject: Number(search.subject) || undefined,
   grade: GRADES.find((grade) => grade === Number(search.grade)),
   q: String(search.q ?? "").trim() || undefined,
-  archived: search.archived === true || undefined,
 });
 
 function Screen() {
@@ -56,31 +68,45 @@ function Screen() {
 }
 
 function Lessons() {
-  const filters = filtersOf(Route.useSearch());
+  const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const change = (part: LessonFilters) => navigate({ search: { ...filters, ...part } });
-  const subjects = useQuery(bankSubjectsQuery);
-  const lessons = useInfiniteQuery(lessonsQuery(filters));
-  const found = lessons.data?.pages.flatMap((page) => page.results) ?? [];
-  const filtered = Object.values(filters).some((value) => value !== undefined);
   return (
-    <div className="grid max-w-4xl gap-6">
+    <Tabs
+      value={search.tab === "library" ? "library" : "own"}
+      onValueChange={(tab) =>
+        navigate({ search: { ...(tab === "library" && { tab }), ...filtersOf(search) } })
+      }
+      className="max-w-4xl"
+    >
+      <TabsList variant="line">
+        <TabsTrigger value="own">Bài soạn</TabsTrigger>
+        <TabsTrigger value="library">Của tổ</TabsTrigger>
+      </TabsList>
+      <TabsContent value="own" className="grid gap-6 pt-4">
+        <Own />
+      </TabsContent>
+      <TabsContent value="library" className="grid gap-6 pt-4">
+        <Library />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+/** The member's own lessons, and those of others they answer for, as they are written. */
+function Own() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const filters: LessonFilters = {
+    ...filtersOf(search),
+    archived: search.archived === true || undefined,
+  };
+  const change = (part: LessonFilters) => navigate({ search: { ...filters, ...part } });
+  const lessons = useInfiniteQuery(lessonsQuery(filters));
+  return (
+    <>
       <div role="search" aria-label="Lọc bài giảng" className="grid gap-3">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-[1fr_1fr_2fr]">
-          <Filter
-            id="lessons-subject"
-            label="Môn"
-            value={filters.subject}
-            options={(subjects.data ?? []).map((s) => [s.id, s.name])}
-            onChange={(value) => change({ subject: Number(value) || undefined })}
-          />
-          <Filter
-            id="lessons-grade"
-            label="Khối"
-            value={filters.grade}
-            options={GRADES.map((grade) => [grade, String(grade)])}
-            onChange={(value) => change({ grade: Number(value) || undefined })}
-          />
+          <SubjectAndGrade filters={filters} onChange={change} />
           <Words
             words={filters.q ?? ""}
             onFind={(words) => change({ q: words.trim() || undefined })}
@@ -95,6 +121,112 @@ function Lessons() {
           Đã cất
         </label>
       </div>
+      <Found
+        lessons={lessons}
+        filters={filters}
+        none="Chưa có bài giảng nào."
+        to="/lessons/$lessonId"
+        about={(lesson) => `${aboutLesson(lesson)} · ${lesson.author_name}`}
+      />
+    </>
+  );
+}
+
+/** What the group shares. */
+function Library() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const filters: LibraryFilters = {
+    ...filtersOf(search),
+    chapter: search.chapter ? String(search.chapter) : undefined,
+  };
+  const change = (part: LibraryFilters) =>
+    navigate({ search: { tab: "library", ...filters, ...part } });
+  const { subject, grade } = filters;
+  const chapters = useQuery(libraryChaptersQuery({ subject, grade }));
+  const lessons = useInfiniteQuery(libraryQuery(filters));
+  return (
+    <>
+      <div
+        role="search"
+        aria-label="Lọc bài giảng của tổ"
+        className="grid grid-cols-2 gap-3 md:grid-cols-[1fr_1fr_1fr_2fr]"
+      >
+        <SubjectAndGrade
+          filters={filters}
+          onChange={(part) => change({ ...part, chapter: undefined })}
+        />
+        <div className="max-md:col-span-2">
+          <Filter
+            id="lessons-chapter"
+            label="Chương"
+            value={filters.chapter}
+            options={(chapters.data ?? []).map((chapter) => [chapter, chapter])}
+            onChange={(value) => change({ chapter: value || undefined })}
+          />
+        </div>
+        <Words
+          words={filters.q ?? ""}
+          onFind={(words) => change({ q: words.trim() || undefined })}
+        />
+      </div>
+      <Found
+        lessons={lessons}
+        filters={filters}
+        none="Tổ chưa có bài giảng nào được chia sẻ."
+        to="/lessons/library/$lessonId"
+        about={aboutShared}
+      />
+    </>
+  );
+}
+
+function SubjectAndGrade({
+  filters,
+  onChange,
+}: {
+  filters: LibraryFilters;
+  onChange: (part: { subject?: number; grade?: number }) => void;
+}) {
+  const subjects = useQuery(bankSubjectsQuery);
+  return (
+    <>
+      <Filter
+        id="lessons-subject"
+        label="Môn"
+        value={filters.subject}
+        options={(subjects.data ?? []).map((s) => [s.id, s.name])}
+        onChange={(value) => onChange({ subject: Number(value) || undefined })}
+      />
+      <Filter
+        id="lessons-grade"
+        label="Khối"
+        value={filters.grade}
+        options={GRADES.map((grade) => [grade, String(grade)])}
+        onChange={(value) => onChange({ grade: Number(value) || undefined })}
+      />
+    </>
+  );
+}
+
+/** The lessons that match, 50 a page. */
+function Found<T extends { id: number; title: string }>({
+  lessons,
+  filters,
+  none,
+  to,
+  about,
+}: {
+  lessons: UseInfiniteQueryResult<InfiniteData<{ results: T[] }>>;
+  filters: LessonFilters | LibraryFilters;
+  none: string; // said when there are none at all
+  to: "/lessons/$lessonId" | "/lessons/library/$lessonId";
+  about: (lesson: T) => string;
+}) {
+  const found = lessons.data?.pages.flatMap((page) => page.results) ?? [];
+  const filtered = Object.values(filters).some((value) => value !== undefined);
+  return (
+    <>
       {lessons.isPending && <p className="italic text-ink-3">Đang tải bài giảng…</p>}
       {lessons.isError && (
         <p role="alert" className="text-destructive">
@@ -105,9 +237,7 @@ function Lessons() {
         <div>
           <img src={rest} alt="" width={390} height={291} className="w-52" />
           <p className="italic text-ink-3">
-            {filtered
-              ? "Không có bài giảng nào khớp. Bỏ bớt điều kiện lọc."
-              : "Chưa có bài giảng nào."}
+            {filtered ? "Không có bài giảng nào khớp. Bỏ bớt điều kiện lọc." : none}
           </p>
         </div>
       )}
@@ -115,15 +245,13 @@ function Lessons() {
         {found.map((lesson) => (
           <li key={lesson.id} className="grid gap-1 py-3">
             <Link
-              to="/lessons/$lessonId"
+              to={to}
               params={{ lessonId: String(lesson.id) }}
               className="justify-self-start font-semibold underline underline-offset-4 [overflow-wrap:anywhere]"
             >
               {lesson.title}
             </Link>
-            <p className="text-sm text-ink-3 [overflow-wrap:anywhere]">
-              {aboutLesson(lesson)} · {lesson.author_name}
-            </p>
+            <p className="text-sm text-ink-3 [overflow-wrap:anywhere]">{about(lesson)}</p>
           </li>
         ))}
       </ul>
@@ -138,7 +266,7 @@ function Lessons() {
           Xem thêm
         </Button>
       )}
-    </div>
+    </>
   );
 }
 

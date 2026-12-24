@@ -6,6 +6,11 @@ urlpatterns = [
     path("lessons/", views.LessonsView.as_view(), name="lessons"),
     path("lessons/library/", views.LibraryView.as_view(), name="lesson-library"),
     path(
+        "lessons/library/chapters/",
+        views.LibraryChaptersView.as_view(),
+        name="lesson-library-chapters",
+    ),
+    path(
         "lessons/library/<int:pk>/", views.LibraryLessonView.as_view(), name="lesson-library-lesson"
     ),
     path("lessons/<int:pk>/", views.LessonView.as_view(), name="lesson"),

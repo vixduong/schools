@@ -460,6 +460,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lessons/library/chapters/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The chapters named in the library, to filter it by. */
+        get: operations["lessons_library_chapters_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/my-lessons/": {
         parameters: {
             query?: never;
@@ -10365,6 +10382,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryLesson"];
+                };
+            };
+        };
+    };
+    lessons_library_chapters_retrieve: {
+        parameters: {
+            query?: {
+                grade?: number;
+                subject?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chapters"];
                 };
             };
         };
