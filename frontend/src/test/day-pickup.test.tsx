@@ -49,6 +49,16 @@ const MOTHER = {
   relation: "mother",
   phone: "0912000005",
   may_collect: true,
+  former: false,
+  same_name_as_barred: false,
+};
+const BA = {
+  ...MOTHER,
+  id: 32,
+  name: "Anh Ba",
+  relation: "father",
+  phone: "0912000006",
+  may_collect: false,
 };
 const SAU = {
   id: 51,
@@ -58,6 +68,7 @@ const SAU = {
   has_photo: true,
   from_on: TODAY,
   may_collect: true,
+  ask_the_school: false,
   same_name_as_barred: false,
 };
 const TU = {
@@ -180,6 +191,13 @@ async function openChild(name: string) {
   if (button.getAttribute("aria-expanded") !== "true") fireEvent.click(button);
   return row(name);
 }
+/** Opens the card and waits for the reading that it asks for. */
+async function openAndRead(name: string) {
+  await openChild(name);
+  await waitFor(async () =>
+    expect(within(await panel()).getByRole("button", { name: "Đọc lại" })).toBeEnabled(),
+  );
+}
 async function choose(name: string, person: string, label = "Giao cho người này") {
   const opened = await openChild(name);
   fireEvent.click(
@@ -242,11 +260,20 @@ test("a child opens to who may collect, with photo and phone; who may not has th
   const tomorrow = shiftDay(TODAY, 1);
   const { handler } = doorApi([
     child(11, "Bông", {
-      guardians: [MOTHER, { ...MOTHER, id: 32, name: "Anh Ba", may_collect: false }],
+      guardians: [MOTHER, BA],
       collectors: [
         SAU,
         { ...SAU, id: 52, name: "Cô Bảy", from_on: tomorrow, may_collect: false, has_photo: false },
-        { ...SAU, id: 53, name: "Dì Chín", may_collect: false },
+        { ...SAU, id: 53, name: "Dì Chín", may_collect: false, ask_the_school: true },
+        // Barred and yet to begin.
+        {
+          ...SAU,
+          id: 54,
+          name: "Bà Mười",
+          from_on: tomorrow,
+          may_collect: false,
+          ask_the_school: true,
+        },
       ],
     }),
   ]);
@@ -262,9 +289,10 @@ test("a child opens to who may collect, with photo and phone; who may not has th
   expect(person("Chị Hoa")).toHaveTextContent("Mẹ");
   expect(person("Chú Tư")).toHaveTextContent("Chị Hoa cho phép đón hôm nay");
   expect(person("Cô Bảy")).toHaveTextContent(`Được đón từ ${viDate(tomorrow)}`);
-  for (const name of ["Anh Ba", "Dì Chín"])
+  for (const name of ["Anh Ba", "Dì Chín", "Bà Mười"])
     expect(person(name)).toHaveTextContent("Không được đón lúc này. Hỏi ban giám hiệu.");
-  for (const name of ["Anh Ba", "Cô Bảy", "Dì Chín"])
+  expect(person("Bà Mười")).not.toHaveTextContent("Được đón từ");
+  for (const name of ["Anh Ba", "Cô Bảy", "Dì Chín", "Bà Mười"])
     expect(within(person(name)).queryByRole("button", { name: /^Giao/ })).not.toBeInTheDocument();
   expect(within(person("Cô Bảy")).getByText("Không có ảnh")).toBeInTheDocument();
 });
@@ -276,6 +304,8 @@ test("a photo that does not load says so", async () => {
   const bong = await openChild("Bông");
   fireEvent.error(within(bong).getByRole("img", { name: "Ảnh của Bà Sáu" }));
   expect(within(bong).getByText("Không tải được ảnh")).toBeInTheDocument();
+  fireEvent.click(within(await panel()).getByRole("button", { name: "Đọc lại" }));
+  expect(await within(bong).findByRole("img", { name: "Ảnh của Bà Sáu" })).toBeInTheDocument();
 });
 
 // --- the hand-over --------------------------------------------------------------------------------
@@ -345,6 +375,52 @@ test("a bar and a barred person's name stand in words above the list and beside 
   expect(within(dialog).getByText(words)).toBeVisible();
 });
 
+test("a Guardian whose link does not let them collect is warned of as a bar is", async () => {
+  const { handler } = doorApi([
+    child(11, "Bông", { guardians: [MOTHER, BA] }),
+    child(12, "Cún", { guardians: [MOTHER, { ...BA, former: true }] }),
+    // One bar, named once.
+    child(13, "Dâu", { guardians: [BA], bars: [{ ...BAR, guardian: 32 }] }),
+  ]);
+  await renderApp(PAGE, handler);
+  await openTab();
+  expect(await row("Bông")).toHaveTextContent("Có người không được đón");
+  const words = "Không được đón: Anh Ba (Bố)";
+  expect(within(await openChild("Bông")).getByText(words)).toBeInTheDocument();
+  const dialog = await choose("Bông", "Bà Sáu");
+  expect(confirmIn(dialog)).toHaveAccessibleDescription(expect.stringContaining(words));
+  await leave(dialog);
+  expect(await openChild("Cún")).toHaveTextContent(
+    "Không được đón: Anh Ba (Bố, nay không còn là phụ huynh của trẻ ở trường)",
+  );
+  expect(within(await openChild("Dâu")).getAllByText(/^Không được đón:/)).toHaveLength(1);
+});
+
+test("a Guardian barred since the list was read holds the hand-over to somebody else", async () => {
+  const { handler, door } = doorApi([child(11, "Bông")]);
+  await renderApp(PAGE, handler);
+  await openTab();
+  const dialog = await choose("Bông", "Bà Sáu");
+  await ready(confirmIn(dialog));
+  door.children = [child(11, "Bông", { guardians: [MOTHER, BA] })];
+  await leave(dialog);
+  const again = await choose("Bông", "Bà Sáu");
+  await waitFor(() => expect(confirmIn(again)).toHaveAttribute("aria-disabled", "true"));
+  expect(await within(again).findByRole("alert")).toHaveTextContent("vừa thay đổi");
+});
+
+test("a Guardian named like somebody barred is marked, and warned of beside the control", async () => {
+  const { handler } = doorApi([
+    child(11, "Bông", { bars: [BAR], guardians: [{ ...MOTHER, same_name_as_barred: true }] }),
+  ]);
+  await renderApp(PAGE, handler);
+  await openTab();
+  expect(await openChild("Bông")).toHaveTextContent("Trùng tên với người không được đón.");
+  expect(confirmIn(await choose("Bông", "Chị Hoa"))).toHaveAccessibleDescription(
+    expect.stringContaining("Chị Hoa trùng tên với người không được đón"),
+  );
+});
+
 test("a bar that is yet to begin says from when", async () => {
   const from_on = shiftDay(TODAY, 3);
   const { handler } = doorApi([child(11, "Bông", { bars: [{ ...BAR, from_on }] })]);
@@ -359,7 +435,7 @@ test("nothing can be confirmed before the list was read again", async () => {
   const { handler, writes } = doorApi([child(11, "Bông")]);
   await renderApp(PAGE, handler);
   await openTab();
-  await row("Bông");
+  await openAndRead("Bông");
   const release = stallReads();
   const dialog = await choose("Bông", "Bà Sáu");
   const button = confirmIn(dialog);
@@ -372,11 +448,25 @@ test("nothing can be confirmed before the list was read again", async () => {
   await ready(button);
 });
 
+test("a reading begun before the press is not the one a hand-over waits for", async () => {
+  const { handler, door } = doorApi([child(11, "Bông")]);
+  await renderApp(PAGE, handler);
+  await openTab();
+  await row("Bông");
+  const before = door.reads;
+  const release = stallReads();
+  await openChild("Bông"); // reads the list, and is not answered yet
+  const dialog = await choose("Bông", "Bà Sáu");
+  release();
+  await ready(confirmIn(dialog));
+  expect(door.reads).toBe(before + 2);
+});
+
 test("a bar entered since the list was read holds the hand-over until it was seen in the list", async () => {
   const { handler, door, writes } = doorApi([child(11, "Bông")]);
   await renderApp(PAGE, handler);
   await openTab();
-  await row("Bông");
+  await openAndRead("Bông");
   const release = stallReads();
   const dialog = await choose("Bông", "Bà Sáu");
   door.children = [child(11, "Bông", { bars: [BAR] })];
@@ -393,12 +483,12 @@ test("a bar entered since the list was read holds the hand-over until it was see
 
 test.each([
   ["withdrawn", { permissions: [] }],
-  ["barred", { permissions: [TU], guardians: [], collectors: [] }],
+  ["barred", { collectors: [{ ...SAU, may_collect: false, ask_the_school: true }] }],
 ])("a permission %s a moment ago is not used", async (how, now) => {
   const { handler, door, writes } = doorApi([child(11, "Bông")]);
   await renderApp(PAGE, handler);
   await openTab();
-  await row("Bông");
+  await openAndRead("Bông");
   const release = stallReads();
   const person = how === "withdrawn" ? "Chú Tư" : "Bà Sáu";
   const dialog = await choose("Bông", person);
@@ -492,6 +582,31 @@ test("on a page left open past midnight nobody is handed over", async () => {
   );
   expect(screen.queryByText("0987654321")).not.toBeInTheDocument();
 });
+
+test.each([
+  ["Bỏ khỏi danh sách, Bông, Bà Sáu", LAN, "Bà Sáu không còn trong"],
+  ["Bỏ chặn, Ông Năm, theo quyết định của tòa", PRINCIPAL, "Đã bỏ chặn"],
+])(
+  "the empty lists of a day that is over do not say that it was done (%s)",
+  async (name, me, done) => {
+    const { handler, door, writes } = doorApi([child(11, "Bông", { bars: [BAR] })], me);
+    vi.useFakeTimers({ now: new Date(`${TODAY}T09:00:00Z`), toFake: ["Date"] });
+    const { queryClient } = await renderApp(PAGE, handler);
+    await openTab();
+    fireEvent.click(within(await openChild("Bông")).getByRole("button", { name }));
+    await screen.findByRole("dialog");
+    // The server is past midnight; the page has not looked at the clock yet.
+    vi.setSystemTime(new Date(`${shiftDay(TODAY, 1)}T01:00:00Z`));
+    const none = { bars: [], guardians: [], collectors: [], permissions: [] };
+    door.children = [child(11, "Bông", none)];
+    await act(() => queryClient.invalidateQueries());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent(document, new Event("visibilitychange"));
+    await pause();
+    expect(document.body).not.toHaveTextContent(done);
+    expect(writes).toHaveLength(0);
+  },
+);
 
 test("a hand-over that was not recorded is not shown as done", async () => {
   const { handler, door } = doorApi([child(11, "Bông")]);
@@ -699,6 +814,78 @@ test("the principal board reads, bars somebody and ends a bar, and hands nobody 
   fireEvent.click(within(end).getByRole("button", { name: "Bỏ chặn" }));
   await closed();
   expect(writes[1]!.path).toBe("/api/preschool/pickup-bars/71/end/");
+});
+
+test("whom to bar is chosen by relation and phone, not by the name alone", async () => {
+  const { handler } = doorApi([child(11, "Bông", { guardians: [MOTHER, BA] })], PRINCIPAL);
+  await renderApp(PAGE, handler);
+  await openTab();
+  const bong = await openChild("Bông");
+  fireEvent.click(within(bong).getByRole("button", { name: "Thêm người không được đón Bông" }));
+  const dialog = await screen.findByRole("dialog");
+  for (const name of [
+    "Chị Hoa (Mẹ), số điện thoại 0912000005",
+    "Anh Ba (Bố), số điện thoại 0912000006",
+  ])
+    expect(within(dialog).getByRole("option", { name })).toBeInTheDocument();
+});
+
+async function sendBar() {
+  const bong = await openChild("Bông");
+  fireEvent.click(within(bong).getByRole("button", { name: "Thêm người không được đón Bông" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Ai không được đón"), {
+    target: { value: " Ông Năm " },
+  });
+  const save = within(dialog).getByRole("button", { name: "Lưu" });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  return { dialog, save };
+}
+
+test("a bar whose answer was lost is found in the list, not entered twice", async () => {
+  const { handler, door, writes } = doorApi([child(11, "Bông")], PRINCIPAL);
+  await renderApp(PAGE, handler);
+  await openTab();
+  door.answer = () => {
+    const bar = { ...BAR, id: 72, who: "Ông Năm", has_document: false };
+    door.children = [child(11, "Bông", { bars: [bar] })];
+    return { status: 502 };
+  };
+  await sendBar();
+  await closed();
+  expect(within(await panel()).getByRole("status")).toHaveTextContent(
+    "Đã lưu người không được đón",
+  );
+  expect(writes).toHaveLength(1);
+});
+
+test("a bar whose answer was lost is not sent again before the list was read", async () => {
+  const { handler, door, writes } = doorApi([child(11, "Bông")], PRINCIPAL);
+  await renderApp(PAGE, handler);
+  await openTab();
+  door.answer = () => {
+    door.fail = true;
+    return { status: 502 };
+  };
+  const { dialog, save } = await sendBar();
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  await waitFor(() => expect(save).toBeEnabled());
+  const again = async () => {
+    const before = door.reads;
+    fireEvent.click(save);
+    await waitFor(() => expect(door.reads).toBeGreaterThan(before));
+    await pause();
+    await waitFor(() => expect(save).toBeEnabled());
+  };
+  await again();
+  door.fail = false; // it was not saved: once the list says so it can be sent
+  await again();
+  expect(writes).toHaveLength(1);
+  door.answer = undefined;
+  fireEvent.click(save);
+  await closed();
+  expect(writes).toHaveLength(2);
 });
 
 test("a teacher does not bar, and lists somebody from tomorrow on, with a photo", async () => {

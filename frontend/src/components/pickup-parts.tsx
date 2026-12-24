@@ -27,17 +27,21 @@ import { useFocusBack } from "@/lib/use-focus-back";
 import { cn } from "@/lib/utils";
 
 /** The face of somebody on a child's list, or that there is none to see. Give it a `key` of the
- * person: a picture that is reused shows the last face until the next one has loaded. */
+ * person: a picture that is reused shows the last face until the next one has loaded. One that
+ * failed is asked for again with each reading of the list (`readAt`). */
 export function PersonPhoto({
   src,
   name,
+  readAt,
   className,
 }: {
   src?: string;
   name: string;
+  readAt: number;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedAt, setFailedAt] = useState<number>();
+  const failed = failedAt === readAt;
   const box = cn("size-20 shrink-0 rounded-md border border-border", className);
   if (!src || failed)
     return (
@@ -50,7 +54,7 @@ export function PersonPhoto({
       src={src}
       alt={`Ảnh của ${name}`}
       className={cn(box, "object-cover")}
-      onError={() => setFailed(true)}
+      onError={() => setFailedAt(readAt)}
     />
   );
 }
@@ -120,6 +124,17 @@ export function PickupDialog<T>({
     if (done) latest.current();
   }, [done]);
   useFocusRefused(form, save.error);
+  /** After a lost answer the list says whether it was saved: while it is unread, a press reads it. */
+  const press = () => {
+    if (busy) return;
+    const lost = save.isError && !(save.error instanceof FormFailure);
+    const lists = queryClient.getQueryCache().findAll({ queryKey, type: "active" });
+    const unread = lists.some(
+      ({ state }) => state.status === "error" || state.fetchStatus === "paused",
+    );
+    if (lost && unread) void queryClient.invalidateQueries({ queryKey });
+    else save.mutate();
+  };
   const focusBack = useFocusBack(rowId, otherwiseId);
   const close = () => !busy && mayGo() && onClose();
   return (
@@ -135,7 +150,7 @@ export function PickupDialog<T>({
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!busy) save.mutate();
+            press();
           }}
         >
           <DialogHeader>

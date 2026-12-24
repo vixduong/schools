@@ -40,9 +40,10 @@ import {
   peopleOf,
   personText,
   pickupFailure,
+  warningsOf,
 } from "@/lib/pickup";
 import { markText } from "@/lib/preschool";
-import { hhmm } from "@/lib/timetable";
+import { hhmm, schoolClock } from "@/lib/timetable";
 import { useFocusBack } from "@/lib/use-focus-back";
 import { useNow } from "@/lib/use-now";
 import { useOnline } from "@/lib/use-online";
@@ -101,7 +102,11 @@ export function DayPickup({ classId, on, today }: { classId: number; on: string;
     setSaid(words);
     setAsked(undefined);
   };
-  const live = children.find((child) => child.id === asked?.child.id);
+  // Once its day is over the server sends the lists empty, before this page has seen the hour.
+  const live =
+    schoolClock(new Date()).day === on
+      ? children.find((child) => child.id === asked?.child.id)
+      : undefined;
   const dialog = asked && {
     queryKey,
     rowId: rowOf(asked.child),
@@ -188,7 +193,7 @@ export function DayPickup({ classId, on, today }: { classId: number; on: string;
                 <p className="px-1 text-sm tabular-nums wrap-anywhere">
                   {stateText(child, isToday)}
                 </p>
-                {!isOpen && !child.hand_over && child.bars.length > 0 && (
+                {!isOpen && !child.hand_over && warningsOf(child, today).length > 0 && (
                   <p className="px-1 text-sm font-semibold text-destructive">
                     Có người không được đón
                   </p>
@@ -199,10 +204,13 @@ export function DayPickup({ classId, on, today }: { classId: number; on: string;
                   child={child}
                   today={today}
                   old={unread || old}
+                  readAt={dataUpdatedAt}
                   records={records}
                   bars={bars}
                   onAsk={(what) => {
                     setSaid("");
+                    // Before the question opens: a reading already on its way is from before the press.
+                    void queryClient.invalidateQueries({ queryKey });
                     setAsked({ child, ...what } as Asked);
                   }}
                 />
@@ -284,6 +292,7 @@ export function DayPickup({ classId, on, today }: { classId: number; on: string;
         <BarDialog
           {...dialog}
           child={asked.child}
+          now={live}
           today={today}
           onDone={() => finish(`Đã lưu người không được đón ${asked.child.name}.`)}
         />
@@ -351,15 +360,12 @@ function Warning({ text, note, children }: { text: string; note?: string; childr
   );
 }
 
-/** The server holds to a bar that names a Guardian; one in words it cannot tell from anybody. */
-const noteOf = (bar: PickupBar) =>
-  bar.guardian ? undefined : "Máy không tự chặn người này. Xem giấy tờ của người đến đón.";
-
 /** Everyone who may collect the child, under those who may not. */
 function Card({
   child,
   today,
   old,
+  readAt,
   records,
   bars,
   onAsk,
@@ -368,6 +374,7 @@ function Card({
   today: string;
   /** Said here as well: on a phone the line above the list is out of sight. */
   old: boolean;
+  readAt: number;
   records: boolean;
   /** The member says who is barred. */
   bars: boolean;
@@ -381,37 +388,40 @@ function Card({
 }) {
   const { hand_over, status } = child;
   const people = peopleOf(child, today);
+  const warnings = warningsOf(child, today);
   const label = hand_over ? "Sửa thành người này" : "Giao cho người này";
   return (
     <div className="grid gap-3 border-l-2 border-foreground pl-3">
       {old && <p className="font-semibold">Bản đọc trước đó, có thể đã cũ.</p>}
-      {child.bars.length > 0 && (
+      {warnings.length > 0 && (
         <Warnings>
-          {child.bars.map((bar) => (
-            <Warning key={bar.id} text={barText(bar, child, today)} note={noteOf(bar)}>
-              <p className="flex flex-wrap items-center gap-x-4 text-sm">
-                {bar.has_document && (
-                  <a
-                    className="py-2 font-semibold underline underline-offset-4"
-                    href={`/api/preschool/pickup-bars/${bar.id}/document/`}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`Xem giấy tờ, ${bar.who}`}
-                  >
-                    Xem giấy tờ
-                  </a>
-                )}
-                {bars && (
-                  <Button
-                    variant="quiet"
-                    className="max-sm:h-11"
-                    aria-label={`Bỏ chặn, ${bar.who}`}
-                    onClick={() => onAsk({ act: "end bar", bar })}
-                  >
-                    Bỏ chặn
-                  </Button>
-                )}
-              </p>
+          {warnings.map(({ key, text, note, bar }) => (
+            <Warning key={key} text={text} note={note}>
+              {bar && (
+                <p className="flex flex-wrap items-center gap-x-4 text-sm">
+                  {bar.has_document && (
+                    <a
+                      className="py-2 font-semibold underline underline-offset-4"
+                      href={`/api/preschool/pickup-bars/${bar.id}/document/`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Xem giấy tờ, ${bar.who}`}
+                    >
+                      Xem giấy tờ
+                    </a>
+                  )}
+                  {bars && (
+                    <Button
+                      variant="quiet"
+                      className="max-sm:h-11"
+                      aria-label={`Bỏ chặn, ${bar.who}`}
+                      onClick={() => onAsk({ act: "end bar", bar })}
+                    >
+                      Bỏ chặn
+                    </Button>
+                  )}
+                </p>
+              )}
             </Warning>
           ))}
         </Warnings>
@@ -429,7 +439,7 @@ function Card({
                 key={`${kind}-${id}`}
                 className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 py-3"
               >
-                <PersonPhoto src={person.photo} name={name} />
+                <PersonPhoto src={person.photo} name={name} readAt={readAt} />
                 <div className="grid gap-0.5 wrap-anywhere">
                   <p className="font-semibold">{name}</p>
                   <p>{person.about}</p>
@@ -440,7 +450,7 @@ function Card({
                     </p>
                   )}
                   {!person.mayCollect && (
-                    <p className="font-semibold">
+                    <p className={cn("font-semibold", !person.from && "text-destructive")}>
                       {person.from
                         ? `Được đón từ ${viDate(person.from)}`
                         : `Không được đón lúc này.${records ? " Hỏi ban giám hiệu." : ""}`}
@@ -522,7 +532,7 @@ const factsOf = (child: PickupChild | undefined, today: string, person?: Person)
     child && (lastOf(child)?.id ?? null),
     person && [
       child?.status,
-      child?.bars,
+      child && warningsOf(child, today),
       child && peopleOf(child, today).find((one) => samePerson(one, person)),
     ],
   ]);
@@ -563,7 +573,7 @@ function HandOverDialog({
 }) {
   const queryClient = useQueryClient();
   const { queryKey } = pickupQuery(classId, on);
-  // Read again as it opens and each minute it stays open: a permission is withdrawn in a moment.
+  // The press asked for a reading; another each minute: a permission is withdrawn in a moment.
   const pickup = useQuery({ ...pickupQuery(classId, on), refetchInterval: 60_000 });
   const online = useOnline();
   const unread = !online || pickup.isError || pickup.isPaused;
@@ -639,7 +649,8 @@ function HandOverDialog({
   else if (mistake)
     what = `Người đã đón ${child.name} là ${personText(person)}, không phải ${mistake.name}.`;
   else what = `Đã giao ${child.name} cho ${personText(person)}.`;
-  const warns = !!person && (child.bars.length > 0 || person.sameNameAsBarred);
+  const warnings = person ? warningsOf(child, today) : [];
+  const warns = warnings.length > 0 || !!person?.sameNameAsBarred;
   const focusBack = useFocusBack(rowOf(child), HEADING);
   const close = () => !save.isPending && onClose();
   return (
@@ -662,7 +673,14 @@ function HandOverDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-start gap-4">
-          {person && <PersonPhoto src={person.photo} name={person.name} className="size-28" />}
+          {person && (
+            <PersonPhoto
+              src={person.photo}
+              name={person.name}
+              readAt={pickup.dataUpdatedAt}
+              className="size-28"
+            />
+          )}
           <p id={`${id}-said`} className="text-lg font-semibold wrap-anywhere">
             {what}
           </p>
@@ -670,10 +688,10 @@ function HandOverDialog({
         {/* Next to the button: whoever presses it has it in sight. */}
         {warns && (
           <Warnings id={`${id}-warnings`}>
-            {child.bars.map((bar) => (
-              <Warning key={bar.id} text={barText(bar, child, today)} note={noteOf(bar)} />
+            {warnings.map(({ key, text, note }) => (
+              <Warning key={key} text={text} note={note} />
             ))}
-            {person.sameNameAsBarred && (
+            {person?.sameNameAsBarred && (
               <Warning
                 text={`${person.name} trùng tên với người không được đón.`}
                 note="Xem giấy tờ và hỏi phụ huynh trước khi giao trẻ."
@@ -720,9 +738,10 @@ function HandOverDialog({
 /** The principal board writes down whom the School does not let collect the child. */
 function BarDialog({
   child,
+  now,
   today,
   ...dialog
-}: { child: PickupChild; today: string } & Pick<
+}: { child: PickupChild; now?: PickupChild; today: string } & Pick<
   React.ComponentProps<typeof PickupDialog>,
   "queryKey" | "onDone" | "onClose" | "rowId" | "otherwiseId"
 >) {
@@ -737,6 +756,14 @@ function BarDialog({
       lead="Giáo viên của lớp thấy cảnh báo này mỗi khi giao trẻ. Phụ huynh không thấy."
       label="Lưu"
       typed={!!who || !!guardian || !!document}
+      // Nothing else refuses the same bar a second time, and ending one leaves the other.
+      done={now?.bars.some(
+        (bar) =>
+          !child.bars.some(({ id }) => id === bar.id) &&
+          bar.who === who.trim() &&
+          String(bar.guardian ?? "") === guardian &&
+          bar.from_on === fromOn,
+      )}
       send={() => {
         if (document && document.size > MAX_DOCUMENT_MB * 1024 * 1024)
           throw pickupFailure(400, { document: ["too_large"] });
@@ -769,15 +796,18 @@ function BarDialog({
               className="max-sm:h-11"
               value={guardian}
               disabled={busy}
+              aria-invalid={!!fieldError(error, "guardian") || undefined}
               aria-describedby="guardian-note"
               onChange={(event) => setGuardian(event.target.value)}
             >
               <option value="">Không phải phụ huynh có tên ở trường</option>
-              {child.guardians.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
+              {peopleOf(child, today)
+                .filter(({ kind }) => kind === "guardian")
+                .map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {personText(person)}
+                  </option>
+                ))}
             </NativeSelect>
             <p id="guardian-note" className="text-sm text-ink-3">
               Chọn phụ huynh thì máy chặn: người đó, và những người họ đã thêm, không được ghi là

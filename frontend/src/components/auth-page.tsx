@@ -95,16 +95,23 @@ export function useFocusRefused(form: RefObject<HTMLElement | null>, error: Erro
       document.removeEventListener("input", onInput, true);
     };
   }, []);
+  const answered = useRef<Error | null>(null); // the refusal that was given the focus already
   useEffect(() => {
-    const at = document.activeElement;
-    // A button that is disabled while it saves leaves the focus on the page or the dialog.
-    const free =
-      !at ||
-      at === submittedIn.current ||
-      at.contains(form.current) ||
-      at.matches('[type="submit"]');
-    if (error && free) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [error, form]);
+    const field = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    // Held while a list is read again: a disabled field takes no focus, and loses the one it has.
+    if (error && field?.matches(":disabled")) answered.current = null;
+    else if (error !== answered.current) {
+      answered.current = error;
+      const at = document.activeElement;
+      // A button that is disabled while it saves leaves the focus on the page or the dialog.
+      const free =
+        !at ||
+        at === submittedIn.current ||
+        at.contains(form.current) ||
+        at.matches('[type="submit"]');
+      if (error && free) field?.focus();
+    }
+  });
 }
 
 export function fieldError(error: Error | null, name: string): string | undefined {

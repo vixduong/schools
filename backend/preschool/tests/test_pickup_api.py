@@ -65,6 +65,7 @@ def test_the_sheet_shows_who_may_collect_each_child_today(schools, door, rows, p
         off = rows.collector(name="Bà Tám")
         Collector.objects.filter(pk=off.pk).update(ended_on=TODAY, ended_by=door["mother"])
         fathers = rows.collector(name="Bà Chín", added_by=door["father"])
+        both = rows.collector(name="Bà Mười", added_by=door["father"], from_on=TODAY + DAY)
         permission = rows.permission()
         rows.permission(name="Chú Năm", on=TODAY + DAY)
         gone = rows.permission(name="Chú Sáu", given_by=door["father"])
@@ -85,7 +86,7 @@ def test_the_sheet_shows_who_may_collect_each_child_today(schools, door, rows, p
     def shown(row, **more):
         person = {"id": row.pk, "name": row.name, "phone": row.phone}
         listed = {"relation": "Bà ngoại", "has_photo": False, "from_on": str(TODAY)}
-        listed["same_name_as_barred"] = False
+        listed |= {"same_name_as_barred": False, "ask_the_school": False}
         return {**person, **listed, **more}
 
     assert body["children"][0] == {
@@ -110,6 +111,8 @@ def test_the_sheet_shows_who_may_collect_each_child_today(schools, door, rows, p
                 "relation": "father",
                 "phone": FATHER,
                 "may_collect": False,
+                "former": False,
+                "same_name_as_barred": False,
             },
             {
                 "id": door["mother"].pk,
@@ -117,11 +120,15 @@ def test_the_sheet_shows_who_may_collect_each_child_today(schools, door, rows, p
                 "relation": "mother",
                 "phone": MOTHER,
                 "may_collect": True,
+                "former": False,
+                "same_name_as_barred": False,
             },
         ],
         "collectors": [
             shown(later, from_on=str(TODAY + DAY), may_collect=False),
-            shown(fathers, may_collect=False),
+            shown(fathers, may_collect=False, ask_the_school=True),
+            # Barred and yet to begin: that day will not make them welcome.
+            shown(both, from_on=str(TODAY + DAY), may_collect=False, ask_the_school=True),
             shown(listed, has_photo=True, may_collect=True),
         ],
         "permissions": [
@@ -170,6 +177,31 @@ def test_the_sheet_agrees_about_somebody_barred_whom_others_named(schools, door,
         refusal(pickup(co1, **person), MAY_NOT)
     first = ok(pickup(co1, collector=fathers.pk), 201)
     ok(pickup(co1, permission=described.pk, corrects=first["id"]), 201)
+
+
+def test_a_guardian_named_like_somebody_barred_is_marked(schools, door, rows, pickup):
+    """Not the barred one themselves: that they may not collect is said of them already."""
+    with school_scope(schools[0].pk):
+        rows.bar(guardian=door["father"])
+        rows.bar(who="mẹ của bông, theo quyết định của tòa")
+    told = {
+        g["name"]: (g["may_collect"], g["same_name_as_barred"])
+        for g in child(pickup(sign_in(A, CO1)))["guardians"]
+    }
+    assert told == {"Bố của Bông": (False, False), "Mẹ của Bông": (True, True)}
+
+
+@pytest.mark.parametrize("how", ["bar", "link"])
+def test_a_former_guardian_is_in_the_sheet_while_barred(schools, door, rows, pickup, how):
+    co1 = sign_in(A, CO1)
+    assert "Cô của Bông" not in {g["name"] for g in child(pickup(co1))["guardians"]}
+    with school_scope(schools[0].pk):
+        if how == "bar":
+            rows.bar(guardian=door["aunt"])
+        else:
+            GuardianLink.objects.filter(membership=door["aunt"]).update(may_collect=False)
+    [aunt] = [g for g in child(pickup(co1))["guardians"] if g["name"] == "Cô của Bông"]
+    assert (aunt["id"], aunt["former"], aunt["may_collect"]) == (door["aunt"].pk, True, False)
 
 
 def test_an_id_no_row_can_have_is_refused(door, pickup):

@@ -24300,7 +24300,7 @@
             },
             "PickupCollector": {
                 "type": "object",
-                "description": "Somebody on the child's list. `may_collect` is false before `from_on`, and while the School\nbars them, by their phone, or who added them. `same_name_as_barred` refuses nothing: look\ntwice, a barred person may give another phone.",
+                "description": "Somebody on the child's list. `may_collect` is false before `from_on`, and with\n`ask_the_school`: while the School bars them, by their phone, or who added them.\n`same_name_as_barred` refuses nothing: look twice, a barred person may give another phone.",
                 "properties": {
                     "id": {
                         "type": "integer"
@@ -24326,11 +24326,15 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "ask_the_school": {
+                        "type": "boolean"
+                    },
                     "same_name_as_barred": {
                         "type": "boolean"
                     }
                 },
                 "required": [
+                    "ask_the_school",
                     "from_on",
                     "has_photo",
                     "id",
@@ -24343,6 +24347,7 @@
             },
             "PickupGuardian": {
                 "type": "object",
+                "description": "A Guardian of the child, or a `former` one while the School bars them. `same_name_as_barred`\nis of one who may collect: they are called like somebody barred.",
                 "properties": {
                     "id": {
                         "type": "integer"
@@ -24359,14 +24364,23 @@
                     },
                     "may_collect": {
                         "type": "boolean"
+                    },
+                    "former": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "same_name_as_barred": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
+                    "former",
                     "id",
                     "may_collect",
                     "name",
                     "phone",
-                    "relation"
+                    "relation",
+                    "same_name_as_barred"
                 ]
             },
             "PickupPermission": {

@@ -103,17 +103,25 @@ class PickupBarInputSerializer(PickupBarSerializer):
 
 
 class PickupGuardianSerializer(serializers.Serializer):
+    """A Guardian of the child, or a `former` one while the School bars them. `same_name_as_barred`
+    is of one who may collect: they are called like somebody barred."""
+
     id = serializers.IntegerField(source="membership_id")
     name = serializers.CharField(source="membership.account.display_name")
     relation = serializers.CharField()
     phone = serializers.CharField(source="membership.account.phone", allow_null=True)
     may_collect = serializers.BooleanField(source="allowed")  # the School and the link let them
+    former = serializers.SerializerMethodField()
+    same_name_as_barred = serializers.BooleanField()
+
+    def get_former(self, row) -> bool:
+        return row.valid_to is not None and row.valid_to < timezone.localdate()
 
 
 class PickupCollectorSerializer(serializers.Serializer):
-    """Somebody on the child's list. `may_collect` is false before `from_on`, and while the School
-    bars them, by their phone, or who added them. `same_name_as_barred` refuses nothing: look
-    twice, a barred person may give another phone."""
+    """Somebody on the child's list. `may_collect` is false before `from_on`, and with
+    `ask_the_school`: while the School bars them, by their phone, or who added them.
+    `same_name_as_barred` refuses nothing: look twice, a barred person may give another phone."""
 
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -122,6 +130,7 @@ class PickupCollectorSerializer(serializers.Serializer):
     has_photo = serializers.SerializerMethodField()
     from_on = serializers.DateField()
     may_collect = serializers.SerializerMethodField()
+    ask_the_school = serializers.BooleanField()
     same_name_as_barred = serializers.BooleanField()
 
     def get_has_photo(self, row) -> bool:

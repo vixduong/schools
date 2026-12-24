@@ -75,10 +75,12 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 
 ### Choices
 
-- **A third tab, "Đón trẻ"**, on the class's day page. Unlike the other two it is not kept mounted: it is read each time it is opened, when a child's card opens and when a hand-over is asked for, each logged as `pickup.view`. Nothing is polled but the open question of a hand-over, once a minute.
+- **A third tab, "Đón trẻ"**, on the class's day page. Unlike the other two it is not kept mounted: it is read each time it is opened, when a child's card opens and at each press that opens a question, each logged as `pickup.view`. Nothing is polled but the open question of a hand-over, once a minute.
 - **How old the list is**: it says when it was read, has "Đọc lại", and says that it may be old after 5 minutes, without a connection, or when a reading failed. The open card says it too: on a phone the line above the list is out of sight.
 - **A hand-over waits for a reading made after the press.** The child, the person and the warnings stay as they were pressed; when the reading says anything else of them, nothing can be confirmed: the question is closed and the list is looked at again.
-- **A lost answer is read again**, never sent again by itself: it counts as recorded only when the list holds that hand-over.
+- **A lost answer is read again**, never sent again by itself: it counts as recorded only when the list holds that hand-over or bar. While the list cannot be read, a second press reads it and sends nothing.
+- **A Guardian barred by their link is warned of as one barred by a bar**: the same marker, warning and hold on the hand-over. One whose link has ended is in the sheet's `guardians` (`former`) while the School bars them, so that the teacher sees the name. A Guardian named like somebody barred is marked like the others.
+- **The question of a day that is over stays open**: the server sends that day's lists empty, which does not show that something was taken off them.
 - **Who does what on the card**: homeroom teachers add and end Collectors, the board adds and ends bars. No other screen has them.
 - **"Ghi lúc"**: the hour of a hand-over is that of the record, corrections too, so the words are "ghi lúc" and not "đón lúc".
 - **Off the list and may not collect are two things**: somebody can be on the list and hold a permission for the day, so each question says what the other one still allows.
@@ -87,3 +89,4 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 ### Known limits
 
 - **Two people of one name on a child's list**: a recorded hand-over says the kind and the name of who collected, not which row. Both show as the one recorded, and neither can be put in the other's place but by taking the hand-over back first.
+- **Barring a former Guardian**: the server takes it, but the choice in the question holds the Guardians of the sheet, so not one whose link has ended and whom nothing bars yet. The board bars them in words, which stops nobody, or through the API.

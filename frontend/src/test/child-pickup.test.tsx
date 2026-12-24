@@ -4,7 +4,7 @@ import { File as NodeFile } from "node:buffer";
 import type { components } from "@/api/schema";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { TODAY } from "./class-day-fixtures";
-import { goOffline, ME, type Reply, renderApp } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 type Collector = components["schemas"]["Collector"];
 type DayPermission = components["schemas"]["DayPermission"];
@@ -156,11 +156,12 @@ test("today and the days before say who collected the child, and who wrote it", 
   ).toHaveTextContent("Chị Hoa (phụ huynh) đã đón.");
 });
 
-test("a child nobody has collected yet is said to be left", async () => {
+test("a child without a record is said to have none, not to be left", async () => {
   const { handler } = homeApi();
   await renderApp("/guardian", handler);
   const today = (await within(await block()).findByText(/^Hôm nay/)).closest("li")!;
-  expect(today).toHaveTextContent("Chưa được đón.");
+  // The teacher may write it down later.
+  expect(today).toHaveTextContent("Chưa ghi ai đón.");
 });
 
 test("one taken back says first that the child is not collected, then what was a mistake", async () => {
@@ -179,7 +180,7 @@ test("one taken back says first that the child is not collected, then what was a
   ];
   await renderApp("/guardian", handler);
   const today = (await within(await block()).findByText(/^Hôm nay/)).closest("li")!;
-  expect(today.textContent).toMatch(/^Hôm nay.*Chưa được đón\./);
+  expect(today.textContent).toMatch(/^Hôm nay.*Chưa ghi ai đón\./);
   expect(today).toHaveTextContent(
     "Lần ghi lúc 16:05 (Bà Sáu đón) là ghi nhầm, Cô Lan đã sửa lúc 16:10. Lúc đó trẻ chưa được đón.",
   );
@@ -367,14 +368,17 @@ test("one used meanwhile is not withdrawn, and who collected the child is read",
   };
   press(dialog, "Rút giấy phép");
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-    "Không rút được: đã có người đón trẻ theo giấy phép này.",
+    "Không rút được: giấy phép này đã được ghi một lần.",
   );
   await waitFor(() => expect(within(dialog).getByRole("button", { name: "Đóng" })).toBeEnabled());
   press(dialog, "Đóng");
   await closed();
   const region = await block();
   expect(within(region).queryByRole("status")).toHaveTextContent("");
-  expect(await within(region).findByText(/Đã dùng: đã có người đón Bông/)).toBeInTheDocument();
+  // The hand-over may have been put right since: it does not say that this person came.
+  expect(
+    await within(region).findByText("Giấy phép đã được ghi một lần, không dùng lại được."),
+  ).toBeInTheDocument();
   expect(region).toHaveTextContent("Chú Tư (được phép đón một ngày) đã đón.");
   expect(within(region).queryByRole("button", { name: /^Rút giấy phép/ })).not.toBeInTheDocument();
 });
@@ -453,6 +457,45 @@ test.each([
   press(dialog, "Thêm vào danh sách");
   expect(await within(dialog).findByText(new RegExp(words))).toBeInTheDocument();
   expect(within(dialog).getByLabelText("Họ tên")).toHaveValue("Bác Tám");
+});
+
+test("the refused field has the focus once it can be typed in again", async () => {
+  const { home, handler } = homeApi();
+  await renderApp("/guardian", handler);
+  const dialog = await dialogOf(ONE_DAY);
+  type(dialog, "Họ tên", "Chú Tư");
+  type(dialog, "Số điện thoại", "12");
+  home.answer = () => ({ status: 400, body: { phone: ["invalid_phone"] } });
+  const release = stallReads();
+  press(dialog, "Cho phép đón");
+  const phone = within(dialog).getByLabelText("Số điện thoại");
+  await waitFor(() => expect(phone).toBeInvalid());
+  await waitFor(() => expect(phone).toBeDisabled()); // until the lists are read again
+  phone.blur(); // as a browser does with a field that is disabled
+  release();
+  await waitFor(() => expect(phone).toBeEnabled());
+  expect(phone).toHaveFocus();
+});
+
+test("the focus goes back to the button that was pressed", async () => {
+  const { handler } = homeApi();
+  await renderApp("/guardian", handler);
+  for (const name of [ONE_DAY, "Thêm người đón"]) {
+    (await button(name)).focus();
+    press(await dialogOf(name), "Đóng");
+    await closed();
+    expect(await button(name)).toHaveFocus();
+  }
+});
+
+test("a photo that did not load is asked for again with the lists", async () => {
+  const { handler } = homeApi();
+  await renderApp("/guardian", handler);
+  const region = await block();
+  fireEvent.error(await within(region).findByRole("img", { name: "Ảnh của Bà Sáu" }));
+  expect(within(region).getByText("Không tải được ảnh")).toBeInTheDocument();
+  fireEvent.click(within(region).getByRole("button", { name: "Đọc lại" }));
+  expect(await within(region).findByRole("img", { name: "Ảnh của Bà Sáu" })).toBeInTheDocument();
 });
 
 test("somebody is taken off the list", async () => {

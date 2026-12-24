@@ -8226,9 +8226,9 @@ export interface components {
             permissions: components["schemas"]["PickupPermission"][];
         };
         /**
-         * @description Somebody on the child's list. `may_collect` is false before `from_on`, and while the School
-         *     bars them, by their phone, or who added them. `same_name_as_barred` refuses nothing: look
-         *     twice, a barred person may give another phone.
+         * @description Somebody on the child's list. `may_collect` is false before `from_on`, and with
+         *     `ask_the_school`: while the School bars them, by their phone, or who added them.
+         *     `same_name_as_barred` refuses nothing: look twice, a barred person may give another phone.
          */
         PickupCollector: {
             id: number;
@@ -8239,14 +8239,21 @@ export interface components {
             /** Format: date */
             from_on: string;
             readonly may_collect: boolean;
+            ask_the_school: boolean;
             same_name_as_barred: boolean;
         };
+        /**
+         * @description A Guardian of the child, or a `former` one while the School bars them. `same_name_as_barred`
+         *     is of one who may collect: they are called like somebody barred.
+         */
         PickupGuardian: {
             id: number;
             name: string;
             relation: string;
             phone: string | null;
             may_collect: boolean;
+            readonly former: boolean;
+            same_name_as_barred: boolean;
         };
         PickupPermission: {
             id: number;

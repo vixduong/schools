@@ -24,6 +24,7 @@ import { useNow } from "@/lib/use-now";
 import { useOnline } from "@/lib/use-online";
 
 const HEADING = "child-pickup";
+const BLOCK = "child-pickup-block";
 const SHOWN = 3; // days before the older ones are asked for
 const ASK = "Không đón được. Hãy hỏi nhà trường.";
 
@@ -71,7 +72,12 @@ export function ChildPickupBlock({ child }: { child: Child }) {
   };
   const rowsOf = (on: string) => (handOvers.data ?? []).filter((row) => row.on === on);
   const before = [...new Set(handOvers.data?.map((row) => row.on))].filter((on) => on < today);
-  const dialog = { queryKey, otherwiseId: HEADING, onClose: () => setAsked(undefined) };
+  const dialog = {
+    queryKey,
+    rowId: BLOCK,
+    otherwiseId: HEADING,
+    onClose: () => setAsked(undefined),
+  };
 
   if (queries.some((query) => query.data === null))
     return (
@@ -147,9 +153,7 @@ export function ChildPickupBlock({ child }: { child: Child }) {
               <p className="tabular-nums first-letter:uppercase">{dayText(permission.on, today)}</p>
               <p className="text-sm text-ink-3">{permission.given_by_name} cho phép</p>
               {permission.used && (
-                <p className="font-semibold">
-                  Đã dùng: đã có người đón {child.name} theo giấy phép này.
-                </p>
+                <p className="font-semibold">Giấy phép đã được ghi một lần, không dùng lại được.</p>
               )}
               {!permission.used && permission.ask_the_school && (
                 <p className="font-semibold">{ASK}</p>
@@ -188,6 +192,7 @@ export function ChildPickupBlock({ child }: { child: Child }) {
               child={child}
               collector={collector}
               today={today}
+              readAt={collectors.dataUpdatedAt}
               onEnd={() => ask({ act: "end", collector })}
             />
           ))}
@@ -235,7 +240,6 @@ export function ChildPickupBlock({ child }: { child: Child }) {
       {asked?.act === "list" && (
         <CollectorDialog
           {...dialog}
-          rowId={HEADING}
           child={child}
           firstDay={today}
           lead={`Người trong danh sách đón ${child.name} được mọi ngày, cho đến khi bạn bỏ họ khỏi danh sách. Giáo viên của lớp thấy ảnh và số điện thoại.`}
@@ -290,7 +294,7 @@ export function ChildPickupBlock({ child }: { child: Child }) {
 
 function Block({ children }: { children: ReactNode }) {
   return (
-    <section aria-labelledby={HEADING} className="mt-8 grid max-w-xl gap-3">
+    <section id={BLOCK} aria-labelledby={HEADING} className="mt-8 grid max-w-xl gap-3">
       <h2 id={HEADING} tabIndex={-1} className="font-serif text-2xl font-bold outline-none">
         Đón trẻ
       </h2>
@@ -319,11 +323,13 @@ function Listed({
   child,
   collector,
   today,
+  readAt,
   onEnd,
 }: {
   child: Child;
   collector: Collector;
   today: string;
+  readAt: number;
   onEnd: () => void;
 }) {
   const { id, name, relation, phone, from_on, added_by, added_by_name: adder } = collector;
@@ -340,6 +346,7 @@ function Listed({
     >
       <PersonPhoto
         name={name}
+        readAt={readAt}
         src={
           collector.has_photo
             ? `/api/portal/children/${child.id}/collectors/${id}/photo/`
@@ -370,7 +377,7 @@ function Listed({
 
 type OfPermission = Pick<
   React.ComponentProps<typeof PickupDialog<DayPermission>>,
-  "queryKey" | "onDone" | "onClose" | "otherwiseId"
+  "queryKey" | "onDone" | "onClose" | "rowId" | "otherwiseId"
 > & { child: Child; today: string };
 
 /** Lets somebody collect the child on one day: who, whom and when are read back above the button. */
@@ -381,7 +388,6 @@ function PermitDialog({ child, today, ...dialog }: OfPermission) {
   return (
     <PickupDialog<DayPermission>
       {...dialog}
-      rowId={HEADING}
       title={`Cho người khác đón ${child.name} một ngày`}
       lead="Người này đón được một lần, trong ngày đã chọn. Bạn rút lại được khi chưa có ai đón."
       label="Cho phép đón"
@@ -463,7 +469,7 @@ function WithdrawDialog({
       done={!!now && !live && on >= today}
       blocked={
         live?.used
-          ? "Không rút được: đã có người đón trẻ theo giấy phép này. Đóng lại để xem ai đã đón."
+          ? "Không rút được: giấy phép này đã được ghi một lần. Đóng lại để xem ai đã đón."
           : undefined
       }
       send={() =>

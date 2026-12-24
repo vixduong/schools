@@ -29,21 +29,24 @@ export type Person = {
   about: string;
   photo?: string;
   mayCollect: boolean;
-  /** The day a Collector is on the list from, when that is to come. */
+  /** The day a Collector may come from, when that is to come and nothing else is against it. */
   from?: string;
   sameNameAsBarred: boolean;
 };
 
+const guardianText = ({ relation, former }: PickupChild["guardians"][number]) =>
+  `${RELATIONS[relation] ?? "Người giám hộ"}${former ? ", nay không còn là phụ huynh của trẻ ở trường" : ""}`;
+
 /** Everyone named for the child on `today`, also who may not collect them. */
 export const peopleOf = (child: PickupChild, today: string): Person[] => [
-  ...child.guardians.map(({ id, name, phone, relation, may_collect }) => ({
+  ...child.guardians.map((one) => ({
     kind: "guardian" as const,
-    id,
-    name,
-    phone,
-    about: RELATIONS[relation] ?? "Người giám hộ",
-    mayCollect: may_collect,
-    sameNameAsBarred: false,
+    id: one.id,
+    name: one.name,
+    phone: one.phone,
+    about: guardianText(one),
+    mayCollect: one.may_collect,
+    sameNameAsBarred: one.same_name_as_barred,
   })),
   ...child.permissions.map(({ id, name, phone, given_by_name, same_name_as_barred }) => ({
     kind: "permission" as const,
@@ -62,7 +65,7 @@ export const peopleOf = (child: PickupChild, today: string): Person[] => [
     about: one.relation,
     photo: one.has_photo ? `/api/preschool/collectors/${one.id}/photo/` : undefined,
     mayCollect: one.may_collect,
-    from: one.from_on > today ? one.from_on : undefined,
+    from: one.from_on > today && !one.ask_the_school ? one.from_on : undefined,
     sameNameAsBarred: one.same_name_as_barred,
   })),
 ];
@@ -77,6 +80,29 @@ export function barText({ who, guardian, from_on }: PickupBar, child: PickupChil
   const from = from_on > today ? ` từ ${viDate(from_on)}` : "";
   return `Không được đón${from}: ${who}${named ? ` (phụ huynh ${named})` : ""}`;
 }
+
+/** Whom the School does not let collect the child: by a bar, or by the link of a Guardian. The
+ * server holds to a bar that names a Guardian; one in words it cannot tell from anybody. */
+export const warningsOf = (
+  child: PickupChild,
+  today: string,
+): { key: string; text: string; note?: string; bar?: PickupBar }[] => [
+  ...child.bars.map((bar) => ({
+    key: `bar-${bar.id}`,
+    text: barText(bar, child, today),
+    note: bar.guardian ? undefined : "Máy không tự chặn người này. Xem giấy tờ của người đến đón.",
+    bar,
+  })),
+  ...child.guardians
+    .filter(
+      ({ id, may_collect }) =>
+        !may_collect && !child.bars.some((bar) => bar.guardian === id && bar.from_on <= today),
+    )
+    .map((one) => ({
+      key: `guardian-${one.id}`,
+      text: `Không được đón: ${one.name} (${guardianText(one)})`,
+    })),
+];
 
 /** The last word on who collected the child that day: a hand-over, or that there was none. */
 export const lastOf = (child: PickupChild | undefined): HandOver | null | undefined =>
@@ -97,7 +123,7 @@ export const handOverText = ({ name, kind, by_name, time }: HandOver): string =>
  * child as far as is known now, then what was recorded by mistake. */
 export function familyDay(rows: HandOver[], isToday: boolean): { now: string; mistakes: string[] } {
   const [last] = rows;
-  const none = isToday ? "Chưa được đón." : "Không có ai được ghi là đã đón.";
+  const none = isToday ? "Chưa ghi ai đón." : "Không có ai được ghi là đã đón.";
   return {
     now: last?.was_handed_over
       ? `${last.name} (${KINDS[last.kind ?? ""]}) đã đón. ${last.by_name} ghi lúc ${hhmm(last.time)}.`
@@ -154,7 +180,7 @@ const RULES: Rules = {
   ],
   daypermission_not_used: [
     undefined,
-    "Không rút được: đã có người đón trẻ theo giấy phép này. Đóng lại để xem ai đã đón.",
+    "Không rút được: giấy phép này đã được ghi một lần. Đóng lại để xem ai đã đón.",
   ],
   pickupbar_preschool_child: [undefined, "Hôm nay trẻ không học ở lớp mầm non nào."],
   pickupbar_guardian_is_linked: ["guardian", "Người này không phải là phụ huynh của trẻ."],
