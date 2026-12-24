@@ -71,7 +71,7 @@ Sharing with colleagues (slice 3); subject blocks (slice 2); print (slice 4); wh
 
 ## Deviations (Part B)
 
-- **Who sees the menu entry**: staff by `question.view` (the button and `/lessons/new` by `question.author`), a student by a `lessons.view` scope of the kind `latest_class`. A Primary teacher who types the address is told so, and nothing is asked of the server.
+- **Who sees the menu entry**: staff by `question.view` (the button and `/lessons/new` by `question.author`), a student by a `lessons.view` scope of the kind `latest_class`. A Primary teacher who types the address, and whoever has no class at `/my-lessons`, is told so, and nothing is asked of the server.
 - **No filter by chapter** in the staff's list: no endpoint names the chapters of lessons. The words, subject, Grade and "Đã cất" are there. The chapters suggested while writing are those of the question bank.
 - **Classes to give a lesson to** come from `gradebooks/mine`, which names no Grade: the dialog lists every class the member teaches the subject in this year and says the lesson's Grade. A refusal is said with the class when one was chosen; of several the server does not say which, so none is named.
 - **The day**: one left as it stands is not sent, so that "today" is the server's. An empty one is refused on the page, since without a day the server gives the lesson out today.

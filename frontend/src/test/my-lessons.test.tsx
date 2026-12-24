@@ -70,6 +70,19 @@ test("a student finds the lessons of the class in the menu, by subject", async (
   expect(screen.getByRole("link", { name: "Lực" })).toBeInTheDocument();
 });
 
+test.each(["/my-lessons", "/my-lessons/7"])(
+  "%s says whom it is for to anyone else, not that the network failed",
+  async (path) => {
+    await renderApp(path, (r) =>
+      new URL(r.url).pathname.startsWith("/api/my-lessons/")
+        ? { status: 403 }
+        : answers({ me: ME })(r),
+    );
+    expect(await screen.findByText("Trang này dành cho học sinh có lớp.")).toBeInTheDocument();
+    expect(screen.queryByText(/Kiểm tra mạng/)).toBeNull();
+  },
+);
+
 test("staff and a Guardian have no such entry", async () => {
   const board = {
     ...ME,

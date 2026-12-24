@@ -1,14 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { myLessonQuery } from "@/api/lessons";
+import { meQuery } from "@/api/queries";
 import { ContentOutline, ContentView } from "@/components/content/content-view";
 import { PageHead } from "@/components/page-head";
+import { readsLessons } from "@/lib/capabilities";
 
 export const Route = createFileRoute("/_app/my-lessons/$lessonId")({ component: Screen });
 
 function Screen() {
   const { lessonId } = Route.useParams();
-  const { data: lesson, isPending, isError } = useQuery(myLessonQuery(Number(lessonId)));
+  const { data: me } = useSuspenseQuery(meQuery);
+  const canRead = readsLessons(me);
+  const {
+    data: lesson,
+    isLoading,
+    isError,
+  } = useQuery({ ...myLessonQuery(Number(lessonId)), enabled: canRead });
   return (
     <section className="grid gap-6">
       <p>
@@ -28,9 +36,13 @@ function Screen() {
           art="subjects"
         />
       ) : (
-        <PageHead title="Bài giảng" art="subjects" />
+        <PageHead
+          title="Bài giảng"
+          lead={canRead ? undefined : "Trang này dành cho học sinh có lớp."}
+          art="subjects"
+        />
       )}
-      {isPending && <p className="italic text-ink-3">Đang tải bài giảng…</p>}
+      {isLoading && <p className="italic text-ink-3">Đang tải bài giảng…</p>}
       {(lesson === null || (isError && !lesson)) && (
         <p role="alert" className="text-destructive">
           {isError

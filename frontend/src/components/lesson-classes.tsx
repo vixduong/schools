@@ -197,14 +197,14 @@ function PublishDialog({ lesson, rows, ...asked }: Asked & { rows: LessonPublica
       }
       picked={picked}
       onPick={setPicked}
-      onConfirm={() => {
+      onConfirm={(classes) => {
         if (!day) {
           setNoDay(true);
           return dayField.current?.focus();
         }
         asked.onSend({
           step: "publish",
-          classes: picked,
+          classes,
           version,
           // Today is the server's to say: this computer's clock may be wrong.
           ...(day !== today && { visible_from: day }),
@@ -274,7 +274,7 @@ function WithdrawDialog({ lesson, given, ...asked }: Asked & { given: LessonPubl
       none="Không còn lớp nào có bài này."
       picked={picked}
       onPick={setPicked}
-      onConfirm={() => asked.onSend({ step: "withdraw", classes: picked })}
+      onConfirm={(classes) => asked.onSend({ step: "withdraw", classes })}
     />
   );
 }
@@ -302,12 +302,14 @@ function ClassesDialog({
   none: string; // said when there are no classes
   picked: Class[];
   onPick: (picked: Class[]) => void;
-  onConfirm: () => void;
+  onConfirm: (classes: Class[]) => void;
   children?: ReactNode;
 }) {
   const [missing, setMissing] = useState(false);
   const list = useRef<HTMLFieldSetElement>(null);
   const isPicked = (id: number) => picked.some((c) => c.id === id);
+  // Of those listed now: one taken back elsewhere meanwhile is gone, and no longer asked for.
+  const chosen = classes.filter((c) => isPicked(c.id));
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent
@@ -320,7 +322,7 @@ function ClassesDialog({
           onSubmit={(event) => {
             event.preventDefault();
             if (held) return;
-            if (picked.length > 0) return onConfirm();
+            if (chosen.length > 0) return onConfirm(chosen);
             setMissing(true);
             list.current?.querySelector("button")?.focus();
           }}

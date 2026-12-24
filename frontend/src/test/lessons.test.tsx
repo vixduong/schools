@@ -565,6 +565,32 @@ test("the lesson is taken back from the classes that have it", async () => {
   await waitFor(() => expect(classes()).toHaveTextContent("7A: không thấy bài, đã thu hồi"));
 });
 
+test("a class taken back elsewhere meanwhile is not asked for again", async () => {
+  const gone = { ...A, withdrawn_at: "2027-03-01T18:00:00Z" };
+  let rows = [A, B];
+  const { handler, sent } = api({
+    rows,
+    reply: ({ body }) => {
+      if (!(body.classes as number[]).includes(1)) return undefined;
+      rows = [gone, B];
+      return { status: 400, body: { classes: ["not_published"] } };
+    },
+  });
+  await renderApp("/lessons/7", (r) =>
+    r.url.endsWith("/publications/") ? { status: 200, body: rows } : handler(r),
+  );
+  await waitFor(() => expect(button("Thu hồi")).toBeEnabled());
+  await press("Thu hồi");
+  await check(/^7A/);
+  await check(/^7B/);
+  await press("Thu hồi bài");
+  expect(await screen.findByText(/^Chưa thu hồi lớp nào/)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(1));
+  await waitFor(() => expect(button("Thu hồi bài")).toBeEnabled());
+  await press("Thu hồi bài");
+  await waitFor(() => expect(sent.map((s) => s.body.classes)).toEqual([[1, 2], [2]]));
+});
+
 test.each([
   ["Giao cho lớp", "Giao bài"],
   ["Thu hồi", "Thu hồi bài"],

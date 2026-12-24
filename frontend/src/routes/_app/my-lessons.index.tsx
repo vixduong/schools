@@ -1,17 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { myLessonsQuery } from "@/api/lessons";
+import { meQuery } from "@/api/queries";
 import rest from "@/art/rest.webp";
 import { Field } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
 import { NativeSelect } from "@/components/ui/native-select";
 import { viDate } from "@/lib/attendance";
+import { readsLessons } from "@/lib/capabilities";
 
 export const Route = createFileRoute("/_app/my-lessons/")({ component: Screen });
 
 function Screen() {
-  const { data: lessons, isPending, isError } = useQuery(myLessonsQuery);
+  const { data: me } = useSuspenseQuery(meQuery);
+  const canRead = readsLessons(me);
+  const { data: lessons, isLoading, isError } = useQuery({ ...myLessonsQuery, enabled: canRead });
   const [subject, setSubject] = useState(0);
   const subjects = [...new Map(lessons?.map((l) => [l.subject, l.subject_name]))];
   const shown = lessons?.filter((l) => !subject || l.subject === subject);
@@ -19,10 +23,14 @@ function Screen() {
     <section className="grid gap-6">
       <PageHead
         title="Bài giảng"
-        lead="Bài thầy cô giao cho lớp, mới nhất ở trên."
+        lead={
+          canRead
+            ? "Bài thầy cô giao cho lớp, mới nhất ở trên."
+            : "Trang này dành cho học sinh có lớp."
+        }
         art="subjects"
       />
-      {isPending && <p className="italic text-ink-3">Đang tải bài giảng…</p>}
+      {isLoading && <p className="italic text-ink-3">Đang tải bài giảng…</p>}
       {isError && (
         <p role="alert" className="text-destructive">
           Không tải được bài giảng. Kiểm tra mạng rồi tải lại trang.
