@@ -94,6 +94,18 @@ _Avoid_: BMI, growth chart, development (that is what a teacher observes)
 A Guardian's request that the School give a child one medicine once a day, over at most 14 days, in the Guardian's words. Its words never change: a mistake is withdrawn and sent again. Each giving is recorded with who gave it and when; one recorded by mistake is corrected by a new one.
 _Avoid_: Prescription, medicine order
 
+**Observation**:
+A teacher's note of what a Preschool child did on a day, in one or more of the five domains of the curriculum: `physical` thể chất, `cognition` nhận thức, `language` ngôn ngữ, `social` tình cảm và kỹ năng xã hội, `aesthetic` thẩm mĩ. The Guardians read it only when it is marked for the family. Changed by its writer alone, for 7 days.
+_Avoid_: Comment (that is of a score), Health note, assessment
+
+**Stage** (giai đoạn):
+A theme, a month or the end of the year of one Preschool class, for which each child is assessed.
+_Avoid_: Term, Checkpoint (that is Primary's)
+
+**Stage assessment**:
+What the teachers say of a child in each domain at the end of a Stage, in words; with a mark (Đã đạt, Đang phát triển, Cần hỗ trợ) only where the School uses marks. Never a score, a level or an average, and nothing is worked out from a mark. The Guardians read it while the Stage is released; it changes only after a withdrawal, with a reason.
+_Avoid_: Achievement Level, rating, evaluation
+
 **Collector**:
 An adult beside the Guardians who may collect a Preschool child, with a phone and perhaps a photo, listed by a Guardian or by a homeroom teacher on a Guardian's word. Off the list, they collect no more from that moment.
 _Avoid_: Authorised person, contact, Guardian (one is never both for a child)

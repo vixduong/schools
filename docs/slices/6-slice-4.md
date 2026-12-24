@@ -27,3 +27,36 @@ As slice 2, and: a domain outside the profile; marks when the School does not us
 ## Not in this slice
 
 Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a printed personal file.
+
+## Deviations (Part A)
+
+### Choices
+
+- **What reads profiles for scores**: all of them ask `AssessmentProfileVersion.in_force_for`, which now never gives the `observation` form; Preschool reads it by `observation_for`. They are the opening of a gradebook (`grades/views.py`), the conduct sheet and its exception (`grades/conduct_views.py`), qualities and competencies (`grades/trait_views.py`), the semester lock (`grades/lock_views.py`), the class results of secondary (`grades/results_data.py`) and Primary (`grades/primary_results.py`), and both report cards (`report_cards/snapshot.py`). Two read another way and are of their own Level: `with_gradebooks` (the Primary version) and a gradebook's own version (`grades/average_data.py`), which the trigger `gradebook_secondary_level` keeps from being this one.
+- **Effective from 31 March 2021**: the day Circular 51/2020, the last amendment of the curriculum, came into force, as the consolidated text 01/VBHN-BGDĐT says (a mirror, as in the research).
+- **7 days** are counted from the note's day, as the daily log's: written on that day, it is changed for 7 days; written later, for fewer. Its day and its child never change.
+- **Changing a note** is `PUT observations/<id>/`: the plan names no route. Its writer is checked in the database too (`observation_by_its_writer`).
+- **The setting** is `GET/PUT preschool/settings/`, with an action and a row of its own in the matrix (`observation.set_marks`): the principal board only reads by `observation.write`.
+- **The portal** has `GET children/<id>/observations/`: `notes` and `stages`, of all the child's years. It gives no ids, and nothing of what is not shown.
+- **A child who left the School**: the family reads none of it from then, as the daily log. Slice 6 plans to keep stages until the year's end.
+- **`GET students/<id>/observations/`** also takes `?from=&to=`. It gives every note of the child, those of an earlier class too; `GET classes/<id>/observations/`, where both days are required, what was noted in that class, of the children the member still reads.
+- **`expected`** is of each domain of a child, so two teachers write different domains of one child side by side. A PUT is of one child, all or nothing. An empty text without a mark leaves nothing behind.
+- **`mark`** is left out of a PUT while the School does not use marks: what was given before stays, though it is not shown to anybody. Sent then, a mark that differs is refused.
+- **Marks nobody saw at the release**: a release says itself whether the School used marks then. Turned on later, the family sees them only after the stage is withdrawn and released again.
+- **Who is assessed**: whoever was in the class on a day of the stage that has come; so nobody before it begins. The family of a child who changed class reads the released stages of both.
+- **A release** is from the stage's last day, whose children it asks for. Those without a text are answered as `gaps` (400), and `with_gaps` confirms. Release and withdrawal are rows of `StageRelease` (`action`); done again they change nothing. No Notice goes out.
+- **Audited** are a change of a note or an assessment (the first writing says who and when in its row, as the daily log), every stage, release, withdrawal and change of the setting; hidden are the texts, the domains of a note, the marks, a stage's name and the reason.
+- **Reads by the staff are not logged**: these are not health data.
+- **Going back** to before this slice stops while an age group exists, as slice 1's.
+
+### Known limits
+
+- **A stage made by mistake stays**, and no other of its kind takes its days: the plan has no change or removal of a stage. The owner may want one while it has no assessment.
+- **A class change recorded for days before an assessment was written** leaves that assessment where it is: the class still shows it, and can change it only while the child was in the class on a day of the stage.
+- **A stage refused by the database** (days that overlap, outside the year) is in the database's own log with its name, which is of the class.
+
+### For Part B
+
+- `capabilities` gives `observation.write` to every homeroom teacher whatever the Level, as `day_log.write`: the class's Grade tells.
+- Send `mark` only when the sheet says `uses_marks`.
+- The names of the domains are in the sheet of a stage and in `assessment-profiles`; the portal gives codes.

@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import health_portal_views as health
+from . import observation_portal_views as observation
 from . import pickup_portal_views as pickup
 from . import portal_views as views
 
@@ -55,5 +56,10 @@ urlpatterns = [
         "children/<int:pk>/handovers/",
         pickup.ChildHandOversView.as_view(),
         name="portal-child-handovers",
+    ),
+    path(
+        "children/<int:pk>/observations/",
+        observation.ChildObservationsView.as_view(),
+        name="portal-child-observations",
     ),
 ]
