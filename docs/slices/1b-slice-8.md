@@ -55,4 +55,6 @@ A card for a year still running (a student who leaves mid-year has no card for i
 - **`CardEvent.file_kind`** takes `zip`: one `downloaded` event for the package, not one for each file in it.
 - **The audit log** hides the package's `sha256` too, as slice 7 does.
 - **Any ZIP** passes School B's check of the first bytes, an Office file too: nothing opens it.
+- **A second consent for the same School** is refused before the insert, in the constraint's words: Postgres would log the refused statement, School's name included. Two at the same moment still meet the constraint.
+- **A package whose request fails at its commit** leaves its ZIP in storage with no row naming it: the request's transaction ends outside the view, so nothing can look and clean up as slice 7's task does. A failure before that removes the file, or logs the type of the error where it may stay.
 - **Who opens the ZIP at School B**: the transfer document goes to everyone who reads the gradebook, subject teachers included, so there the XML with the signers' certificates reaches more people than at School A, where only who makes and revokes cards downloads it. Unchanged here, as the plan reuses the document as it is; to decide before real packages are handed over.

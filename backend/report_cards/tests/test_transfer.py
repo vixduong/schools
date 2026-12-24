@@ -8,8 +8,10 @@ import threading
 import zipfile
 
 import pytest
+from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import connections
+from django.db import IntegrityError, connection, connections
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from accounts.models import Account, Membership
@@ -20,7 +22,15 @@ from report_cards import transfer_views
 from report_cards.models import CardEvent, CardFile, TransferConsent, TransferPackage
 from report_cards.tests.conftest import BOARD, DAY, HOMEROOM, TODAY
 from report_cards.tests.test_card_files import build, pdfs  # noqa: F401
-from schools.models import Enrollment, GuardianLink, Student, SubjectLoad, Term
+from schools.models import (
+    Enrollment,
+    GuardianLink,
+    SchoolYear,
+    Student,
+    StudentStatusEvent,
+    SubjectLoad,
+    Term,
+)
 from schools.tests.factories import (
     make_class,
     make_membership,
@@ -34,6 +44,10 @@ from testing import A, B, enroll, make_account, member, sign_in
 MOTHER, STUDENT = "0912000009", "an@example.com"  # `guardian_of_an`, `grown_up`
 TO = "THCS Kim Đồng"
 WITHDRAW = "UPDATE report_cards_transferconsent SET withdrawn_at = now() WHERE id = %s"
+REVOKE = """
+    INSERT INTO report_cards_cardevent (school_id, card_id, kind, by_id, reason, purpose, recipient)
+    VALUES (%s, %s, 'revoked', %s, 'Sai tên', '', '')
+"""
 
 
 def eighteen_years_before(day):
@@ -383,6 +397,30 @@ def test_a_package_the_database_refuses_leaves_no_file(
     assert left() == (0, 0, 0)
 
 
+@pytest.mark.parametrize("saved", [True, False], ids=["not removed", "not written"])
+def test_a_file_that_may_be_left_in_storage_is_logged_without_names(
+    cards, give, withdraw, pack, monkeypatch, caplog, saved
+):
+    consent = give()
+    if saved:  # the database refuses, and the storage does not take the file back
+        withdraw(consent)
+        monkeypatch.setattr(transfer_views, "in_force", lambda consent: True)
+
+    def fails(self, *args):
+        raise OSError("SECRET")
+
+    monkeypatch.setattr(FileSystemStorage, "delete" if saved else "_save", fails)
+    if saved:
+        assert pack(cards["An"], consent).json() == {"constraint": ["transferpackage_consented"]}
+    else:
+        with pytest.raises(OSError):
+            pack(cards["An"], consent)
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("report_cards")]
+    assert ours == [
+        f"report card {cards['An']}: a transfer package may be left in storage (OSError)"
+    ]
+
+
 # --- who consents -----------------------------------------------------------------------------
 
 
@@ -472,6 +510,18 @@ def test_one_consent_in_force_for_a_school_and_the_name_is_checked(
         assert response.status_code == 400 and set(response.json()) == {"to_school"}, name
 
 
+def test_a_second_consent_for_a_school_never_reaches_the_database(
+    schools, issued, mother, consents, give, raw_consent, refused
+):
+    """Its log would quote the refused statement: where the child goes, beside who they are."""
+    give()
+    with CaptureQueriesContext(connection) as queries:
+        response = consents(MOTHER, "post", {"to_school": TO})
+    assert response.json() == {"constraint": ["transferconsent_one_in_force"]}
+    assert not [q for q in queries if q["sql"].startswith('INSERT INTO "report_cards_')]
+    refused("transferconsent_one_in_force", schools[0], lambda: raw_consent(mother))  # at once
+
+
 def test_a_guardian_of_a_student_who_left_still_consents(schools, r, cards, give, pack, asked):
     with school_scope(schools[0].pk):
         Enrollment.objects.filter(student=r["an"]).update(
@@ -480,6 +530,110 @@ def test_a_guardian_of_a_student_who_left_still_consents(schools, r, cards, give
     consent = give()
     assert [c["id"] for c in asked()] == [consent]
     assert pack(cards["An"], consent).status_code == 201
+
+
+def test_consents_that_no_longer_count_cost_the_list_no_query(
+    schools, r, cards, mother, give, raw_consent, asked
+):
+    a, consent = schools[0], give()
+
+    def ask():
+        with CaptureQueriesContext(connection) as queries:
+            assert [c["id"] for c in asked()] == [consent]
+        return len(queries)
+
+    before = ask()
+    ended = ("link", "membership", "sign-in", "left", "left in summer")
+    accounts = {why: make_account(None, f"09120001{n:02}", why) for n, why in enumerate(ended)}
+    with school_scope(a.pk):
+        starts_on = r["year"].starts_on
+        last = SchoolYear.objects.create(
+            school=a, name="last", starts_on=starts_on - 400 * DAY, ends_on=starts_on - 40 * DAY
+        )
+        for why, account in accounts.items():
+            left = why.startswith("left")
+            by, student = make_membership(a, account), make_student(a, why)
+            r[why] = student
+            period = Enrollment.objects.create(
+                school=a,
+                student=student,
+                school_year=last if left else r["year"],
+                school_class=make_class(a, last, "7L") if left else r["7A"],
+                valid_from=last.starts_on if left else starts_on,
+                reason_started=Enrollment.ReasonStarted.NEW_YEAR,
+            )
+            if why == "sign-in":
+                student.membership, student.date_of_birth = by, eighteen_years_before(TODAY)
+                student.save()
+            else:
+                link = GuardianLink.objects.create(
+                    school=a,
+                    membership=by,
+                    student=student,
+                    relation="father",
+                    valid_from=TODAY - 30 * DAY,
+                )
+            raw_consent(by, why, "self" if why == "sign-in" else "guardian")
+            # And now it no longer counts.
+            if why == "sign-in":
+                student.membership = None
+                student.save()
+            elif why == "link":
+                link.valid_to = TODAY - DAY
+                link.save()
+            elif why == "membership":
+                by.status = "inactive"
+                by.save()
+            else:
+                summer = why == "left in summer"
+                period.valid_to = last.ends_on
+                period.reason_ended = "year_end" if summer else "transfer_out"
+                period.save()
+                StudentStatusEvent.objects.create(
+                    school=a,
+                    student=student,
+                    status=Student.Status.TRANSFERRED_OUT,
+                    on=last.ends_on + 5 * DAY if summer else last.ends_on,
+                    recorded_by=mother,
+                )
+    assert ask() == before
+
+
+@pytest.mark.parametrize("leaving", [False, True], ids=["stays", "leaves today"])
+def test_a_consent_counts_between_two_school_years(
+    schools, r, board_member, mother, guardian, raw_consent, asked, leaving
+):
+    a = schools[0]
+    with school_scope(a.pk):
+        year = SchoolYear.objects.create(
+            school=a,
+            name="ended",
+            starts_on=r["year"].starts_on - 300 * DAY,
+            ends_on=r["year"].starts_on - DAY,
+        )
+        r["dao"] = make_student(a, "Dao")
+        Enrollment.objects.create(
+            school=a,
+            student=r["dao"],
+            school_year=year,
+            school_class=make_class(a, year, "7E"),
+            valid_from=year.starts_on,
+            valid_to=year.ends_on,
+            reason_started=Enrollment.ReasonStarted.NEW_YEAR,
+            reason_ended=Enrollment.ReasonEnded.YEAR_END,
+        )
+        if leaving:
+            StudentStatusEvent.objects.create(
+                school=a,
+                student=r["dao"],
+                status=Student.Status.TRANSFERRED_OUT,
+                on=TODAY,
+                recorded_by=mother,
+            )
+    phone = guardian("dao", "0912000010")
+    with school_scope(a.pk):
+        consent = raw_consent(Membership.objects.get(account__phone=phone), "dao").pk
+    assert [c["id"] for c in asked()] == [consent]
 
 
 # --- withdrawing against issuing --------------------------------------------------------------
@@ -533,6 +687,59 @@ def test_a_package_waits_for_the_end_of_its_givers_link_or_membership(
         {"constraint": ["transferpackage_consented"]},
     )
     assert left() == (0, 0, 0)
+
+
+def test_a_package_waits_for_a_revocation_and_is_then_refused(
+    schools, r, cards, give, pack, app_conn, lock_wait, left
+):
+    a, consent = schools[0], give()
+    revoked = [a.pk, cards["An"], r["t1"].pk]
+    response = behind(app_conn, lock_wait, a, REVOKE, revoked, lambda: pack(cards["An"], consent))
+    assert (response.status_code, response.json()) == (400, {"card": ["not_issued"]})
+    assert left() == (0, 0, 0)
+
+
+def test_the_database_alone_makes_a_package_wait_for_a_revocation(
+    schools, r, cards, give, raw_package, app_conn, lock_wait, left
+):
+    a, consent = schools[0], give()
+
+    def insert():
+        try:
+            with school_scope(a.pk):
+                raw_package(cards["An"], consent)
+        except IntegrityError as error:
+            return error.__cause__.diag.constraint_name
+
+    revoked = [a.pk, cards["An"], r["t1"].pk]
+    refusal = behind(app_conn, lock_wait, a, REVOKE, revoked, insert)
+    assert refusal == "transferpackage_consented"
+    assert left() == (0, 0, 0)
+
+
+@pytest.mark.parametrize("asked_for", ["consent", "package"])
+def test_a_grown_students_consent_and_a_change_of_the_student_never_deadlock(
+    schools, r, cards, grown_up, consents, give, pack, app_conn, lock_wait, asked_for
+):
+    """A change of the student's record holds the student, then the sign-in it names (schools
+    migration 0008)."""
+    by = grown_up(TODAY)
+    consent = give(STUDENT) if asked_for == "package" else None
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "UPDATE schools_student SET full_name = 'An B' WHERE id = %s",
+        [r["an"].pk],
+        lambda: (
+            pack(cards["An"], consent) if consent else consents(STUDENT, "post", {"to_school": TO})
+        ),
+        then=(
+            "UPDATE schools_student SET membership_id = %s WHERE id = %s",
+            [by.pk, r["an"].pk],
+        ),
+    )
+    assert response.status_code == 201, response.content
 
 
 def test_a_withdrawal_waits_for_a_package_and_then_stops_its_download(

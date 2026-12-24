@@ -462,11 +462,17 @@ class ChildTransferConsentsView(GenericAPIView):
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         own = child.pk in Actor.of(request).own_student_ids
+        # Asked first, in the constraint's own words: the database's log would quote the refused
+        # statement, the School's name beside the student.
+        to_school = body.validated_data["to_school"]
+        same = TransferConsent.objects.filter(student=child, to_school=to_school)
+        if same.filter(withdrawn_at__isnull=True).exists():
+            raise ValidationError({"constraint": ["transferconsent_one_in_force"]})
         with database_rules():
             consent = TransferConsent.objects.create(
                 school=request.school,
                 student=child,
-                to_school=body.validated_data["to_school"],
+                to_school=to_school,
                 given_by=request.membership,
                 given_as=TransferConsent.GivenAs.SELF if own else TransferConsent.GivenAs.GUARDIAN,
             )

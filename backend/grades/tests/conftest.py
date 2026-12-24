@@ -421,9 +421,10 @@ def lock_wait(second_conn):
     return wait
 
 
-def behind(app_conn, lock_wait, school, sql, params, request):
+def behind(app_conn, lock_wait, school, sql, params, request, then=None):
     """Runs `sql` in an open transaction, then `request()` which must wait for it; commits and
-    returns the response."""
+    returns the response. `then` is a second (sql, params) of that transaction, run while the
+    request waits: a deadlock if the request holds what it needs."""
     app_conn.execute("BEGIN")
     app_conn.execute("SELECT set_config('app.school_id', %s, true)", [str(school.pk)])
     app_conn.execute(sql, params)
@@ -439,6 +440,8 @@ def behind(app_conn, lock_wait, school, sql, params, request):
     thread.start()
     lock_wait()
     assert thread.is_alive()
+    if then:
+        app_conn.execute(*then)
     app_conn.execute("COMMIT")
     thread.join(10)
     return results["response"]

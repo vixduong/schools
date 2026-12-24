@@ -9,6 +9,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from accounts.models import Account, Invitation, Membership, RoleAssignment
+from grades.tests.conftest import behind, lock_wait, second_conn  # noqa: F401
 from schools.models import GuardianLink, Student, Subject
 from tenancy.rls import school_scope
 from testing import (
@@ -24,7 +25,7 @@ from testing import (
     sign_in,
 )
 
-from .factories import make_subject
+from .factories import make_membership, make_subject
 
 pytestmark = pytest.mark.usefixtures("as_app_role")
 
@@ -422,6 +423,35 @@ def test_a_second_student_invitation_cannot_replace_the_sign_in(admin, setup):
     first, second = invite(), invite()
     assert activate(A, first, "an@example.com")[1].status_code == 200
     assert activate(A, second, "an2@example.com")[1].json() == {"invitation": ["cannot_apply"]}
+
+
+def test_a_student_code_and_a_change_of_the_student_never_deadlock(
+    admin,
+    setup,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+):
+    """Both hold the student, then the sign-in: here the record is given the very Membership that
+    redeems the code."""
+    account = make_account("an@example.com")
+    with school_scope(schools[0].pk):
+        membership = make_membership(schools[0], account)
+    body = {"kind": "student", "display_name": "An", "student": setup["an"].pk}
+    code = post(admin, A, "setup/invitations/", body).json()["code"]
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "UPDATE schools_student SET full_name = 'An B' WHERE id = %s",
+        [setup["an"].pk],
+        lambda: activate(A, code, "an@example.com", PASSWORD)[1],
+        then=(
+            "UPDATE schools_student SET membership_id = %s WHERE id = %s",
+            [membership.pk, setup["an"].pk],
+        ),
+    )
+    assert response.status_code == 200, response.json()
 
 
 def test_deactivating_ends_a_future_role_on_its_first_day(admin, alice, setup, schools):

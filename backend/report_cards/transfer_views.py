@@ -4,29 +4,36 @@ family's, in the portal. The database holds the same rules (migration 0009)."""
 
 import hashlib
 import io
+import logging
 import zipfile
+from datetime import timedelta
 from uuid import uuid4
 
 from django.core.files.base import ContentFile
-from django.db.models import Count
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
+from accounts.models import Membership
 from accounts.permissions import HasMembership
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
 from permissions.matrix import Scope
+from schools.models import Enrollment, GuardianLink, Student
 from schools.views import database_rules
 
 from . import serializers
 from .file_views import BINARY, attachment
 from .models import CardEvent, CardFile, FileKind, ReportCard, TransferConsent, TransferPackage
+
+logger = logging.getLogger(__name__)
 
 PURPOSE = "chuyển trường"
 SCOPES = {TransferConsent.GivenAs.GUARDIAN: Scope.LINKED, TransferConsent.GivenAs.SELF: Scope.SELF}
@@ -39,6 +46,48 @@ def in_force(consent) -> bool:
         "transfer_consent.give",
         consent.student,
         scope=SCOPES[consent.given_as],
+    )
+
+
+def perhaps_in_force():
+    """The consents that `in_force` may accept today, so that one nobody withdrew but nobody may
+    give any more (its giver no longer linked or a member, the child gone since an earlier year)
+    costs a list nothing. Never fewer than `in_force` accepts."""
+    today = timezone.localdate()
+    linked = GuardianLink.objects.filter(
+        Q(valid_to__isnull=True) | Q(valid_to__gte=today),
+        membership=OuterRef("given_by"),
+        student=OuterRef("student"),
+        valid_from__lte=today,
+    )
+    this_year = Enrollment.objects.filter(
+        student=OuterRef("student"), school_year__ends_on__gte=today
+    )
+    # The day a leave is dated is the last one at the School (`Actor.student_access`).
+    studying = Student.objects.with_status(today - timedelta(days=1)).filter(
+        current_status=Student.Status.STUDYING
+    )
+    return TransferConsent.objects.filter(
+        Q(student__membership=F("given_by")) | Q(Exists(linked)),
+        Q(Exists(this_year)) | Q(student__in=studying),
+        withdrawn_at__isnull=True,
+        given_by__status=Membership.Status.ACTIVE,
+    )
+
+
+def discard(package, error):
+    """Remove the file of a package that did not come. One that may stay is logged, without the
+    names an exception's text can hold."""
+    if package.file:
+        try:
+            package.file.delete(save=False)
+            return
+        except Exception as failed:
+            error = failed
+    logger.warning(
+        "report card %s: a transfer package may be left in storage (%s)",
+        package.card_id,
+        type(error).__name__,
     )
 
 
@@ -69,7 +118,7 @@ class TransferConsentsView(GenericAPIView):
         # when a School has hundreds open
         consents = [
             consent
-            for consent in TransferConsent.objects.filter(withdrawn_at__isnull=True)
+            for consent in perhaps_in_force()
             .select_related("student", "given_by__account")
             .order_by("given_at", "id")
             if in_force(consent)
@@ -152,8 +201,8 @@ class TransferPackagesView(GenericAPIView):
             sha256=hashlib.sha256(content).hexdigest(),
             issued_by=request.membership,
         )
-        package.file.save(f"{uuid4().hex}.zip", ContentFile(content), save=False)
         try:
+            package.file.save(f"{uuid4().hex}.zip", ContentFile(content), save=False)
             with database_rules():
                 package.save()
                 CardEvent.objects.create(
@@ -164,8 +213,8 @@ class TransferPackagesView(GenericAPIView):
                     recipient=consent.to_school,
                     by=request.membership,
                 )
-        except Exception:
-            package.file.delete(save=False)  # no row points at the file
+        except Exception as error:
+            discard(package, error)
             raise
         return Response(self.get_serializer(package).data, status=status.HTTP_201_CREATED)
 

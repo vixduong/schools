@@ -119,7 +119,7 @@ The XML or the PDF of an issued Report card, built once from its Snapshot and si
 _Avoid_: Export, attachment, report file
 
 **Transfer consent**:
-A Guardian's agreement, or the student's own from 18, that the School hands the student's Report cards to one named School. It can be withdrawn, and lapses when its giver may no longer give it.
+A Guardian's agreement, or the student's own from 18, that the School hands the student's Report cards to one named School. It can be withdrawn. Without that, it counts on each day its giver might give it: not while a Guardian's link has ended, and again if they are linked again.
 _Avoid_: Transfer request, authorization, a bare "consent"
 
 **Transfer package**:

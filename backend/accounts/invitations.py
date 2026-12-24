@@ -42,6 +42,8 @@ def accept(invitation: Invitation, account) -> Membership:
     rule (overlapping period, membership kinds, secondary level) raises IntegrityError and undoes
     it all."""
     cannot_apply = ValidationError({"invitation": ["cannot_apply"]})
+    if invitation.kind == Invitation.Kind.STUDENT:  # before the Membership, as every path
+        student = Student.objects.select_for_update().get(pk=invitation.student_id)
     membership, _ = Membership.objects.select_for_update().get_or_create(
         school_id=invitation.school_id, account=account
     )
@@ -87,7 +89,6 @@ def accept(invitation: Invitation, account) -> Membership:
                 valid_from=today,
             )
         case Invitation.Kind.STUDENT:
-            student = Student.objects.select_for_update().get(pk=invitation.student_id)
             if student.membership_id not in (None, membership.pk):
                 raise cannot_apply
             student.membership = membership
