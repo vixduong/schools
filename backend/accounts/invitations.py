@@ -87,6 +87,7 @@ def accept(invitation: Invitation, account) -> Membership:
                 student_id=invitation.student_id,
                 relation=invitation.relation,
                 valid_from=today,
+                may_collect=GuardianLink.may_collect_so_far(membership, invitation.student_id),
             )
         case Invitation.Kind.STUDENT:
             if student.membership_id not in (None, membership.pk):

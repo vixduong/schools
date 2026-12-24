@@ -6,6 +6,7 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 
+from accounts.models import PHONE_PATTERN
 from schools.models import TenantModel, _daterange
 
 
@@ -317,3 +318,183 @@ class MedicineGiven(TenantModel):
     @property
     def corrected(self):
         return self.corrects_id is not None
+
+
+def upload_path(instance, filename):
+    """The view names the file (`<school_id>/<kind>/<uuid>.<ext>`); the client's name is never a
+    storage key."""
+    return filename
+
+
+class Collector(TenantModel):
+    """An adult beside the Guardians who may collect a Preschool child, until taken off the list,
+    which counts at once. Its words never change: a new phone is a new row. Added by a Guardian who
+    may collect the child, or on a Guardian's word by a homeroom teacher of the child's class, then
+    from tomorrow on: nobody gets on the list at the door (trigger `collector_rules`). It stands
+    when the link of who added it ends. A linked Guardian needs no row (`GuardianLink.may_collect`).
+    Name, relation, phone and photo are never in the audit log, a notice or a log line."""
+
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    name = models.CharField(max_length=150)
+    relation = models.CharField(max_length=50)
+    phone = models.CharField(max_length=20)
+    photo = models.FileField(upload_to=upload_path, max_length=255, blank=True)
+    added_by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    from_on = models.DateField()
+    ended_on = models.DateField(null=True)
+    ended_by = models.ForeignKey(
+        "accounts.Membership",
+        on_delete=models.PROTECT,
+        db_constraint=False,
+        null=True,
+        related_name="+",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="collector_school_id_key"),
+            # Twice on the list, one taken off would still collect.
+            models.UniqueConstraint(
+                fields=["school", "student", "phone"],
+                condition=Q(ended_on__isnull=True),
+                name="collector_once_on_the_list",
+            ),
+            models.CheckConstraint(
+                condition=~Q(name__regex=r"^\s*$") & ~Q(relation__regex=r"^\s*$"),
+                name="collector_words_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=Q(phone__regex=PHONE_PATTERN), name="collector_phone_is_normalized"
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True, ended_by__isnull=True)
+                | Q(ended_on__isnull=False, ended_by__isnull=False),
+                name="collector_ended_by_whom",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.student_id} {self.pk}"
+
+
+class PickupBar(TenantModel):
+    """The School decided that somebody does not collect a child: `who`, in words, is shown to the
+    child's teachers. With a `guardian` the database holds it too: while the bar is in force that
+    Guardian neither collects the child nor names who does (`pickup_is_barred`). By the principal
+    board. The words, the document and the Guardian are never in the audit log or a notice."""
+
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    who = models.CharField(max_length=300)
+    guardian = models.ForeignKey(
+        "accounts.Membership",
+        on_delete=models.PROTECT,
+        db_constraint=False,
+        null=True,
+        related_name="+",
+    )
+    document = models.FileField(upload_to=upload_path, max_length=255, blank=True)
+    from_on = models.DateField()
+    ended_on = models.DateField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="pickupbar_school_id_key"),
+            models.CheckConstraint(
+                condition=~Q(who__regex=r"^\s*$"), name="pickupbar_who_not_blank"
+            ),
+        ]
+        indexes = [models.Index(fields=["school", "student"], name="pickupbar_student")]
+
+    def __str__(self):
+        return f"{self.student_id} {self.pk}"
+
+
+class DayPermission(TenantModel):
+    """A Guardian lets somebody collect a child on one day, once. Withdrawn until it is used, never
+    changed otherwise (trigger `daypermission_rules`). It counts while its giver may collect the
+    child. Name and phone are never in the audit log, a notice or a log line."""
+
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    on = models.DateField()
+    name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=20)
+    given_by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    withdrawn_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="daypermission_school_id_key"),
+            # Given twice, one withdrawn would still count.
+            models.UniqueConstraint(
+                fields=["school", "student", "on", "phone"],
+                condition=Q(withdrawn_at__isnull=True),
+                name="daypermission_not_given_twice",
+            ),
+            models.CheckConstraint(
+                condition=~Q(name__regex=r"^\s*$"), name="daypermission_name_not_blank"
+            ),
+            models.CheckConstraint(
+                condition=Q(phone__regex=PHONE_PATTERN), name="daypermission_phone_is_normalized"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.student_id} {self.on}"
+
+
+class HandOver(TenantModel):
+    """A child was handed to a Guardian, to somebody on the list or to who has a Guardian's
+    permission for the day: today, to who may collect the child now, and only a child marked present
+    (trigger `handover_rules`, by the School's clock). Only ever added: a correction names the row
+    it corrects, so one is in force per child and day, the one nothing corrects."""
+
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    on = models.DateField()
+    time = models.TimeField()
+    guardian = models.ForeignKey(
+        "accounts.Membership",
+        on_delete=models.PROTECT,
+        db_constraint=False,
+        null=True,
+        related_name="+",
+    )
+    collector = models.ForeignKey(
+        Collector, on_delete=models.PROTECT, db_constraint=False, null=True
+    )
+    permission = models.ForeignKey(
+        DayPermission, on_delete=models.PROTECT, db_constraint=False, null=True
+    )
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    corrects = models.ForeignKey(
+        "self", on_delete=models.PROTECT, db_constraint=False, null=True, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="handover_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "student", "on"],
+                condition=Q(corrects__isnull=True),
+                name="handover_once_per_child_day",
+            ),
+            models.UniqueConstraint(fields=["school", "corrects"], name="handover_corrected_once"),
+            models.UniqueConstraint(
+                fields=["school", "permission"], name="handover_permission_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(guardian__isnull=False, collector__isnull=True, permission__isnull=True)
+                | Q(guardian__isnull=True, collector__isnull=False, permission__isnull=True)
+                | Q(guardian__isnull=True, collector__isnull=True, permission__isnull=False),
+                name="handover_names_one",
+            ),
+        ]
+        indexes = [models.Index(fields=["school", "student", "on"], name="handover_student_day")]
+
+    def __str__(self):
+        return f"{self.student_id} {self.on}"

@@ -15,7 +15,7 @@ DOC = Path(__file__).resolve().parents[3] / "docs" / "roles.md"
 # The plan's action list (docs/slices/slice-5.md), written out once more on purpose.
 PLANNED_ACTIONS = """school.configure accounts.manage guardian_invite.issue student_profile.view
 student_profile.view_sensitive attendance.take day_attendance.take day_log.write child_health.view
-child_health.write medicine.request attendance.view
+child_health.write medicine.request pickup.record pickup.manage pickup.bar attendance.view
 leave_request.send leave_request.approve scores.enter carried_results.enter
 gradebook.review gradebook.reopen semester.lock semester.unlock scores.view conduct.rate traits.rate
 internal_ratings.view conduct.exception lessons.author lessons.view question.author question.view

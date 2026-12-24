@@ -211,6 +211,33 @@ def test_homeroom_teacher_invites_guardians_of_own_class_only(alice, setup, scho
         )
 
 
+def test_an_invitation_goes_on_with_whether_the_guardian_may_collect(admin, alice, setup, schools):
+    """A Guardian who may not collect the child does not get it back by a new code."""
+    today = timezone.localdate()
+    with school_scope(schools[0].pk):
+        ended = {"valid_from": today - timedelta(days=9), "valid_to": today - timedelta(days=1)}
+        GuardianLink.objects.create(
+            school=schools[0],
+            membership=Membership.objects.get(account=alice),
+            student=setup["an"],
+            relation="mother",
+            may_collect=False,
+            **ended,
+        )
+    for student in ("an", "binh"):
+        body = {"kind": "guardian", "display_name": "Alice", "relation": "mother"}
+        code = post(admin, A, "setup/invitations/", {**body, "student": setup[student].pk}).json()[
+            "code"
+        ]
+        assert activate(A, code, "alice@example.com", PASSWORD)[1].status_code == 200
+    with school_scope(schools[0].pk):
+        links = GuardianLink.objects.filter(valid_from=today)
+        assert dict(links.values_list("student", "may_collect")) == {
+            setup["an"].pk: False,  # as before
+            setup["binh"].pk: True,
+        }
+
+
 def test_student_invitation_gives_the_student_their_sign_in(alice, setup, schools):
     teacher = sign_in(A, "alice@example.com")
     issued = post(

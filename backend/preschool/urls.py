@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import pickup_views as pickup
 from . import views
 
 urlpatterns = [
@@ -21,4 +22,19 @@ urlpatterns = [
     ),
     path("students/<int:pk>/health-notes/", views.HealthNotesView.as_view(), name="health-notes"),
     path("medicine/<int:pk>/given/", views.MedicineGivenView.as_view(), name="medicine-given"),
+    path("classes/<int:pk>/days/<str:on>/pickup/", pickup.PickupView.as_view(), name="pickup"),
+    path("students/<int:pk>/collectors/", pickup.StaffCollectorsView.as_view(), name="collectors"),
+    path("collectors/<int:pk>/end/", pickup.StaffEndCollectorView.as_view(), name="collector-end"),
+    path(
+        "collectors/<int:pk>/photo/",
+        pickup.StaffCollectorPhotoView.as_view(),
+        name="collector-photo",
+    ),
+    path("students/<int:pk>/pickup-bars/", pickup.PickupBarsView.as_view(), name="pickup-bars"),
+    path("pickup-bars/<int:pk>/end/", pickup.EndPickupBarView.as_view(), name="pickup-bar-end"),
+    path(
+        "pickup-bars/<int:pk>/document/",
+        pickup.PickupBarDocumentView.as_view(),
+        name="pickup-bar-document",
+    ),
 ]

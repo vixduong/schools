@@ -514,6 +514,8 @@ class GuardianLink(TenantModel):
     relation = models.CharField(max_length=20, choices=Relation)
     valid_from = models.DateField()
     valid_to = models.DateField(null=True, blank=True)
+    # Preschool: may this Guardian collect the child, and name who else does (preschool.Collector)?
+    may_collect = models.BooleanField(default=True, db_default=True)
 
     class Meta:
         constraints = [
@@ -535,6 +537,13 @@ class GuardianLink(TenantModel):
 
     def __str__(self):
         return f"{self.membership_id} -> {self.student_id}"
+
+    @classmethod
+    def may_collect_so_far(cls, membership, student):
+        """What a new link goes on with: a Guardian who may not collect the child does not get it
+        back by being linked again."""
+        links = cls.objects.filter(membership=membership, student=student).order_by("-valid_from")
+        return links.values_list("may_collect", flat=True).first() is not False
 
 
 class AssessmentProfileVersion(models.Model):
