@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { LearningRating, ResultCause, YearResult } from "@/api/results";
+import type { LearningRating, PrimaryCause, ResultCause, YearResult } from "@/api/results";
 import { conductLabel, labelOf, YEAR_WHY } from "@/lib/conduct";
 import {
   AWARD,
@@ -13,7 +13,7 @@ import {
 import { cn } from "@/lib/utils";
 
 /** The subjects at fault, a line per cause. */
-export function Causes({ missing }: { missing: ResultCause[] }) {
+export function Causes({ missing }: { missing: (ResultCause | PrimaryCause)[] }) {
   if (missing.length === 0) return null;
   return (
     <ul className="grid gap-0.5">

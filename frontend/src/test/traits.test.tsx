@@ -467,7 +467,7 @@ test("a sheet that cannot load says so", async () => {
 
 test.each([
   [200, 400, ["/classes/5/conduct", "/classes/5/results"]],
-  [400, 200, ["/classes/5/traits"]],
+  [400, 200, ["/classes/5/traits", "/classes/5/results"]],
 ])("the teacher home links to what the homeroom class takes", async (conduct, traits, hrefs) => {
   const { calls } = await renderApp("/", (r) => {
     const { pathname } = new URL(r.url);

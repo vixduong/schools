@@ -224,13 +224,14 @@ export function countRatingDrafts(account: number) {
   return { parts: parts.length, students: new Set(parts.map(studentOf)).size };
 }
 
-/** "2 ô, 1 nhận xét và 3 học sinh": what is unsaved, leaving out what there is none of. */
+/** "2 ô, 1 nhận xét và đánh giá của 3 học sinh": what is unsaved, leaving out what there is none
+ * of. */
 export const unsavedText = (cells: number, comments: number, students = 0) =>
   new Intl.ListFormat("vi").format(
     [
       cells && `${cells} ô`,
       comments && `${comments} nhận xét`,
-      students && `${students} học sinh`,
+      students && `đánh giá của ${students} học sinh`,
     ].filter((named) => typeof named === "string"),
   );
 

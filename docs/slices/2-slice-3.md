@@ -87,4 +87,11 @@ The supplementary assessment and the principal's decision (P4); "Miễn" (P6); a
 - `PUT class-results/award/` also takes `school_class` (the permission is on the class) and returns the student's `year`. Refusals: `{"school_class": ["not_primary"]}`, `{"status": ["semester_open"]}`, `{"student": ["not_in_class" | "not_well_done" | "changed_meanwhile"]}`. `award_id` is the current entry, for `expected`; `can_award` says whether this member may enter it now.
 - An unlock leaves the award shown while the rating is still `well_done`; it can be entered again only after the next lock.
 - A student whose semester 1 was in a Primary class has no semester 1 average in a secondary class: `missing`, `no_previous_average` (it was `unavailable`, `rules`).
-- Until Part B the results page of a Primary class shows its load error: `classResultsQuery` refuses the `primary` form.
+
+## Deviations (Part B)
+
+- The results page takes a Primary class's name, terms and trait level names from `GET traits/` (the conduct sheet refuses the class, and the results carry none of these), so it needs `traits.rate` beside `conduct.rate`; `/semester-locks` shows the link to members with both.
+- The award switch is the house checkbox: there is no switch component.
+- A Primary class has no report card link until slice 4.
+- Words the plan does not give: before the last term the page says the rating comes in the last one; a student with no year in the last term reads "Không xếp loại ở lớp này"; unrated traits are said once for the class only when every student lacks the very same ones, and more than three are counted, not named.
+- A subject in `not_taught` is said with its term ("không có giáo viên dạy trong HK II"): one taught in semester 1 only did have a teacher.

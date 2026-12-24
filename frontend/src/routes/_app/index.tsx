@@ -40,8 +40,8 @@ function useNow() {
   return now;
 }
 
-/** Lower and Upper Secondary classes rate conduct, and have results; Primary classes rate
- * qualities and competencies. Each sheet refuses the other classes. */
+/** Lower and Upper Secondary classes rate conduct; Primary classes rate qualities and
+ * competencies. Each sheet refuses the other classes. Both have results. */
 function RatingLinks({ classId }: { classId: number }) {
   const conduct = useQuery({ ...conductQuery(classId), retry: false });
   // Which checkpoint is asked makes no difference here.
@@ -50,26 +50,26 @@ function RatingLinks({ classId }: { classId: number }) {
     enabled: conduct.isError,
     retry: false,
   });
-  if (traits.data)
-    return (
-      <Link
-        to="/classes/$classId/traits"
-        params={{ classId: String(classId) }}
-        className="underline underline-offset-4"
-      >
-        Phẩm chất và năng lực lớp chủ nhiệm
-      </Link>
-    );
-  if (!conduct.data) return null;
+  if (!conduct.data && !traits.data) return null;
   return (
     <>
-      <Link
-        to="/classes/$classId/conduct"
-        params={{ classId: String(classId) }}
-        className="underline underline-offset-4"
-      >
-        Rèn luyện lớp chủ nhiệm
-      </Link>
+      {traits.data ? (
+        <Link
+          to="/classes/$classId/traits"
+          params={{ classId: String(classId) }}
+          className="underline underline-offset-4"
+        >
+          Phẩm chất và năng lực lớp chủ nhiệm
+        </Link>
+      ) : (
+        <Link
+          to="/classes/$classId/conduct"
+          params={{ classId: String(classId) }}
+          className="underline underline-offset-4"
+        >
+          Rèn luyện lớp chủ nhiệm
+        </Link>
+      )}
       <Link
         to="/classes/$classId/results"
         params={{ classId: String(classId) }}

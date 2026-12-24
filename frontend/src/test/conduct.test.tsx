@@ -831,9 +831,10 @@ const storeDraft = (suffix: string, ...parts: string[]) =>
   );
 
 test.each([
-  [[], "Còn 2 học sinh chưa lưu"],
-  [["7"], "Còn 1 ô và 2 học sinh chưa lưu"],
-  [["7", "comments-7"], "Còn 1 ô, 1 nhận xét và 2 học sinh chưa lưu"],
+  // "2 học sinh" alone would read as if signing out removed the students.
+  [[], "Còn đánh giá của 2 học sinh chưa lưu"],
+  [["7"], "Còn 1 ô và đánh giá của 2 học sinh chưa lưu"],
+  [["7", "comments-7"], "Còn 1 ô, 1 nhận xét và đánh giá của 2 học sinh chưa lưu"],
 ])("signing out counts conduct and trait drafts by student, with %j", async (books, words) => {
   storeDraft("conduct-5-2", "2:level", "2:comment");
   storeDraft("traits-5-2-mid_term", "2:kindness", "3:kindness");

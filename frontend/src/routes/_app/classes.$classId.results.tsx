@@ -2,7 +2,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
-import { conductQuery } from "@/api/grades";
+import { conductQuery, traitQuery } from "@/api/grades";
 import { meQuery } from "@/api/queries";
 import {
   type ClassResults,
@@ -14,6 +14,7 @@ import {
 } from "@/api/results";
 import { Field } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
+import { PrimaryResults } from "@/components/primary-results";
 import { Causes, Group, Learning, Value, Year } from "@/components/result-parts";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -38,20 +39,33 @@ function Screen() {
   const { data: me } = useSuspenseQuery(meQuery);
   // The results name no class or terms: the conduct sheet does, and the same members read it.
   // `conductQuery` keeps the term it opened on across refetches.
-  const context = useQuery(conductQuery(classId));
-  const terms = context.data?.terms ?? [];
-  const term = terms.find((t) => t.id === asked) ?? terms.find((t) => t.id === context.data?.term);
+  const conduct = useQuery(conductQuery(classId));
+  // The conduct sheet refuses a Primary class: its trait sheet names the class, the terms and the
+  // trait levels. Asked at the first refusal, not after the retries.
+  const traits = useQuery({
+    ...traitQuery(classId, "mid_term"),
+    enabled: conduct.failureCount > 0,
+    retry: false,
+  });
+  // By data, not by status: a refetch of the refused sheet clears its error for a moment.
+  const context = conduct.data ?? traits.data;
+  const terms = context?.terms ?? [];
+  const term = terms.find((t) => t.id === asked) ?? terms.find((t) => t.id === context?.term);
   const results = useQuery({
     ...classResultsQuery(classId, term?.id ?? 0),
     enabled: term !== undefined,
   });
-  const failed = context.isError || results.isError;
+  const failed = (conduct.isError && traits.isError) || results.isError;
 
   return (
     <section className="grid gap-6">
       <PageHead
-        title={`Kết quả${context.data ? ` lớp ${context.data.class_name}` : ""}`}
-        lead="Kết quả học tập và rèn luyện của từng học sinh."
+        title={`Kết quả${context ? ` lớp ${context.class_name}` : ""}`}
+        lead={
+          traits.data
+            ? "Xếp loại cả năm và danh hiệu của từng học sinh."
+            : "Kết quả học tập và rèn luyện của từng học sinh."
+        }
         art="gradebook"
       />
       {failed && (
@@ -60,7 +74,7 @@ function Screen() {
           có quyền xem lớp này.
         </p>
       )}
-      {context.data && terms.length === 0 && (
+      {context && terms.length === 0 && (
         <p className="italic text-ink-3">Năm học của lớp chưa có học kỳ nào.</p>
       )}
       {term && (
@@ -80,7 +94,8 @@ function Screen() {
           </Field>
         </div>
       )}
-      {reach(me, "report_card.view") && (
+      {/* A Primary class has no report card yet. */}
+      {!traits.data && reach(me, "report_card.view") && (
         <Link
           to="/classes/$classId/report-cards"
           params={{ classId: String(classId) }}
@@ -89,12 +104,25 @@ function Screen() {
           Học bạ lớp
         </Link>
       )}
-      {!failed && (context.isPending || (term && results.isPending)) && (
+      {!failed && (context ? term && results.isPending : true) && (
         <p className="italic text-ink-3">Đang tải…</p>
       )}
-      {term && results.data && (
-        <Results key={`${classId}-${term.id}`} termName={term.name} results={results.data} />
-      )}
+      {term &&
+        results.data &&
+        ("form" in results.data ? (
+          traits.data && (
+            <PrimaryResults
+              key={`${classId}-${term.id}`}
+              classId={classId}
+              term={term.id}
+              termName={term.name}
+              results={results.data}
+              levels={traits.data.levels}
+            />
+          )
+        ) : (
+          <Results key={`${classId}-${term.id}`} termName={term.name} results={results.data} />
+        ))}
     </section>
   );
 }

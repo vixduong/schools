@@ -34,7 +34,7 @@ New row **Rate qualities and competencies** (`traits.rate`): the cells of `condu
 
 ## Screen (Part B)
 
-`/classes/$classId/traits`, **Phẩm chất và năng lực lớp 4A**: term and checkpoint pickers; one student at a time open (fifteen choices each do not fit one row): the list shows "15/15" or what is missing, opening a student shows the three groups with Tốt, Đạt, Cần cố gắng and the two comments. **Mục còn lại: Tốt** and **Mục còn lại: Đạt** fill the open student's empty traits only, and skip those an offered draft still holds. Saving, drafts, conflicts, the lock and leaving as on the conduct page, with its code shared, not copied. Links from the teacher home and `/semester-locks`; the conduct and class results links do not show for a Primary class.
+`/classes/$classId/traits`, **Phẩm chất và năng lực lớp 4A**: term and checkpoint pickers; one student at a time open (fifteen choices each do not fit one row): the list shows "15/15" or what is missing, opening a student shows the three groups with Tốt, Đạt, Cần cố gắng and the two comments. **Mục còn lại: Tốt** and **Mục còn lại: Đạt** fill the open student's empty traits only, and skip those an offered draft still holds. Saving, drafts, conflicts, the lock and leaving as on the conduct page, with its code shared, not copied. Links from the teacher home and `/semester-locks`; the conduct link does not show for a Primary class, the class results link does (slice 3).
 
 ## Checks
 

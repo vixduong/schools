@@ -287,7 +287,7 @@ test("a locked class offers nothing to a member who may not unlock it", async ()
 const PRIMARY = (over: Record<string, unknown> = {}) =>
   ENTRY({ class_name: "4A", level_kind: "primary", ...over });
 
-test("a Primary class leads to its end-of-term qualities, not to conduct or results", async () => {
+test("a Primary class leads to its qualities and results, not to conduct", async () => {
   await openLocks({
     me: member("semester.lock", "conduct.rate", "traits.rate", "report_card.view"),
     entry: PRIMARY(),
@@ -296,7 +296,11 @@ test("a Primary class leads to its end-of-term qualities, not to conduct or resu
     "href",
     "/classes/5/traits?term=2&checkpoint=end_term",
   );
-  for (const link of ["Rèn luyện lớp 4A", "Kết quả lớp 4A", "Học bạ lớp 4A"])
+  expect(screen.getByRole("link", { name: "Kết quả lớp 4A" })).toHaveAttribute(
+    "href",
+    "/classes/5/results?term=2",
+  );
+  for (const link of ["Rèn luyện lớp 4A", "Học bạ lớp 4A"])
     expect(screen.queryByRole("link", { name: link })).not.toBeInTheDocument();
 });
 

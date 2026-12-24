@@ -173,7 +173,7 @@ function ClassRows({
   term: Term;
   entry: SemesterLock;
   conduct: boolean; // the member may read the class's conduct sheet and results
-  traits: boolean; // and, at Primary, its qualities and competencies
+  traits: boolean; // and, at Primary, its qualities and competencies, which its results also need
   reportCards: boolean; // and its report cards: only members who read the conduct sheet do
 }) {
   const queryClient = useQueryClient();
@@ -275,9 +275,9 @@ function ClassRows({
             <Chevron aria-hidden="true" className="size-4 shrink-0" />
             Lớp {entry.class_name}
           </Button>
-          {/* A Primary class rates qualities and competencies: no conduct sheet, no results. */}
+          {/* A Primary class rates qualities and competencies: no conduct sheet. */}
           {traits && primary && (
-            <div className="pl-6">
+            <div className="flex flex-wrap gap-x-4 pl-6">
               <Link
                 to="/classes/$classId/traits"
                 params={{ classId: String(entry.school_class) }}
@@ -288,6 +288,17 @@ function ClassRows({
               >
                 Phẩm chất và năng lực
               </Link>
+              {conduct && (
+                <Link
+                  to="/classes/$classId/results"
+                  params={{ classId: String(entry.school_class) }}
+                  search={{ term: term.id }}
+                  aria-label={`Kết quả lớp ${entry.class_name}`}
+                  className="underline underline-offset-4"
+                >
+                  Kết quả
+                </Link>
+              )}
             </div>
           )}
           {conduct && !primary && (
