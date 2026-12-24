@@ -186,6 +186,17 @@ test("a giving recorded by mistake is mended by a new one, that says it was not 
   });
 });
 
+test("one mended as not given keeps its hour, whatever was typed before the field went away", async () => {
+  const { handler, writes } = medicineApi([asked({ given: [giving()] })]);
+  await renderApp(PAGE, handler);
+  const dialog = await start("Bông", /^Sửa lần cho thuốc/);
+  timeIn(dialog, "");
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Không cho, ghi nhầm" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu, phụ huynh thấy ngay" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]!.body).toMatchObject({ was_given: false, time: "11:30", corrects: 60 });
+});
+
 test("one mended as not given counts as not given, says so, and is given with a new row", async () => {
   const { handler, writes } = medicineApi([
     asked({ given: [giving({ id: 61, corrects: 60, corrected: true, was_given: false })] }),

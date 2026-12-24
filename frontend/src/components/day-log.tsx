@@ -241,6 +241,7 @@ function Sheet({ sheet, today, notes }: { sheet: LogSheet; today: string; notes:
       confirmDraft(draftId, typed); // also when the page was left meanwhile
       setGone([]);
       setWarned(false);
+      setForAll({}); // the same tap may be needed again, for a child who comes later
       setSavedAt(schoolClock(new Date()).time);
     },
     // Said at once, without waiting for the read.

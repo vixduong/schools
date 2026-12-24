@@ -77,7 +77,7 @@ export function DayMedicineList({
           Không tải được thuốc cần cho trẻ.{" "}
           {medicine.data
             ? "Dưới đây là bản đọc trước đó, có thể đã cũ."
-            : "Có thể có trẻ cần uống thuốc:"}{" "}
+            : "Có thể có trẻ cần uống thuốc."}{" "}
           Kiểm tra mạng rồi tải lại trang.
         </p>
       )}
@@ -218,6 +218,7 @@ function GivingDialog({
     shown ? hhmm(shown.time) : isToday ? schoolClock(new Date()).time : "",
   );
   const [wasGiven, setWasGiven] = useState(shown?.was_given ?? true);
+  const hour = wasGiven || !shown ? time : hhmm(shown.time); // its field is only there if given
   const [note, setNote] = useState(shown?.note ?? "");
   const mayGo = useUnkeptText(
     note !== (shown?.note ?? ""),
@@ -226,12 +227,12 @@ function GivingDialog({
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!time) throw new FormFailure(undefined, { time: "Nhập giờ." });
+      if (!hour) throw new FormFailure(undefined, { time: "Nhập giờ." });
       const { data, response, error } = await api.POST("/api/preschool/medicine/{id}/given/", {
         params: { path: { id: asked.id } },
         body: {
           on: day,
-          time,
+          time: hour,
           was_given: wasGiven,
           note: note.trim(),
           corrects: mending?.id ?? null,
@@ -265,7 +266,7 @@ function GivingDialog({
     !!other &&
     other.was_given === wasGiven &&
     other.on === day &&
-    hhmm(other.time) === time &&
+    hhmm(other.time) === hour &&
     other.note === note.trim();
   useEffect(() => {
     if (saved) onClose();

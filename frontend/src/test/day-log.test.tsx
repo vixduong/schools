@@ -98,6 +98,21 @@ test("a tap for the class leaves what is written; a second tap mends the first",
   ]);
 });
 
+test("after a save the same tap fills a child who came later", async () => {
+  const { handler, saves, day } = classDayApi([kid(11, "Bông")]);
+  const { queryClient } = await openLog(handler);
+  forAll("Bữa ăn", "Hết suất");
+  save();
+  await screen.findByText(/^Đã lưu lúc/);
+  day.students = [...day.students, kid(12, "Cún")];
+  await queryClient.invalidateQueries({ queryKey: ["preschool", "log"] });
+  await row("Cún");
+  forAll("Bữa ăn", "Hết suất");
+  save();
+  await waitFor(() => expect(saves).toHaveLength(2));
+  expect(saves[1]!.logs.map((l) => [l.student, l.meal])).toEqual([[12, "all"]]);
+});
+
 test("rows are of the present children; who has no mark is counted, not filled", async () => {
   const { handler, saves } = classDayApi([
     kid(11, "Bông"),
@@ -212,6 +227,7 @@ test("sending says the class, the day and how many rows are empty, and only then
   fireEvent.click(confirm);
   expect(await screen.findByText(/Đã gửi phụ huynh lúc 16:30/)).toBeInTheDocument();
   expect(writes.map((w) => w.path)).toEqual([`/api/preschool/classes/5/days/${TODAY}/log/send/`]);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.queryByRole("button", { name: "Gửi phụ huynh" })).not.toBeInTheDocument();
 });
 

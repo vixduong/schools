@@ -103,6 +103,14 @@ function careApi() {
 }
 const days = () => screen.findByRole("region", { name: "Nhật ký ở lớp" });
 const medicine = () => screen.findByRole("region", { name: "Nhờ trường cho thuốc" });
+/** Both children read once: going from one to the other then shows no loading in between. */
+async function seeBoth() {
+  await medicine();
+  for (const name of ["Cún", "Bông"]) {
+    fireEvent.click(screen.getByRole("radio", { name }));
+    await screen.findByRole("button", { name: `Gửi yêu cầu cho ${name}` });
+  }
+}
 const fill = (region: HTMLElement, label: string, value: string) =>
   fireEvent.change(within(region).getByLabelText(label), { target: { value } });
 
@@ -172,6 +180,7 @@ test("another child, another month: the days are of the one chosen", async () =>
     dayOf(before, { log: { ...dayOf(before).log!, note: "Tháng trước" } }),
   ];
   await renderApp("/guardian", handler);
+  await seeBoth();
   const region = await days();
   await within(region).findByText(/Ăn hết suất/);
   expect(within(region).queryByRole("button", { name: "Tháng sau" })).not.toBeInTheDocument();
@@ -256,6 +265,7 @@ test("a request is sent for the child on the screen, once a day, and is then in 
 test("a request typed for one child does not go over to the other", async () => {
   const { handler } = careApi();
   await renderApp("/guardian", handler);
+  await seeBoth();
   fill(await medicine(), "Tên thuốc", "Hạ sốt");
   fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
   expect(within(await medicine()).getByLabelText("Tên thuốc")).toHaveValue("");
