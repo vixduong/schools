@@ -85,6 +85,19 @@ export const PRIMARY_AWARD: Record<NonNullable<PrimaryYear["award"]>, string> = 
   unavailable: AWARD.unavailable,
 };
 
+/** The groups of the qualities and competencies, and the levels given to them (Circular 27/2020).
+ * A screen of the trait sheet takes the levels from the server; a report card holds only codes. */
+export const TRAIT_GROUP: Record<string, string> = {
+  quality: "Phẩm chất",
+  general_competency: "Năng lực chung",
+  specific_competency: "Năng lực đặc thù",
+};
+export const TRAIT_LEVEL: Record<string, string> = {
+  good: "Tốt",
+  met: "Đạt",
+  needs_effort: "Cần cố gắng",
+};
+
 /** Why a Primary annual rating is not there, beyond the subjects and traits it lacks. */
 export const ANNUAL_WHY: Record<NonNullable<PrimaryYear["reason"]>, string> = {
   ...UNRATED_WHY,
@@ -101,7 +114,14 @@ export function awardFailure(status: number, body: unknown): Error {
     return new FormFailure(detail === DRF_DENIED ? denied : generic, {});
   }
   if (status !== 400) return refusal(status, body, generic);
-  const refused = body as { status?: string[]; student?: string[] } | undefined;
+  const refused = body as
+    | { status?: string[]; student?: string[]; constraint?: string[] }
+    | undefined;
+  if (refused?.constraint?.includes("primaryaward_report_card_open"))
+    return new FormFailure(
+      "Học sinh này đang có học bạ của năm học. Thu hồi học bạ đó trước, rồi đề nghị lại.",
+      {},
+    );
   if (refused?.status?.includes("semester_open"))
     return new FormFailure(
       "Học kỳ đã mở khóa nên chưa đề nghị được. Đợi học kỳ được khóa lại rồi đề nghị.",

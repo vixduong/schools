@@ -1,7 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { goOffline, type Reply, renderApp, stallReads } from "./render-app";
-import { CARD, DETAIL, member, SNAPSHOT } from "./report-card-fixtures";
+import { CARD, DETAIL, member, PRIMARY_SNAPSHOT, SNAPSHOT } from "./report-card-fixtures";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -15,6 +15,7 @@ const BOARD = member(
   "report_card.build",
   "semester.lock",
   "conduct.rate:read",
+  "traits.rate:read",
 );
 const HOMEROOM = member("report_card.view:read", "report_card.sign_class");
 
@@ -212,6 +213,50 @@ test("a card is read only when opened, and shows every value of the snapshot", a
   expect(asked(calls, "1/")).toBe(1); // coming back to the tab is no read
 });
 
+test("a Primary card shows every value of its snapshot", async () => {
+  await openCards({
+    me: HOMEROOM,
+    list: LIST({ can: [] }),
+    details: { 1: { snapshot: PRIMARY_SNAPSHOT("An") } },
+  });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "An" }));
+  const table = await within(an).findByRole("table", { name: "Kết quả các môn của An" });
+  expect(
+    within(table)
+      .getAllByRole("row")
+      .map((r) => [...r.children].map((cell) => cell.textContent)),
+  ).toEqual([
+    ["Môn", "Mức đạt được", "Điểm kiểm tra"],
+    ["ToánCô Lan", "Hoàn thành tốt", "9"],
+    ["Nhận xét: Tính nhanh"],
+    ["Đạo đứcChưa ghi giáo viêntừ trường cũ", "Hoàn thành", "—"],
+    ["Nhận xét: Không có"],
+  ]);
+  const found = (name: string) =>
+    Object.fromEntries(
+      within(within(an).getByRole("group", { name }))
+        .getAllByRole("term")
+        .map((term) => [term.textContent, term.nextElementSibling?.textContent]),
+    );
+  expect(found("Học bạ")).toMatchObject({
+    Lớp: "4A",
+    "Quy định": "Thông tư 27/2020/TT-BGDĐT, sửa đổi bởi 89/2026 (bản 4)",
+  });
+  expect(found("Học sinh")["Họ và tên"]).toBe("An");
+  expect(found("Phẩm chất")).toEqual({ "Yêu nước": "Tốt" });
+  expect(found("Năng lực chung")).toEqual({ "Tự chủ và tự học": "Đạt" });
+  expect(found("Năng lực đặc thù")).toEqual({ "Ngôn ngữ": "Cần cố gắng" });
+  expect(found("Nhận xét")).toEqual({ "Phẩm chất": "Lễ phép", "Năng lực": "Không có" });
+  expect(found("Cả năm")).toEqual({
+    "Xếp loại": "Hoàn thành tốt",
+    "Số buổi nghỉ": "0",
+    "Kết quả": "Được lên lớp",
+    "Danh hiệu": "Học sinh Tiêu biểu hoàn thành tốt trong học tập và rèn luyện",
+  });
+  expect(within(an).queryByRole("group", { name: /Học kỳ/ })).not.toBeInTheDocument();
+});
+
 test("an opened card lists its signatures and its history with the reason", async () => {
   const event = (id: number, kind: string, over = {}) => ({
     id,
@@ -328,6 +373,86 @@ test("Lập học bạ asks first, then says how many were made and who has none
     "Hà: Đang có học bạ ở lớp 7B; thu hồi học bạ đó trước",
   ]);
   expect(await row("Bình")).toBeInTheDocument();
+});
+
+const UNDECIDED = "2 học sinh Hoàn thành tốt chưa được xét danh hiệu Tiêu biểu";
+
+/** A Primary class whose first answer asks about the awards; the next one is `then`. */
+async function openUndecided(then: Reply | "made" = "made") {
+  let answers = 0;
+  const primary = (cards: unknown, undecided_awards: unknown[] = []) => ({
+    status: 200,
+    body: {
+      ...LIST({ class_name: "4A", cards }),
+      not_made: [{ id: 104, name: "Dũng", reason: "rating", year: {} }],
+      undecided_awards,
+    },
+  });
+  const app = await openCards({
+    list: LIST({ class_name: "4A", cards: [] }),
+    reply: (server) => {
+      if (answers++ === 0)
+        return primary(
+          [],
+          [
+            { id: 101, name: "An" },
+            { id: 103, name: "Chi" },
+          ],
+        );
+      if (then !== "made") return then;
+      server.list = LIST({ class_name: "4A" });
+      return primary(server.list.cards);
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Lập học bạ" }));
+  const confirm = await screen.findByRole("dialog", { name: "Lập học bạ lớp 4A?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Lập học bạ" }));
+  return { ...app, dialog: await screen.findByRole("dialog", { name: UNDECIDED }) };
+}
+
+test("awards nobody decided are asked about, then the cards are made", async () => {
+  const { writes, dialog } = await openUndecided();
+  expect(items(within(dialog).getByRole("list", { name: "Chưa xét danh hiệu" }))).toEqual([
+    "An",
+    "Chi",
+  ]);
+  expect(items(within(dialog).getByRole("list", { name: "Chưa lập được học bạ" }))).toEqual([
+    "Dũng: Chưa có xếp loại cả năm",
+  ]);
+  expect(within(dialog).getByRole("link", { name: "Xét danh hiệu ở kết quả lớp" })).toHaveAttribute(
+    "href",
+    "/classes/5/results",
+  );
+  // The question takes the focus, so that a repeated Enter does not answer it unread.
+  await waitFor(() => expect(document.activeElement).toHaveTextContent("Chưa lập học bạ nào"));
+  expect(screen.queryByText("Không có học bạ nào được lập thêm.")).not.toBeInTheDocument();
+  expect(writes).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Vẫn lập học bạ" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await writes[1]?.json()).toEqual({ school_class: 5, awards_checked: true });
+  expect(screen.getByRole("status")).toHaveTextContent(/^Đã lập học bạ\.$/);
+  expect(await row("Bình")).toBeInTheDocument();
+});
+
+test("the question about awards can be left: nothing more is sent", async () => {
+  const { writes, dialog } = await openUndecided();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Hủy" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(writes).toHaveLength(1);
+  expect(items(screen.getByRole("list", { name: "Chưa lập được học bạ" }))).toEqual([
+    "Dũng: Chưa có xếp loại cả năm",
+  ]);
+  expect(screen.queryByText(/được lập thêm|Đã lập học bạ/)).not.toBeInTheDocument();
+  // Asked again, it starts over.
+  fireEvent.click(screen.getByRole("button", { name: "Lập học bạ" }));
+  expect(await screen.findByRole("dialog", { name: "Lập học bạ lớp 4A?" })).toBeInTheDocument();
+});
+
+test("a failed second request stays on the question and says so", async () => {
+  const { dialog } = await openUndecided({ status: 400, body: { status: ["semester_open"] } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Vẫn lập học bạ" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(/chưa khóa/);
+  expect(screen.getByRole("dialog", { name: UNDECIDED })).toBe(dialog);
 });
 
 test.each([
@@ -1021,10 +1146,12 @@ test("each secondary class of the lock list leads to its report cards", async ()
   );
 });
 
-test("a Primary class has no report cards link", async () => {
+test("a Primary class of the lock list leads to its report cards too", async () => {
   await renderApp("/semester-locks", LOCKS_PAGE({ class_name: "4A", level_kind: "primary" }));
-  await screen.findByRole("button", { name: "Lớp 4A" });
-  expect(screen.queryByRole("link", { name: "Học bạ lớp 4A" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Học bạ lớp 4A" })).toHaveAttribute(
+    "href",
+    "/classes/5/report-cards",
+  );
 });
 
 test("an exception of a student with a live card says to revoke it first", async () => {

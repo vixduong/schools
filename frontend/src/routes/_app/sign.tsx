@@ -23,7 +23,15 @@ import {
 import rest from "@/art/rest.webp";
 import { Field, FormError, fieldError, formMessage } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
-import { AverageCells, AverageHeads, ReportCardContent } from "@/components/report-card-content";
+import {
+  AverageCells,
+  AverageHeads,
+  Carried,
+  Comment,
+  PrimaryCells,
+  PrimaryHeads,
+  ReportCardContent,
+} from "@/components/report-card-content";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -469,12 +477,17 @@ function SubjectResults({ group, box }: { group: ToSign; box: Box }) {
   const teachersOf = (card: ToSign["cards"][number]) =>
     card.subject_result?.teachers.join(", ") || "Chưa ghi giáo viên";
   const teachers = new Set(group.cards.map(teachersOf));
+  // A class is of one form, so its cards are.
+  const primary = group.cards.some((card) => card.subject_result && "level" in card.subject_result);
   return (
     <>
       {teachers.size === 1 && (
         <p className="text-ink-3">Giáo viên ghi trên học bạ: {[...teachers][0]}</p>
       )}
-      <table aria-label={`Kết quả môn ${group.subject_name}`} className="w-full max-w-3xl">
+      <table
+        aria-label={`Kết quả môn ${group.subject_name}`}
+        className="w-full max-w-3xl divide-y divide-border"
+      >
         <thead>
           <tr className="border-b-[1.5px] border-foreground text-left align-bottom">
             <th scope="col" className="w-9">
@@ -483,24 +496,40 @@ function SubjectResults({ group, box }: { group: ToSign; box: Box }) {
             <th scope="col" className="py-1.5 pr-3">
               Học sinh
             </th>
-            <AverageHeads />
+            {primary ? <PrimaryHeads /> : <AverageHeads />}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
-          {group.cards.map((card) => (
-            <tr key={card.id} className="align-top">
-              <td className="py-1.5">{box(card)}</td>
-              <th scope="row" className="py-1.5 pr-3 text-left font-normal wrap-anywhere">
-                {card.student_name}
-                <span className="block text-xs text-ink-3">Số học bạ: {card.number}</span>
-                {teachers.size > 1 && <span className="block text-ink-3">{teachersOf(card)}</span>}
-              </th>
-              {card.subject_result && "year" in card.subject_result && (
-                <AverageCells result={card.subject_result} />
+        {group.cards.map((card) => {
+          const result = card.subject_result;
+          const atPrimary = result && "level" in result ? result : null;
+          return (
+            <tbody key={card.id}>
+              <tr className="align-top">
+                <td rowSpan={atPrimary ? 2 : undefined} className="py-1.5">
+                  {box(card)}
+                </td>
+                <th scope="row" className="py-1.5 pr-3 text-left font-normal wrap-anywhere">
+                  {card.student_name}
+                  <span className="block text-xs text-ink-3">Số học bạ: {card.number}</span>
+                  {teachers.size > 1 && (
+                    <span className="block text-ink-3">{teachersOf(card)}</span>
+                  )}
+                  {atPrimary?.carried && <Carried />}
+                </th>
+                {atPrimary ? (
+                  <PrimaryCells result={atPrimary} />
+                ) : (
+                  result && "year" in result && <AverageCells result={result} />
+                )}
+              </tr>
+              {atPrimary && (
+                <tr>
+                  <Comment text={atPrimary.comment} columns={3} />
+                </tr>
               )}
-            </tr>
-          ))}
-        </tbody>
+            </tbody>
+          );
+        })}
       </table>
     </>
   );

@@ -34,6 +34,7 @@ import { viDate } from "@/lib/attendance";
 import { conductFailure, labelOf, ROW_PROBLEM } from "@/lib/conduct";
 import { traitDraftKey } from "@/lib/drafts";
 import { stamp } from "@/lib/grades";
+import { TRAIT_GROUP } from "@/lib/results";
 import { cn } from "@/lib/utils";
 
 const CHECKPOINTS: { value: Checkpoint; label: string }[] = [
@@ -124,11 +125,6 @@ const COLUMNS = [
   { groups: ["quality"], comment: "qualities_comment" },
   { groups: ["general_competency", "specific_competency"], comment: "competencies_comment" },
 ] as const;
-const GROUP_LABEL: Record<string, string> = {
-  quality: "Phẩm chất",
-  general_competency: "Năng lực chung",
-  specific_competency: "Năng lực đặc thù",
-};
 /** The levels a teacher gives to most students at once. */
 const FILL = ["good", "met"];
 const NOT_ASSESSED = "Chưa đánh giá";
@@ -394,7 +390,7 @@ function Row({
               <div key={comment} className="grid max-w-md gap-4">
                 {groups.map((group) => (
                   <fieldset key={group} className="min-w-0">
-                    <legend className="mb-1 font-semibold">{GROUP_LABEL[group]}</legend>
+                    <legend className="mb-1 font-semibold">{TRAIT_GROUP[group]}</legend>
                     <ul className="divide-y divide-border">
                       {sheet.traits
                         .filter((t) => t.group === group)

@@ -94,8 +94,7 @@ function Screen() {
           </Field>
         </div>
       )}
-      {/* A Primary class has no report card yet. */}
-      {!traits.data && reach(me, "report_card.view") && (
+      {reach(me, "report_card.view") && (
         <Link
           to="/classes/$classId/report-cards"
           params={{ classId: String(classId) }}

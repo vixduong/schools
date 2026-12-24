@@ -83,6 +83,55 @@ export const SNAPSHOT = (full_name: string, over: Over = {}) => ({
   ...over,
 });
 
+const TRAIT = (code: string, group: string, name: string, level: string) => ({
+  code,
+  group,
+  name,
+  level,
+});
+export const PRIMARY_SUBJECT = (subject: number, subject_name: string, over: Over = {}) => ({
+  subject,
+  subject_name,
+  teachers: ["Cô Lan"],
+  level: "well_done",
+  test: 9 as number | null,
+  comment: "Tính nhanh",
+  carried: false,
+  ...over,
+});
+/** A Primary class's card: `form`, the end of the year only. */
+export const PRIMARY_SNAPSHOT = (full_name: string, over: Over = {}) => {
+  const { semester_1: _first, semester_2: _second, ...shared } = SNAPSHOT(full_name);
+  return {
+    ...shared,
+    form: "primary",
+    class_name: "4A",
+    subjects: [
+      PRIMARY_SUBJECT(1, "Toán"),
+      PRIMARY_SUBJECT(2, "Đạo đức", {
+        teachers: [],
+        level: "done",
+        test: null,
+        comment: "",
+        carried: true,
+      }),
+    ],
+    traits: [
+      TRAIT("patriotism", "quality", "Yêu nước", "good"),
+      TRAIT("autonomy", "general_competency", "Tự chủ và tự học", "met"),
+      TRAIT("language", "specific_competency", "Ngôn ngữ", "needs_effort"),
+    ],
+    qualities_comment: "Lễ phép",
+    competencies_comment: "",
+    year: { rating: "well_done", completion: "promoted", award: "outstanding", absent_sessions: 0 },
+    profile_version: {
+      id: 4,
+      source: "Circular 27/2020/TT-BGDĐT, amended by 89/2026",
+    },
+    ...over,
+  };
+};
+
 const NUMBER = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 
 export const CARD = (id: number, student_name: string, over: Over = {}) => ({

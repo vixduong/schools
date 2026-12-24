@@ -1,6 +1,14 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { type Reply, renderApp, stallReads } from "./render-app";
-import { AVERAGE, CARD, DETAIL, member, SUBJECT_RESULT, YEAR_RESULT } from "./report-card-fixtures";
+import {
+  AVERAGE,
+  CARD,
+  DETAIL,
+  member,
+  PRIMARY_SUBJECT,
+  SUBJECT_RESULT,
+  YEAR_RESULT,
+} from "./report-card-fixtures";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -173,6 +181,44 @@ test("a subject teacher sees every value of their subject, and nothing is chosen
   expect(math).toHaveTextContent("Bạn ký kết quả môn Toán của những học sinh đã chọn.");
   for (const box of within(math).getAllByRole("checkbox")) expect(box).not.toBeChecked();
   expect(signButton(math)).toBeDisabled();
+});
+
+test("a Primary subject teacher sees the level, score and comment they sign", async () => {
+  await openSign({
+    groups: [
+      GROUP({
+        class_name: "4A",
+        cards: [
+          TO_CHECK(1, "An", { subject_result: PRIMARY_SUBJECT(1, "Toán") }),
+          TO_CHECK(2, "Bình", {
+            subject_result: PRIMARY_SUBJECT(1, "Toán", {
+              level: "not_done",
+              test: null,
+              comment: "",
+              carried: true,
+            }),
+          }),
+        ],
+      }),
+    ],
+  });
+  const math = await group("Lớp 4A · Toán");
+  const table = within(math).getByRole("table", { name: "Kết quả môn Toán" });
+  expect(
+    within(table)
+      .getAllByRole("row")
+      .map((r) => [...r.children].slice(1).map((cell) => cell.textContent)),
+  ).toEqual([
+    ["Học sinh", "Mức đạt được", "Điểm kiểm tra"],
+    [`AnSố học bạ: ${NUMBER(1)}`, "Hoàn thành tốt", "9"],
+    [],
+    [`BìnhSố học bạ: ${NUMBER(2)}từ trường cũ`, "Chưa hoàn thành", "—"],
+    [],
+  ]);
+  // Each comment has its own line under the student.
+  expect(within(table).getByRole("cell", { name: "Nhận xét: Tính nhanh" })).toBeInTheDocument();
+  expect(within(table).getByRole("cell", { name: "Nhận xét: Không có" })).toBeInTheDocument();
+  expect(within(math).getByRole("checkbox", { name: "Chọn học bạ của An" })).toBeEnabled();
 });
 
 test("teachers that differ between cards are named at each student", async () => {

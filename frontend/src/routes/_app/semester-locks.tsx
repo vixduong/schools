@@ -162,6 +162,19 @@ const ASK: Record<SemesterAction, { description: string; confirm: string }> = {
   },
 };
 
+function CardsLink({ entry }: { entry: SemesterLock }) {
+  return (
+    <Link
+      to="/classes/$classId/report-cards"
+      params={{ classId: String(entry.school_class) }}
+      aria-label={`Học bạ lớp ${entry.class_name}`}
+      className="underline underline-offset-4"
+    >
+      Học bạ
+    </Link>
+  );
+}
+
 /** One class: its row, its subjects when opened, and the dialog of the step the server offers. */
 function ClassRows({
   term,
@@ -174,7 +187,7 @@ function ClassRows({
   entry: SemesterLock;
   conduct: boolean; // the member may read the class's conduct sheet and results
   traits: boolean; // and, at Primary, its qualities and competencies, which its results also need
-  reportCards: boolean; // and its report cards: only members who read the conduct sheet do
+  reportCards: boolean; // and its report cards
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -303,6 +316,7 @@ function ClassRows({
                   Kết quả
                 </Link>
               )}
+              {reportCards && <CardsLink entry={entry} />}
             </div>
           )}
           {conduct && !primary && (
@@ -325,16 +339,7 @@ function ClassRows({
               >
                 Kết quả
               </Link>
-              {reportCards && (
-                <Link
-                  to="/classes/$classId/report-cards"
-                  params={{ classId: String(entry.school_class) }}
-                  aria-label={`Học bạ lớp ${entry.class_name}`}
-                  className="underline underline-offset-4"
-                >
-                  Học bạ
-                </Link>
-              )}
+              {reportCards && <CardsLink entry={entry} />}
             </div>
           )}
           {/* On a phone the two middle columns sit under the name, so the table reads as a list. */}

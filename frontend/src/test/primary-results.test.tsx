@@ -163,8 +163,10 @@ test("a Primary class shows each student's year, in the server's current term", 
   expect(value(await row("Chi"), "Xếp loại")).toHaveTextContent(/^Chưa hoàn thành$/);
   expect(value(await row("Chi"), "Kết quả")).toHaveTextContent(/^Chờ xét lại$/);
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  // No report card at Primary yet.
-  expect(screen.queryByRole("link", { name: "Học bạ lớp" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Học bạ lớp" })).toHaveAttribute(
+    "href",
+    "/classes/5/report-cards",
+  );
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
@@ -437,6 +439,11 @@ test.each([
     { student: ["changed_meanwhile"] },
     "Người khác vừa thay đổi đề nghị này. Xem lại rồi bấm lại nếu cần.",
     { award: "outstanding", award_id: 9 },
+  ],
+  [
+    { constraint: ["primaryaward_report_card_open"] },
+    "Học sinh này đang có học bạ của năm học. Thu hồi học bạ đó trước, rồi đề nghị lại.",
+    {},
   ],
 ])(
   "a refused award says why where it was pressed: %o",

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { meQuery } from "@/api/queries";
 import {
@@ -9,8 +9,10 @@ import {
   type CardDetail,
   type ClassCards,
   classCardsQuery,
+  type NotMade,
   type ReportCard,
   reportCardQuery,
+  type StudentName,
   toSignQuery,
 } from "@/api/report-cards";
 import { Field, FormError, fieldError, formMessage } from "@/components/auth-page";
@@ -172,22 +174,37 @@ function Chain({ cards }: { cards: ReportCard[] }) {
 function Make({ classId, list, canLock }: { classId: number; list: ClassCards; canLock: boolean }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
+  // A Primary class's students whose award nobody has decided: no card of the class is made until
+  // the board says to go on. Kept here, as a second request forgets the first answer.
+  const [undecided, setUndecided] = useState<StudentName[]>([]);
   const button = useRef<HTMLButtonElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
+  const asked = undecided.length > 0;
+  // The question takes the focus: a repeated Enter must not answer it unread.
+  useEffect(() => {
+    if (asked) question.current?.focus();
+  }, [asked]);
 
   const make = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (awardsChecked: boolean) => {
       const before = new Set(list.cards.map((card) => card.id));
       const { data, response, error } = await api.POST("/api/setup/report-cards/make/", {
-        body: { school_class: classId },
+        body: { school_class: classId, ...(awardsChecked && { awards_checked: true }) },
       });
       if (!data) throw cardFailure(response.status, error);
-      const { not_made, ...cards } = data;
+      const {
+        not_made,
+        undecided_awards = [],
+        ...cards
+      } = { undecided_awards: undefined, ...data };
       // The answer does not say which cards this call made: others' are new here too.
-      return { cards, not_made, made: cards.cards.some((card) => !before.has(card.id)) };
+      const made = cards.cards.some((card) => !before.has(card.id));
+      return { cards, not_made, undecided: undecided_awards, made };
     },
-    onSuccess: ({ cards }) => {
+    onSuccess: ({ cards, undecided }) => {
       queryClient.setQueryData(classCardsQuery(classId).queryKey, cards);
-      setAsking(false);
+      setUndecided(undecided);
+      if (undecided.length === 0) setAsking(false);
     },
     // Not awaited: a failure is said at once.
     onSettled: () => {
@@ -195,10 +212,23 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
     },
   });
 
+  // After the question, what the first answer said stays on the page.
+  function close() {
+    if (!asked) make.reset();
+    setAsking(false);
+  }
+
   return (
     <div className="grid justify-items-start gap-3">
       {list.can.includes("make") ? (
-        <Button ref={button} onClick={() => setAsking(true)}>
+        <Button
+          ref={button}
+          onClick={() => {
+            make.reset();
+            setUndecided([]);
+            setAsking(true);
+          }}
+        >
           Lập học bạ
         </Button>
       ) : list.locked ? (
@@ -216,29 +246,16 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
         </p>
       )}
       <p role="status" className="font-semibold empty:sr-only">
-        {make.data && (make.data.made ? "Đã lập học bạ." : "Không có học bạ nào được lập thêm.")}
+        {make.data &&
+          !make.data.undecided.length &&
+          (make.data.made ? "Đã lập học bạ." : "Không có học bạ nào được lập thêm.")}
       </p>
-      {!!make.data?.not_made.length && (
-        <div className="grid gap-1 text-sm">
-          <p id="not-made" className="font-semibold">
-            Chưa lập được học bạ
-          </p>
-          <ul aria-labelledby="not-made" className="grid gap-0.5">
-            {make.data.not_made.map((student) => (
-              <li key={student.id}>
-                {student.name}: <span className="text-ink-3">{notMadeWhy(student)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <NotMadeList students={make.data?.not_made ?? []} />
       {/* A request in flight cannot be called back, so nothing offers to. */}
       <Dialog
         open={asking}
         onOpenChange={(to) => {
-          if (to || make.isPending) return;
-          make.reset();
-          setAsking(false);
+          if (!to && !make.isPending) close();
         }}
       >
         <DialogContent
@@ -249,32 +266,73 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
             button.current?.focus();
           }}
         >
-          <DialogHeader>
-            <DialogTitle>Lập học bạ lớp {list.class_name}?</DialogTitle>
-            <DialogDescription>
-              Mỗi học sinh đã đủ kết quả cả năm và chưa có học bạ được lập một học bạ. Khi học bạ
-              còn hiệu lực, học kỳ của lớp không mở khóa được và các buổi nghỉ của học sinh không
-              đổi được. Muốn sửa phải thu hồi học bạ, sửa, rồi lập lại.
-            </DialogDescription>
-          </DialogHeader>
+          {asked ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {undecided.length} học sinh Hoàn thành tốt chưa được xét danh hiệu Tiêu biểu
+                </DialogTitle>
+                <DialogDescription ref={question} tabIndex={-1}>
+                  Chưa lập học bạ nào. Lập rồi thì muốn đề nghị danh hiệu phải thu hồi học bạ.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-3 text-sm">
+                <ul aria-label="Chưa xét danh hiệu" className="list-disc pl-5 wrap-anywhere">
+                  {undecided.map((student) => (
+                    <li key={student.id}>{student.name}</li>
+                  ))}
+                </ul>
+                <Link
+                  to="/classes/$classId/results"
+                  params={{ classId: String(classId) }}
+                  className="w-fit underline underline-offset-4"
+                >
+                  Xét danh hiệu ở kết quả lớp
+                </Link>
+                <NotMadeList students={make.data?.not_made ?? []} />
+              </div>
+            </>
+          ) : (
+            <DialogHeader>
+              <DialogTitle>Lập học bạ lớp {list.class_name}?</DialogTitle>
+              <DialogDescription>
+                Mỗi học sinh đã đủ kết quả cả năm và chưa có học bạ được lập một học bạ. Khi học bạ
+                còn hiệu lực, học kỳ của lớp không mở khóa được và các buổi nghỉ của học sinh không
+                đổi được. Muốn sửa phải thu hồi học bạ, sửa, rồi lập lại.
+              </DialogDescription>
+            </DialogHeader>
+          )}
           <FormError message={formMessage(make.error)} />
           <DialogFooter>
-            <Button
-              variant="secondary"
-              disabled={make.isPending}
-              onClick={() => {
-                make.reset();
-                setAsking(false);
-              }}
-            >
+            <Button variant="secondary" disabled={make.isPending} onClick={close}>
               Hủy
             </Button>
-            <Button disabled={make.isPending} onClick={() => make.mutate()}>
-              Lập học bạ
+            <Button disabled={make.isPending} onClick={() => make.mutate(asked)}>
+              {asked ? "Vẫn lập học bạ" : "Lập học bạ"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** Who got no card, and why. */
+function NotMadeList({ students }: { students: NotMade[] }) {
+  const id = useId();
+  if (students.length === 0) return null;
+  return (
+    <div className="grid gap-1 text-sm">
+      <p id={id} className="font-semibold">
+        Chưa lập được học bạ
+      </p>
+      <ul aria-labelledby={id} className="grid gap-0.5">
+        {students.map((student) => (
+          <li key={student.id} className="wrap-anywhere">
+            {student.name}: <span className="text-ink-3">{notMadeWhy(student)}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

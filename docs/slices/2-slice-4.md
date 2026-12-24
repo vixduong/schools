@@ -64,5 +64,10 @@ Mid-term slips for Guardians; the Ministry's Primary display template; hand-over
 - **XML**: the Primary content is one element of its own, `KET_QUA_TIEU_HOC`, in place of `KET_QUA_MON_HOC` and `TONG_KET`; the head, the signatures and the issue are the same. Its names are ours.
 - **PDF**: a subject without a test shows a dash; three groups of traits under two headings, Năng lực with its two groups named inside.
 - **Classes without a card form** (Preschool, and a Primary class with no Assessment Profile Version) are answered `not_secondary` as before: the name of the reason stays.
-- **Screens until Part B.** No link leads to a Primary class's cards, but the pages accept its number typed by hand. An opened Primary card shows nothing and `/sign` lists its subjects without their results, so Part B comes before a School makes Primary cards.
 - **For slice 5.** The Guardian's report card list and PDF (slice 1b-10) go by the card's status, not its form: an issued Primary card is listed there already.
+
+## Deviations (Part B)
+
+- **The awards question** is in the make dialog: **Hủy**, or **Vẫn lập học bạ** (`awards_checked`), with a link to the class results. It lists who got no card for another reason too, and that list stays on the page after **Hủy**.
+- **Words for codes.** The snapshot names the subjects and traits but holds codes for the levels and the trait groups; their words are in `lib/results.ts` and `lib/grades.ts`, as `wording.py` has them.
+- **A Primary subject** has its comment on a line of its own, on the card and on `/sign`; "từ trường cũ" is with the subject (the card) or the student (`/sign`), for the whole row.
