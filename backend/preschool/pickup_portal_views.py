@@ -27,13 +27,13 @@ from .models import Collector, DayPermission
 from .pickup_views import (
     add_collector,
     ask,
-    ask_first,
     end_collector,
     hand_overs,
     on_the_list,
     permissions_given,
     private_file,
 )
+from .views import ask_first
 
 SHOWN_FOR = timedelta(days=30)
 

@@ -34,7 +34,7 @@ from schools.views import database_rules
 
 from . import pickup_serializers as serializers
 from .models import Collector, DayAttendance, DayPermission, HandOver, PickupBar
-from .views import DayAttendanceView
+from .views import ClassDayView, ask_first, class_in_url
 
 # What a stored file is sent as, by the extension we gave it.
 CONTENT_TYPES = {ext: kind for kind, ext in EXTENSIONS.items()} | {"pdf": "application/pdf"}
@@ -44,11 +44,6 @@ def ask(function, *args):
     with connection.cursor() as cursor:
         cursor.execute(f"SELECT {function}({', '.join(['%s'] * len(args))})", args)
         return cursor.fetchone()[0]
-
-
-def ask_first(function, *args):
-    if refused := ask(function, *args):
-        raise ValidationError({"constraint": [refused]})
 
 
 def says(function, member):
@@ -150,19 +145,12 @@ def end_collector(request, rows, pk):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-def class_in_url(request, view):
-    return view.get_class()
-
-
-class PickupView(GenericAPIView):
+class PickupView(ClassDayView):
     """A Preschool class going home: GET each child in the class that day with their hand-over and,
     today, everyone who may collect them; POST a hand-over, today, of a child who is present."""
 
     permission_classes = [HasMembership, Can("pickup.record", class_in_url, read=True)]
     serializer_class = serializers.HandOverInputSerializer
-    # The class and the date of the URL, as the day's attendance reads them.
-    get_class = DayAttendanceView.get_class
-    day = DayAttendanceView.day
 
     @extend_schema(
         responses={

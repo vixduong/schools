@@ -54,12 +54,13 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 - **Phones** are Vietnamese mobile numbers, as an Account's.
 - **What the database refuses it writes to its own log**: the API asks the rule first (`…_refusal`), so no refused statement carries a name.
 - **Hidden from the audit log**: name, relation, phone, photo; of a bar the words, the document and the Guardian; of a hand-over whom it names. That a bar was entered for a child, by whom and when, is there.
-- **Locks**: a hand-over takes the child FOR SHARE, then the day's mark, the row of the list or the permission, the Membership, the link. A change of a child's list, permissions or bars takes that one child FOR NO KEY UPDATE, so that it and a hand-over take turns; it takes no enrollment, which a class change holds while it waits for the child.
+- **Locks**: a hand-over takes the child FOR SHARE, then the day's mark, the row of the list or the permission, the Memberships of who answers for the person and of who has the phone named, their links. A change of a child's list, permissions or bars takes that one child FOR NO KEY UPDATE, so that it and a hand-over take turns; it takes no enrollment, which a class change holds while it waits for the child.
 - **Going back** to before this slice stops while an age group exists, as slice 1's.
 
 ### Known limits
 
 - **A hand-over recorded for the wrong child** cannot be taken back, only corrected to another person: that child counts as gone until then. When they leave, the teacher records it as a correction.
+- **A barred Guardian whose account has only an email** is not recognised by phone when somebody else names them: the sheet still marks the same name, and refuses nothing.
 - **Another account of the same person**: a barred Guardian who is linked again with a new phone is a new member, whom nothing ties to the bar. A homeroom teacher's printed code can do that; the bar has to name the new one.
 - **A child marked absent after the hand-over** keeps the record: attendance does not look at it.
 - **Yesterday's hand-over** cannot be added or corrected.

@@ -4,7 +4,7 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from accounts.models import RoleAssignment
+from accounts.models import Account, RoleAssignment
 from audit.models import AuditEvent
 from grades.tests.conftest import behind
 from grades.tests.test_save_cells import in_thread
@@ -12,12 +12,14 @@ from preschool.models import Collector, DayAttendance, DayPermission, HandOver, 
 from schools.models import Enrollment, GuardianLink
 from schools.tests.factories import make_preschool_class, make_student, make_subject
 from tenancy.rls import school_scope
-from testing import A, B, enroll, make_account, member, sign_in
+from testing import A, B, enroll, make_account, member, owner_role, sign_in
 from timetable.tests.test_timetable import teach, teacher
 
 from .conftest import DAY, TODAY, lead
 from .pickup import FATHER, MOTHER, NEIGHBOUR, PHONE, guardian_of, present
 from .test_day_attendance_api import BOARD, CO1, CO2, CO3
+
+TEACHER = "0912000009"
 
 
 @pytest.fixture
@@ -448,6 +450,37 @@ def test_a_hand_over_never_deadlocks_with(
     try:
         lock_wait()
         app_conn.execute(f"SELECT 1 FROM {then} WHERE id = %s FOR {mode} NOWAIT", [held[then]])
+    finally:
+        app_conn.execute("ROLLBACK")
+        thread.join(10)
+    assert results["hand-over"].status_code == 201
+
+
+@pytest.mark.parametrize("who", ["the mother", "somebody with the teacher's own phone"])
+def test_a_teacher_who_is_a_guardian_too_never_deadlocks_with_their_deactivation(
+    schools, door, rows, pickup, app_conn, lock_wait, who
+):
+    """It holds their Membership and then ends their links; the hand-over names them as `by`."""
+    a, teacher = schools[0], door["co1"]
+    with owner_role():
+        Account.objects.filter(pk=teacher.account_id).update(phone=TEACHER)
+    with school_scope(a.pk):
+        fields = {"school": a, "membership": teacher, "student": door["bong"]}
+        link = GuardianLink.objects.create(relation="other", valid_from=TODAY, **fields)
+        named = {"guardian": door["mother"].pk}
+        if who != "the mother":
+            named = {"collector": rows.collector(phone=TEACHER).pk}
+    co1 = sign_in(A, CO1)
+    app_conn.execute("BEGIN")
+    app_conn.execute("SELECT set_config('app.school_id', %s, true)", [str(a.pk)])
+    app_conn.execute("SELECT 1 FROM accounts_membership WHERE id = %s FOR UPDATE", [teacher.pk])
+    results = {}
+    thread = in_thread(lambda: pickup(co1, **named), results, "hand-over")
+    try:
+        lock_wait()
+        app_conn.execute(
+            "SELECT 1 FROM schools_guardianlink WHERE id = %s FOR UPDATE NOWAIT", [link.pk]
+        )
     finally:
         app_conn.execute("ROLLBACK")
         thread.join(10)
