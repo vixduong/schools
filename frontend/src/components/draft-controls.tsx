@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
 import { FormError } from "@/components/auth-page";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,34 @@ export function ConflictChoice({
         {takeLabel}
       </Button>
     </div>
+  );
+}
+
+/** The answer to saving a new `name` was lost: only the list, at `to`, says whether it is there. */
+export function UnsureSaved({
+  name,
+  to,
+  onMissing,
+}: {
+  name: string;
+  to: "/lessons" | "/questions";
+  onMissing: () => void;
+}) {
+  return (
+    <section aria-label={`Chưa rõ ${name} đã lưu`} className="grid gap-1 text-sm">
+      <p role="alert" className="text-destructive">
+        Không rõ {name} đã lưu chưa vì mất kết nối với máy chủ. Xem danh sách trước khi lưu lại; nếu
+        đã có thì mở từ danh sách để sửa tiếp.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4">
+        <Link to={to} target="_blank" className="underline underline-offset-4">
+          Xem danh sách ở thẻ mới
+        </Link>
+        <Button type="button" variant="quiet" onClick={onMissing}>
+          Chưa có, viết tiếp
+        </Button>
+      </div>
+    </section>
   );
 }
 

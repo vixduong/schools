@@ -1,14 +1,27 @@
 import type { Node as EditorNode } from "@tiptap/pm/model";
 import { Selection } from "@tiptap/pm/state";
-import { type Editor, EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import type { EditorView } from "@tiptap/pm/view";
+import {
+  type CommandProps,
+  type Editor,
+  EditorContent,
+  useEditor,
+  useEditorState,
+} from "@tiptap/react";
 import {
   BoldIcon,
+  Heading2Icon,
+  Heading3Icon,
   ImagePlusIcon,
   ItalicIcon,
+  LightbulbIcon,
+  LinkIcon,
   ListIcon,
   ListOrderedIcon,
   type LucideIcon,
+  PinIcon,
   SigmaIcon,
+  StickyNoteIcon,
   SubscriptIcon,
   SuperscriptIcon,
   TableIcon,
@@ -16,10 +29,18 @@ import {
 } from "lucide-react";
 import { Toolbar } from "radix-ui";
 import { useMemo, useState } from "react";
-import { FormulaDialog, ImageDialog } from "@/components/content/content-dialogs";
+import { FormulaDialog, ImageDialog, LinkDialog } from "@/components/content/content-dialogs";
 import { ContentView } from "@/components/content/content-view";
-import { extensions, pasted } from "@/components/content/extensions";
-import { type ContentDocument, type ContentNode, isKnown, toDocument } from "@/lib/content";
+import { extensions, pasted, toggleCallout } from "@/components/content/extensions";
+import {
+  type ContentDocument,
+  type ContentNode,
+  isKnown,
+  type Profile,
+  toDocument,
+  type Tone,
+  TONES,
+} from "@/lib/content";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -29,6 +50,8 @@ type Props = {
    * break a letter still being composed. Another document needs another `key`. */
   initial: ContentDocument;
   onChange: (document: ContentDocument) => void;
+  /** A lesson has headings, callouts and links as well. */
+  profile?: Profile;
   /** One field among many: no lists and no table on its toolbar. */
   compact?: boolean;
   /** Where the server takes no image. */
@@ -38,16 +61,33 @@ type Props = {
 
 export function ContentEditor(props: Props) {
   // The editor would drop what it does not know, and a save would then lose it.
-  if (!isKnown(props.initial)) return <ContentView document={props.initial} />;
+  if (!isKnown(props.initial, props.profile))
+    return <ContentView document={props.initial} profile={props.profile} />;
   return <Editing {...props} />;
 }
 
-type Asked = { kind: "formula" | "image"; pos: number; node: EditorNode | null };
+type Asked =
+  | { kind: "formula" | "image"; pos: number; node: EditorNode | null }
+  /** `href`: of the link the caret is in; `words`: some are chosen, to be the link. */
+  | { kind: "link"; href: string | null; words: boolean };
 const FORMULAS = ["mathInline", "mathBlock"];
 const kindOf = (node: EditorNode) =>
   node.type.name === "image" ? "image" : FORMULAS.includes(node.type.name) ? "formula" : null;
 
-function Editing({ id, label, initial, onChange, compact = false, noImages, error }: Props) {
+/** The caret after what is selected, which the next letter would replace. */
+const caretAfter = ({ tr }: CommandProps) =>
+  !!tr.setSelection(Selection.near(tr.selection.$to, -1));
+
+function Editing({
+  id,
+  label,
+  initial,
+  onChange,
+  profile = "question",
+  compact = false,
+  noImages,
+  error,
+}: Props) {
   const [opened] = useState(initial);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [leftOut, setLeftOut] = useState<string[]>([]);
@@ -60,11 +100,15 @@ function Editing({ id, label, initial, onChange, compact = false, noImages, erro
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": label,
-        class: cn("content outline-none", compact ? "px-3 py-1.5" : "min-h-32 px-3 py-2"),
+        class: cn(
+          "content outline-none",
+          compact ? "px-3 py-1.5" : "min-h-32 px-3 py-2",
+          profile === "lesson" && "content-page",
+        ),
         ...(error && { "aria-invalid": "true", "aria-describedby": `${id}-error` }),
       },
-      transformPastedHTML(html: string) {
-        const kept = pasted(html);
+      transformPastedHTML(html: string, view: EditorView) {
+        const kept = pasted(html, profile, view.state.selection.$from.depth > 1);
         setLeftOut(kept.leftOut);
         return kept.html;
       },
@@ -99,11 +143,11 @@ function Editing({ id, label, initial, onChange, compact = false, noImages, erro
         return true;
       },
     }),
-    [id, label, compact, error],
+    [id, label, compact, profile, error],
   );
 
   const editor = useEditor({
-    extensions,
+    extensions: extensions[profile],
     content: opened,
     editorProps,
     // Text is what was typed: "1. " or "**" turns into nothing else, also while composing.
@@ -114,13 +158,30 @@ function Editing({ id, label, initial, onChange, compact = false, noImages, erro
 
   /** Its own dialog for a node of the kind that is selected, else a new one after the caret. */
   function ask(kind: Asked["kind"]) {
-    const { selection } = editor.state;
+    const { selection, doc } = editor.state;
+    if (kind === "link") {
+      const href = editor.isActive("link") ? String(editor.getAttributes("link").href) : null;
+      const chosen = doc.textBetween(selection.from, selection.to, " ").trim();
+      return setAsked({ kind, href, words: !!href || !!chosen });
+    }
     const node = "node" in selection ? (selection.node as EditorNode) : null;
     if (node && kindOf(node) === kind) setAsked({ kind, pos: selection.from, node });
     else setAsked({ kind, pos: selection.to, node: null });
   }
 
+  /** Its address put on the chosen words or the link the caret is in, else on `text`, put in. */
+  function link(href: string, text: string) {
+    const mark = { type: "link", attrs: { href } };
+    if (text) {
+      const node = { type: "text", text, marks: [mark] };
+      editor.commands.insertContentAt(editor.state.selection.to, node);
+    } else
+      editor.chain().extendMarkRange("link").setMark("link", mark.attrs).command(caretAfter).run();
+    setAsked(null);
+  }
+
   const Asking = asked?.kind === "image" ? ImageDialog : FormulaDialog;
+  const closed = () => !editor.isDestroyed && editor.commands.focus();
   return (
     <div className="grid min-w-0 gap-2">
       <div
@@ -131,7 +192,15 @@ function Editing({ id, label, initial, onChange, compact = false, noImages, erro
           compact && "flex flex-wrap items-start",
         )}
       >
-        {!compact && <Tools editor={editor} label={label} noImages={noImages} onAsk={ask} />}
+        {!compact && (
+          <Tools
+            editor={editor}
+            label={label}
+            lesson={profile === "lesson"}
+            noImages={noImages}
+            onAsk={ask}
+          />
+        )}
         {/* Before the text: Tab moves between cells, so only Shift+Tab leaves a table. */}
         {!compact && <TableTools editor={editor} label={label} />}
         <EditorContent editor={editor} className={cn("min-w-0", compact && "flex-[1_1_12rem]")} />
@@ -146,11 +215,24 @@ function Editing({ id, label, initial, onChange, compact = false, noImages, erro
           {error}
         </p>
       )}
-      {asked && (
+      {asked?.kind === "link" && (
+        <LinkDialog
+          href={asked.href}
+          words={asked.words}
+          onDone={link}
+          onRemove={() => {
+            editor.chain().extendMarkRange("link").unsetMark("link").command(caretAfter).run();
+            setAsked(null);
+          }}
+          onClose={() => setAsked(null)}
+          onClosed={closed}
+        />
+      )}
+      {asked && asked.kind !== "link" && (
         <Asking
           node={asked.node?.toJSON() ?? null}
           onClose={() => setAsked(null)}
-          onClosed={() => !editor.isDestroyed && editor.commands.focus()}
+          onClosed={closed}
           onDone={(node) => {
             const to = asked.pos + (asked.node?.nodeSize ?? 0);
             editor.commands.insertContentAt({ from: asked.pos, to }, node);
@@ -196,16 +278,20 @@ function Tool({
   );
 }
 
+const TONE_ICONS = { note: StickyNoteIcon, example: LightbulbIcon, remember: PinIcon };
+
 function Tools({
   editor,
   label,
   compact = false,
+  lesson = false,
   noImages,
   onAsk,
 }: {
   editor: Editor;
   label: string;
   compact?: boolean;
+  lesson?: boolean;
   noImages?: boolean;
   onAsk: (kind: Asked["kind"]) => void;
 }) {
@@ -220,6 +306,14 @@ function Tools({
       bulletList: now.isActive("bulletList"),
       orderedList: now.isActive("orderedList"),
       table: now.isActive("table"),
+      ...(lesson && {
+        heading: now.isActive("heading") ? Number(now.getAttributes("heading").level) : 0,
+        // A heading stands at the top of the document only: from a list or a callout it would leave.
+        line: now.state.selection.$from.depth === 1,
+        tone: String(now.getAttributes("callout").tone),
+        callout: now.can().command(toggleCallout("note")),
+        link: now.isActive("link"),
+      }),
     }),
   });
   const chain = () => editor.chain().focus();
@@ -284,6 +378,32 @@ function Tools({
           />
         </>
       )}
+      {lesson && (
+        <>
+          {(
+            [
+              ["Đề mục lớn", Heading2Icon, 2],
+              ["Đề mục nhỏ", Heading3Icon, 3],
+            ] as const
+          ).map(([name, icon, level]) => (
+            <Tool
+              key={name}
+              name={name}
+              icon={icon}
+              aria-pressed={on.heading === level}
+              disabled={!on.line}
+              onClick={() => chain().toggleNode("heading", "paragraph", { level }).run()}
+            />
+          ))}
+          <Tool
+            name="Liên kết"
+            icon={LinkIcon}
+            words
+            aria-pressed={on.link}
+            onClick={() => onAsk("link")}
+          />
+        </>
+      )}
       <Tool name="Công thức" icon={SigmaIcon} words={!compact} onClick={() => onAsk("formula")} />
       {!noImages && (
         <Tool
@@ -293,6 +413,18 @@ function Tools({
           onClick={() => onAsk("image")}
         />
       )}
+      {lesson &&
+        (Object.keys(TONES) as Tone[]).map((tone) => (
+          <Tool
+            key={tone}
+            name={TONES[tone]}
+            icon={TONE_ICONS[tone]}
+            words
+            aria-pressed={on.tone === tone}
+            disabled={!on.callout}
+            onClick={() => chain().command(toggleCallout(tone)).run()}
+          />
+        ))}
     </Toolbar.Root>
   );
 }

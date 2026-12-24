@@ -8,12 +8,13 @@ import { meQuery } from "@/api/queries";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
 import { countUnkeptAnswers } from "@/lib/attempts";
-import { reach } from "@/lib/capabilities";
+import { reach, readsLessons } from "@/lib/capabilities";
 import {
   clearDrafts,
   countAttemptDrafts,
   countCommentDrafts,
   countDrafts,
+  countLessonDrafts,
   countQuestionDrafts,
   countRatingDrafts,
   countTestDrafts,
@@ -34,7 +35,7 @@ export function AppShell() {
     ...activitiesQuery,
     enabled: !manages && me.role_assignments.length > 0,
   });
-  // The principal board has eight links: they take a row of their own for longer.
+  // The principal board has ten links: they keep a row of their own.
   const crowded = manages && !!reach(me, "school.configure");
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -52,8 +53,17 @@ export function AppShell() {
     const questions = countQuestionDrafts(me.account.id);
     const tests = countTestDrafts(me.account.id);
     const answers = countAttemptDrafts(me.account.id) + unkept;
-    const cells = waiting - comments - ratings.parts - questions - tests.parts - answers;
-    const unsaved = unsavedText(cells, comments, ratings.students, questions, tests.tests, answers);
+    const lessons = countLessonDrafts(me.account.id);
+    const cells = waiting - comments - ratings.parts - questions - tests.parts - answers - lessons;
+    const unsaved = unsavedText(
+      cells,
+      comments,
+      ratings.students,
+      questions,
+      tests.tests,
+      answers,
+      lessons,
+    );
     if (
       waiting > 0 &&
       !window.confirm(`Còn ${unsaved} chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?`)
@@ -80,7 +90,7 @@ export function AppShell() {
             aria-label="Chính"
             className={cn(
               "flex flex-1 flex-wrap items-center gap-x-3 max-xl:order-last max-xl:basis-full",
-              crowded && "max-2xl:order-last max-2xl:basis-full",
+              crowded && "order-last basis-full",
             )}
           >
             <Link to="/" className={navLink}>
@@ -97,7 +107,8 @@ export function AppShell() {
                 Sổ điểm
               </Link>
             )}
-            {/* A Primary teacher may write tests by the matrix, but has no bank to make one from. */}
+            {/* A Primary teacher may write tests and lessons by the matrix, but the server refuses the
+                lessons and there is no bank to make a test from. */}
             {reach(me, "question.view") && (
               <>
                 <Link to="/questions" className={navLink}>
@@ -106,11 +117,19 @@ export function AppShell() {
                 <Link to="/tests" className={navLink}>
                   Bài kiểm tra
                 </Link>
+                <Link to="/lessons" className={navLink}>
+                  Bài giảng
+                </Link>
               </>
             )}
             {reach(me, "tests.take") && (
               <Link to="/my-tests" className={navLink}>
                 Bài kiểm tra
+              </Link>
+            )}
+            {readsLessons(me) && (
+              <Link to="/my-lessons" className={navLink}>
+                Bài giảng
               </Link>
             )}
             <Link to="/notices" className={navLink}>
@@ -140,7 +159,7 @@ export function AppShell() {
           <span
             className={cn(
               "text-sm max-xl:ml-auto max-sm:mr-auto max-sm:ml-0",
-              crowded && "sm:max-2xl:ml-auto",
+              crowded && "sm:ml-auto",
             )}
           >
             {me.account.display_name}

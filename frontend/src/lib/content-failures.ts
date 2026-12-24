@@ -2,7 +2,7 @@ import { DRF_DENIED } from "@/lib/grades";
 import { FormFailure, refusal } from "@/lib/messages";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const NO_RIGHT = "Bạn không còn quyền viết câu hỏi. Tải lại trang để xem.";
+const NO_RIGHT = "Bạn không còn quyền viết câu hỏi và bài giảng. Tải lại trang để xem.";
 const NO_UPLOAD = "Không tải được hình lên. Thử lại hoặc chọn hình khác.";
 
 export const FILE_REFUSED: Record<string, string> = {
@@ -19,6 +19,8 @@ const TOO_LONG = "Nội dung quá dài. Bỏ bớt rồi lưu lại.";
 const DOCUMENT: Record<string, string> = {
   required: "Cần nhập nội dung.",
   image_not_allowed: "Lời dặn không thêm được hình. Xóa hình rồi lưu lại.",
+  bad_link:
+    "Có liên kết không dùng được. Địa chỉ phải bắt đầu bằng https:// và không có khoảng trắng.",
   image_not_found: "Có hình không dùng được ở đây. Xóa hình rồi thêm lại bằng nút Hình ảnh.",
   latex_command:
     "Công thức dùng lệnh không được phép (liên kết, hình hoặc tự đặt lệnh). Sửa công thức rồi lưu lại.",

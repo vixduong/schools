@@ -1,10 +1,11 @@
-import { Node } from "@tiptap/core";
+import { type CommandProps, Mark, Node } from "@tiptap/core";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import { findWrapping } from "@tiptap/pm/transform";
 import StarterKit from "@tiptap/starter-kit";
 import { BAD_FORMULA, formulaBox, formulaHtml } from "@/components/content/formula";
-import { imageUrl } from "@/lib/content";
+import { imageUrl, isTone, linkHost, type Profile, type Tone, TONES } from "@/lib/content";
 
 /** A formula: its LaTeX, drawn by KaTeX. Copied out it is the LaTeX as text. */
 const formula = (name: string, block: boolean) =>
@@ -68,20 +69,21 @@ const plainCell = {
   }),
 };
 
-/** The nodes and marks of `backend/content/schema.py`, and nothing else. */
-export const extensions = [
-  StarterKit.configure({
-    blockquote: false,
-    code: false,
-    codeBlock: false,
-    heading: false,
-    horizontalRule: false,
-    link: false,
-    strike: false,
-  }),
+const STARTER = {
+  blockquote: false,
+  code: false,
+  codeBlock: false,
+  heading: false,
+  horizontalRule: false,
+  link: false,
+  strike: false,
+} as const;
+
+/** What questions and lessons share. */
+const common = [
   Subscript,
   Superscript,
-  Table,
+  Table.configure({ renderWrapper: true }),
   TableRow.extend({ content: "(tableCell | tableHeader)+" }), // the server refuses an empty row
   TableCell.extend(plainCell),
   TableHeader.extend(plainCell),
@@ -90,7 +92,107 @@ export const extensions = [
   Image,
 ];
 
+/** A lesson's document: headings and callouts are of a group of their own, so that no list, cell or
+ * callout takes one (the server refuses it there). */
+const LessonDoc = Node.create({
+  name: "doc",
+  topNode: true,
+  content: "(block | lessonBlock)+",
+});
+
+const Heading = Node.create({
+  name: "heading",
+  group: "lessonBlock",
+  content: "inline*",
+  defining: true,
+  addAttributes: () => ({ level: { default: 2, rendered: false } }),
+  // The page's title is the first level.
+  parseHTML: () => [
+    { tag: "h1, h2", attrs: { level: 2 } },
+    { tag: "h3, h4, h5, h6", attrs: { level: 3 } },
+  ],
+  renderHTML: ({ node }) => [`h${node.attrs.level}`, 0],
+});
+
+const Callout = Node.create({
+  name: "callout",
+  group: "lessonBlock",
+  content: "block+",
+  defining: true,
+  addAttributes: () => ({ tone: { default: "note", rendered: false } }),
+  parseHTML: () => [
+    {
+      tag: "div[data-callout]",
+      getAttrs: (element) => {
+        const tone = element.getAttribute("data-callout");
+        return isTone(tone) && { tone };
+      },
+    },
+  ],
+  renderHTML: ({ node }) => [
+    "div",
+    { "data-callout": node.attrs.tone, "data-name": TONES[node.attrs.tone as Tone] },
+    0,
+  ],
+});
+
+/** A callout round the whole block the caret is in; another tone for the one it is in; or, of the
+ * same tone, taken off. */
+export const toggleCallout =
+  (tone: Tone) =>
+  ({ tr, state, dispatch }: CommandProps) => {
+    const { $from, $to } = tr.selection;
+    if ($from.depth === 0) return false;
+    const around = $from.node(1);
+    if (around.type.name === "callout") {
+      if (!dispatch) return true;
+      const range = tr.doc.resolve($from.start(1)).blockRange(tr.doc.resolve($from.end(1)));
+      if (around.attrs.tone !== tone) tr.setNodeAttribute($from.before(1), "tone", tone);
+      else if (range) tr.lift(range, 0);
+      return true;
+    }
+    const last = $to.depth === 0 ? $to.pos : $to.after(1);
+    const range = tr.doc.resolve($from.before(1)).blockRange(tr.doc.resolve(last));
+    const callout = state.schema.nodes.callout;
+    const wrapping = range && callout && findWrapping(range, callout, { tone });
+    if (!wrapping) return false; // a heading is among them
+    if (dispatch) tr.wrap(range, wrapping);
+    return true;
+  };
+
+/** An address the server takes; typing after it is no part of it. */
+const Link = Mark.create({
+  name: "link",
+  inclusive: false,
+  addAttributes: () => ({ href: { default: "" } }),
+  parseHTML: () => [
+    {
+      tag: "a[href]",
+      getAttrs: (element) => {
+        const href = element.getAttribute("href");
+        return linkHost(href) ? { href } : false;
+      },
+    },
+  ],
+  renderHTML: ({ mark }) => ["a", { href: mark.attrs.href, title: mark.attrs.href }, 0],
+});
+
+/** The nodes and marks of `backend/content/schema.py`, and nothing else. */
+export const extensions = {
+  question: [StarterKit.configure(STARTER), ...common],
+  lesson: [
+    StarterKit.configure({ ...STARTER, document: false }),
+    LessonDoc,
+    ...common,
+    Heading,
+    Callout,
+    Link,
+  ],
+};
+
 const MATH = "math, .katex, mjx-container";
+const HEADINGS = "h1, h2, h3, h4, h5, h6";
+const CALLOUTS = "[data-callout]";
 const LEFT_OUT: [selector: string, name: string][] = [
   ["img, svg, video, audio, canvas, iframe, object", "hình"],
   [MATH, "công thức"],
@@ -99,7 +201,8 @@ const LEFT_OUT: [selector: string, name: string][] = [
     "[colspan]:not([colspan='1']), [rowspan]:not([rowspan='1'])",
     "ô gộp (kiểm tra lại các cột của bảng)",
   ],
-  ["h1, h2, h3, h4, h5, h6", "cỡ chữ của đề mục"],
+  [HEADINGS, "cỡ chữ của đề mục"],
+  [CALLOUTS, "khung"],
   ["s, strike, del", "chữ gạch ngang"],
 ];
 
@@ -124,18 +227,38 @@ function splitMergedCells(table: HTMLTableElement) {
 }
 
 /** Pasted HTML as the editor may read it, and what of it the schema has no place for. Fonts and
- * colours are not named: every paste from Word has them. */
-export function pasted(html: string): { html: string; leftOut: string[] } {
+ * colours are not named: every paste from Word has them. `inside`: it goes into a list, a table or a
+ * callout. */
+export function pasted(
+  html: string,
+  profile: Profile = "question",
+  inside = false,
+): { html: string; leftOut: string[] } {
   const { body } = new DOMParser().parseFromString(html, "text/html");
   const math = [...body.querySelectorAll(MATH)];
   // A drawn formula holds its text two or three times over: none is better than all.
   for (const element of math) element.replaceChildren();
+  const stays = (element: Element) =>
+    OURS.test(element.getAttribute("src") ?? "") ||
+    (profile === "lesson" &&
+      (element.matches(`${HEADINGS}, ${CALLOUTS}`)
+        ? !inside && !element.parentElement?.closest(`li, td, th, ${CALLOUTS}`)
+        : !!linkHost(element.getAttribute("href"))));
   const leftOut = LEFT_OUT.filter(([selector]) =>
-    [...body.querySelectorAll(selector)].some(
-      (element) => !OURS.test(element.getAttribute("src") ?? ""),
-    ),
+    [...body.querySelectorAll(selector)].some((element) => !stays(element)),
   ).map(([, name]) => name);
+  // As they are they would break the table, list or callout they are in apart.
+  const [lines = [], callouts = []] = [HEADINGS, CALLOUTS].map((selector) =>
+    [...body.querySelectorAll(selector)].filter((element) => !stays(element)),
+  );
+  for (const heading of lines) {
+    const line = document.createElement("p");
+    line.append(...heading.childNodes);
+    heading.replaceWith(line);
+  }
+  for (const callout of callouts) callout.replaceWith(...callout.childNodes);
   const tables = body.querySelectorAll("table");
   tables.forEach(splitMergedCells);
-  return { html: math.length || tables.length ? body.innerHTML : html, leftOut };
+  const changed = math.length || tables.length || lines.length || callouts.length;
+  return { html: changed ? body.innerHTML : html, leftOut };
 }

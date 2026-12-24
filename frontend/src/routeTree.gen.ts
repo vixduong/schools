@@ -24,6 +24,11 @@ import { Route as AppActivitiesActivityIdRouteImport } from './routes/_app/activ
 import { Route as AppActivitiesNewRouteImport } from './routes/_app/activities.new'
 import { Route as AppGradebookIndexRouteImport } from './routes/_app/gradebook.index'
 import { Route as AppGradebookGradebookIdRouteImport } from './routes/_app/gradebook.$gradebookId'
+import { Route as AppLessonsIndexRouteImport } from './routes/_app/lessons.index'
+import { Route as AppLessonsLessonIdRouteImport } from './routes/_app/lessons.$lessonId'
+import { Route as AppLessonsNewRouteImport } from './routes/_app/lessons.new'
+import { Route as AppMyLessonsIndexRouteImport } from './routes/_app/my-lessons.index'
+import { Route as AppMyLessonsLessonIdRouteImport } from './routes/_app/my-lessons.$lessonId'
 import { Route as AppMyTestsIndexRouteImport } from './routes/_app/my-tests.index'
 import { Route as AppQuestionsIndexRouteImport } from './routes/_app/questions.index'
 import { Route as AppQuestionsQuestionIdRouteImport } from './routes/_app/questions.$questionId'
@@ -115,6 +120,31 @@ const AppGradebookIndexRoute = AppGradebookIndexRouteImport.update({
 const AppGradebookGradebookIdRoute = AppGradebookGradebookIdRouteImport.update({
   id: '/gradebook/$gradebookId',
   path: '/gradebook/$gradebookId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLessonsIndexRoute = AppLessonsIndexRouteImport.update({
+  id: '/lessons/',
+  path: '/lessons/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLessonsLessonIdRoute = AppLessonsLessonIdRouteImport.update({
+  id: '/lessons/$lessonId',
+  path: '/lessons/$lessonId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLessonsNewRoute = AppLessonsNewRouteImport.update({
+  id: '/lessons/new',
+  path: '/lessons/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMyLessonsIndexRoute = AppMyLessonsIndexRouteImport.update({
+  id: '/my-lessons/',
+  path: '/my-lessons/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMyLessonsLessonIdRoute = AppMyLessonsLessonIdRouteImport.update({
+  id: '/my-lessons/$lessonId',
+  path: '/my-lessons/$lessonId',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMyTestsIndexRoute = AppMyTestsIndexRouteImport.update({
@@ -226,6 +256,9 @@ export interface FileRoutesByFullPath {
   '/activities/$activityId': typeof AppActivitiesActivityIdRoute
   '/activities/new': typeof AppActivitiesNewRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
+  '/lessons/$lessonId': typeof AppLessonsLessonIdRoute
+  '/lessons/new': typeof AppLessonsNewRoute
+  '/my-lessons/$lessonId': typeof AppMyLessonsLessonIdRoute
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/questions/new': typeof AppQuestionsNewRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
@@ -235,6 +268,8 @@ export interface FileRoutesByFullPath {
   '/tests/$testId': typeof AppTestsTestIdRoute
   '/activities/': typeof AppActivitiesIndexRoute
   '/gradebook/': typeof AppGradebookIndexRoute
+  '/lessons/': typeof AppLessonsIndexRoute
+  '/my-lessons/': typeof AppMyLessonsIndexRoute
   '/my-tests/': typeof AppMyTestsIndexRoute
   '/questions/': typeof AppQuestionsIndexRoute
   '/setup/': typeof AppSetupIndexRoute
@@ -260,6 +295,9 @@ export interface FileRoutesByTo {
   '/activities/$activityId': typeof AppActivitiesActivityIdRoute
   '/activities/new': typeof AppActivitiesNewRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
+  '/lessons/$lessonId': typeof AppLessonsLessonIdRoute
+  '/lessons/new': typeof AppLessonsNewRoute
+  '/my-lessons/$lessonId': typeof AppMyLessonsLessonIdRoute
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/questions/new': typeof AppQuestionsNewRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
@@ -269,6 +307,8 @@ export interface FileRoutesByTo {
   '/tests/$testId': typeof AppTestsTestIdRoute
   '/activities': typeof AppActivitiesIndexRoute
   '/gradebook': typeof AppGradebookIndexRoute
+  '/lessons': typeof AppLessonsIndexRoute
+  '/my-lessons': typeof AppMyLessonsIndexRoute
   '/my-tests': typeof AppMyTestsIndexRoute
   '/questions': typeof AppQuestionsIndexRoute
   '/setup': typeof AppSetupIndexRoute
@@ -296,6 +336,9 @@ export interface FileRoutesById {
   '/_app/activities/$activityId': typeof AppActivitiesActivityIdRoute
   '/_app/activities/new': typeof AppActivitiesNewRoute
   '/_app/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
+  '/_app/lessons/$lessonId': typeof AppLessonsLessonIdRoute
+  '/_app/lessons/new': typeof AppLessonsNewRoute
+  '/_app/my-lessons/$lessonId': typeof AppMyLessonsLessonIdRoute
   '/_app/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/_app/questions/new': typeof AppQuestionsNewRoute
   '/_app/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
@@ -305,6 +348,8 @@ export interface FileRoutesById {
   '/_app/tests/$testId': typeof AppTestsTestIdRoute
   '/_app/activities/': typeof AppActivitiesIndexRoute
   '/_app/gradebook/': typeof AppGradebookIndexRoute
+  '/_app/lessons/': typeof AppLessonsIndexRoute
+  '/_app/my-lessons/': typeof AppMyLessonsIndexRoute
   '/_app/my-tests/': typeof AppMyTestsIndexRoute
   '/_app/questions/': typeof AppQuestionsIndexRoute
   '/_app/setup/': typeof AppSetupIndexRoute
@@ -332,6 +377,9 @@ export interface FileRouteTypes {
     | '/activities/$activityId'
     | '/activities/new'
     | '/gradebook/$gradebookId'
+    | '/lessons/$lessonId'
+    | '/lessons/new'
+    | '/my-lessons/$lessonId'
     | '/questions/$questionId'
     | '/questions/new'
     | '/setup/rating-schemes'
@@ -341,6 +389,8 @@ export interface FileRouteTypes {
     | '/tests/$testId'
     | '/activities/'
     | '/gradebook/'
+    | '/lessons/'
+    | '/my-lessons/'
     | '/my-tests/'
     | '/questions/'
     | '/setup/'
@@ -366,6 +416,9 @@ export interface FileRouteTypes {
     | '/activities/$activityId'
     | '/activities/new'
     | '/gradebook/$gradebookId'
+    | '/lessons/$lessonId'
+    | '/lessons/new'
+    | '/my-lessons/$lessonId'
     | '/questions/$questionId'
     | '/questions/new'
     | '/setup/rating-schemes'
@@ -375,6 +428,8 @@ export interface FileRouteTypes {
     | '/tests/$testId'
     | '/activities'
     | '/gradebook'
+    | '/lessons'
+    | '/my-lessons'
     | '/my-tests'
     | '/questions'
     | '/setup'
@@ -401,6 +456,9 @@ export interface FileRouteTypes {
     | '/_app/activities/$activityId'
     | '/_app/activities/new'
     | '/_app/gradebook/$gradebookId'
+    | '/_app/lessons/$lessonId'
+    | '/_app/lessons/new'
+    | '/_app/my-lessons/$lessonId'
     | '/_app/questions/$questionId'
     | '/_app/questions/new'
     | '/_app/setup/rating-schemes'
@@ -410,6 +468,8 @@ export interface FileRouteTypes {
     | '/_app/tests/$testId'
     | '/_app/activities/'
     | '/_app/gradebook/'
+    | '/_app/lessons/'
+    | '/_app/my-lessons/'
     | '/_app/my-tests/'
     | '/_app/questions/'
     | '/_app/setup/'
@@ -534,6 +594,41 @@ declare module '@tanstack/react-router' {
       path: '/gradebook/$gradebookId'
       fullPath: '/gradebook/$gradebookId'
       preLoaderRoute: typeof AppGradebookGradebookIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/lessons/': {
+      id: '/_app/lessons/'
+      path: '/lessons'
+      fullPath: '/lessons/'
+      preLoaderRoute: typeof AppLessonsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/lessons/$lessonId': {
+      id: '/_app/lessons/$lessonId'
+      path: '/lessons/$lessonId'
+      fullPath: '/lessons/$lessonId'
+      preLoaderRoute: typeof AppLessonsLessonIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/lessons/new': {
+      id: '/_app/lessons/new'
+      path: '/lessons/new'
+      fullPath: '/lessons/new'
+      preLoaderRoute: typeof AppLessonsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/my-lessons/': {
+      id: '/_app/my-lessons/'
+      path: '/my-lessons'
+      fullPath: '/my-lessons/'
+      preLoaderRoute: typeof AppMyLessonsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/my-lessons/$lessonId': {
+      id: '/_app/my-lessons/$lessonId'
+      path: '/my-lessons/$lessonId'
+      fullPath: '/my-lessons/$lessonId'
+      preLoaderRoute: typeof AppMyLessonsLessonIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/my-tests/': {
@@ -676,6 +771,9 @@ interface AppRouteChildren {
   AppActivitiesActivityIdRoute: typeof AppActivitiesActivityIdRoute
   AppActivitiesNewRoute: typeof AppActivitiesNewRoute
   AppGradebookGradebookIdRoute: typeof AppGradebookGradebookIdRoute
+  AppLessonsLessonIdRoute: typeof AppLessonsLessonIdRoute
+  AppLessonsNewRoute: typeof AppLessonsNewRoute
+  AppMyLessonsLessonIdRoute: typeof AppMyLessonsLessonIdRoute
   AppQuestionsQuestionIdRoute: typeof AppQuestionsQuestionIdRoute
   AppQuestionsNewRoute: typeof AppQuestionsNewRoute
   AppSetupRatingSchemesRoute: typeof AppSetupRatingSchemesRoute
@@ -685,6 +783,8 @@ interface AppRouteChildren {
   AppTestsTestIdRoute: typeof AppTestsTestIdRoute
   AppActivitiesIndexRoute: typeof AppActivitiesIndexRoute
   AppGradebookIndexRoute: typeof AppGradebookIndexRoute
+  AppLessonsIndexRoute: typeof AppLessonsIndexRoute
+  AppMyLessonsIndexRoute: typeof AppMyLessonsIndexRoute
   AppMyTestsIndexRoute: typeof AppMyTestsIndexRoute
   AppQuestionsIndexRoute: typeof AppQuestionsIndexRoute
   AppSetupIndexRoute: typeof AppSetupIndexRoute
@@ -709,6 +809,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppActivitiesActivityIdRoute: AppActivitiesActivityIdRoute,
   AppActivitiesNewRoute: AppActivitiesNewRoute,
   AppGradebookGradebookIdRoute: AppGradebookGradebookIdRoute,
+  AppLessonsLessonIdRoute: AppLessonsLessonIdRoute,
+  AppLessonsNewRoute: AppLessonsNewRoute,
+  AppMyLessonsLessonIdRoute: AppMyLessonsLessonIdRoute,
   AppQuestionsQuestionIdRoute: AppQuestionsQuestionIdRoute,
   AppQuestionsNewRoute: AppQuestionsNewRoute,
   AppSetupRatingSchemesRoute: AppSetupRatingSchemesRoute,
@@ -718,6 +821,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppTestsTestIdRoute: AppTestsTestIdRoute,
   AppActivitiesIndexRoute: AppActivitiesIndexRoute,
   AppGradebookIndexRoute: AppGradebookIndexRoute,
+  AppLessonsIndexRoute: AppLessonsIndexRoute,
+  AppMyLessonsIndexRoute: AppMyLessonsIndexRoute,
   AppMyTestsIndexRoute: AppMyTestsIndexRoute,
   AppQuestionsIndexRoute: AppQuestionsIndexRoute,
   AppSetupIndexRoute: AppSetupIndexRoute,

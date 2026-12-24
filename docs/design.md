@@ -16,7 +16,7 @@ How the app looks and why (redesign of 2026-12-23). The look comes from what the
 - Tokens are in `frontend/src/styles/tokens.css`; the dark values are there twice (chosen, and followed from the system): change both.
 - `sketch` (a drawn frame), `pen-under` (a pen stroke below) and `o-ly` (the ruling) are utilities in `app.css`. A new screen starts with `PageHead`.
 - The timetable is written on a blackboard in both modes: `data-mode="dark"` on an element gives everything inside it the dark tokens, and `board` is the wooden frame and the six chalks (`--chalk-0` to `--chalk-5`). A chalk only helps the eye; the subject is always written. The week reads as text, and a period opens its form when pressed. Below `md` it shows one day at a time.
-- The header scrolls away on phones, where it takes four rows, and sticks from `sm` up. Its links share the row of the School's name from `xl`; the principal board has eight, which keep a row of their own up to `2xl`.
+- The header scrolls away on phones, where it takes four rows, and sticks from `sm` up. Its links share the row of the School's name from `xl`; the principal board has ten, which keep a row of their own.
 
 ## The pictures
 

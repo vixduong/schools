@@ -73,9 +73,14 @@ export function useTeaching(subject: number) {
   const mine = useQuery(myGradebooksQuery);
   const pairs = (mine.data ?? []).filter((pair) => pair.subject === subject);
   const terms = new Map(pairs.flatMap((p) => p.terms.map((t) => [t.term, t.term_name])));
+  const named = (p: (typeof pairs)[number]) => ({ id: p.school_class, name: p.class_name });
   const classesOf = (term: number) =>
-    pairs
-      .filter((p) => p.terms.some((t) => t.term === term))
-      .map((p) => ({ id: p.school_class, name: p.class_name }));
-  return { terms: [...terms], classesOf, isError: mine.isError };
+    pairs.filter((p) => p.terms.some((t) => t.term === term)).map(named);
+  return {
+    terms: [...terms],
+    classes: pairs.map(named),
+    classesOf,
+    isPending: mine.isPending,
+    isError: mine.isError,
+  };
 }

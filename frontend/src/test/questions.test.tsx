@@ -259,6 +259,35 @@ test("a new question of four options is sent and opens as saved, without a leave
   expect(countDrafts(ME.account.id)).toBe(0);
 });
 
+test("a new question just saved takes no more typing while its page opens", async () => {
+  const { handler, posts } = bank();
+  const { history } = await renderApp("/questions/new", handler);
+  await type("Nội dung", "Chất nào chua?");
+  vi.spyOn(history, "replace").mockImplementation(() => {}); // the page to come is slow
+  await press("Lưu câu hỏi");
+  expect(await screen.findByText("Đã lưu")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Lưu câu hỏi" })).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "Nội dung" }).closest("[inert]")).not.toBeNull();
+  expect(posts).toHaveLength(1);
+});
+
+test("a new question whose answer is lost is not saved twice unseen", async () => {
+  const { handler } = bank({ reply: () => ({ status: 502 }) });
+  await renderApp("/questions/new", handler);
+  await type("Nội dung", "Chất nào chua?");
+  await press("Lưu câu hỏi");
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Không rõ câu hỏi đã lưu chưa/);
+  expect(screen.getByRole("link", { name: "Xem danh sách ở thẻ mới" })).toHaveAttribute(
+    "href",
+    "/questions",
+  );
+  expect(screen.getByRole("button", { name: "Lưu câu hỏi" })).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "Nội dung" }).closest("[inert]")).not.toBeNull();
+  await press("Chưa có, viết tiếp");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Lưu câu hỏi" })).toBeEnabled());
+  expect((await editorOf("Nội dung")).getText()).toBe("Chất nào chua?");
+});
+
 test("true or false is chosen for each statement, and a kind keeps what the other holds", async () => {
   const { handler, posts } = bank();
   await renderApp("/questions/new", handler);
@@ -300,7 +329,7 @@ test("short answers go as rows with match_case; a written question has neither",
     options: [],
     answer: { accepted: ["12,5", "12.5"], match_case: true },
   });
-  expect(await screen.findByText(/^Không kết nối được máy chủ/)).toBeInTheDocument();
+  await press("Chưa có, viết tiếp");
   await pick("Dạng", "written");
   await press("Lưu câu hỏi");
   await waitFor(() => expect(posts).toHaveLength(2));

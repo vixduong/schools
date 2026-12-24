@@ -66,7 +66,9 @@ export const blankQuestion = (): TypedQuestion => ({
 /** Every document of it is one this page knows all of. What it does not know is stripped on the way
  * into the editor, and an unknown solution reads as none: saving would lose it. */
 export const isReadable = ({ content, solution, options, statements }: TypedQuestion) =>
-  [content, solution, ...[...options, ...statements].map((o) => o.content)].every(isKnown);
+  [content, solution, ...[...options, ...statements].map((o) => o.content)].every((d) =>
+    isKnown(d),
+  );
 
 export function typedQuestion(question: Question): TypedQuestion {
   const { kind, answer } = question;

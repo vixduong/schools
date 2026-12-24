@@ -1,12 +1,12 @@
 import { useBlocker } from "@tanstack/react-router";
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 
-/** Unsaved gradebook cells, conduct and trait ratings, questions, online tests and the answers to
- * them kept in this browser, so a crash or an expired session loses nothing. One entry per member
- * and gradebook, or class and term (an Account
- * has one Membership per School, and the host is the School). A part leaves the draft when the
- * server confirms it, also after its screen has gone; a draft untouched for a week is dropped; an
- * explicit sign-out removes the member's drafts (school computers are shared). */
+/** Unsaved gradebook cells, conduct and trait ratings, questions, online tests, the answers to them
+ * and lessons kept in this browser, so a crash or an expired session loses nothing. One entry per
+ * member and gradebook, or class and term (an Account has one Membership per School, and the host
+ * is the School). A part leaves the draft when the server confirms it, also after its screen has
+ * gone; a draft untouched for a week is dropped; an explicit sign-out removes the member's drafts
+ * (school computers are shared). */
 export type DraftEdit = { text: string; expected: number | null }; // typed text; the entry last seen
 
 const PREFIX = "gradebook-draft";
@@ -42,12 +42,16 @@ export const testDraftKey = (account: number, test: number) => `${prefixOf(accou
 export const attemptDraftKey = (account: number, attempt: number) =>
   `${prefixOf(account)}attempt-${attempt}`;
 
-/** Moves the newest new question left unsaved, if there is one, under `key`, to be offered there.
- * Calling it again does nothing. */
-export function adoptNewQuestionDraft(account: number, key: string) {
+/** An unsaved lesson, whole, as the one part `lesson`; a new one as a new question. */
+export const lessonDraftKey = (account: number, lesson: number | `new-${string}`) =>
+  `${prefixOf(account)}lesson-${lesson}`;
+
+/** Moves the newest new question or lesson left unsaved, if there is one, under `key`, to be
+ * offered there. Calling it again does nothing. */
+export function adoptNewDraft(account: number, kind: "question" | "lesson", key: string) {
   if (readDraft(key)) return;
   const [newest] = draftKeysOf(account)
-    .filter((k) => k.startsWith(`${prefixOf(account)}question-new`))
+    .filter((k) => k.startsWith(`${prefixOf(account)}${kind}-new`))
     .flatMap((k) => {
       const edits = readDraft(k);
       return edits ? [{ k, edits, at: JSON.parse(localStorage.getItem(k)!).at as number }] : [];
@@ -283,6 +287,10 @@ export const countCommentDrafts = (account: number) =>
 export const countQuestionDrafts = (account: number) =>
   countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}question-`)));
 
+/** The unsaved lessons among them, counted apart as well. */
+export const countLessonDrafts = (account: number) =>
+  countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}lesson-`)));
+
 /** The online test drafts among them, which the sign-out warning counts by test. */
 export function countTestDrafts(account: number) {
   const drafts = draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}test-`));
@@ -312,6 +320,7 @@ export const unsavedText = (
   questions = 0,
   tests = 0,
   answers = 0,
+  lessons = 0,
 ) =>
   new Intl.ListFormat("vi").format(
     [
@@ -321,6 +330,7 @@ export const unsavedText = (
       questions && `${questions} câu hỏi`,
       tests && `${tests} bài kiểm tra`,
       answers && `${answers} câu trả lời bài kiểm tra`,
+      lessons && `${lessons} bài giảng`,
     ].filter((named) => typeof named === "string"),
   );
 
