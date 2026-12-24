@@ -47,6 +47,7 @@ def log(family, ask):
                 **BLANK,
                 **values,
                 "expected": (shown.get(family[name].pk) or {}).get("at"),
+                "sent": (shown.get(family[name].pk) or {}).get("sent", False),
             }
             for name, values in given.items()
         ]
@@ -262,6 +263,27 @@ def test_a_log_follows_a_child_whose_class_changed_since(schools, family, log, s
     ok(log(co3, {"bong": GOOD}, seen=sent, klass="Chồi"))
     assert values_of(today_of(ok(days(mother)))["log"]) == GOOD
     assert "Bông" not in shown(ok(log(co1)))
+
+
+def test_a_log_sent_with_the_class_a_child_has_left_is_not_changed_unawares(
+    schools, family, log, send, days
+):
+    """Bông's log was sent with Mầm's day; Chồi's own day is not sent."""
+    co1, co3, mother = sign_in(A, CO1), sign_in(A, CO3), sign_in(A, MOTHER)
+    ok(log(co1, {"bong": GOOD}))
+    change_class(schools[0], family, "bong", "Chồi", TODAY)
+    draft = ok(log(co3, klass="Chồi"))
+    ok(send(co1))
+    better = {**GOOD, "note": "Ăn ít"}
+    changed = {"logs": [{"student": family["bong"].pk, "code": "changed_meanwhile"}]}
+    refusal(log(co3, {"bong": better}, seen=draft, klass="Chồi"), changed)
+    assert values_of(today_of(ok(days(mother)))["log"]) == GOOD
+    seen = ok(log(co3, klass="Chồi"))
+    assert (seen["sent"], seen["students"][0]["log"]["sent"]) == (None, True)
+    ok(log(co3, {"bong": better}, seen=seen, klass="Chồi"))
+    after = today_of(ok(days(mother)))["log"]
+    assert (values_of(after), after["corrected"]) == (better, True)
+    assert "sent" not in after
 
 
 SEND_SQL = """INSERT INTO preschool_daylogrelease (school_id, school_class_id, "on", by_id, at)

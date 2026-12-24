@@ -18092,7 +18092,7 @@
             },
             "LogInput": {
                 "type": "object",
-                "description": "A child's log to save. `expected` is the `at` of the log as the client last saw it (null\nwithout one).",
+                "description": "A child's log to save. `expected` and `sent` are the `at` and the `sent` of the log as the\nclient last saw it (null and false without one).",
                 "properties": {
                     "student": {
                         "type": "integer"
@@ -18141,6 +18141,9 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                    },
+                    "sent": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -18148,6 +18151,7 @@
                     "meal",
                     "mood",
                     "note",
+                    "sent",
                     "sleep_minutes",
                     "student",
                     "toilet"
@@ -18256,7 +18260,7 @@
                     "log": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/ShownLog"
+                                "$ref": "#/components/schemas/StaffLog"
                             }
                         ],
                         "nullable": true
@@ -24193,6 +24197,75 @@
                     "student",
                     "subjects",
                     "year"
+                ]
+            },
+            "StaffLog": {
+                "type": "object",
+                "description": "`sent`: the day of the class that holds the log is sent, which for a child whose class\nchanged since is another one: the family sees a change at once.",
+                "properties": {
+                    "meal": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MealEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "sleep_minutes": {
+                        "type": "integer",
+                        "maximum": 300,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "toilet": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ToiletEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "mood": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MoodEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "corrected": {
+                        "type": "boolean"
+                    },
+                    "sent": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "corrected",
+                    "meal",
+                    "mood",
+                    "note",
+                    "sent",
+                    "sleep_minutes",
+                    "toilet"
                 ]
             },
             "StateEnum": {

@@ -6038,8 +6038,8 @@ export interface components {
             school_class: number;
         };
         /**
-         * @description A child's log to save. `expected` is the `at` of the log as the client last saw it (null
-         *     without one).
+         * @description A child's log to save. `expected` and `sent` are the `at` and the `sent` of the log as the
+         *     client last saw it (null and false without one).
          */
         LogInput: {
             student: number;
@@ -6050,6 +6050,7 @@ export interface components {
             note: string;
             /** Format: date-time */
             expected: string | null;
+            sent: boolean;
         };
         /**
          * @description Nothing was saved: `school_class` and `on` as of day attendance, `sent` when the day was
@@ -6081,7 +6082,7 @@ export interface components {
             id: number;
             name: string;
             attendance: (components["schemas"]["DayAttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
-            log: components["schemas"]["ShownLog"] | null;
+            log: components["schemas"]["StaffLog"] | null;
             health_notes: components["schemas"]["HealthNote"][];
         };
         Login: {
@@ -8162,6 +8163,22 @@ export interface components {
             semester_2: components["schemas"]["FrozenSemester"];
             year: components["schemas"]["FrozenYear"];
             profile_version: components["schemas"]["FrozenProfileVersion"];
+        };
+        /**
+         * @description `sent`: the day of the class that holds the log is sent, which for a child whose class
+         *     changed since is another one: the family sees a change at once.
+         */
+        StaffLog: {
+            meal: components["schemas"]["MealEnum"] | components["schemas"]["BlankEnum"];
+            sleep_minutes: number | null;
+            toilet: components["schemas"]["ToiletEnum"] | components["schemas"]["BlankEnum"];
+            mood: components["schemas"]["MoodEnum"] | components["schemas"]["BlankEnum"];
+            note: string;
+            /** Format: date-time */
+            at?: string;
+            by_name: string;
+            corrected: boolean;
+            sent: boolean;
         };
         /**
          * @description * `final` - final

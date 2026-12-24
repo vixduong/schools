@@ -91,6 +91,16 @@ class ShownLogSerializer(LogValuesSerializer):
         fields = [*DayLog.VALUES, "at", "by_name", "corrected"]
 
 
+class StaffLogSerializer(ShownLogSerializer):
+    """`sent`: the day of the class that holds the log is sent, which for a child whose class
+    changed since is another one: the family sees a change at once."""
+
+    sent = serializers.BooleanField()
+
+    class Meta(ShownLogSerializer.Meta):
+        fields = [*ShownLogSerializer.Meta.fields, "sent"]
+
+
 class HealthNoteSerializer(serializers.ModelSerializer):
     corrects = serializers.IntegerField(source="corrects_id", allow_null=True)
     by_name = serializers.CharField(source="by.account.display_name", read_only=True)
@@ -105,7 +115,7 @@ class LogSheetStudentSerializer(serializers.Serializer):
     name = serializers.CharField()
     # Null: not taken.
     attendance = serializers.ChoiceField(DayAttendance.Status.choices, allow_null=True)
-    log = ShownLogSerializer(allow_null=True)
+    log = StaffLogSerializer(allow_null=True)
     health_notes = HealthNoteSerializer(many=True)
 
 
@@ -127,14 +137,15 @@ class LogSheetSerializer(serializers.Serializer):
 
 
 class LogInputSerializer(LogValuesSerializer):
-    """A child's log to save. `expected` is the `at` of the log as the client last saw it (null
-    without one)."""
+    """A child's log to save. `expected` and `sent` are the `at` and the `sent` of the log as the
+    client last saw it (null and false without one)."""
 
     student = serializers.IntegerField()
     expected = serializers.DateTimeField(allow_null=True)
+    sent = serializers.BooleanField()
 
     class Meta(LogValuesSerializer.Meta):
-        fields = ["student", *DayLog.VALUES, "expected"]
+        fields = ["student", *DayLog.VALUES, "expected", "sent"]
 
 
 class SaveLogsSerializer(serializers.Serializer):

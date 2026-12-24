@@ -195,6 +195,12 @@ def latest_values(logs):
     return found
 
 
+def sent_classes(logs, on):
+    """Of the classes that hold these logs, those whose day is sent."""
+    held = DayLogRelease.objects.filter(school_class__in={log.school_class_id for log in logs})
+    return set(held.filter(on=on).values_list("school_class_id", flat=True))
+
+
 class DayLogView(ClassDayView):
     """The daily log of a Preschool class: GET its children that day (and anyone with a log in it
     who has left the class since) with their attendance, log and health notes of the day; PUT the
@@ -210,10 +216,12 @@ class DayLogView(ClassDayView):
         marks = DayAttendance.objects.filter(student__in=ids, on=on)
         attendance = dict(marks.values_list("student_id", "status"))
         # Whatever class wrote it, as the day's mark.
-        logs = {
-            log.student_id: now
-            for log, now in latest_values(DayLog.objects.filter(student__in=ids, on=on))
-        }
+        found = latest_values(DayLog.objects.filter(student__in=ids, on=on))
+        sent = sent_classes([log for log, _ in found], on)
+        logs = {}
+        for log, now in found:
+            now.sent = log.school_class_id in sent
+            logs[log.student_id] = now
         actor = Actor.of(request)
         notes = {pk: [] for pk in ids}
         # A child who has left the class since is another's: their health is not read here.
@@ -288,26 +296,22 @@ class DayLogView(ClassDayView):
         rows = DayLog.objects.select_for_update(of=("self",)).order_by("pk")
         rows = rows.filter(student__in=[log["student"] for log in given], on=on)
         existing = {log.student_id: (log, now) for log, now in latest_values(rows)}
-        classes = {log.school_class_id for log, _ in existing.values()}
-        sent = set(
-            DayLogRelease.objects.filter(school_class__in=classes, on=on).values_list(
-                "school_class_id", flat=True
-            )
-        )
+        sent = sent_classes([log for log, _ in existing.values()], on)
         by_whom = {"school": request.school, "by": request.membership, "at": timezone.now()}
         created, changed, corrections, stale = [], [], [], []
         for entry in given:
             values = {name: entry[name] for name in DayLog.VALUES}
             log, now = existing.get(entry["student"], (None, DayLog()))
-            stands = log is None or log.school_class_id in (klass.pk, *sent)
+            is_sent = log is not None and log.school_class_id in sent
+            stands = log is None or is_sent or log.school_class_id == klass.pk
             if stands and now.values() == values:
                 continue
-            if (log and now.at) != entry["expected"]:
+            if ((log and now.at), is_sent) != (entry["expected"], entry["sent"]):
                 stale.append({"student": entry["student"], "code": "changed_meanwhile"})
             elif log is None:
                 row = {"school_class": klass, "student_id": entry["student"], "on": on}
                 created.append(DayLog(**row, **values, **by_whom))
-            elif log.school_class_id in sent:
+            elif is_sent:
                 corrections.append(DayLogCorrection(log=log, **values, **by_whom))
             else:
                 for name, value in {"school_class": klass, **values, **by_whom}.items():
