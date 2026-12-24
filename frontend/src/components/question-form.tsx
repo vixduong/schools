@@ -66,11 +66,20 @@ const TRUTHS = [
 /** A question being written: a new one, or the next version of `question`. What is typed is one
  * draft, with the number of the version it was typed over, until the server confirms it. Somebody
  * who may not edit `question` reads it, unless the right went while they were typing. */
-export function QuestionForm({ question }: { question?: Question }) {
+export function QuestionForm({
+  question,
+  fixed,
+  onSaved,
+}: {
+  question?: Question;
+  /** A new question written from a test: of its subject and Grade, and the page stays. */
+  fixed?: { subject: number; grade: number };
+  onSaved?: (question: Question) => void;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { data: me } = useSuspenseQuery(meQuery);
-  const { subjects, isError: noSubjects } = useAuthoredSubjects(me);
+  const { subjects, isError: noSubjects } = useAuthoredSubjects();
   const [newId] = useState(() => `new-${crypto.randomUUID()}` as const);
   const draftId = questionDraftKey(me.account.id, question?.id ?? newId);
   // Before the draft is read below.
@@ -89,8 +98,10 @@ export function QuestionForm({ question }: { question?: Question }) {
     () => (draft ? JSON.parse(draft.text) : saved),
     [draft, saved],
   );
-  // A teacher of one subject need not choose it.
-  const subject = typed.subject || (subjects.length === 1 ? String(subjects[0]?.id) : "");
+  // A teacher of one subject need not choose it. A test's wins over what a draft names.
+  const only = subjects.length === 1 ? String(subjects[0]?.id) : "";
+  const subject = fixed ? String(fixed.subject) : typed.subject || only;
+  const grade = fixed ? String(fixed.grade) : typed.grade;
 
   function change(update: (current: TypedQuestion) => TypedQuestion) {
     setEdits(({ question: current }): Record<string, DraftEdit> => {
@@ -112,7 +123,7 @@ export function QuestionForm({ question }: { question?: Question }) {
             body: { ...body, expected: sent.question?.expected ?? question.latest },
           })
         : await api.POST("/api/online-tests/questions/", {
-            body: { ...body, subject: Number(subject), grade_number: Number(typed.grade) },
+            body: { ...body, subject: Number(subject), grade_number: Number(grade) },
           });
       if (!data) throw questionFailure(response.status, error, typed.kind);
       return data as Question;
@@ -194,21 +205,23 @@ export function QuestionForm({ question }: { question?: Question }) {
             if (save.isPending || stale || locked || unreadable) return;
             save.mutate(edits, {
               // Passed here: a page left meanwhile is not left again. Nothing is unsaved now.
-              onSuccess: ({ id }) =>
-                !question &&
+              onSuccess: (data) => {
+                if (question) return;
+                if (onSaved) return onSaved(data);
                 navigate({
                   to: "/questions/$questionId",
-                  params: { questionId: String(id) },
+                  params: { questionId: String(data.id) },
                   replace: true,
                   ignoreBlocker: true,
-                }),
+                });
+              },
             });
           }}
         >
           {/* Nothing is typed while it is being saved: it would be left out of what is saved. */}
           <div inert={save.isPending} className="grid gap-6">
             <div className="grid gap-4 sm:grid-cols-2">
-              {!question && (
+              {!question && !fixed && (
                 <>
                   <Field
                     id="subject"
@@ -280,7 +293,7 @@ export function QuestionForm({ question }: { question?: Question }) {
               </Field>
               <ChapterField
                 subject={Number(subject)}
-                grade={Number(typed.grade)}
+                grade={Number(grade)}
                 value={typed.chapter}
                 error={save.error}
                 onChange={(chapter) => set({ chapter })}

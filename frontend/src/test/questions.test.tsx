@@ -92,6 +92,15 @@ function bank({
       const { pathname, searchParams } = new URL(r.url);
       if (pathname === "/api/auth/me/") return { status: 200, body: me };
       if (pathname === "/api/setup/gradebooks/mine/") return { status: 200, body: PAIRS };
+      if (pathname === "/api/online-tests/subjects/")
+        return {
+          status: 200,
+          body: [
+            { id: 5, name: "Hóa học", can_author: true },
+            { id: 6, name: "Vật lí", can_author: true },
+            { id: 7, name: "Sinh học", can_author: false },
+          ],
+        };
       if (pathname === "/api/online-tests/chapters/")
         return { status: 200, body: { chapters: ["Axit", "Bazơ"] } };
       if (r.method === "POST" && pathname.startsWith("/api/online-tests/")) {
@@ -182,6 +191,12 @@ test("a filter goes into the address and into what is asked; an odd address is n
   await waitFor(() =>
     expect(asked().at(-1)).toBe("?subject=6&chapter=Baz%C6%A1&difficulty=apply&mine=true"),
   );
+});
+
+test("the subjects to filter by are the server's, also one with no question yet", async () => {
+  const { calls } = await renderApp("/questions", bank().handler);
+  expect(await screen.findByRole("option", { name: "Sinh học" })).toBeInTheDocument();
+  expect(calls.some((r) => r.url.includes("/gradebooks/mine/"))).toBe(false);
 });
 
 test("more questions are asked for by the page's cursor", async () => {

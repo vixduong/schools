@@ -1,8 +1,7 @@
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { api } from "@/api/client";
-import { meQuery } from "@/api/queries";
 import { type Question, QUESTIONS_KEY, questionQuery, useAuthoredSubjects } from "@/api/questions";
 import { Field, FormError, formMessage } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
@@ -99,8 +98,7 @@ function Actions({ question }: { question: Question }) {
 function CopyDialog({ question, onClose }: { question: Question; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = Route.useNavigate();
-  const { data: me } = useSuspenseQuery(meQuery);
-  const { subjects } = useAuthoredSubjects(me);
+  const { subjects } = useAuthoredSubjects();
   const [picked, setPicked] = useState(question.subject);
   const [grade, setGrade] = useState(question.grade_number);
   const subject = subjects.find((s) => s.id === picked)?.id ?? subjects[0]?.id;

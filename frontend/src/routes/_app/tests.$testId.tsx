@@ -1,0 +1,239 @@
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { api } from "@/api/client";
+import { type OnlineTestDetail, testQuery, useTeaching } from "@/api/online-tests";
+import { meQuery } from "@/api/queries";
+import { ContentView } from "@/components/content/content-view";
+import { DraftBanner } from "@/components/draft-controls";
+import { TestActions } from "@/components/online-test-actions";
+import { EditClasses, TestClasses } from "@/components/online-test-classes";
+import { TestFields } from "@/components/online-test-fields";
+import { PartForm, useTestPart } from "@/components/online-test-part";
+import { EditQuestions, TestQuestions } from "@/components/online-test-questions";
+import { PageHead } from "@/components/page-head";
+import { testDraftKey, useDraftedEdits } from "@/lib/drafts";
+import {
+  sayTime,
+  sentPoints,
+  STATUSES,
+  TEST_KINDS,
+  testBody,
+  typedClasses,
+  typedItems,
+  typedTest,
+} from "@/lib/online-tests";
+
+export const Route = createFileRoute("/_app/tests/$testId")({ component: Screen });
+
+const LEAVE =
+  "Bài kiểm tra chưa lưu. Những gì đã nhập còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?";
+const APPROVAL_LOST = "Bài đã được duyệt. Lưu thay đổi ở đây sẽ bỏ phê duyệt, phải nộp duyệt lại.";
+
+function Screen() {
+  const { testId } = Route.useParams();
+  const { data: test, isPending, isError, isFetching } = useQuery(testQuery(Number(testId)));
+  return (
+    <section className="grid gap-6">
+      <p>
+        <Link to="/tests" className="text-sm underline underline-offset-4">
+          Danh sách bài
+        </Link>
+      </p>
+      {!test && <PageHead title="Bài kiểm tra" art="gradebook" />}
+      {isPending && <p className="italic text-ink-3">Đang tải bài kiểm tra…</p>}
+      {isError && !test && (
+        <p role="alert" className="text-destructive">
+          Không mở được bài kiểm tra. Bài có thể không tồn tại, hoặc bạn không có quyền xem; kiểm
+          tra mạng rồi tải lại trang.
+        </p>
+      )}
+      {test && <Test key={test.id} test={test} isFetching={isFetching} />}
+    </section>
+  );
+}
+
+function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolean }) {
+  const { data: me } = useSuspenseQuery(meQuery);
+  const { can } = test;
+  const draftId = testDraftKey(me.account.id, test.id);
+  const openParts = () =>
+    new Set([...(can.edit ? ["fields", "items"] : []), ...(can.edit_classes ? ["classes"] : [])]);
+  const typed = useDraftedEdits({
+    draftId,
+    editable: can.edit || can.edit_classes,
+    openParts,
+    leaveMessage: () => LEAVE,
+  });
+  const drafted = { ...typed, test, draftId, isFetching };
+  const params = { path: { id: test.id } };
+
+  const fields = useTestPart("fields", typedTest(test), drafted, (value, expected) =>
+    api.PATCH("/api/online-tests/tests/{id}/", {
+      params,
+      body: { ...testBody(value), expected },
+    }),
+  );
+  const items = useTestPart("items", typedItems(test), drafted, (value, expected) =>
+    api.PUT("/api/online-tests/tests/{id}/items/", {
+      params,
+      body: {
+        expected,
+        items: value.map((item) => ({
+          question_version: item.question_version,
+          points: sentPoints(item.points),
+        })),
+      },
+    }),
+  );
+  const classes = useTestPart("classes", typedClasses(test), drafted, (value, expected) =>
+    api.PUT("/api/online-tests/tests/{id}/classes/", {
+      params,
+      body: {
+        expected,
+        classes: value.map(({ school_class, opens_at, closes_at }) => ({
+          school_class,
+          opens_at,
+          closes_at,
+        })),
+      },
+    }),
+  );
+  const unsaved = !!typed.pending || [...openParts()].some((part) => typed.edits[part]);
+  const last = test.steps.at(-1);
+  const warning = test.status === "approved" ? APPROVAL_LOST : undefined;
+
+  return (
+    <>
+      <PageHead
+        // A title runs to 150 characters: at the usual size it would fill a phone.
+        title={
+          <span className="block text-3xl [overflow-wrap:anywhere] sm:text-4xl">{test.title}</span>
+        }
+        lead={`${test.subject_name} · khối ${test.grade_number} · ${TEST_KINDS[test.kind]} · ${test.term_name} · ${test.author_name}`}
+        art="gradebook"
+      >
+        <p role="status" className="mt-1 text-sm font-semibold">
+          Trạng thái: {STATUSES[test.status]}
+        </p>
+        <TestActions test={test} items={items.value} unsaved={unsaved} isFetching={isFetching} />
+      </PageHead>
+      {test.status === "draft" && last?.comment && (
+        <p className="max-w-3xl">
+          <span className="font-semibold">{last.by_name} trả lại:</span> {last.comment}
+        </p>
+      )}
+      {typed.pending && (
+        <DraftBanner
+          label="Bản nháp bài kiểm tra chưa lưu"
+          disabled={false}
+          onRestore={() => {
+            typed.setEdits(typed.pending ?? {});
+            typed.setPending(null);
+          }}
+          onDrop={() => typed.setPending(null)}
+        >
+          Còn thay đổi chưa lưu từ lần trước. Khôi phục hoặc bỏ để sửa tiếp.
+        </DraftBanner>
+      )}
+
+      <Part id="fields" title="Thông tin">
+        {can.edit ? (
+          <div className="max-w-3xl">
+            <PartForm
+              part={fields}
+              conflict="thông tin"
+              saveLabel="Lưu thông tin"
+              warning={warning}
+            >
+              <Fields test={test} part={fields} />
+            </PartForm>
+          </div>
+        ) : (
+          <p>
+            {test.minutes} phút · {test.attempts} lần làm ·{" "}
+            {test.shuffle_questions ? "có" : "không"} xáo trộn câu hỏi ·{" "}
+            {test.shuffle_options ? "có" : "không"} xáo trộn phương án
+          </p>
+        )}
+        {test.instructions && <ContentView document={test.instructions} />}
+      </Part>
+
+      <Part id="items" title="Câu hỏi">
+        {can.edit ? (
+          <EditQuestions test={test} part={items} warning={warning} />
+        ) : (
+          <div className="grid max-w-3xl gap-4">
+            <TestQuestions test={test} />
+          </div>
+        )}
+      </Part>
+
+      <Part id="classes" title="Các lớp">
+        <div className="max-w-3xl">
+          {can.edit_classes ? (
+            <EditClasses test={test} part={classes} />
+          ) : (
+            <TestClasses test={test} />
+          )}
+        </div>
+      </Part>
+
+      {test.steps.length > 0 && (
+        <Part id="steps" title="Lịch sử">
+          <ol className="grid gap-1 text-sm">
+            {test.steps.map((step) => (
+              <li key={step.at}>
+                <span className="font-semibold">{stepName(step)}</span> · {step.by_name} ·{" "}
+                <span className="tabular-nums">{sayTime(step.at)}</span>
+                {step.comment && <p>{step.comment}</p>}
+              </li>
+            ))}
+          </ol>
+        </Part>
+      )}
+    </>
+  );
+}
+
+function stepName({ from_status, to_status, comment }: OnlineTestDetail["steps"][number]) {
+  if (to_status === "submitted") return "Nộp duyệt";
+  if (to_status === "approved") return "Duyệt";
+  if (to_status === "published") return "Phát hành";
+  if (to_status === "withdrawn") return "Rút bài";
+  if (comment) return "Trả lại";
+  return from_status === "approved" ? "Sửa lại, bỏ phê duyệt" : "Lấy lại để sửa";
+}
+
+function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={`part-${id}`} className="grid gap-4">
+      <h2 id={`part-${id}`} className="font-serif text-2xl font-bold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Fields({
+  test,
+  part,
+}: {
+  test: OnlineTestDetail;
+  part: ReturnType<typeof useTestPart<ReturnType<typeof typedTest>>>;
+}) {
+  const { terms } = useTeaching(test.subject);
+  // Last year's copy keeps its term until another is chosen.
+  const all = terms.some(([term]) => term === test.term)
+    ? terms
+    : [[test.term, test.term_name] as const, ...terms];
+  return (
+    <TestFields
+      typed={part.value}
+      onChange={(change) => part.change((current) => ({ ...current, ...change }))}
+      error={part.save.error}
+      terms={all}
+    />
+  );
+}

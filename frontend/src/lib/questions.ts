@@ -13,6 +13,9 @@ export const DIFFICULTIES: Record<Difficulty, string> = {
   understand: "Hiểu",
   apply: "Vận dụng",
 };
+/** `value` when it is one of `names`' keys, as an address or a select gives it. */
+export const oneOf = <T extends string>(names: Record<T, string>, value: unknown) =>
+  typeof value === "string" && Object.hasOwn(names, value) ? (value as T) : undefined;
 export const GRADES = [6, 7, 8, 9, 10, 11, 12];
 export const MAX_OPTIONS = 6;
 export const MAX_ACCEPTED = 10;

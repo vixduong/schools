@@ -1,0 +1,565 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { Editor } from "@tiptap/core";
+import "@/components/content/content-editor"; // loaded here, not inside the first test's wait
+import { countDrafts, countTestDrafts, unsavedText } from "@/lib/drafts";
+import { ME, type Reply, renderApp, stallReads } from "./render-app";
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+const said = (text: string) => ({
+  v: 1,
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+const item = (version: number, question: number, text: string, points = "1.00") => ({
+  question_version: version,
+  newest_version: version,
+  question,
+  number: 1,
+  points,
+  kind: "single_choice",
+  chapter: "Axit",
+  difficulty: "know",
+  content: said(text),
+  options: [
+    { id: "a", content: said("Muối của " + text) },
+    { id: "b", content: said("Giấm của " + text) },
+  ],
+  answer: { option: "b" },
+  solution: said("Lời giải của " + text),
+});
+const CAN = {
+  edit: true,
+  edit_classes: true,
+  submit: false,
+  take_back: false,
+  review: false,
+  publish: true,
+  withdraw: false,
+  close: false,
+  copy: true,
+};
+const NONE = Object.fromEntries(Object.keys(CAN).map((k) => [k, false]));
+const WINDOW = {
+  school_class: 1,
+  school_class_name: "8A",
+  opens_at: "2026-12-28T07:00:00.123000+07:00",
+  closes_at: "2026-12-28T08:00:00+07:00",
+};
+const TEST = {
+  id: 7,
+  title: "Kiểm tra axit",
+  subject: 5,
+  subject_name: "Hóa học",
+  grade_number: 8,
+  term: 2,
+  term_name: "Học kỳ 1",
+  kind: "regular",
+  status: "draft",
+  author: 3,
+  author_name: "Cô Lan",
+  created_at: "2026-12-20T02:00:00Z",
+  classes: [WINDOW],
+  instructions: said("Làm bài nghiêm túc"),
+  minutes: 45,
+  attempts: 1,
+  shuffle_questions: false,
+  shuffle_options: false,
+  version: 3,
+  items: [item(101, 11, "Câu một"), item(102, 12, "Câu hai", "0.50")],
+  steps: [] as unknown[],
+  can: CAN,
+};
+type Test = typeof TEST;
+
+const TEACHER = {
+  ...ME,
+  role_assignments: [{ role: "subject_teacher" }],
+  capabilities: [
+    { action: "question.author", scopes: [{ kind: "s", access: "write", subjects: [5] }] },
+    { action: "question.view", scopes: [{ kind: "s", access: "read", subjects: [5] }] },
+    { action: "tests.author", scopes: [{ kind: "s", access: "write" }] },
+  ],
+};
+const HEAD = {
+  ...ME,
+  role_assignments: [{ role: "subject_group_leader" }],
+  capabilities: [
+    { action: "question.view", scopes: [{ kind: "s", access: "read", subjects: [5] }] },
+    { action: "tests.author", scopes: [{ kind: "s", access: "read" }] },
+    { action: "tests.approve_periodic", scopes: [{ kind: "s", access: "write" }] },
+  ],
+};
+const terms = [{ term: 2, term_name: "Học kỳ 1", gradebook: null, status: null, returned: false }];
+const pair = (school_class: number, class_name: string, subject = 5) => ({
+  subject,
+  subject_name: "Hóa học",
+  school_class,
+  class_name,
+  terms,
+});
+const BANK = {
+  id: 13,
+  version: 103,
+  number: 1,
+  subject: 5,
+  subject_name: "Hóa học",
+  grade_number: 8,
+  author: 3,
+  author_name: "Cô Lan",
+  kind: "written",
+  chapter: "Axit",
+  difficulty: "know",
+  content: said("Câu trong ngân hàng"),
+  options: [],
+  archived: false,
+  made_at: "2026-12-20T02:00:00Z",
+};
+
+type Sent = { method: string; path: string; body: Record<string, unknown> };
+
+/** The API with one test; `reply` answers a write, else it is saved with the next version. */
+function api({
+  me = TEACHER as unknown,
+  test: given = TEST as Partial<Test> & Record<string, unknown>,
+  list = undefined as unknown[] | undefined,
+  reply = (() => undefined) as (sent: Sent) => Reply | undefined,
+} = {}) {
+  let current = { ...TEST, ...given } as Test & Record<string, unknown>;
+  const sent: Sent[] = [];
+  return {
+    sent,
+    become: (next: Partial<Test>) => {
+      current = { ...current, ...next };
+    },
+    handler: async (r: Request): Promise<Reply | undefined> => {
+      const { pathname, searchParams } = new URL(r.url);
+      if (pathname === "/api/auth/me/") return { status: 200, body: me };
+      if (pathname === "/api/setup/gradebooks/mine/")
+        return { status: 200, body: [pair(1, "8A"), pair(2, "8B"), pair(3, "8C", 6)] };
+      if (pathname === "/api/online-tests/subjects/")
+        return { status: 200, body: [{ id: 5, name: "Hóa học", can_author: true }] };
+      if (pathname === "/api/online-tests/chapters/")
+        return { status: 200, body: { chapters: [] } };
+      if (r.method !== "GET" && pathname.startsWith("/api/online-tests/")) {
+        const text = await r.clone().text();
+        const request = { method: r.method, path: pathname, body: text ? JSON.parse(text) : {} };
+        sent.push(request);
+        const answer = reply(request);
+        if (answer) return answer;
+        if (pathname === "/api/online-tests/questions/")
+          return {
+            status: 201,
+            body: {
+              ...BANK,
+              ...request.body,
+              id: 14,
+              version: 104,
+              answer: {},
+              solution: null,
+              latest: 1,
+              can: { edit: true, copy: true },
+            },
+          };
+        current = { ...current, version: current.version + 1 };
+        return { status: 200, body: current };
+      }
+      if (pathname === "/api/online-tests/tests/to-approve/")
+        return { status: 200, body: list ?? [] };
+      if (pathname === "/api/online-tests/tests/") {
+        const status = searchParams.get("status");
+        const results = (list ?? [current]).filter((t) => !status || (t as Test).status === status);
+        return { status: 200, body: { next: null, previous: null, results } };
+      }
+      if (pathname === "/api/online-tests/tests/7/") return { status: 200, body: current };
+      if (pathname === "/api/online-tests/questions/")
+        return {
+          status: 200,
+          body: {
+            next: null,
+            previous: null,
+            results: [BANK, { ...BANK, id: 11, version: 111, content: said("Câu một đã có") }],
+          },
+        };
+      if (pathname === "/api/online-tests/questions/12/")
+        return {
+          status: 200,
+          body: {
+            ...BANK,
+            id: 12,
+            version: 202,
+            content: said("Câu hai bản mới"),
+            answer: {},
+            solution: null,
+            latest: 2,
+            can: { edit: true, copy: true },
+          },
+        };
+    },
+  };
+}
+
+const open = async (options: Parameters<typeof api>[0] = {}) => {
+  const server = api(options);
+  const app = await renderApp("/tests/7", server.handler);
+  await screen.findByRole("heading", { name: "Kiểm tra axit", level: 1 });
+  return { ...server, ...app };
+};
+const press = async (name: string | RegExp) =>
+  fireEvent.click(await screen.findByRole("button", { name }));
+const enter = async (label: string, value: string) =>
+  fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+const button = (name: string) => screen.getByRole("button", { name });
+const itemTexts = () =>
+  screen.getAllByRole("listitem", { name: /^Câu \d+$/ }).map((li) => li.textContent);
+
+test("the list is in the menu, says each test's state and filters by it", async () => {
+  const other = { ...TEST, id: 8, title: "Bài đã ra", status: "published" };
+  const { handler } = api({ list: [TEST, other] });
+  const { calls, history } = await renderApp("/tests?status=nonsense", handler);
+  expect(await screen.findByRole("link", { name: "Kiểm tra axit" })).toHaveAttribute(
+    "href",
+    "/tests/7",
+  );
+  expect(screen.getByRole("link", { name: "Bài kiểm tra" })).toBeInTheDocument();
+  const row = screen.getByRole("link", { name: "Bài đã ra" }).closest("li") as HTMLElement;
+  expect(row).toHaveTextContent("Đã phát hành");
+  expect(row).toHaveTextContent("Hóa học · khối 8 · Thường xuyên · Học kỳ 1");
+  expect(row).toHaveTextContent("8A");
+  await enter("Trạng thái", "published");
+  await waitFor(() => expect(history.location.search).toContain("status=published"));
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Kiểm tra axit" })).not.toBeInTheDocument(),
+  );
+  expect(calls.some((r) => r.url.endsWith("/tests/?status=published"))).toBe(true);
+});
+
+test("an empty list and a list that cannot be read are told apart", async () => {
+  await renderApp("/tests", api({ list: [] }).handler);
+  expect(await screen.findByText("Chưa có bài kiểm tra nào.")).toBeInTheDocument();
+  cleanup();
+  const { handler } = api();
+  await renderApp("/tests", (r) =>
+    new URL(r.url).pathname === "/api/online-tests/tests/" ? { status: 403 } : handler(r),
+  );
+  expect(
+    await screen.findByText(/^Không tải được bài kiểm tra/, {}, { timeout: 9000 }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Chưa có bài kiểm tra nào.")).not.toBeInTheDocument();
+}, 12000);
+
+test("a new periodic test is sent with one attempt and opens", async () => {
+  const { handler, sent } = api({ reply: () => ({ status: 201, body: TEST }) });
+  const { history } = await renderApp("/tests", handler);
+  await press("Soạn bài mới");
+  await screen.findByRole("option", { name: "Học kỳ 1" });
+  await enter("Tên bài", "  Giữa kỳ Hóa 8  ");
+  await enter("Khối", "8");
+  await enter("Học kỳ", "2");
+  await enter("Loại bài", "mid_term");
+  await enter("Thời gian làm bài (phút)", "60");
+  expect(screen.queryByLabelText("Số lần làm")).not.toBeInTheDocument();
+  await press("Tạo bài");
+  await waitFor(() => expect(history.location.pathname).toBe("/tests/7"));
+  expect(sent).toEqual([
+    {
+      method: "POST",
+      path: "/api/online-tests/tests/",
+      body: {
+        title: "Giữa kỳ Hóa 8",
+        subject: 5,
+        grade_number: 8,
+        term: 2,
+        kind: "mid_term",
+        minutes: 60,
+        attempts: 1,
+        shuffle_questions: false,
+        shuffle_options: false,
+      },
+    },
+  ]);
+});
+
+test("questions move by buttons, points take a comma and the total follows", async () => {
+  const { sent } = await open();
+  expect(screen.getByText("Tổng điểm: 1,5")).toBeInTheDocument();
+  expect(button("Lưu danh sách câu")).toBeDisabled();
+  await enter("Điểm câu 2", "0,25");
+  expect(screen.getByText("Tổng điểm: 1,25")).toBeInTheDocument();
+  await press("Đưa câu 2 lên");
+  expect(itemTexts()[0]).toContain("Câu hai");
+  // At the top it goes no further, and the keyboard stays on the question.
+  expect(button("Đưa câu 1 lên")).toBeDisabled();
+  await waitFor(() => expect(button("Đưa câu 1 xuống")).toHaveFocus());
+  await press("Lưu danh sách câu");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toEqual({
+    method: "PUT",
+    path: "/api/online-tests/tests/7/items/",
+    body: {
+      expected: 3,
+      items: [
+        { question_version: 102, points: "0.25" },
+        { question_version: 101, points: "1" },
+      ],
+    },
+  });
+});
+
+test("after one part is saved the other is saved over the new version", async () => {
+  const { sent } = await open();
+  await enter("Tên bài", "Tên mới");
+  await enter("Điểm câu 1", "2");
+  await press("Lưu thông tin");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatchObject({ method: "PATCH", body: { expected: 3, title: "Tên mới" } });
+  await waitFor(() => expect(button("Lưu danh sách câu")).toBeEnabled());
+  expect(screen.queryByText(/vừa được lưu ở nơi khác/)).not.toBeInTheDocument();
+  await press("Lưu danh sách câu");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]?.body).toMatchObject({ expected: 4 });
+});
+
+test("a save from elsewhere keeps what was typed and asks which to keep", async () => {
+  const { sent, become, queryClient } = await open();
+  await enter("Điểm câu 1", "2");
+  become({ version: 9 });
+  await act(() => queryClient.invalidateQueries());
+  expect(await screen.findByText(/vừa được lưu ở nơi khác/)).toBeInTheDocument();
+  expect(button("Lưu danh sách câu")).toBeDisabled();
+  await press("Giữ của tôi, danh sách câu");
+  await press("Lưu danh sách câu");
+  await waitFor(() => expect(sent[0]?.body).toMatchObject({ expected: 9 }));
+});
+
+test("untouched times go back exactly as received, a typed one is School time", async () => {
+  vi.stubEnv("TZ", "America/New_York");
+  const { sent } = await open();
+  expect(screen.getByLabelText("Mở lúc, lớp 8A")).toHaveValue("2026-12-28T07:00");
+  expect(button("Lưu lớp và giờ")).toBeDisabled();
+  await enter("Đóng lúc, lớp 8A", "2026-12-28T09:30");
+  // Typed back to what it was: nothing to save.
+  await enter("Đóng lúc, lớp 8A", "2026-12-28T08:00");
+  expect(button("Lưu lớp và giờ")).toBeDisabled();
+  await enter("Đóng lúc, lớp 8A", "2026-12-28T09:30");
+  await enter("Thêm lớp", "2");
+  expect(screen.queryByRole("option", { name: "8C" })).not.toBeInTheDocument();
+  await enter("Mở lúc, lớp 8B", "2026-12-29T13:00");
+  await enter("Đóng lúc, lớp 8B", "2026-12-29T14:00");
+  await press("Lưu lớp và giờ");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]?.body).toEqual({
+    expected: 3,
+    classes: [
+      { school_class: 1, opens_at: WINDOW.opens_at, closes_at: "2026-12-28T09:30:00+07:00" },
+      {
+        school_class: 2,
+        opens_at: "2026-12-29T13:00:00+07:00",
+        closes_at: "2026-12-29T14:00:00+07:00",
+      },
+    ],
+  });
+});
+
+test("a published test allows only a later end", async () => {
+  await open({
+    test: { status: "published", can: { ...NONE, edit_classes: true, copy: true } as typeof CAN },
+  });
+  expect(screen.getByLabelText("Mở lúc, lớp 8A")).toBeDisabled();
+  expect(screen.getByLabelText("Đóng lúc, lớp 8A")).toBeEnabled();
+  expect(screen.queryByLabelText("Thêm lớp")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Bỏ lớp/ })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Tên bài")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Điểm câu 1")).not.toBeInTheDocument();
+  expect(screen.getByText("Lời giải của Câu một")).toBeInTheDocument();
+});
+
+test("an approved test says that saving fields or questions loses the approval", async () => {
+  await open({ test: { status: "approved", kind: "mid_term" } });
+  expect(screen.getAllByText(/sẽ bỏ phê duyệt/)).toHaveLength(2);
+  const classes = screen.getByRole("region", { name: "Các lớp" });
+  expect(classes).not.toHaveTextContent("sẽ bỏ phê duyệt");
+});
+
+test.each([
+  ["Duyệt", "Duyệt bài", "approve", { ...NONE, review: true }, "submitted", HEAD],
+  ["Phát hành", "Phát hành ngay", "publish", CAN, "draft", TEACHER],
+] as const)(
+  "%s sends the version that was on screen when it was asked",
+  async (ask, confirm, path, can, status, me) => {
+    const { sent, become, queryClient } = await open({
+      me,
+      test: { status, can: can as typeof CAN },
+    });
+    await press(ask);
+    become({ version: 9 });
+    await act(() => queryClient.invalidateQueries());
+    await press(confirm);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      method: "POST",
+      path: `/api/online-tests/tests/7/${path}/`,
+      body: { expected: 3 },
+    });
+  },
+);
+
+test("publishing says what it does, and is refused in words", async () => {
+  await open({
+    reply: () => ({ status: 400, body: { constraint: ["onlinetest_window_over"] } }),
+  });
+  await press("Phát hành");
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent("Học sinh của lớp 8A sẽ thấy bài");
+  await press("Phát hành ngay");
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Có lớp đã hết giờ làm");
+});
+
+test("submitting and publishing wait for unsaved edits and an offered draft", async () => {
+  const { history } = await open({
+    test: { kind: "mid_term", can: { ...CAN, submit: true } },
+  });
+  expect(button("Nộp duyệt")).toBeEnabled();
+  expect(button("Phát hành")).toBeEnabled();
+  await enter("Tên bài", "Tên chưa lưu");
+  expect(button("Nộp duyệt")).toBeDisabled();
+  expect(button("Phát hành")).toBeDisabled();
+  expect(screen.getByText("Lưu các thay đổi trước khi nộp hoặc phát hành.")).toBeInTheDocument();
+  expect(countTestDrafts(ME.account.id)).toEqual({ parts: 1, tests: 1 });
+  expect(countDrafts(ME.account.id)).toBe(1);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  act(() => history.push("/tests"));
+  await screen.findByRole("heading", { name: "Bài kiểm tra", level: 1 });
+  act(() => history.push("/tests/7"));
+  await screen.findByRole("button", { name: "Khôi phục" });
+  expect(button("Nộp duyệt")).toBeDisabled();
+  await press("Khôi phục");
+  expect(screen.getByLabelText("Tên bài")).toHaveValue("Tên chưa lưu");
+});
+
+test("seen as a student the test shows no answers", async () => {
+  await open();
+  await press("Xem như học sinh");
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent("Làm bài nghiêm túc");
+  expect(dialog).toHaveTextContent("Giấm của Câu một");
+  expect(dialog).not.toHaveTextContent("Đáp án");
+  expect(dialog).not.toHaveTextContent("Lời giải");
+});
+
+test("a newer version of a question is offered and taken on demand", async () => {
+  const items = [TEST.items[0]!, { ...TEST.items[1]!, newest_version: 202 }];
+  const { sent } = await open({ test: { items } });
+  expect(screen.getByText("Có bản mới của câu này")).toBeInTheDocument();
+  await press("Dùng bản mới, câu 2");
+  expect(await screen.findByText("Câu hai bản mới")).toBeInTheDocument();
+  await press("Lưu danh sách câu");
+  await waitFor(() =>
+    expect(sent[0]?.body.items).toEqual([
+      { question_version: 101, points: "1" },
+      { question_version: 202, points: "0.5" },
+    ]),
+  );
+});
+
+test("questions are picked from the bank of the test's subject and Grade", async () => {
+  const { calls } = await open();
+  await press("Chọn từ ngân hàng");
+  const bank = screen.getByRole("region", { name: "Chọn câu từ ngân hàng" });
+  expect(await within(bank).findByText("Câu trong ngân hàng")).toBeInTheDocument();
+  expect(calls.some((r) => r.url.endsWith("/questions/?subject=5&grade=8"))).toBe(true);
+  expect(within(bank).queryByLabelText("Môn")).not.toBeInTheDocument();
+  // Question 11 is in the test, in an earlier version.
+  expect(within(bank).getByRole("button", { name: /Câu một đã có/ })).toBeDisabled();
+  fireEvent.click(within(bank).getByRole("button", { name: /Câu trong ngân hàng/ }));
+  expect(itemTexts()).toHaveLength(3);
+  expect(within(bank).getByRole("button", { name: /Câu trong ngân hàng/ })).toBeDisabled();
+});
+
+test("a question written from the test keeps its subject and Grade and joins the list", async () => {
+  const { sent, history } = await open();
+  await press("Viết câu mới");
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).queryByLabelText("Môn")).not.toBeInTheDocument();
+  expect(within(dialog).queryByLabelText("Khối")).not.toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("Dạng"), { target: { value: "written" } });
+  const editor = (await within(dialog).findByRole("textbox", {
+    name: "Nội dung",
+  })) as HTMLElement & {
+    editor: Editor;
+  };
+  act(() => void editor.editor.commands.setContent("<p>Câu viết mới</p>", { emitUpdate: true }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu câu hỏi" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(sent[0]?.body).toMatchObject({ subject: 5, grade_number: 8, kind: "written" });
+  expect(history.location.pathname).toBe("/tests/7");
+  expect(itemTexts()).toHaveLength(3);
+  expect(button("Lưu danh sách câu")).toBeEnabled();
+});
+
+test("a failed save is said at once and holds the form until the test is read again", async () => {
+  await open({ reply: () => ({ status: 500 }) });
+  await enter("Tên bài", "Tên mới");
+  const release = stallReads();
+  await press("Lưu thông tin");
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Không kết nối được máy chủ/);
+  expect(screen.getByLabelText("Tên bài")).toBeDisabled();
+  expect(button("Lưu thông tin")).toBeDisabled();
+  act(() => release());
+  await waitFor(() => expect(button("Lưu thông tin")).toBeEnabled());
+  expect(screen.getByLabelText("Tên bài")).toHaveValue("Tên mới");
+});
+
+test.each([
+  ["Trả lại", "Cần sửa gì", "Gửi trả lại", "return", "comment", "review", HEAD],
+  ["Rút bài", "Lý do rút bài", "Rút bài kiểm tra", "withdraw", "reason", "withdraw", TEACHER],
+] as const)("%s needs its words", async (ask, label, confirm, path, key, can, me) => {
+  const { sent } = await open({
+    me,
+    test: {
+      status: can === "review" ? "submitted" : "published",
+      can: { ...NONE, [can]: true } as typeof CAN,
+    },
+  });
+  await press(ask);
+  await press(confirm);
+  expect(screen.getByLabelText(label)).toHaveAttribute("aria-invalid", "true");
+  expect(sent).toHaveLength(0);
+  await enter(label, " Thiếu câu vận dụng ");
+  await press(confirm);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toEqual({
+    method: "POST",
+    path: `/api/online-tests/tests/7/${path}/`,
+    body: { [key]: "Thiếu câu vận dụng" },
+  });
+});
+
+test("the home of an approver holds the tests that wait", async () => {
+  const waiting = { ...TEST, status: "submitted", kind: "mid_term" };
+  await renderApp("/", api({ me: HEAD, list: [waiting] }).handler);
+  const link = await screen.findByRole("link", { name: "Xem bài Kiểm tra axit" });
+  expect(link).toHaveAttribute("href", "/tests/7");
+  expect(link.closest("article")).toHaveTextContent("Bài chờ duyệt");
+});
+
+test("the sign-out question counts unsaved tests as tests", () => {
+  expect(unsavedText(0, 0, 0, 0, 2)).toBe("2 bài kiểm tra");
+});
+
+test("the picker closes where scrolling answers with a promise, as in Chrome", async () => {
+  Element.prototype.scrollIntoView = () => Promise.resolve();
+  try {
+    await open();
+    await press("Chọn từ ngân hàng");
+    await press("Đóng ngân hàng");
+    expect(screen.queryByRole("region", { name: "Chọn câu từ ngân hàng" })).not.toBeInTheDocument();
+    expect(button("Chọn từ ngân hàng")).toBeInTheDocument();
+  } finally {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  }
+});

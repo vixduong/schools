@@ -1,4 +1,5 @@
 import { CheckIcon } from "lucide-react";
+import { useId } from "react";
 import type { Question, QuestionItem } from "@/api/questions";
 import { ContentView } from "@/components/content/content-view";
 import { DIFFICULTIES, KINDS, letterOf } from "@/lib/questions";
@@ -22,7 +23,7 @@ export function QuestionText({
   note,
   className,
 }: {
-  question: QuestionItem;
+  question: Pick<QuestionItem, "kind" | "content" | "options">;
   note?: (id: string) => string | undefined;
   className?: string;
 }) {
@@ -55,11 +56,23 @@ export function QuestionText({
   );
 }
 
-/** A question as staff read it: with its answer and its solution. */
-export function QuestionDetail({ question }: { question: Question }) {
-  const { option, statements, accepted, match_case } = question.answer;
+/** A question as staff read it: with its answer and its solution. `compact` in a list of them;
+ * an answer is null for who may no longer read the subject's questions. */
+export function QuestionDetail({
+  question,
+  compact = false,
+}: {
+  question: Pick<Question, "kind" | "content" | "options" | "solution"> & {
+    answer: Question["answer"] | null;
+  };
+  compact?: boolean;
+}) {
+  const { option, statements, accepted, match_case } = question.answer ?? {};
+  const id = useId();
+  const Heading = compact ? "h4" : "h2";
+  const heading = compact ? "text-sm font-semibold" : "font-serif text-2xl font-bold";
   return (
-    <div className="grid max-w-3xl gap-6">
+    <div className={cn("grid max-w-3xl", compact ? "gap-3" : "gap-6")}>
       <QuestionText
         question={question}
         note={(id) => {
@@ -68,10 +81,10 @@ export function QuestionDetail({ question }: { question: Question }) {
         }}
       />
       {accepted && (
-        <section aria-labelledby="accepted" className="grid gap-1">
-          <h2 id="accepted" className="font-serif text-2xl font-bold">
+        <section aria-labelledby={`${id}-accepted`} className="grid gap-1">
+          <Heading id={`${id}-accepted`} className={heading}>
             Đáp án
-          </h2>
+          </Heading>
           <ul className="list-disc pl-6">
             {accepted.map((answer) => (
               <li key={answer}>{answer}</li>
@@ -83,10 +96,10 @@ export function QuestionDetail({ question }: { question: Question }) {
         </section>
       )}
       {question.solution && (
-        <section aria-labelledby="solution" className="grid gap-1">
-          <h2 id="solution" className="font-serif text-2xl font-bold">
+        <section aria-labelledby={`${id}-solution`} className="grid gap-1">
+          <Heading id={`${id}-solution`} className={heading}>
             Lời giải
-          </h2>
+          </Heading>
           <ContentView document={question.solution} />
         </section>
       )}

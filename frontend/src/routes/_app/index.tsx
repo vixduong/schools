@@ -8,6 +8,7 @@ import { myPeriodsQuery } from "@/api/timetable";
 import rest from "@/art/rest.webp";
 import { ReturnedTickets, ReviewTickets } from "@/components/gradebook-inbox";
 import { LeaveTickets } from "@/components/leave-inbox";
+import { TestTickets } from "@/components/online-test-tickets";
 import { PageHead } from "@/components/page-head";
 import { SignTicket } from "@/components/sign-ticket";
 import { TeacherBoard } from "@/components/teacher-board";
@@ -91,7 +92,9 @@ function Screen() {
   const entersScores = !!me.data && reach(me.data, "scores.enter") === "write";
   const reviewsGradebooks = !!me.data && reach(me.data, "gradebook.review") !== undefined;
   const packsTransfers = !!me.data && reach(me.data, "transfer_package.issue") === "write";
-  const hasInbox = decidesLeave || entersScores || reviewsGradebooks || packsTransfers;
+  const approvesTests = !!me.data && reach(me.data, "tests.approve_periodic") === "write";
+  const hasInbox =
+    decidesLeave || entersScores || reviewsGradebooks || packsTransfers || approvesTests;
   const homerooms = me.data?.role_assignments.filter((r) => r.role === "homeroom_teacher") ?? [];
   return (
     <section>
@@ -184,6 +187,7 @@ function Screen() {
             {reviewsGradebooks && <ReviewTickets />}
             {signsCards(me.data) && <SignTicket />}
             {packsTransfers && <TransferTicket />}
+            {approvesTests && <TestTickets />}
           </aside>
         )}
         {entersScores && <TeacherBoard />}

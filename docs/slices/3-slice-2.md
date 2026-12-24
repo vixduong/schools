@@ -77,3 +77,15 @@ Taking (slice 3); grading and release (slice 4); random draws; sections; a test 
 - **An inactive subject** gets no new test: `onlinetest_subject_is_active` (migration 0003) holds it for a new test, a copy and a draft that moves; `can.copy` is false.
 - **Who the author still is** without the subject: their tests stay in their list, also with no question bank left, and an author who sits on the principal board withdraws their own as the board does.
 - **For Part B**: a question's list and page now give `version` (the id `PUT items/` takes), and a test's question gives `newest_version`. `PUT items/` and `classes/` take `expected` as well. `tests/to-approve/` is one list without pages.
+
+## Deviations (Part B)
+
+- **A new test** is a dialog on `/tests` (no route of its own). Subject and Grade are fixed once it is made: the screen lists title, kind, time, attempts and shuffling to change, and the term, which a copy of last year's test needs.
+- **Three savings**: fields, questions and classes are saved apart, each a part of the test's draft with the version it was typed over; one's own saving moves the other parts on to the new version.
+- **Instructions** are shown (on the test and as a student sees it) and not written on the screen: the Screen section does not name them.
+- **Classes and terms** come from `gradebooks/mine`, this year's with gradebooks: a subject teacher may not read the setup lists. It does not say a class's Grade, so a class of another one is offered and refused by the server, in words.
+- **Times** are typed and shown as Vietnam's, whatever the browser's zone.
+- **The history** (steps) is listed under the test, and a return's comment is above its fields.
+- **The list** filters by status only, not by subject, term or class.
+- **The bank beside the list** has no filter for the archived questions, which go into no new test.
+- **Left to slice 3's screens**: closing an open class window early, and who has sat the test.
