@@ -25,6 +25,7 @@ from grades.models import (
     GradebookColumn,
     GradebookComment,
     ScoreEntry,
+    SemesterSubjectState,
     semester_is_locked,
 )
 from grades.primary_results import primary_results
@@ -333,12 +334,12 @@ def semester_and_year(request, term, klass, child):
 
 
 def subject_comments(subjects, child):
-    """The child's current comment in the gradebook of each of `subjects`, but the blank ones: an
-    empty one is a cleared one, or one its teacher has not written."""
+    """The child's current comment in the approved gradebook of each of `subjects`, but the blank
+    ones: an empty one is a cleared one, or one its teacher has not written. A later term's lock
+    closes this one over a draft without scores: its comment is a teacher's unfinished work."""
+    approved = [s["gradebook"] for s in subjects if s["state"] == SemesterSubjectState.APPROVED]
     current = (  # narrowed by gradebook and student only, so a cleared comment stays cleared
-        GradebookComment.objects.filter(
-            gradebook__in=[s["gradebook"] for s in subjects if s["gradebook"]], student=child
-        )
+        GradebookComment.objects.filter(gradebook__in=approved, student=child)
         .order_by("gradebook_id", "-id")
         .distinct("gradebook_id")
     )

@@ -337,6 +337,20 @@ def test_the_year_waits_for_the_lock_of_the_class_the_child_left(
     assert seen("hoa", term="hk1")["semester"]["comments"][0]["comment"] == "ethics hk1 hoa"
 
 
+def test_a_draft_books_comment_is_not_shown_when_only_a_later_term_is_locked(
+    p, families, make_book, make_books, comment, lock_4a, seen
+):
+    """The lock of HK II closes HK I too, over a book of HK I that has a comment and no score."""
+    empty = dict.fromkeys(("mid_level", "mid_test", "end_level", "end_test"))
+    make_book("maths", term="hk1", status="draft", hoa=empty, khoa=empty)
+    comment("maths", "hoa", "Bản nháp", term="hk1")
+    make_books()
+    lock_4a("hk2")
+    first = seen("hoa", term="hk1")
+    assert first["locked"] is True
+    assert first["semester"]["comments"] == []
+
+
 def test_a_child_who_left_keeps_the_terms_they_ended(schools, p, filled, rules, lock_4a, seen):
     lock_4a("hk1", "hk2")
     with school_scope(schools[0].pk):
