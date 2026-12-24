@@ -7155,6 +7155,7 @@ export interface components {
             school_year?: number | null;
             subject_group?: number | null;
             school_class?: number | null;
+            readonly level_kind: (components["schemas"]["LevelKindEnum"] | components["schemas"]["NullEnum"]) | null;
             subject?: number | null;
             /** Format: date */
             valid_from: string;

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { conductQuery, traitQuery } from "@/api/grades";
 import { childrenQuery } from "@/api/portal";
-import { type DaySheet, dayQuery, usePreschoolOnly } from "@/api/preschool";
+import { type DaySheet, dayQuery } from "@/api/preschool";
 import { meQuery } from "@/api/queries";
 import { myPeriodsQuery } from "@/api/timetable";
 import rest from "@/art/rest.webp";
@@ -15,7 +15,7 @@ import { TeacherBoard } from "@/components/teacher-board";
 import { TransferTicket } from "@/components/transfer-ticket";
 import { Button } from "@/components/ui/button";
 import { resultLabel } from "@/lib/attendance";
-import { reach } from "@/lib/capabilities";
+import { preschoolOnly, reach } from "@/lib/capabilities";
 import { signsCards } from "@/lib/report-cards";
 import { hhmm, isCurrent, schoolClock } from "@/lib/timetable";
 import { useNow } from "@/lib/use-now";
@@ -83,26 +83,14 @@ function dayResult({ students }: DaySheet): string {
   return resultLabel(marks.length > 0 ? { absent, late: 0 } : null);
 }
 
-/** A homeroom class: the day of a Preschool one, the pages of any other. */
-function HomeroomClass({ classId, today }: { classId: number; today: string }) {
+/** The day of a Preschool homeroom class. */
+function PreschoolClass({ classId, today }: { classId: number; today: string }) {
   const day = useQuery(dayQuery(classId, today));
   if (day.isPending) return <p className="mt-2 italic text-ink-3">Đang tải lớp chủ nhiệm…</p>;
-  if (!day.data?.preschool)
+  if (!day.data)
     return (
-      <p className="mt-6 flex flex-wrap gap-x-6 gap-y-2">
-        <Link
-          to="/classes/$classId/attendance"
-          params={{ classId: String(classId) }}
-          className="underline underline-offset-4"
-        >
-          Chuyên cần lớp chủ nhiệm
-        </Link>
-        <RatingLinks classId={classId} />
-        {day.isError && (
-          <span role="alert" className="basis-full text-destructive">
-            Không tải được điểm danh lớp chủ nhiệm. Kiểm tra mạng rồi tải lại trang.
-          </span>
-        )}
+      <p role="alert" className="mt-2 text-destructive">
+        Không tải được điểm danh lớp chủ nhiệm. Kiểm tra mạng rồi tải lại trang.
       </p>
     );
   const { sheet } = day.data;
@@ -139,17 +127,17 @@ function Screen() {
   const now = useNow();
   const today = now.toLocaleDateString("sv"); // yyyy-mm-dd, local
   const decidesLeave = !!me.data && reach(me.data, "leave_request.approve") === "write";
-  const preschoolOnly = usePreschoolOnly(me.data);
+  const inPreschool = !!me.data && preschoolOnly(me.data);
   // A Preschool class has no gradebook, whatever is taught there.
-  const entersScores = !!me.data && !preschoolOnly && reach(me.data, "scores.enter") === "write";
+  const entersScores = !!me.data && !inPreschool && reach(me.data, "scores.enter") === "write";
   const reviewsGradebooks = !!me.data && reach(me.data, "gradebook.review") !== undefined;
   const packsTransfers = !!me.data && reach(me.data, "transfer_package.issue") === "write";
   const approvesTests = !!me.data && reach(me.data, "tests.approve_periodic") === "write";
   const hasInbox =
     decidesLeave || entersScores || reviewsGradebooks || packsTransfers || approvesTests;
   const homerooms = me.data?.role_assignments.filter((r) => r.role === "homeroom_teacher") ?? [];
-  // Their day is the class, not periods; undefined until the class is read.
-  const withoutPeriods = homerooms.length > 0 ? preschoolOnly : false;
+  // Their day is the class, not periods.
+  const withoutPeriods = inPreschool && homerooms.length > 0;
   return (
     <section>
       <PageHead
@@ -173,7 +161,7 @@ function Screen() {
               Không tải được các tiết hôm nay. Kiểm tra mạng rồi tải lại trang.
             </p>
           )}
-          {withoutPeriods === false && periods.data?.length === 0 && (
+          {!withoutPeriods && periods.data?.length === 0 && (
             <>
               <img src={rest} alt="" width={390} height={291} className="w-52" />
               <p className="mt-2 italic text-ink-3">Hôm nay bạn không có tiết nào.</p>
@@ -220,13 +208,25 @@ function Screen() {
           )}
           {homerooms.map(
             (role) =>
-              role.school_class != null && (
-                <HomeroomClass
+              role.school_class != null &&
+              (role.level_kind === "preschool" ? (
+                <PreschoolClass
                   key={role.id}
                   classId={role.school_class}
                   today={schoolClock(now).day}
                 />
-              ),
+              ) : (
+                <p key={role.id} className="mt-6 flex flex-wrap gap-x-6 gap-y-2">
+                  <Link
+                    to="/classes/$classId/attendance"
+                    params={{ classId: String(role.school_class) }}
+                    className="underline underline-offset-4"
+                  >
+                    Chuyên cần lớp chủ nhiệm
+                  </Link>
+                  <RatingLinks classId={role.school_class} />
+                </p>
+              )),
           )}
         </div>
         {hasInbox && (

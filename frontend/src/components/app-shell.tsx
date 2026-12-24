@@ -4,12 +4,11 @@ import { useState } from "react";
 import { activitiesQuery } from "@/api/activities";
 import { api } from "@/api/client";
 import { childrenQuery } from "@/api/portal";
-import { usePreschoolOnly } from "@/api/preschool";
 import { meQuery } from "@/api/queries";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
 import { countUnkeptAnswers } from "@/lib/attempts";
-import { reach, readsLessons } from "@/lib/capabilities";
+import { preschoolOnly, reach, readsLessons } from "@/lib/capabilities";
 import {
   clearDrafts,
   countAttemptDrafts,
@@ -37,7 +36,6 @@ export function AppShell() {
     ...activitiesQuery,
     enabled: !manages && me.role_assignments.length > 0,
   });
-  const preschoolOnly = usePreschoolOnly(me);
   // The principal board has ten links: they keep a row of their own.
   const crowded = manages && !!reach(me, "school.configure");
   const queryClient = useQueryClient();
@@ -108,7 +106,7 @@ export function AppShell() {
             )}
             {/* A Guardian and a student hold no role: the gradebook is a staff page. A Preschool class
                 has none. */}
-            {me.role_assignments.length > 0 && !preschoolOnly && (
+            {me.role_assignments.length > 0 && !preschoolOnly(me) && (
               <Link to="/gradebook" className={navLink}>
                 Sổ điểm
               </Link>

@@ -19,12 +19,19 @@ const PAGE = `/classes/5/days/${TODAY}`;
 type Mark = { status: string; arrived_at: string | null; at: string };
 type Student = { id: number; name: string; mark: Mark | null; leave: { id: number } | null };
 
-const homeroom = (school_class: number) => ({
+const homeroom = (school_class: number, level_kind = "preschool") => ({
   id: school_class,
   role: "homeroom_teacher",
   school_class,
+  level_kind,
 });
-const subjectTeacher = { id: 90, role: "subject_teacher", school_class: 5, subject: 2 };
+const subjectTeacher = (level_kind: string) => ({
+  id: 90,
+  role: "subject_teacher",
+  school_class: 7,
+  subject: 2,
+  level_kind,
+});
 const own = (...school_classes: number[]) => [
   { kind: "homeroom_class", access: "write", school_classes },
 ];
@@ -431,9 +438,7 @@ test("the home of a Preschool teacher is the class of the day, without periods o
   const take = await screen.findByRole("link", { name: "Điểm danh lớp Mầm" });
   expect(take).toHaveAttribute("href", PAGE);
   expect(screen.getByText("Chưa điểm danh")).toBeInTheDocument();
-  await waitFor(() =>
-    expect(within(menu()).queryByRole("link", { name: "Sổ điểm" })).not.toBeInTheDocument(),
-  );
+  expect(within(menu()).queryByRole("link", { name: "Sổ điểm" })).not.toBeInTheDocument();
   expect(screen.queryByText("Hôm nay bạn không có tiết nào.")).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /chủ nhiệm/ })).not.toBeInTheDocument();
   // Neither is asked: both refuse a Preschool class.
@@ -467,55 +472,46 @@ test("outside the School year the home says so", async () => {
 test("a teacher of music in Preschool classes alone sees no gradebook either", async () => {
   const me = {
     ...TEACHER,
-    role_assignments: [subjectTeacher],
+    role_assignments: [subjectTeacher("preschool")],
     capabilities: [
       { action: "scores.enter", scopes: [{ kind: "teaching_pair", access: "write" }] },
     ],
   };
   const { handler } = dayApi([], {}, me);
-  await renderApp("/", (r) =>
-    r.url.endsWith("/api/setup/gradebooks/mine/") ? { status: 200, body: [] } : handler(r),
-  );
-  await waitFor(() =>
-    expect(within(menu()).queryByRole("link", { name: "Sổ điểm" })).not.toBeInTheDocument(),
-  );
-  expect(screen.queryByRole("heading", { name: "Hồ sơ khác của cô" })).not.toBeInTheDocument();
+  const { calls } = await renderApp("/", handler);
   // Who leads no class has nothing else to see here.
-  expect(screen.getByText("Hôm nay bạn không có tiết nào.")).toBeInTheDocument();
+  expect(await screen.findByText("Hôm nay bạn không có tiết nào.")).toBeInTheDocument();
+  expect(within(menu()).queryByRole("link", { name: "Sổ điểm" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Hồ sơ khác của cô" })).not.toBeInTheDocument();
+  expect(calls.some((r) => r.url.includes("/gradebooks/mine/"))).toBe(false);
 });
 
 test.each([
-  [
-    "a second homeroom class of another Level",
-    [homeroom(5), homeroom(6)],
-    { status: 200, body: [] },
-  ],
-  [
-    "a subject with gradebooks",
-    [homeroom(5), subjectTeacher],
-    {
-      status: 200,
-      body: [{ subject: 2, subject_name: "Toán", school_class: 7, class_name: "7A", terms: [] }],
-    },
-  ],
-  ["another role", [homeroom(5), { id: 91, role: "group_leader" }], { status: 200, body: [] }],
-])("the gradebook stays for a Preschool teacher with %s", async (_, role_assignments, mine) => {
+  ["a second homeroom class of another Level", [homeroom(5), homeroom(6, "primary")]],
+  ["a subject in a class of another Level", [homeroom(5), subjectTeacher("lower_secondary")]],
+  ["another role", [homeroom(5), { id: 91, role: "subject_group_leader", level_kind: null }]],
+])("the gradebook stays for a Preschool teacher with %s", async (_, role_assignments) => {
   const { handler } = dayApi([child(11, "Bông")], {}, { ...TEACHER, role_assignments });
-  const { calls } = await renderApp("/", (r) =>
-    r.url.endsWith("/api/setup/gradebooks/mine/") ? mine : handler(r),
-  );
+  await renderApp("/", handler);
   await screen.findByRole("link", { name: "Điểm danh lớp Mầm" });
-  await waitFor(() => expect(calls.some((r) => r.url.includes("/api/preschool/"))).toBe(true));
   expect(await screen.findByText("Hôm nay bạn không có tiết nào.")).toBeInTheDocument();
   expect(within(menu()).getByRole("link", { name: "Sổ điểm" })).toBeInTheDocument();
 });
 
-test("a failed look at the class takes nothing away from the teacher", async () => {
+test("a homeroom class of another Level is not asked for its day", async () => {
+  const { handler } = dayApi([], {}, { ...TEACHER, role_assignments: [homeroom(6, "primary")] });
+  const { calls } = await renderApp("/", handler);
+  expect(await screen.findByRole("link", { name: "Chuyên cần lớp chủ nhiệm" })).toBeInTheDocument();
+  expect(calls.some((r) => r.url.includes("/api/preschool/"))).toBe(false);
+});
+
+test("a day the home cannot read is said, without the pages of another Level", async () => {
   const { handler } = dayApi([]);
   await renderApp("/", (r) =>
     new URL(r.url).pathname === URL_OF() ? { status: 500 } : handler(r),
   );
-  expect(await screen.findByRole("link", { name: "Chuyên cần lớp chủ nhiệm" })).toBeInTheDocument();
-  expect(screen.getByRole("alert")).toHaveTextContent("Không tải được điểm danh lớp chủ nhiệm.");
-  expect(within(menu()).getByRole("link", { name: "Sổ điểm" })).toBeInTheDocument();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Không tải được điểm danh lớp chủ nhiệm.",
+  );
+  expect(screen.queryByRole("link", { name: /chủ nhiệm/ })).not.toBeInTheDocument();
 });

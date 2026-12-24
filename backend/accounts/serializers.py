@@ -7,6 +7,7 @@ from django.core.validators import validate_email
 from rest_framework import serializers
 
 from permissions.engine import capabilities
+from schools.models import Level
 from tenancy.models import School
 
 from .invitations import code_digest
@@ -126,6 +127,14 @@ class AccountSerializer(serializers.ModelSerializer):
 
 
 class RoleAssignmentSerializer(serializers.ModelSerializer):
+    # Null for a role without a class. A teacher may read no list that says it.
+    level_kind = serializers.ChoiceField(
+        source="school_class.grade.level.kind",
+        choices=Level.Kind.choices,
+        read_only=True,
+        allow_null=True,
+    )
+
     class Meta:
         model = RoleAssignment
         fields = [
@@ -134,6 +143,7 @@ class RoleAssignmentSerializer(serializers.ModelSerializer):
             "school_year",
             "subject_group",
             "school_class",
+            "level_kind",
             "subject",
             "valid_from",
             "valid_to",
@@ -178,6 +188,7 @@ def me_data(account, school, membership, actor) -> dict:
             "school": school,
             "role_assignments": RoleAssignment.objects.in_force()
             .filter(membership=membership)
+            .select_related("school_class__grade__level")
             .order_by("id"),
             "capabilities": capabilities(actor),
         }

@@ -18,3 +18,7 @@ export const readsLessons = (me: Me) =>
   !!me.capabilities
     .find((c) => c.action === "lessons.view")
     ?.scopes.some((s) => s.kind === "latest_class");
+
+/** Whether the member teaches in Preschool classes alone, and so has no gradebook and no periods. */
+export const preschoolOnly = ({ role_assignments: roles }: Me): boolean =>
+  roles.length > 0 && roles.every((r) => r.level_kind === "preschool");
