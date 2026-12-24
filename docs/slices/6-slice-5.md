@@ -64,3 +64,21 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 - **Another account of the same person**: a barred Guardian who is linked again with a new phone is a new member, whom nothing ties to the bar. A homeroom teacher's printed code can do that; the bar has to name the new one.
 - **A child marked absent after the hand-over** keeps the record: attendance does not look at it.
 - **Yesterday's hand-over** cannot be added, corrected or taken back.
+
+## Deviations (Part B)
+
+### For the owner to confirm
+
+- **A bar in words stops nobody, and the screen says so** ("Máy không tự chặn người này"): on the card and again beside the button that records the hand-over. It has only its words (`who`), a document and perhaps a Guardian: no field for the reason and no photo of the person, so the board writes the reason into the words.
+- **No screen sets `GuardianLink.may_collect`**: the app has no form for a Guardian link. It is set through the API; a bar that names the Guardian does the same from the child's card.
+- **Typed names and phones are kept in no draft**: they are of people who do not know the app, and the phone may be shared. Closing asks first; a session that ends loses them.
+
+### Choices
+
+- **A third tab, "Đón trẻ"**, on the class's day page. Unlike the other two it is not kept mounted: it is read each time it is opened, when a child's card opens and when a hand-over is asked for, each logged as `pickup.view`. Nothing is polled but the open question of a hand-over, once a minute.
+- **How old the list is**: it says when it was read, has "Đọc lại", and says that it may be old after 5 minutes, without a connection, or when a reading failed. The open card says it too: on a phone the line above the list is out of sight.
+- **A hand-over waits for a reading made after the press.** The child, the person and the warnings stay as they were pressed; when the reading says anything else of them, nothing can be confirmed: the question is closed and the list is looked at again.
+- **A lost answer is read again**, never sent again by itself: it counts as recorded only when the list holds that hand-over.
+- **Who does what on the card**: homeroom teachers add and end Collectors, the board adds and ends bars. No other screen has them.
+- **"Ghi lúc"**: the hour of a hand-over is that of the record, corrections too, so the words are "ghi lúc" and not "đón lúc".
+- **The family's page** shows today and the 3 last days with a hand-over; the rest of the 30 days on a press. A mistake stands under what is true now, with who put it right. A Guardian who may not collect the child sees only that the School must be asked.

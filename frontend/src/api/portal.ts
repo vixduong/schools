@@ -1,7 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./client";
 import type { components } from "./schema";
+import { whenDisconnected } from "./preschool";
 import { ok } from "./timetable";
+import { ASK_THE_SCHOOL } from "@/lib/pickup";
 
 export type Child = components["schemas"]["Child"];
 export type ChildPeriod = components["schemas"]["ChildPeriod"];
@@ -16,6 +18,8 @@ export type ChildActivity = components["schemas"]["ChildActivity"];
 export type ChildDayLog = components["schemas"]["ChildDayLog"];
 export type ChildMedicine = components["schemas"]["ChildMedicine"];
 export type ChannelConsent = components["schemas"]["ChannelConsent"];
+export type Collector = components["schemas"]["Collector"];
+export type DayPermission = components["schemas"]["DayPermission"];
 
 /** Every portal key starts here, so one invalidation refreshes them all. */
 export const PORTAL_KEY = ["portal"] as const;
@@ -131,4 +135,52 @@ export const childMedicineQuery = (id: number) =>
         api.GET("/api/portal/children/{id}/medicine/", { params: { path: { id } } }),
         "child medicine",
       ),
+  });
+
+/** Null when the School does not let this Guardian collect the child, which is an answer: it says
+ * to ask the School, and what was read before must not stay on show. */
+async function orAskTheSchool<T>(request: Promise<{ data?: T; error?: unknown }>, what: string) {
+  const { data, error } = await request;
+  if (data) return data;
+  if ((error as { detail?: string } | undefined)?.detail === ASK_THE_SCHOOL) return null;
+  throw new Error(what);
+}
+
+/** Every list of who collects a child starts here: a change of one shows in the others. */
+export const childPickupKey = (id: number) => [...PORTAL_KEY, "pickup", id] as const;
+
+/** Who may collect a Preschool child beside their Guardians, whoever listed them. */
+export const collectorsQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...childPickupKey(id), "collectors"],
+    queryFn: () =>
+      orAskTheSchool(
+        api.GET("/api/portal/children/{id}/collectors/", { params: { path: { id } } }),
+        "collectors",
+      ),
+    retry: whenDisconnected,
+  });
+
+/** Who may collect the child on one day, today or later, without those withdrawn. */
+export const dayPermissionsQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...childPickupKey(id), "permissions"],
+    queryFn: () =>
+      orAskTheSchool(
+        api.GET("/api/portal/children/{id}/day-permissions/", { params: { path: { id } } }),
+        "day permissions",
+      ),
+    retry: whenDisconnected,
+  });
+
+/** To whom the child was handed in the last 30 days, latest first, with what was corrected. */
+export const handOversQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...childPickupKey(id), "handovers"],
+    queryFn: () =>
+      orAskTheSchool(
+        api.GET("/api/portal/children/{id}/handovers/", { params: { path: { id } } }),
+        "hand-overs",
+      ),
+    retry: whenDisconnected,
   });

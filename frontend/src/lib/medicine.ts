@@ -45,9 +45,16 @@ export function endedText({
   return in_force ? undefined : "Người gửi không còn là phụ huynh của trẻ. Không cho thuốc.";
 }
 
-type Rules = Record<string, [field: string | undefined, text: string]>;
+export type Rules = Record<string, [field: string | undefined, text: string]>;
 
-function byRule(status: number, body: unknown, rules: Rules, denied: string, generic: string) {
+/** A refusal in Vietnamese by the `constraint` it names, for its field or for the whole form. */
+export function byRule(
+  status: number,
+  body: unknown,
+  rules: Rules,
+  denied: string,
+  generic: string,
+) {
   const refused = (body ?? {}) as { detail?: string; constraint?: string[] };
   if (status === 404 || (status === 403 && refused.detail === DRF_DENIED))
     return new FormFailure(denied, {});
