@@ -133,9 +133,10 @@ def shown(average):
     return {**asdict(average), "missing": [{"kind": k, "index": i} for k, i in average.missing]}
 
 
-def roster_averages(gradebook, student_ids, left):
+def roster_averages(gradebook, student_ids, left, terms=None):
     """{student id: {"semester": ..., "year": ... or None}} for the gradebook's rows. `left`: the
-    ids whose enrolment in the class ended before the term did."""
+    ids whose enrolment in the class ended before the term did. `terms`: those of the gradebook's
+    school year, read here unless the caller has them."""
     term, subject, rules = gradebook.term, gradebook.subject, gradebook.profile_version.rules
     assessment = subject.assessment
     needed = required(gradebook.gradebookcolumn_set.all())
@@ -157,13 +158,12 @@ def roster_averages(gradebook, student_ids, left):
         )
         .values_list("student_id", flat=True)
     )
-    terms_in_year, earlier_terms = term_position(term)
+    if terms is None:
+        terms = list(Term.objects.filter(school_year_id=term.school_year_id))
+    earlier = [t for t in terms if t.ends_on < term.starts_on]
     first = {}
-    if terms_in_year == 2 and earlier_terms == 1 and assessment == Subject.Assessment.SCORED:
-        earlier = Term.objects.filter(
-            school_year_id=term.school_year_id, ends_on__lt=term.starts_on
-        ).get()
-        first = first_semesters(gradebook, earlier, student_ids)
+    if len(terms) == 2 and len(earlier) == 1 and assessment == Subject.Assessment.SCORED:
+        first = first_semesters(gradebook, earlier[0], student_ids)
     out = {}
     for pk in student_ids:
         own_carried = carried.get(pk, {})
@@ -180,8 +180,8 @@ def roster_averages(gradebook, student_ids, left):
         year = averages.year(
             rules,
             assessment,
-            terms_in_year,
-            earlier_terms,
+            len(terms),
+            len(earlier),
             first.get(pk),
             own_carried.get((PREVIOUS, 1)),
             semester,

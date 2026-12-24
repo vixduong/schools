@@ -140,10 +140,10 @@ def year_verdict(rules, given, learned, conduct, absences, last_grade):
     }
 
 
-def class_results(request, term, klass):
-    """What `ClassResultsSerializer` shows. The students, their conduct and the lock are the
-    conduct sheet's, so the two screens agree."""
-    conduct = sheet(request, term, klass)
+def class_results(request, term, klass, student=None):
+    """What `ClassResultsSerializer` shows, or with `student`, an id, of that one only. The
+    students, their conduct and the lock are the conduct sheet's, so the two screens agree."""
+    conduct = sheet(request, term, klass, student)
     students = conduct["students"]
     ids = [student["id"] for student in students]
     left = {student["id"] for student in students if student["left_on"] is not None}
@@ -157,8 +157,10 @@ def class_results(request, term, klass):
     if conduct["last_term"] and two_terms:
         now = {subject["subject"] for subject in subjects}
         dropped = one_semester(terms[0], klass, ids, now)
-    books = Gradebook.objects.select_related("term", "subject", "profile_version").in_bulk(
-        [s["gradebook"] for s in subjects if s["gradebook"] is not None]
+    books = (
+        Gradebook.objects.select_related("term", "subject", "profile_version")
+        .prefetch_related("gradebookcolumn_set")
+        .in_bulk([s["gradebook"] for s in subjects if s["gradebook"] is not None])
     )
     nothing = dict.fromkeys(ids, {"semester": None, "year": None})
     by_subject = {}
@@ -167,7 +169,9 @@ def class_results(request, term, klass):
     for subject in subjects:
         book = books.get(subject["gradebook"])
         subject["assessment"] = book.subject.assessment if book else None
-        by_subject[subject["subject"]] = roster_averages(book, ids, left) if book else nothing
+        by_subject[subject["subject"]] = (
+            roster_averages(book, ids, left, terms) if book else nothing
+        )
     absences = absent_sessions(rules, klass.school_year_id, ids) if conduct["last_term"] else None
     arrived = dict(  # the latest arrival: the days before it are not known here
         Enrollment.objects.filter(

@@ -90,11 +90,22 @@ class ChildYearResultSerializer(serializers.Serializer):
     averages = ChildAverageSerializer(many=True)
 
 
-class ChildResultsSerializer(serializers.Serializer):
-    """`semester` and `year` are null while not locked; `year` also outside the last term."""
+class ChildTermSerializer(serializers.Serializer):
+    """`locked`: in the class the child ended the term in."""
 
-    term = serializers.IntegerField(allow_null=True)  # null: no term in force today
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    locked = serializers.BooleanField()
+
+
+class ChildResultsSerializer(serializers.Serializer):
+    """`semester` and `year` are null while not locked; `year` also outside the last term, and while
+    a term of it is open in the class the child was in then. `terms`: those of the child's latest
+    school year here, in order."""
+
+    term = serializers.IntegerField(allow_null=True)  # null: that year has no terms yet
     term_name = serializers.CharField(allow_null=True)
+    terms = ChildTermSerializer(many=True)
     locked = serializers.BooleanField()
     semester = ChildSemesterResultSerializer(allow_null=True)
     year = ChildYearResultSerializer(allow_null=True)

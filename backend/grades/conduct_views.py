@@ -53,19 +53,16 @@ def current_term(terms, today):
     return next((t for t in reversed(terms) if t.starts_on <= today), terms[0])
 
 
-def term_students(klass, term, today):
+def term_students(klass, term, today, student=None):
     """The students enrolled in the class during the term, by name, as the head of a sheet's rows,
     in three queries: `rateable` is in the class on the term's day, `left_on` the day one who is
-    not left before it."""
+    not left before it. With `student`, an id, that one only."""
+    asked = {"school_class": klass} | ({} if student is None else {"student": student})
     periods = {}
-    for student, left_on in (
-        during(term).filter(school_class=klass).values_list("student_id", "valid_to")
-    ):
-        periods.setdefault(student, []).append(left_on)
+    for pk, left_on in during(term).filter(**asked).values_list("student_id", "valid_to"):
+        periods.setdefault(pk, []).append(left_on)
     rateable = set(
-        rateable_enrollments(term, today)
-        .filter(school_class=klass)
-        .values_list("student_id", flat=True)
+        rateable_enrollments(term, today).filter(**asked).values_list("student_id", flat=True)
     )
     found = []
     for pk, name in (
@@ -151,9 +148,9 @@ def exception_data(exception):
     }
 
 
-def sheet(request, term, klass):
+def sheet(request, term, klass, student=None):
     """The class's students of the term with their ratings, in a fixed number of queries. Without
-    `term`: of the latest started one, else the first."""
+    `term`: of the latest started one, else the first. With `student`, an id, that one's only."""
     today = timezone.localdate()
     terms = year_terms(klass.school_year_id)
     actor = Actor.of(request)
@@ -171,7 +168,7 @@ def sheet(request, term, klass):
         term = current_term(terms, today)
     last = terms[-1].pk == term.pk
     first = terms[0] if last and len(terms) == 2 else None
-    students = term_students(klass, term, today)
+    students = term_students(klass, term, today, student)
     ids = [s["id"] for s in students]
     ratings = current_ratings(terms, ids)
     exceptions, arrived, rules = {}, set(), None
@@ -185,7 +182,7 @@ def sheet(request, term, klass):
         exceptions = {row.student_id: row for row in rows}
         version = AssessmentProfileVersion.in_force_for(klass)
         rules = version.rules if version else None
-    if first:
+    if first and can_rate:
         arrived = arrivals(klass, first, terms)
     for entry in students:
         pk, rateable = entry["id"], entry["rateable"]
@@ -197,7 +194,7 @@ def sheet(request, term, klass):
                 "id": before.pk if before else None,
                 "level": before.level if before else None,
                 "carried": bool(before and before.carried),
-                "can_carry": can_rate and pk in arrived,
+                "can_carry": pk in arrived,
             }
         if last and rateable:  # the year is of the class the student ends it in
             exception = exceptions.get(pk)

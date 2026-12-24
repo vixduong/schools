@@ -11,7 +11,7 @@ Done when a Guardian sees the averages, ratings and conduct of a locked semester
 | Item | From when |
 |---|---|
 | Semester averages, learning rating, conduct level and comment | the semester is locked for the class the student ended it in |
-| Year averages, year ratings, absent sessions, promotion ("Được lên lớp", "Hoàn thành chương trình", "Chờ xét lại"), award | the year's last term is locked for that class |
+| Year averages, year ratings, absent sessions, promotion ("Được lên lớp", "Hoàn thành chương trình", "Chờ xét lại"), award | every term of the year is locked in the class the student was in during it (the rule of a report card, SQL `reportcard_sources`; an arrival has no class in semester 1 to wait for) |
 | The report card, as PDF | the card is `issued` and its file is built; a revoked card disappears, its successor shows when issued |
 
 - An unlock hides them again: the lock is read each time, nothing is copied.
@@ -20,7 +20,7 @@ Done when a Guardian sees the averages, ratings and conduct of a locked semester
 
 ## API
 
-- `GET children/<id>/results/?term=` in `portal`: `{term, term_name, locked, semester, year}`, both null while not locked. The values come from `results_data.py` for this one student; no second calculation.
+- `GET children/<id>/results/?term=` in `portal`: `{term, term_name, terms, locked, semester, year}`, both null while not locked. `terms` is `[{id, name, locked}]` of the child's latest school year here, that of their last enrollment that has started, so the year's results stay reachable after its last term until the access closes. Without `term` the answer is for the latest locked one, else the current one; a term of another year or School is a 400 `unknown`. The values come from `results_data.py` for this one student; no second calculation.
 - `GET children/<id>/report-cards/`: issued cards (year, class, issued on, has a file); `GET children/<id>/report-cards/<card>/pdf/`: the file with slice 7's headers and one `downloaded` event.
 - Child rule: `get_child` of `portal/views.py` (SELF and LINKED cells only, 404 otherwise). A student who left keeps results and cards as long as scores (until the leaving year ends).
 
@@ -51,4 +51,7 @@ Notifying families when results appear; re-assessment; asking for a correction (
 - Not sent: the promotion's failing reasons, that a conduct exception gave the year's conduct, and the arrival date.
 - `report_card.download` joins the post-leave reads with `conduct.rate`, for "keeps results and cards".
 - A card the member may not have, not issued, revoked or without a PDF is a 404.
-- `results/` calculates the whole class with `class_results` and keeps the child's row ("for this one student"): no second calculation, and the queries do not grow with classmates.
+- `results/` calculates the one student's row with `class_results` (its `student` argument): no second calculation. The queries grow with the subjects, not with classmates: 153 for a class of 13 subjects, pinned in a test.
+- `locked` in `terms` is of the class the child ended the term in, as the results are. So a term a student arrived after, or left inside, stays `locked: false` for good; the answer does not say which of the two it is.
+
+For the owner: the issued PDF is the School's official card, and it prints the promotion's failing conditions and "sau rèn luyện hè" for a conduct exception. The results block leaves both out, so a family first reads them on the card.

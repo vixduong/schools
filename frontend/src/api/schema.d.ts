@@ -174,9 +174,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description The child's results of `?term=`, in the class they ended it in (today's while it runs):
-         *     nothing until that class's semester is locked, read each time, and nothing yet for a Primary
-         *     class.
+         * @description The child's results of `?term=`, a term of their latest school year here, in the class they
+         *     ended it in (today's while it runs): nothing until that class's semester is locked, read each
+         *     time, and nothing yet for a Primary class.
          */
         get: operations["portal_children_results_retrieve"];
         put?: never;
@@ -3129,10 +3129,15 @@ export interface components {
             issued_on: string;
             has_file: boolean;
         };
-        /** @description `semester` and `year` are null while not locked; `year` also outside the last term. */
+        /**
+         * @description `semester` and `year` are null while not locked; `year` also outside the last term, and while
+         *     a term of it is open in the class the child was in then. `terms`: those of the child's latest
+         *     school year here, in order.
+         */
         ChildResults: {
             term: number | null;
             term_name: string | null;
+            terms: components["schemas"]["ChildTerm"][];
             locked: boolean;
             semester: components["schemas"]["ChildSemesterResult"] | null;
             year: components["schemas"]["ChildYearResult"] | null;
@@ -3151,6 +3156,12 @@ export interface components {
             conduct: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
             conduct_comment: string;
             averages: components["schemas"]["ChildAverage"][];
+        };
+        /** @description `locked`: in the class the child ended the term in. */
+        ChildTerm: {
+            id: number;
+            name: string;
+            locked: boolean;
         };
         /**
          * @description As the semester's. `promotion` is null until both ratings are known; `award` is null for
@@ -5552,7 +5563,7 @@ export interface operations {
     portal_children_results_retrieve: {
         parameters: {
             query?: {
-                /** @description A term of this school year; default today's */
+                /** @description A term of the child's latest school year; default the latest locked one, else the current one */
                 term?: number;
             };
             header?: never;

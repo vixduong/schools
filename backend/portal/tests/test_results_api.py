@@ -11,9 +11,11 @@ import pytest
 from django.core.management import call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
-from accounts.models import Membership
+from accounts.models import Account, Membership
 from grades.models import RatingScheme
+from grades.tests.conftest import teach
 from report_cards import pdf
 from report_cards.models import CardEvent, CardFile
 from report_cards.tests.conftest import (
@@ -52,13 +54,31 @@ from report_cards.tests.conftest import (
     turns,
     w,
 )
-from schools.models import Enrollment, GuardianLink, Student
-from schools.tests.factories import make_membership, make_student
+from schools.models import Enrollment, GuardianLink, SchoolYear, Student, SubjectLoad, Term
+from schools.tests.factories import (
+    make_class,
+    make_membership,
+    make_student,
+    make_subject,
+    make_year,
+)
 from tenancy.rls import school_scope
-from testing import A, enroll, make_account, sign_in
+from testing import A, B, enroll, make_account, sign_in
 
 AN_MOTHER = "0912000009"  # `guardian_of_an`
 NOTHING = {"locked": False, "semester": None, "year": None}
+
+
+def head(r, term="hk2", locked=()):
+    """What the answer says of the terms: the one asked for, and which of the year are locked."""
+    return {
+        "term": r[term].pk,
+        "term_name": r[term].name,
+        "terms": [
+            {"id": r[key].pk, "name": r[key].name, "locked": key in locked}
+            for key in ("hk1", "hk2")
+        ],
+    }
 
 
 @pytest.fixture
@@ -69,10 +89,11 @@ def get(client_of):
 
 @pytest.fixture
 def term_results(r, get):
-    """`term_results("an", "hk2")`: the JSON, as An's Guardian."""
+    """`term_results("an", "hk2")`: the JSON, as An's Guardian; `None` asks for no term."""
 
     def read(student, term="hk2", who=AN_MOTHER):
-        response = get(who, f"children/{r[student].pk}/results/?term={r[term].pk}")
+        asked = f"?term={r[term].pk}" if term else ""
+        response = get(who, f"children/{r[student].pk}/results/{asked}")
         assert response.status_code == 200, response.content
         return response.json()
 
@@ -132,20 +153,18 @@ def test_nothing_is_shown_before_the_lock(
     make_books("hk1")
     make_books("hk2")
     rate("good", "an")
-    head = {"term": r["hk2"].pk, "term_name": "HK II"}
-    assert term_results("an") == head | NOTHING
-    assert term_results("an", who=HOMEROOM) == head | NOTHING
+    assert term_results("an") == head(r) | NOTHING
+    assert term_results("an", who=HOMEROOM) == head(r) | NOTHING
     assert term_results("an", "hk1")["semester"] is None
     lock("hk1")
-    assert term_results("an") == head | NOTHING
+    assert term_results("an") == head(r, locked=["hk1"]) | NOTHING
     assert term_results("an", "hk1")["semester"] is not None
 
 
 def test_a_locked_last_term_shows_the_semester_and_the_year(r, ready, guardian, term_results):
     bao = guardian("bao")
     assert term_results("bao", who=bao) == {
-        "term": r["hk2"].pk,
-        "term_name": "HK II",
+        **head(r, locked=["hk1", "hk2"]),
         "locked": True,
         "semester": {
             "learning": "fair",
@@ -173,7 +192,7 @@ def test_a_locked_last_term_shows_the_semester_and_the_year(r, ready, guardian, 
 def test_an_unlock_hides_the_results_again(r, ready, guardian_of_an, lock, term_results):
     assert term_results("an")["year"]["award"] == "good"
     lock("hk2", action="unlock")
-    assert term_results("an") == {"term": r["hk2"].pk, "term_name": "HK II"} | NOTHING
+    assert term_results("an") == head(r, locked=["hk1"]) | NOTHING
     assert term_results("an", "hk1")["semester"] is not None
     lock("hk1", action="unlock")
     assert term_results("an", "hk1")["semester"] is None
@@ -230,6 +249,9 @@ def test_no_lift_exception_scheme_or_rank_is_in_the_answer(
     assert keys(found) == {
         "term",
         "term_name",
+        "terms",
+        "id",
+        "name",
         "locked",
         "semester",
         "year",
@@ -252,27 +274,30 @@ def test_a_class_change_inside_a_term_reads_the_class_the_term_ended_in(
     r, ready, guardian_of_an, move, make_books, rate, lock, term_results
 ):
     move("an", TODAY - 5 * DAY)
-    assert term_results("an") == {"term": r["hk2"].pk, "term_name": "HK II"} | NOTHING
+    assert term_results("an") == head(r, locked=["hk1"]) | NOTHING
     assert term_results("an", "hk1")["locked"] is True  # ended HK I in 7A
     make_books("hk1", klass="7B")
     make_books("hk2", klass="7B", math={"an": "6.0"})
     lock("hk1", "hk2", klass="7B")
-    assert term_results("an")["semester"]["averages"][0]["value"] == 6.0
+    found = term_results("an")
+    assert found["semester"]["averages"][0]["value"] == 6.0
+    assert found["year"]["averages"] != []
+    # the year is made of HK I in 7A too: open there, it is not shown
+    lock("hk2", "hk1", action="unlock")
+    assert term_results("an") == {
+        **head(r, locked=["hk2"]),
+        "locked": True,
+        "semester": found["semester"],
+        "year": None,
+    }
 
 
 def test_an_arrival_has_nothing_of_the_term_before(r, ready, guardian, term_results):
     eve = guardian("eve")
-    assert (
-        term_results("eve", "hk1", who=eve)
-        == {
-            "term": r["hk1"].pk,
-            "term_name": "HK I",
-        }
-        | NOTHING
-    )
+    assert term_results("eve", "hk1", who=eve) == head(r, "hk1", locked=["hk2"]) | NOTHING
     second = term_results("eve", who=eve)
     assert second["locked"] is True
-    assert second["year"]["learning"] is None
+    assert (second["year"]["learning"], second["year"]["promotion"]) == (None, None)
 
 
 def test_a_student_who_left_keeps_the_terms_they_ended(
@@ -283,15 +308,89 @@ def test_a_student_who_left_keeps_the_terms_they_ended(
             valid_to=TODAY - 5 * DAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
         )
     assert term_results("an", "hk1")["semester"]["learning"] == "good"
-    assert term_results("an") == {"term": r["hk2"].pk, "term_name": "HK II"} | NOTHING
+    assert term_results("an") == head(r, locked=["hk1"]) | NOTHING
+    assert term_results("an", None)["term"] == r["hk1"].pk
 
 
-def test_the_term_is_todays_by_default_and_one_of_this_year(r, ready, guardian_of_an, get):
-    child = r["an"].pk
-    assert get(AN_MOTHER, f"children/{child}/results/").json()["term"] == r["hk2"].pk
-    for raw in ("999999", "x"):
-        response = get(AN_MOTHER, f"children/{child}/results/?term={raw}")
-        assert (response.status_code, response.json()) == (400, {"term": ["unknown"]})
+def test_without_a_term_it_answers_for_the_latest_locked_one(
+    r, make_books, guardian_of_an, lock, term_results
+):
+    make_books("hk1", "hk2")
+    assert term_results("an", None) == head(r) | NOTHING  # none is: today's
+    lock("hk1")
+    assert term_results("an", None)["term"] == r["hk1"].pk
+    lock("hk2")
+    assert term_results("an", None)["term"] == r["hk2"].pk
+
+
+def test_a_term_of_another_year_or_school_is_refused(schools, r, ready, guardian_of_an, get):
+    def term(school, year):
+        return Term.objects.create(
+            school=school,
+            school_year=year,
+            name="x",
+            starts_on=year.starts_on,
+            ends_on=year.ends_on,
+        ).pk
+
+    with school_scope(schools[0].pk):
+        old = SchoolYear.objects.create(
+            school=schools[0], name="old", starts_on=TODAY - 400 * DAY, ends_on=TODAY - 31 * DAY
+        )
+        old = term(schools[0], old)
+    with school_scope(schools[1].pk):
+        elsewhere = term(schools[1], make_year(schools[1]))
+    for raw in (old, elsewhere, 999999, "x", 2**63):
+        response = get(AN_MOTHER, f"children/{r['an'].pk}/results/?term={raw}")
+        assert (response.status_code, response.json()) == (400, {"term": ["unknown"]}), raw
+
+
+@pytest.fixture
+def on(monkeypatch):
+    """`on(day)`: the School's day is `day` from now on."""
+    localdate = timezone.localdate
+
+    def travel(day):
+        monkeypatch.setattr(timezone, "localdate", lambda *args: localdate(*args) if args else day)
+
+    return travel
+
+
+def test_the_years_results_stay_after_its_last_term_until_the_access_closes(
+    schools, r, ready, guardian_of_an, term_results, get, on
+):
+    year = r["year"]
+    results = term_results("an")
+    assert results["year"]["award"] == "good"
+    for day in (r["hk2"].ends_on + DAY, year.ends_on, year.ends_on + 10 * DAY):
+        on(day)
+        assert term_results("an", None) == results, day
+        assert term_results("an") == results, day
+    on(year.ends_on + 121 * DAY)
+    assert get(AN_MOTHER, f"children/{r['an'].pk}/results/").status_code == 404
+
+
+def test_the_terms_are_of_the_latest_year_that_has_started(
+    schools, r, ready, guardian_of_an, term_results, get, on
+):
+    year = r["year"]
+    with school_scope(schools[0].pk):
+        Enrollment.objects.filter(student=r["an"]).update(
+            valid_to=year.ends_on, reason_ended=Enrollment.ReasonEnded.YEAR_END
+        )
+        following = SchoolYear.objects.create(
+            school=schools[0],
+            name="following",
+            starts_on=year.ends_on + 30 * DAY,
+            ends_on=year.ends_on + 300 * DAY,
+        )
+        enroll(schools[0], r["an"], make_class(schools[0], following, "8A"))
+    on(following.starts_on - DAY)
+    assert term_results("an", None)["terms"] == head(r, locked=["hk1", "hk2"])["terms"]
+    on(following.starts_on)  # no term is set up in it yet
+    assert term_results("an", None) == {"term": None, "term_name": None, "terms": []} | NOTHING
+    asked = f"children/{r['an'].pk}/results/?term={r['hk2'].pk}"
+    assert get(AN_MOTHER, asked).status_code == 400
 
 
 def test_a_primary_child_has_nothing_to_show_even_when_locked(
@@ -299,10 +398,10 @@ def test_a_primary_child_has_nothing_to_show_even_when_locked(
 ):
     who = guardian("chi")
     path = f"children/{r['chi'].pk}/results/?term={r['hk2'].pk}"
-    head = {"term": r["hk2"].pk, "term_name": "HK II"}
-    assert get(who, path).json() == head | NOTHING
+    assert get(who, path).json() == head(r) | NOTHING
     monkeypatch.setattr("portal.views.semester_is_locked", lambda *args: True)
-    assert get(who, path).json() == head | NOTHING | {"locked": True}
+    locked = head(r, locked=["hk1", "hk2"])
+    assert get(who, path).json() == locked | NOTHING | {"locked": True}
 
 
 def test_the_queries_do_not_grow_with_the_classmates(schools, r, ready, guardian_of_an, client_of):
@@ -319,6 +418,33 @@ def test_the_queries_do_not_grow_with_the_classmates(schools, r, ready, guardian
         for i in range(5):
             enroll(schools[0], make_student(schools[0], f"Extra {i}"), r["7A"])
     assert queries() == few
+
+
+def test_a_request_for_a_class_of_thirteen_subjects_takes_a_known_number_of_queries(
+    schools, r, make_book, make_books, rate, lock, guardian_of_an, client_of
+):
+    make_books("hk1", "hk2")
+    for number in range(5):  # beside `SUBJECTS`
+        name = f"more{number}"
+        with school_scope(schools[0].pk):
+            r[name] = make_subject(schools[0], name)
+            SubjectLoad.objects.create(
+                school=schools[0],
+                school_year=r["year"],
+                grade=r["7A"].grade,
+                subject=r[name],
+                periods_per_year=70,
+            )
+            teach(schools[0], r["t1"], r[name], r["7A"])
+        make_book(name, "hk1")
+        make_book(name, "hk2")
+    rate("good", "an")
+    lock("hk1", "hk2")
+    client = client_of(AN_MOTHER)
+    with CaptureQueriesContext(connection) as found:
+        response = client.get(f"/api/portal/children/{r['an'].pk}/results/", HTTP_HOST=A)
+    assert len(response.json()["year"]["averages"]) == 13
+    assert len(found) == 153
 
 
 # --- who reaches them ----------------------------------------------------------------------------
@@ -457,6 +583,47 @@ def test_another_students_card_is_not_reached(
     build()
     assert download(issued["Bao"]).status_code == 404  # through the own child
     assert download(issued["Bao"], "bao").status_code == 404
+    assert downloads() == []
+
+
+def test_a_real_card_is_out_of_reach_of_all_but_its_childs_members(
+    schools, r, issued, guardian_of_an, guardian, get, download, downloads, build
+):
+    build()
+    ended = guardian("an", "0912000011", valid_to=TODAY - DAY)
+    with school_scope(schools[0].pk):
+        # alice, 7A's homeroom teacher, is also Bao's Guardian
+        link(schools[0], Membership.objects.get(account__email=HOMEROOM), r["bao"])
+    for who in (ended, HOMEROOM):
+        assert get(who, f"children/{r['an'].pk}/report-cards/").status_code == 404, who
+        assert download(issued["An"], who=who).status_code == 404, who
+    assert download(issued["An"], "bao", who=HOMEROOM).status_code == 404
+    assert downloads() == []
+    assert download(issued["Bao"], "bao", who=HOMEROOM).status_code == 200
+    assert downloads() == [(issued["Bao"], "pdf", "0912345678")]
+
+
+def test_a_guardian_in_another_school_reaches_nothing_from_there(
+    schools, r, issued, guardian_of_an, downloads, build
+):
+    build()
+    school = schools[1]
+    with school_scope(school.pk):
+        membership = make_membership(school, Account.objects.get(phone=AN_MOTHER))
+        sibling = make_student(school, "Em của An")
+        enroll(school, sibling, make_class(school))
+        link(school, membership, sibling)
+    client = sign_in(B, AN_MOTHER)
+
+    def status(path):
+        return client.get(f"/api/portal/{path}", HTTP_HOST=B).status_code
+
+    own, other = f"children/{sibling.pk}", f"children/{r['an'].pk}"
+    pdf_path = f"report-cards/{issued['An']}/pdf/"
+    assert [status(f"{own}/{path}") for path in ("results/", "report-cards/")] == [200, 200]
+    for path in ("results/", "report-cards/", pdf_path):
+        assert status(f"{other}/{path}") == 404, path
+    assert status(f"{own}/{pdf_path}") == 404
     assert downloads() == []
 
 

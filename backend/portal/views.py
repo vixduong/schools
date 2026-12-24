@@ -3,7 +3,7 @@ scores. Read only. A child is a student in `own_student_ids | linked_student_ids
 still opens for `scores.view` through the SELF or LINKED cell (so a child who left stays one for
 scores until the leaving year ends); anyone else's student is a 404, never a 403."""
 
-from django.db import models
+from django.db import connection, models
 from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -14,7 +14,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
 from grades.average_data import at_the_end
-from grades.conduct_views import current_ratings
+from grades.conduct_views import current_ratings, current_term
 from grades.models import (
     COLUMN_ORDER,
     Gradebook,
@@ -36,6 +36,12 @@ from timetable.views import MORNING_FIRST, ON, date_param, in_force
 from . import serializers
 
 TERM = OpenApiParameter("term", int, description="A term of this school year; default today's")
+RESULTS_TERM = OpenApiParameter(
+    "term",
+    int,
+    description="A term of the child's latest school year; default the latest locked one, else the"
+    " current one",
+)
 
 
 def own_or_linked(actor: Actor):
@@ -153,21 +159,29 @@ class ChildDayView(GenericAPIView):
         return Response(serializers.ChildDaySerializer({"on": on, "periods": periods}).data)
 
 
-def term_param(request):
-    """`?term=`: a term of the school year in force today (400 `unknown` otherwise); default the
-    term in force today, None when there is none."""
-    today = timezone.localdate()
-    terms = Term.objects.filter(school_year__starts_on__lte=today, school_year__ends_on__gte=today)
+def asked_term(request, terms):
+    """`?term=`: one of `terms` (400 `unknown` otherwise), None when it is not given."""
     raw = request.query_params.get("term")
     if raw is None:
-        return terms.filter(starts_on__lte=today, ends_on__gte=today).first()
+        return None
     try:
-        term = terms.filter(pk=IntegerField().run_validation(raw)).first()
+        pk = IntegerField().run_validation(raw)
     except ValidationError:
-        term = None
+        pk = None
+    term = next((term for term in terms if term.pk == pk), None)
     if term is None:
         raise ValidationError({"term": ["unknown"]})
     return term
+
+
+def term_param(request):
+    """`?term=`: a term of the school year in force today; default the term in force today, None
+    when there is none."""
+    today = timezone.localdate()
+    terms = Term.objects.filter(school_year__starts_on__lte=today, school_year__ends_on__gte=today)
+    return (
+        asked_term(request, terms) or terms.filter(starts_on__lte=today, ends_on__gte=today).first()
+    )
 
 
 class ChildScoresView(GenericAPIView):
@@ -252,13 +266,33 @@ def finals(subjects, averages, part):
     ]
 
 
+def latest_terms(child):
+    """The terms, in order, of the child's latest school year here: that of their last enrollment
+    that has started, so also after the year is over."""
+    started = Enrollment.objects.filter(student=child, valid_from__lte=timezone.localdate())
+    year = started.order_by("-valid_from", "-id").values("school_year")[:1]
+    return list(Term.objects.filter(school_year__in=year).order_by("starts_on", "id"))
+
+
+def year_is_locked(child, school_year_id):
+    """Is every term of the year locked in the class the child was in during it, which may be
+    another one? The rule of a report card; an arrival has no class in semester 1 to wait for."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT bool_and(semester_is_locked(%s, s.class_id, s.term_id))"
+            " FROM reportcard_sources(%s, %s, %s) s",
+            [child.school_id, child.school_id, school_year_id, child.pk],
+        )
+        return cursor.fetchone()[0]
+
+
 def semester_and_year(request, term, klass, child):
     """What the family sees of the class results of a locked term; `year` is null outside the
-    year's last term. Nothing is named that is not listed here."""
-    # shortcut: works out the whole class and keeps one row; narrow `class_results` to one
-    # student when this page is slow
-    results = class_results(request, term, klass)
-    row = next(student for student in results["students"] if student["id"] == child.pk)
+    year's last term, and while a term of it is open. Nothing is named that is not listed here."""
+    # shortcut: some queries per subject, as `class_results` (153 in all for 13 subjects); one pass
+    # over all the books there when this page is slow
+    results = class_results(request, term, klass, child.pk)
+    [row] = results["students"]
     rating = current_ratings([term], [child.pk]).get((child.pk, term.pk))
     semester = {
         "learning": row["semester"]["learning"]["level"],
@@ -266,47 +300,58 @@ def semester_and_year(request, term, klass, child):
         "conduct_comment": rating.comment if rating else "",
         "averages": finals(results["subjects"], row["averages"], "semester"),
     }
-    year = row["year"] and {
-        "learning": row["year"]["learning"]["level"],
-        "conduct": row["year"]["conduct"]["level"],
-        "absent_sessions": row["year"]["absent_sessions"],
-        "promotion": row["year"]["promotion"]["result"],
-        "award": row["year"]["award"],
-        "averages": finals(results["subjects"], row["averages"], "year"),
-    }
+    year = None
+    if row["year"] and year_is_locked(child, term.school_year_id):
+        year = {
+            "learning": row["year"]["learning"]["level"],
+            "conduct": row["year"]["conduct"]["level"],
+            "absent_sessions": row["year"]["absent_sessions"],
+            "promotion": row["year"]["promotion"]["result"],
+            "award": row["year"]["award"],
+            "averages": finals(results["subjects"], row["averages"], "year"),
+        }
     return semester, year
 
 
 class ChildResultsView(GenericAPIView):
-    """The child's results of `?term=`, in the class they ended it in (today's while it runs):
-    nothing until that class's semester is locked, read each time, and nothing yet for a Primary
-    class."""
+    """The child's results of `?term=`, a term of their latest school year here, in the class they
+    ended it in (today's while it runs): nothing until that class's semester is locked, read each
+    time, and nothing yet for a Primary class."""
 
     permission_classes = [HasMembership]
     serializer_class = serializers.ChildResultsSerializer
 
-    @extend_schema(parameters=[TERM], responses=serializers.ChildResultsSerializer)
+    @extend_schema(parameters=[RESULTS_TERM], responses=serializers.ChildResultsSerializer)
     def get(self, request, pk):
         child = get_child(request, pk)
-        term = term_param(request)
-        body = {"term": None, "term_name": None, "locked": False, "semester": None, "year": None}
-        if term is not None:
-            body.update(term=term.pk, term_name=term.name)
-            enrollment = (
-                at_the_end(term)
-                .filter(student=child)
-                .select_related("school_class__grade__level")
-                .first()
-            )
-            if enrollment:
-                klass = enrollment.school_class
-                locked = semester_is_locked(klass.school_id, klass.pk, term.pk)
-                body["locked"] = locked
-                # Primary: docs/phase-2.md, slice 5. Released is locked: the engine refuses else.
-                if klass.grade.level.kind in SECONDARY and may_read(
-                    Actor.of(request), "conduct.rate", child, released=locked
-                ):
-                    body["semester"], body["year"] = semester_and_year(request, term, klass, child)
+        terms = latest_terms(child)
+        classes, locked = {}, {}
+        for term in terms:
+            enrollments = at_the_end(term).filter(student=child)
+            enrollment = enrollments.select_related("school_class__grade__level").first()
+            klass = classes[term.pk] = enrollment and enrollment.school_class
+            locked[term.pk] = bool(klass and semester_is_locked(klass.school_id, klass.pk, term.pk))
+        term = asked_term(request, terms) or next(
+            (term for term in reversed(terms) if locked[term.pk]), None
+        )
+        if term is None and terms:
+            term = current_term(terms, timezone.localdate())
+        body = {
+            "term": term and term.pk,
+            "term_name": term and term.name,
+            "terms": [{"id": t.pk, "name": t.name, "locked": locked[t.pk]} for t in terms],
+            "locked": bool(term and locked[term.pk]),
+            "semester": None,
+            "year": None,
+        }
+        klass = term and classes[term.pk]
+        # Primary: docs/phase-2.md, slice 5. Released is locked: the engine refuses else.
+        if (
+            klass
+            and klass.grade.level.kind in SECONDARY
+            and may_read(Actor.of(request), "conduct.rate", child, released=locked[term.pk])
+        ):
+            body["semester"], body["year"] = semester_and_year(request, term, klass, child)
         return Response(serializers.ChildResultsSerializer(body).data)
 
 
