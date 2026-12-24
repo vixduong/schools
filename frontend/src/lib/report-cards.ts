@@ -99,6 +99,12 @@ export const SIGNING_STATUS: Record<SigningStatus, string> = {
   failed: NOT_DONE,
 };
 
+/** A download that found no file (the API's 404), by whether the member may build it. */
+export const noFile = (what: string, canBuild: boolean) =>
+  canBuild
+    ? `${what} Bấm “Tạo tệp”, đợi xong rồi tải.`
+    : `${what} Ban giám hiệu tạo tệp xong thì bạn tải được.`;
+
 /** A refused make, revoke, signing request or signer's account in Vietnamese. */
 export function cardFailure(status: number, body: unknown): Error {
   const generic = "Không thực hiện được. Tải lại trang để xem.";

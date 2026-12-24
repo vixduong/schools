@@ -3,12 +3,15 @@ import { type Reply, renderApp } from "./render-app";
 import { CARD, DETAIL, member, SNAPSHOT } from "./report-card-fixtures";
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 const BOARD = member(
   "report_card.manage",
   "report_card.view:read",
+  "report_card.build",
   "semester.lock",
   "conduct.rate:read",
 );
@@ -17,7 +20,7 @@ const HOMEROOM = member("report_card.view:read", "report_card.sign_class");
 const LIST = (over: Record<string, unknown> = {}) => ({
   class_name: "7A",
   locked: true,
-  can: ["make", "revoke"],
+  can: ["make", "revoke", "download_xml"], // as the principal board is told
   cards: [CARD(1, "An"), CARD(2, "Bình")],
   ...over,
 });
@@ -31,16 +34,23 @@ async function openCards({
   reply = () => ({ status: 200, body: {} }),
   toSign = { status: 200, body: [] },
   server: before,
+  counts = { issued: 1, built: 0, failed: 0 },
+  file = () => ({ status: 200, body: "tệp" }),
 }: {
+  counts?: { issued: number; built: number; failed: number } | null; // of the class's files; null: a 500
+  file?: () => Reply; // answers a download
   server?: (server: { list: Record<string, unknown> }) => void; // before the list is answered
   me?: ReturnType<typeof member>;
   list?: Record<string, unknown>;
   details?: Record<number, Record<string, unknown>>;
-  reply?: (server: { list: Record<string, unknown> }) => Reply | Promise<Reply>;
+  reply?: (server: {
+    list: Record<string, unknown>;
+    counts: Record<string, number>;
+  }) => Reply | Promise<Reply>;
   toSign?: Reply;
 } = {}) {
   const writes: Request[] = [];
-  const server = { list };
+  const server = { list, counts: counts as Record<string, number> };
   const app = await renderApp("/classes/5/report-cards", async (r) => {
     const { pathname, search } = new URL(r.url);
     if (pathname === "/api/auth/me/") return { status: 200, body: me };
@@ -53,6 +63,11 @@ async function openCards({
     before?.(server);
     if (pathname === "/api/setup/report-cards/")
       return search === "?school_class=5" ? { status: 200, body: server.list } : { status: 404 };
+    if (pathname === "/api/setup/report-cards/build-files/")
+      return search === "?school_class=5" && counts
+        ? { status: 200, body: server.counts }
+        : { status: 500 };
+    if (pathname.includes("/files/")) return file();
     const id = Number(pathname.split("/").at(-2));
     const card = (server.list.cards as ReturnType<typeof CARD>[]).find((c) => c.id === id);
     return card && { status: 200, body: DETAIL(card, details[id]) };
@@ -559,6 +574,210 @@ test("the class results do not name report cards to a member who may not see the
   await renderApp("/classes/5/results", RESULTS_PAGE(member("conduct.rate:read")));
   await screen.findByText("Lớp chưa có học sinh trong học kỳ này.");
   expect(screen.queryByRole("link", { name: "Học bạ lớp" })).not.toBeInTheDocument();
+});
+
+// --- the files of the issued cards (slice 1b-7) --------------------------------------------------
+
+const ISSUED = (over: Record<string, unknown> = {}) =>
+  LIST({ cards: [CARD(1, "An", { status: "issued" }), CARD(2, "Bình")], ...over });
+
+/** What a press saves: the names the browser was given. */
+function saved() {
+  const names: string[] = [];
+  URL.createObjectURL = vi.fn(() => "blob:file");
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    if (this.download) names.push(this.download);
+  });
+  return names;
+}
+const downloads = (calls: Request[]) =>
+  calls
+    .map((r) => new URL(r.url))
+    .filter((url) => url.pathname.includes("/files/"))
+    .map((url) => url.pathname.replace("/api/setup/report-cards/", "") + url.search);
+const NOT_ACCEPTED =
+  "Tệp XML là cách chúng tôi tự đọc định dạng học bạ của Bộ Giáo dục và Đào tạo, chưa được Bộ chấp nhận.";
+
+test("issued cards alone offer PDF and XML, and XML says the Ministry does not accept it", async () => {
+  await openCards({
+    list: LIST({
+      cards: [
+        CARD(1, "An", { status: "issued" }),
+        CARD(2, "Bình", { status: "signing_school" }),
+        CARD(3, "Chi", { status: "revoked" }),
+      ],
+    }),
+  });
+  const an = await row("An");
+  expect(within(an).getByRole("button", { name: "Tải PDF học bạ của An" })).toHaveTextContent(
+    "PDF",
+  );
+  expect(
+    within(an).getByRole("button", { name: "Tải XML học bạ của An" }),
+  ).toHaveAccessibleDescription(NOT_ACCEPTED);
+  expect(an).toHaveTextContent("XML chưa được Bộ chấp nhận");
+  expect(screen.getByText(NOT_ACCEPTED)).toBeInTheDocument();
+  for (const name of ["Bình", "Chi"])
+    expect(within(await row(name)).queryByRole("button", { name: /^Tải/ })).not.toBeInTheDocument();
+});
+
+test("a card's files and the class's PDFs are saved under the server's names", async () => {
+  const names = saved();
+  const { calls } = await openCards({ list: ISSUED() });
+  const an = await row("An");
+  for (const [button, name] of [
+    ["Tải PDF học bạ của An", "00000000-0000-4000-8000-000000000001.pdf"],
+    ["Tải XML học bạ của An", "00000000-0000-4000-8000-000000000001.xml"],
+    ["Tải PDF cả lớp", "report-cards-5-pdf.zip"],
+  ] as const) {
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await waitFor(() => expect(names).toContain(name));
+  }
+  expect(downloads(calls)).toEqual([
+    "1/files/pdf/",
+    "1/files/xml/",
+    "files/?school_class=5&kind=pdf",
+  ]);
+  expect(asked(calls, "1/")).toBe(0); // a download opens no card
+  expect(within(an).queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test.each([
+  [BOARD, 404, "Chưa có tệp PDF. Bấm “Tạo tệp”, đợi xong rồi tải."],
+  [HOMEROOM, 404, "Chưa có tệp PDF. Ban giám hiệu tạo tệp xong thì bạn tải được."],
+  [BOARD, 403, "Bạn không còn quyền với việc này. Tải lại trang để xem."],
+  [BOARD, 500, "Không kết nối được máy chủ."],
+])("a card's download that fails says why in its row (%#: %i)", async (me, status, words) => {
+  const names = saved();
+  await openCards({
+    me,
+    list: ISSUED({ can: [] }),
+    file: () => ({
+      status,
+      body: status === 403 ? { detail: "You do not have permission to perform this action." } : {},
+    }),
+  });
+  const an = await row("An");
+  fireEvent.click(within(an).getByRole("button", { name: "Tải PDF học bạ của An" }));
+  expect(await within(an).findByRole("alert")).toHaveTextContent(words);
+  expect(names).toEqual([]);
+});
+
+test("a class with no file to zip says so by the button", async () => {
+  await openCards({ list: ISSUED(), file: () => ({ status: 404 }) });
+  const button = await screen.findByRole("button", { name: "Tải PDF cả lớp" });
+  fireEvent.click(button);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Lớp chưa có tệp PDF nào. Bấm “Tạo tệp”, đợi xong rồi tải.");
+  expect(button.parentElement).toContainElement(alert);
+});
+
+test.each([
+  [{ issued: 38, built: 38, failed: 0 }, "38/38 học bạ đã có tệp"],
+  [{ issued: 38, built: 35, failed: 3 }, "35/38 học bạ đã có tệp. 3 học bạ không tạo được tệp."],
+])("Tạo tệp is followed until nothing is queued: %j", async (end, words) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const queued = { issued: 38, built: 12, failed: 0 };
+  let server: { counts: Record<string, number> } | undefined;
+  const { writes, calls } = await openCards({
+    list: ISSUED(),
+    counts: { issued: 38, built: 12, failed: 2 }, // the last build's
+    reply: (given) => {
+      server = given;
+      given.counts = queued;
+      return { status: 202, body: queued };
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Tạo tệp" }));
+  const busy = await screen.findByRole("button", { name: "Đang tạo tệp…" });
+  expect(busy).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(busy);
+  expect(writes).toHaveLength(1);
+  expect(await writes[0]?.json()).toEqual({ school_class: 5 });
+  const progress = screen.getByText(/học bạ đã có tệp/);
+  expect(progress).toHaveTextContent("12/38 học bạ đã có tệp");
+  const reads = () => asked(calls, "build-files/") - writes.length;
+  const before = reads();
+  await act(() => vi.advanceTimersByTimeAsync(11_000));
+  expect(reads()).toBeGreaterThan(before);
+  if (server) server.counts = end;
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  await waitFor(() => expect(progress).toHaveTextContent(words));
+  const ended = reads();
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(reads()).toBe(ended);
+  expect(screen.getByRole("button", { name: "Tạo tệp" })).not.toHaveAttribute("aria-disabled");
+});
+
+test("a class never built is read once, and no more", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { calls } = await openCards({ list: ISSUED() });
+  expect(await screen.findByText("0/1 học bạ đã có tệp")).toBeInTheDocument();
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(asked(calls, "build-files/")).toBe(1);
+});
+
+test("a build that ends while the tab is hidden shows on return", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let server: { counts: Record<string, number> } | undefined;
+  const { calls } = await openCards({
+    list: ISSUED(),
+    reply: (given) => {
+      server = given;
+      return { status: 202, body: given.counts };
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Tạo tệp" }));
+  await screen.findByRole("button", { name: "Đang tạo tệp…" });
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  fireEvent(window, new Event("visibilitychange"));
+  const left = asked(calls, "build-files/");
+  if (server) server.counts = { issued: 1, built: 1, failed: 0 };
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(asked(calls, "build-files/")).toBe(left);
+  visibility.mockReturnValue("visible");
+  fireEvent(window, new Event("visibilitychange"));
+  expect(await screen.findByText("1/1 học bạ đã có tệp")).toBeInTheDocument();
+});
+
+test("a build refused says so", async () => {
+  await openCards({ list: ISSUED(), reply: () => ({ status: 500 }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Tạo tệp" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+});
+
+test("counts that do not load say so", async () => {
+  await openCards({ list: ISSUED(), counts: null });
+  expect(await screen.findByRole("alert", {}, { timeout: 10_000 })).toHaveTextContent(
+    "Không đọc được số tệp đã tạo.",
+  );
+}, 15_000);
+
+test("a homeroom teacher downloads, and is neither offered a build nor told its counts", async () => {
+  const { calls } = await openCards({ me: HOMEROOM, list: ISSUED({ can: [] }) });
+  expect(await screen.findByRole("button", { name: "Tải PDF cả lớp" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Tạo tệp" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/đã có tệp/)).not.toBeInTheDocument();
+  expect(asked(calls, "build-files/")).toBe(0);
+});
+
+test("without download_xml in the list's can, a card offers its PDF alone", async () => {
+  await openCards({ me: HOMEROOM, list: ISSUED({ can: [] }) });
+  const an = await row("An");
+  expect(within(an).getByRole("button", { name: "Tải PDF học bạ của An" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /XML/ })).not.toBeInTheDocument();
+  expect(screen.queryByText(/XML/)).not.toBeInTheDocument();
+});
+
+test("a class with no issued card has nothing about files", async () => {
+  const { calls } = await openCards();
+  await row("An");
+  expect(screen.queryByRole("button", { name: /tệp|Tải/ })).not.toBeInTheDocument();
+  expect(screen.queryByText(NOT_ACCEPTED)).not.toBeInTheDocument();
+  expect(asked(calls, "build-files/")).toBe(0);
 });
 
 // --- the refusals other screens get because a card holds the year -------------------------------

@@ -55,3 +55,11 @@ XML signatures (slice 6's `payload_format`); PDF/A; the Ministry's display templ
 - **Fonts.** The bundled @fontsource subsets (Latin, Latin Extended and Vietnamese, 400 and 700) are merged into one font per weight in memory: as several, the PDF's text could not be searched or copied. **Open:** Be Vietnam Pro lacks some letters of minority names. č is in Latin Extended; ŏ ĕ ĭ ŭ ƀ, their capitals and the combining breve are in none of the package's subsets. Such a letter is drawn from a font of the server, or as a box where it has none. To decide before real cards of those students are built (a second bundled font).
 - **PDF tests need poppler** beside Pango (`pdftotext`, `pdffonts`), in place of a PDF library.
 - **Logging.** `weasyprint` and `fontTools` log from WARNING up: their progress lines say which glyphs a card has.
+
+## Deviations (Part B)
+
+- **Who may.** The list's `can` says nothing about building, so "Tạo tệp" and the counts follow `report_card.build` in the member's capabilities. The XML button and its note follow `download_xml`.
+- **A queued build** reads the same as none (`failed` is 0 for both). The counts are polled only after this screen's own "Tạo tệp", until built and failed reach the issued cards it asked for. After a reload they are read once, and again on return to the tab. A `building` flag in the counts would close this.
+- **A homeroom teacher** is refused the counts, so their class ZIP can hold part of the class without saying so.
+- **Revoked cards** have no buttons; their files are reached through the API only.
+- **No XML ZIP button**: the screen names the class's PDFs only.

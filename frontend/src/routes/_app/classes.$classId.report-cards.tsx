@@ -15,6 +15,7 @@ import {
 import { Field, FormError, fieldError, formMessage } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
 import { ReportCardContent } from "@/components/report-card-content";
+import { CardFiles, ClassFiles, type FileRights } from "@/components/report-card-files";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -50,6 +51,10 @@ function Screen() {
   const toSign = useQuery({ ...toSignQuery, enabled: signsCards(me) });
   const mine = toSign.data?.some((group) => group.school_class === classId);
   const live = list.data?.cards.filter((card) => card.status !== "revoked") ?? [];
+  const files = {
+    canBuild: reach(me, "report_card.build") !== undefined,
+    canXml: !!list.data?.can.includes("download_xml"),
+  };
 
   return (
     <section className="grid gap-6">
@@ -90,6 +95,9 @@ function Screen() {
             />
           )}
           {live.length > 0 && <Chain cards={live} />}
+          {live.some((card) => card.status === "issued") && (
+            <ClassFiles classId={classId} {...files} />
+          )}
           {list.data.cards.length === 0 ? (
             <p className="italic text-ink-3">Lớp chưa có học bạ nào.</p>
           ) : (
@@ -103,6 +111,7 @@ function Screen() {
                   classId={classId}
                   card={card}
                   canRevoke={list.data.can.includes("revoke")}
+                  files={files}
                 />
               ))}
             </ul>
@@ -268,10 +277,12 @@ function Row({
   classId,
   card,
   canRevoke,
+  files,
 }: {
   classId: number;
   card: ReportCard;
   canRevoke: boolean;
+  files: FileRights;
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -312,6 +323,7 @@ function Row({
           {card.replaces !== null && <p className="italic text-ink-3">Thay học bạ đã thu hồi</p>}
         </div>
       </div>
+      {card.status === "issued" && <CardFiles card={card} {...files} />}
       {open && (
         <Opened
           classId={classId}

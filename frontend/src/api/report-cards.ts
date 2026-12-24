@@ -7,6 +7,8 @@ export type ClassCards = components["schemas"]["ClassCards"];
 export type ReportCard = components["schemas"]["Card"];
 export type CardStatus = components["schemas"]["ReportCardStatusEnum"];
 export type CardDetail = components["schemas"]["CardDetail"];
+export type BuildCounts = components["schemas"]["BuildCounts"];
+export type FileKind = "pdf" | "xml";
 export type CardEventKind = components["schemas"]["CardEventKindEnum"];
 export type FrozenAverage = components["schemas"]["FrozenAverage"];
 export type NotMade = components["schemas"]["NotMade"];
@@ -61,6 +63,25 @@ export const signingRequestQuery = (id: number) =>
       ),
     refetchInterval: ({ state }) =>
       (state.data?.status ?? "waiting") === "waiting" ? POLL_MS : false,
+  });
+
+/** Whether this screen's own build, asked for with `asked` issued cards, has some left to do. The
+ * counts alone do not say it: a class never built reads the same as one queued. */
+export const building = (counts: BuildCounts | undefined, asked: number | undefined) =>
+  !!counts && asked !== undefined && counts.built + counts.failed < Math.min(asked, counts.issued);
+
+/** How far the files of the class's issued cards are, read again while a build runs. */
+export const buildCountsQuery = (schoolClass: number, asked?: number) =>
+  queryOptions({
+    queryKey: ["report-cards", "build", schoolClass],
+    queryFn: () =>
+      ok(
+        api.GET("/api/setup/report-cards/build-files/", {
+          params: { query: { school_class: schoolClass } },
+        }),
+        "build counts",
+      ),
+    refetchInterval: ({ state }) => (building(state.data, asked) ? POLL_MS : false),
   });
 
 /** The account name at the signing provider: the member's own, or the School's. */
