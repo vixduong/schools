@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ME, renderApp } from "./render-app";
 
 afterEach(() => {
@@ -77,6 +77,10 @@ const SETUP: Record<string, unknown> = {
     { id: 5, school_year: 1, grade: 1, name: "7A" },
     { id: 6, school_year: 1, grade: 1, name: "7B" },
   ],
+  "/api/setup/grades/": [
+    { id: 1, level: 1, number: 7 },
+    { id: 2, level: 2, number: 104 },
+  ],
   "/api/setup/subjects/": [
     { id: 2, name: "Toán", code: "MATH", is_active: true },
     { id: 3, name: "Âm nhạc", code: "MUS", is_active: true },
@@ -145,6 +149,21 @@ test("the week reads as text, and who may not edit gets no controls in it", asyn
   expect(tuesday).toHaveTextContent("P101");
   expect(within(week).queryByRole("button")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
+});
+
+test("a Preschool class has no timetable: it is not offered, and a year of them alone says so", async () => {
+  const nursery = { id: 8, school_year: 1, grade: 2, name: "Mầm" };
+  await openTimetable(ADMIN, {
+    "/api/setup/classes/": [nursery, ...(SETUP["/api/setup/classes/"] as unknown[])],
+  });
+  const classes = await screen.findByRole("combobox", { name: "Lớp" });
+  await screen.findByRole("table", { name: "Lớp 7A" });
+  expect(within(classes).queryByRole("option", { name: "Mầm" })).not.toBeInTheDocument();
+  cleanup();
+  await openTimetable(ADMIN, { "/api/setup/classes/": [nursery] });
+  expect(
+    await screen.findByText("Năm học này chỉ có lớp mầm non, không học theo tiết."),
+  ).toBeInTheDocument();
 });
 
 test("the admin fills a period, and a clash names the other entry and marks the period", async () => {

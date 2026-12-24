@@ -10,6 +10,7 @@ import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { gradeInText, gradeName, isAgeGroup } from "@/lib/age-groups";
 import { reach } from "@/lib/capabilities";
 import { FormFailure, NETWORK } from "@/lib/messages";
 
@@ -49,6 +50,8 @@ function Loads({ canEdit }: { canEdit: boolean }) {
   const loads = useQuery({ ...subjectLoadsQuery(year ?? 0), enabled: year !== undefined });
   const failed = [years, grades, subjects, loads].some((q) => q.isError);
   const active = subjects.data?.filter((s) => s.is_active) ?? [];
+  // An age group learns no subjects by periods (`not_for_preschool`).
+  const taught = grades.data?.filter((g) => !isAgeGroup(g.number));
   return (
     <section className="grid gap-8">
       <PageHead
@@ -88,7 +91,7 @@ function Loads({ canEdit }: { canEdit: boolean }) {
       {years.data?.length === 0 && <p className="italic text-ink-3">Chưa có năm học nào.</p>}
       {year !== undefined &&
         loads.data &&
-        [...(grades.data ?? [])]
+        [...(taught ?? [])]
           .sort((a, b) => a.number - b.number)
           .map((grade) => (
             <GradeTable
@@ -100,6 +103,9 @@ function Loads({ canEdit }: { canEdit: boolean }) {
               canEdit={canEdit}
             />
           ))}
+      {taught?.length === 0 && (
+        <p className="italic text-ink-3">Trường chưa có khối nào học theo môn.</p>
+      )}
       {active.length === 0 && subjects.data && (
         <p className="italic text-ink-3">Chưa có môn học nào.</p>
       )}
@@ -122,7 +128,7 @@ function GradeTable({
 }) {
   return (
     <div className="grid max-w-xl gap-2">
-      <h2 className="font-serif text-2xl font-bold">Khối {grade.number}</h2>
+      <h2 className="font-serif text-2xl font-bold">{gradeName(grade.number)}</h2>
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border">
@@ -228,7 +234,7 @@ function LoadRow({
               variant="quiet"
               disabled={!changed || !/^\d+$/.test(text) || save.isPending}
               onClick={() => save.mutate()}
-              aria-label={`Lưu số tiết ${subject.name}, khối ${grade.number}`}
+              aria-label={`Lưu số tiết ${subject.name}, ${gradeInText(grade.number)}`}
             >
               Lưu
             </Button>

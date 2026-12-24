@@ -187,6 +187,41 @@ test("a Guardian with two children switches between them with pills", async () =
   expect(screen.queryByText("8,5")).not.toBeInTheDocument();
 });
 
+test("a Preschool child has one mark of the day, and no scores, results, report cards or their transfer", async () => {
+  const day = (status: string | null, arrived_at: string | null) => ({
+    on: "2026-11-26",
+    periods: [],
+    day_attendance: { status, arrived_at },
+  });
+  const BONG = { id: 13, name: "Bông", class_name: "Mầm", left: false };
+  await renderApp(
+    "/guardian",
+    portalApi({
+      me: {
+        ...ME,
+        capabilities: [
+          {
+            action: "transfer_consent.give",
+            scopes: [{ kind: "linked", access: "write", students: [11, 13, 14] }],
+          },
+        ],
+      },
+      children: [AN, BONG, { ...BONG, id: 14, name: "Cún" }],
+      day: { ...DAY, 13: day("present", "07:15:00"), 14: day(null, null) },
+    }),
+  );
+  expect(await screen.findByRole("region", { name: "Điểm mới" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Chuyển học bạ" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Bông" }));
+  const today = await screen.findByRole("region", { name: "Hôm nay" });
+  expect(await within(today).findByText("Có mặt, đến lúc 07:15")).toBeInTheDocument();
+  expect(within(today).queryByText("Hôm nay không có tiết học nào.")).not.toBeInTheDocument();
+  for (const name of ["Điểm mới", "Kết quả học kỳ", "Học bạ", "Chuyển học bạ"])
+    expect(screen.queryByRole("heading", { name })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
+  expect(await within(today).findByText("Chưa điểm danh")).toBeInTheDocument();
+});
+
 const results = () => screen.findByRole("region", { name: "Kết quả học kỳ" });
 const cards = () => screen.findByRole("region", { name: "Học bạ" });
 /** What a term of a titled list says. */

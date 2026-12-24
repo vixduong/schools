@@ -8,11 +8,12 @@ import { meQuery } from "@/api/queries";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
 import { countUnkeptAnswers } from "@/lib/attempts";
-import { reach, readsLessons } from "@/lib/capabilities";
+import { preschoolOnly, reach, readsLessons } from "@/lib/capabilities";
 import {
   clearDrafts,
   countAttemptDrafts,
   countCommentDrafts,
+  countDayDrafts,
   countDrafts,
   countLessonDrafts,
   countQuestionDrafts,
@@ -54,15 +55,17 @@ export function AppShell() {
     const tests = countTestDrafts(me.account.id);
     const answers = countAttemptDrafts(me.account.id) + unkept;
     const lessons = countLessonDrafts(me.account.id);
-    const cells = waiting - comments - ratings.parts - questions - tests.parts - answers - lessons;
+    const days = countDayDrafts(me.account.id);
+    const counted = comments + ratings.parts + questions + tests.parts + answers + lessons + days;
     const unsaved = unsavedText(
-      cells,
+      waiting - counted,
       comments,
       ratings.students,
       questions,
       tests.tests,
       answers,
       lessons,
+      days,
     );
     if (
       waiting > 0 &&
@@ -101,8 +104,9 @@ export function AppShell() {
                 Học tập
               </Link>
             )}
-            {/* A Guardian and a student hold no role: the gradebook is a staff page. */}
-            {me.role_assignments.length > 0 && (
+            {/* A Guardian and a student hold no role: the gradebook is a staff page. A Preschool class
+                has none. */}
+            {me.role_assignments.length > 0 && !preschoolOnly(me) && (
               <Link to="/gradebook" className={navLink}>
                 Sổ điểm
               </Link>

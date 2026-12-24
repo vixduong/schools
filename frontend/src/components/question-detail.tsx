@@ -2,6 +2,7 @@ import { CheckIcon } from "lucide-react";
 import { useId } from "react";
 import type { Question, QuestionItem } from "@/api/questions";
 import { ContentView } from "@/components/content/content-view";
+import { gradeInText } from "@/lib/age-groups";
 import { DIFFICULTIES, KINDS, letterOf } from "@/lib/questions";
 import { cn } from "@/lib/utils";
 
@@ -9,7 +10,7 @@ import { cn } from "@/lib/utils";
 export const aboutQuestion = (question: QuestionItem) =>
   [
     question.subject_name,
-    `khối ${question.grade_number}`,
+    gradeInText(question.grade_number),
     question.chapter,
     DIFFICULTIES[question.difficulty],
     KINDS[question.kind],

@@ -20992,6 +20992,18 @@
                         "type": "integer",
                         "nullable": true
                     },
+                    "level_kind": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/LevelKindEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
                     "subject": {
                         "type": "integer",
                         "nullable": true
@@ -21008,6 +21020,7 @@
                 },
                 "required": [
                     "id",
+                    "level_kind",
                     "role",
                     "valid_from"
                 ]

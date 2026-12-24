@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { goOffline, ME, type Reply, renderApp } from "./render-app";
 
 afterEach(() => {
@@ -139,4 +139,20 @@ test("a row follows the server after a refetch until the person edits it", async
   await queryClient.invalidateQueries({ queryKey: ["setup", "subject-loads"] });
   await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   expect(toan).toHaveValue("35");
+});
+
+test("an age group has no periods of a subject: it is left out, and a Preschool alone says so", async () => {
+  let grades = [
+    { id: 3, level: 1, number: 7 },
+    { id: 4, level: 2, number: 104 },
+  ];
+  const withGrades = (r: Request) =>
+    r.url.endsWith("/api/setup/grades/") ? { status: 200, body: grades } : loadsApi([])(r);
+  await renderApp("/setup/subject-loads", withGrades);
+  expect(await screen.findByRole("heading", { name: "Khối 7" })).toBeInTheDocument();
+  expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+  cleanup();
+  grades = grades.slice(1);
+  await renderApp("/setup/subject-loads", withGrades);
+  expect(await screen.findByText("Trường chưa có khối nào học theo môn.")).toBeInTheDocument();
 });

@@ -39,6 +39,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
+import { gradeInText } from "@/lib/age-groups";
 import { reach } from "@/lib/capabilities";
 import { FormFailure } from "@/lib/messages";
 import { blankTest, STATUSES, TEST_KINDS, testBody, testFailure } from "@/lib/online-tests";
@@ -135,7 +136,8 @@ function Row({ test }: { test: OnlineTest }) {
         <span className="text-sm font-semibold">{STATUSES[test.status]}</span>
       </p>
       <p className="text-sm text-ink-3">
-        {test.subject_name} · khối {test.grade_number} · {TEST_KINDS[test.kind]} · {test.term_name}
+        {test.subject_name} · {gradeInText(test.grade_number)} · {TEST_KINDS[test.kind]} ·{" "}
+        {test.term_name}
       </p>
       <p className="text-sm text-ink-3">
         {test.classes.map((c) => c.school_class_name).join(", ") || "Chưa có lớp"} ·{" "}

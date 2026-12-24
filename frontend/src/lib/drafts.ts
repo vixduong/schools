@@ -1,12 +1,12 @@
 import { useBlocker } from "@tanstack/react-router";
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 
-/** Unsaved gradebook cells, conduct and trait ratings, questions, online tests, the answers to them
- * and lessons kept in this browser, so a crash or an expired session loses nothing. One entry per
- * member and gradebook, or class and term (an Account has one Membership per School, and the host
- * is the School). A part leaves the draft when the server confirms it, also after its screen has
- * gone; a draft untouched for a week is dropped; an explicit sign-out removes the member's drafts
- * (school computers are shared). */
+/** Unsaved gradebook cells, conduct and trait ratings, questions, online tests, the answers to them,
+ * lessons and the attendance of a Preschool day kept in this browser, so a crash or an expired
+ * session loses nothing. One entry per member and gradebook, or class and term (an Account has one
+ * Membership per School, and the host is the School). A part leaves the draft when the server
+ * confirms it, also after its screen has gone; a draft untouched for a week is dropped; an explicit
+ * sign-out removes the member's drafts (school computers are shared). */
 export type DraftEdit = { text: string; expected: number | null }; // typed text; the entry last seen
 
 const PREFIX = "gradebook-draft";
@@ -34,6 +34,10 @@ export const commentDraftKey = (account: number, gradebook: number) =>
  * of its own, so that two tabs writing new questions do not erase each other. */
 export const questionDraftKey = (account: number, question: number | `new-${string}`) =>
   `${prefixOf(account)}question-${question}`;
+
+/** A Preschool class's unsaved attendance of a day, a part per child. */
+export const dayDraftKey = (account: number, schoolClass: number, on: string) =>
+  `${prefixOf(account)}day-${schoolClass}-${on}`;
 
 /** An online test's unsaved fields, questions and classes, each a part of its own. */
 export const testDraftKey = (account: number, test: number) => `${prefixOf(account)}test-${test}`;
@@ -291,6 +295,10 @@ export const countQuestionDrafts = (account: number) =>
 export const countLessonDrafts = (account: number) =>
   countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}lesson-`)));
 
+/** The children among them whose attendance of a day is not saved. */
+export const countDayDrafts = (account: number) =>
+  countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}day-`)));
+
 /** The online test drafts among them, which the sign-out warning counts by test. */
 export function countTestDrafts(account: number) {
   const drafts = draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}test-`));
@@ -321,6 +329,7 @@ export const unsavedText = (
   tests = 0,
   answers = 0,
   lessons = 0,
+  children = 0,
 ) =>
   new Intl.ListFormat("vi").format(
     [
@@ -331,6 +340,7 @@ export const unsavedText = (
       tests && `${tests} bài kiểm tra`,
       answers && `${answers} câu trả lời bài kiểm tra`,
       lessons && `${lessons} bài giảng`,
+      children && `điểm danh của ${children} trẻ`,
     ].filter((named) => typeof named === "string"),
   );
 

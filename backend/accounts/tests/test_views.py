@@ -3,10 +3,13 @@ from datetime import timedelta
 import pytest
 from django.conf import settings
 from django.contrib.sessions.models import Session
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from accounts.models import Account, Membership, RoleAssignment
+from schools.tests.factories import make_primary_class
 from tenancy.rls import school_scope
 from testing import PASSWORD, owner_role
 
@@ -44,6 +47,38 @@ def test_me_lists_only_role_assignments_in_force(client, alice, schools):
         RoleAssignment.objects.update(valid_to=timezone.localdate() - timedelta(days=1))
     sign_in(client)
     assert client.get(ME, HTTP_HOST=A).json()["role_assignments"] == []
+
+
+def test_me_says_the_level_of_an_assignments_class_at_no_query_per_assignment(
+    client, alice, schools
+):
+    sign_in(client)
+
+    def me():
+        with CaptureQueriesContext(connection) as queries:
+            roles = client.get(ME, HTTP_HOST=A).json()["role_assignments"]
+        return [r["level_kind"] for r in roles], len(queries)
+
+    def assign(role, **scope):
+        RoleAssignment.objects.create(
+            school=schools[0],
+            membership=Membership.objects.get(account=alice),
+            role=role,
+            valid_from=timezone.localdate(),
+            **scope,
+        )
+
+    one, cost = me()
+    assert one == ["lower_secondary"]
+    with school_scope(schools[0].pk):
+        year = RoleAssignment.objects.get().school_year
+        for name in ("3A", "3B"):
+            klass = make_primary_class(schools[0], year, name)
+            assign(RoleAssignment.Role.HOMEROOM_TEACHER, school_year=year, school_class=klass)
+    assert me() == (["lower_secondary", "primary", "primary"], cost)
+    with school_scope(schools[0].pk):
+        assign(RoleAssignment.Role.SCHOOL_ADMIN)
+    assert me()[0] == ["lower_secondary", "primary", "primary", None]
 
 
 def test_membership_of_one_school_cannot_sign_in_on_another(client, alice):

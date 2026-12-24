@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { activityFailure } from "@/lib/activities";
+import { gradeName, isAgeGroup } from "@/lib/age-groups";
 import { FormFailure } from "@/lib/messages";
 import { schoolClock } from "@/lib/timetable";
 
@@ -144,9 +145,10 @@ function Form({
   const needsConsent = values.needs_consent || values.off_grounds;
   const manyYears = new Set(audiences.map((a) => a.year)).size > 1;
   const grades = useQuery({ ...gradesQuery, enabled: draft && wholeSchool });
-  const numbers = [
-    ...new Set([...(grades.data ?? []).map((g) => g.number), ...values.grades]),
-  ].sort((a, b) => a - b);
+  // An activity is not aimed at an age group (`activity_grades_1_to_12`).
+  const numbers = [...new Set([...(grades.data ?? []).map((g) => g.number), ...values.grades])]
+    .filter((number) => !isAgeGroup(number))
+    .sort((a, b) => a - b);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -271,7 +273,7 @@ function Form({
                           })
                         }
                       />
-                      Khối {number}
+                      {gradeName(number)}
                     </label>
                   ))}
                 </div>

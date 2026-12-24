@@ -1,4 +1,5 @@
 import type { Activity, Session } from "@/api/activities";
+import { gradeName } from "@/lib/age-groups";
 import { viDate } from "@/lib/attendance";
 import { DRF_DENIED } from "@/lib/grades";
 import { FormFailure, refusal } from "@/lib/messages";
@@ -15,7 +16,7 @@ export const ACTIVITY_STATES: Record<Activity["status"], string> = {
 /** Whom an activity is for: "Lớp 7A", "Khối 6, 7" or "Toàn trường". */
 export function audienceOf(activity: { class_name?: string | null; grades?: number[] }): string {
   if (activity.class_name) return `Lớp ${activity.class_name}`;
-  return activity.grades?.length ? `Khối ${activity.grades.join(", ")}` : "Toàn trường";
+  return activity.grades?.length ? gradeName(...activity.grades) : "Toàn trường";
 }
 
 /** "18/20 chỗ, 3 đang chờ, 2 chờ phụ huynh đồng ý"; what is nobody is left out. */

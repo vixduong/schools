@@ -1,6 +1,7 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useBlocker } from "@tanstack/react-router";
 import { useState } from "react";
+import { gradesQuery } from "@/api/grades";
 import { meQuery } from "@/api/queries";
 import {
   bellPeriodsQuery,
@@ -17,6 +18,7 @@ import { BellSchedule } from "@/components/bell-schedule";
 import { PageHead } from "@/components/page-head";
 import { TimetableGrid } from "@/components/timetable-grid";
 import { NativeSelect } from "@/components/ui/native-select";
+import { isAgeGroup } from "@/lib/age-groups";
 import { reach } from "@/lib/capabilities";
 
 export const Route = createFileRoute("/_app/timetable")({ component: Screen });
@@ -41,6 +43,7 @@ function Screen() {
 function Timetable({ canEdit }: { canEdit: boolean }) {
   const years = useQuery(yearsQuery);
   const classes = useQuery(classesQuery);
+  const grades = useQuery(gradesQuery);
   const subjects = useQuery(subjectsQuery);
   const rooms = useQuery(roomsQuery);
   const assignments = useQuery(roleAssignmentsQuery);
@@ -64,7 +67,10 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
       pickedYear ? y.id === pickedYear : y.starts_on <= today && today <= y.ends_on,
     ) ?? years.data?.at(-1);
   const year = schoolYear?.id;
-  const yearClasses = classes.data?.filter((c) => c.school_year === year) ?? [];
+  // A Preschool class has no periods (`not_for_preschool`).
+  const ageGroups = grades.data?.filter((g) => isAgeGroup(g.number)).map((g) => g.id);
+  const ofYear = classes.data?.filter((c) => c.school_year === year) ?? [];
+  const yearClasses = ageGroups ? ofYear.filter((c) => !ageGroups.includes(c.grade)) : [];
   const schoolClass = yearClasses.some((c) => c.id === pickedClass)
     ? pickedClass
     : yearClasses[0]?.id;
@@ -76,7 +82,7 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
     enabled: schoolClass !== undefined,
   });
 
-  const all = [years, classes, subjects, rooms, assignments, people, periods, entries];
+  const all = [years, classes, grades, subjects, rooms, assignments, people, periods, entries];
   const loading = all.some((q) => q.isLoading);
   const failed = all.some((q) => q.isError);
 
@@ -131,8 +137,12 @@ function Timetable({ canEdit }: { canEdit: boolean }) {
               </NativeSelect>
             </Field>
           </div>
-          {yearClasses.length === 0 && classes.data && (
-            <p className="italic text-ink-3">Năm học này chưa có lớp nào.</p>
+          {yearClasses.length === 0 && classes.data && grades.data && (
+            <p className="italic text-ink-3">
+              {ofYear.length > 0
+                ? "Năm học này chỉ có lớp mầm non, không học theo tiết."
+                : "Năm học này chưa có lớp nào."}
+            </p>
           )}
           {schoolYear &&
             schoolClass !== undefined &&

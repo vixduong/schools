@@ -88,9 +88,21 @@ Listed before the code was changed. "Refused" is in the database; the rule's nam
 - **Shared with period attendance**: who is on a sheet and which leave is proposed are the same functions (`timetable/views.py`).
 - **Going back** (`migrate schools 0017`) stops before anything is dropped while an age group exists: `preschool/0002` does nothing forward, and asks it on the way down.
 
-### Known limits
+### Known limits (Part A)
 
 - **A child who moves from a Preschool class to Grade 1 inside a School year** gets no Primary report card for that year: it waits for the lock of semester 1 in the class the child was in, and a Preschool class is never locked. Decided 2026-12-24: it stays a known limit.
 - **A subject teacher of a Preschool class** can still be assigned (music, English): it gives what any teacher reads, and no gradebook, question bank or test. Decided 2026-12-24: it stays allowed.
 - **A student import and a save of the same class at once** can still deadlock when the file lists two of its children in another order than their ids: the import locks its students row by row. Period attendance has the same limit. One of the two fails whole with a 500 and is sent again.
 - **For Part B**: `setup/subject-loads` lists every Grade as "Khối <number>", so an age group shows as "Khối 101" there until it is left out. So does the choice of Grades of a whole-School activity (`activity-form.tsx`), which the server then refuses (`activity_grades_1_to_12`). `capabilities` gives `day_attendance.take` to every homeroom teacher; the class's Grade tells which class is a Preschool one.
+
+## Deviations (Part B)
+
+- **No setup screen for Levels, Grades and classes**: the app has no form for a Level, a Grade or a class of any kind, and no import screen, so there is none to teach age groups. They are made through the API, as those of the other Levels. A form for them is a slice of its own.
+- **The names** are `AGE_GROUPS` in `frontend/src/lib/age-groups.ts`, tested against `schools/models.py` (`age-groups.test.ts`). Every printed Grade number goes through `gradeName` or `gradeInText`: subject loads, the activity form and whom an activity is for, a question's line, online tests (list, page, ticket, new question). The choices of a Grade for questions and tests are the constant 6 to 12.
+- **Left out where the server refuses them**: age groups in subject loads and in the Grades of an activity; Preschool classes in the class picker of the timetable.
+- **How a teacher's app knows a Preschool class**: `role_assignments` of the signed-in member say the `level_kind` of their class (null without one). No list a teacher may read says it.
+- **"Only teaches Preschool"** is: every role is of a Preschool class. "Sổ điểm" goes from the menu, the gradebook tickets and board from the home. The timetable and the tests were never in such a teacher's menu.
+- **Ngày trước / Ngày sau** on the attendance page: without them the 7 days of correction cannot be reached.
+- **An unsaved draft is answered before the save** (Khôi phục or Bỏ): a day not taken can be saved as it opens, everyone present, which would write over what the draft holds.
+- **The portal** hides scores, results, report cards and the consent to their transfer for a child whose `day_attendance` is given: such a child has no report card, and "will show when the School locks the semester" is never true there. The API still takes a consent for one; slice 6 gives the child a page of its own form. They show until the day is read, when it cannot be read, and for a child without a class today (one who has left, or before the year begins): the answer then names no Preschool class.
+- **The principal board** reads a day at its address (`/classes/<id>/days/<date>`); no menu leads there yet, as none leads to the attendance of any class.

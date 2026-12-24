@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { api } from "@/api/client";
 import { leaveChildrenQuery } from "@/api/leave";
 import { receivedNoticesQuery } from "@/api/notices";
@@ -32,8 +32,10 @@ import { conductLabel, labelOf } from "@/lib/conduct";
 import { reach } from "@/lib/capabilities";
 import { columnLabel, formatAverage, formatScore, LEVELS, resultLabel } from "@/lib/grades";
 import { sentDay } from "@/lib/notices";
+import { markText } from "@/lib/preschool";
 import { ANNUAL_RATING, AWARD, PRIMARY_AWARD, PROMOTION, TRAIT_LEVEL } from "@/lib/results";
 import { hhmm, schoolClock } from "@/lib/timetable";
+import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/guardian")({ component: Screen });
@@ -63,9 +65,13 @@ function Screen() {
   const { data: me } = useSuspenseQuery(meQuery);
   const children = useQuery(childrenQuery);
   const [chosen, setChosen] = useState<number>();
+  const child = children.data?.find((c) => c.id === chosen) ?? children.data?.[0];
+  const day = useQuery({ ...childDayQuery(child?.id ?? 0), enabled: !!child });
+  // Only a Preschool child has a mark of the day, and none has scores, results or report cards,
+  // nor so a transfer of these.
+  const preschool = !!day.data?.day_attendance;
   if (children.isPending) return LOADING;
   if (children.isError) return <Failed what="danh sách học sinh" />;
-  const child = children.data.find((c) => c.id === chosen) ?? children.data[0];
   return (
     <section>
       {!child ? (
@@ -111,33 +117,27 @@ function Screen() {
           <div className="grid gap-x-16 lg:grid-cols-2 [&_section]:mt-0 [&_section]:pt-8">
             <div>
               <Today child={child} />
-              <Scores child={child} />
-              {/* Keyed: a chosen term or a failed download is of one child. */}
-              <Results key={`results-${child.id}`} child={child} />
+              {!preschool && (
+                <>
+                  <Scores child={child} />
+                  {/* Keyed: a chosen term or a failed download is of one child. */}
+                  <Results key={`results-${child.id}`} child={child} />
+                </>
+              )}
             </div>
             <div>
               <ActivitiesBlock key={`activities-${child.id}`} child={child} />
-              <ReportCards key={`cards-${child.id}`} child={child} />
+              {!preschool && <ReportCards key={`cards-${child.id}`} child={child} />}
               <Leave child={child} />
               <Notices />
               {/* Last: a family needs it once, if ever. */}
-              <TransferBlock key={`transfer-${child.id}`} child={child} />
+              {!preschool && <TransferBlock key={`transfer-${child.id}`} child={child} />}
             </div>
           </div>
         </>
       )}
     </section>
   );
-}
-
-/** The clock, refreshed each minute so the current period moves on its own. */
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 function Today({ child }: { child: Child }) {
@@ -147,7 +147,12 @@ function Today({ child }: { child: Child }) {
     <Block id="today" title="Hôm nay">
       {day.isPending && LOADING}
       {day.isError && <Failed what="các tiết hôm nay" />}
-      {day.data?.periods.length === 0 && (
+      {day.data?.day_attendance && (
+        <p className={cn(!day.data.day_attendance.status && "italic text-ink-3")}>
+          {markText(day.data.day_attendance)}
+        </p>
+      )}
+      {day.data?.periods.length === 0 && !day.data.day_attendance && (
         <p className="italic text-ink-3">Hôm nay không có tiết học nào.</p>
       )}
       {!!day.data?.periods.length && (
