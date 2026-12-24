@@ -8,7 +8,7 @@ import { sayTime } from "@/lib/online-tests";
 /** The online tests a student can sit now; nothing when there are none. */
 export function MyTestTickets({ account }: { account: number }) {
   const tests = useQuery(myTestsQuery(account));
-  if (tests.isError)
+  if (tests.isError && !tests.data)
     return (
       <p role="alert" className="mt-6 text-destructive">
         Không tải được bài kiểm tra. Kiểm tra mạng rồi tải lại trang.

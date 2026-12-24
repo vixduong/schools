@@ -318,6 +318,24 @@ describe("the list", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Bài chưa mở hoặc đã đóng.");
   });
 
+  test("the ticket stays when reading the list again fails", async () => {
+    const server = school({ list: [{ ...MY_TEST, running: 9 }] });
+    const child = { id: 4, name: "An", class_name: "8A", left: false };
+    let refused = 0;
+    let broken = false;
+    await renderApp("/guardian", (r) => {
+      if (r.url.endsWith("/portal/children/")) return { status: 200, body: [child] };
+      if (!broken || !r.url.endsWith("/my-tests/")) return server.handler(r);
+      refused++;
+      return { status: 500 };
+    });
+    await screen.findByRole("link", { name: "Làm tiếp, Kiểm tra axit" });
+    broken = true;
+    await later(MINUTE + 10_000);
+    expect(refused).toBeGreaterThan(2); // the retries are over
+    expect(screen.getByRole("link", { name: "Làm tiếp, Kiểm tra axit" })).toBeInTheDocument();
+  });
+
   test("the first page has a ticket for an open test, and only a student is asked for theirs", async () => {
     const { handler } = school({ list: [{ ...MY_TEST, running: 9 }] });
     const child = { id: 4, name: "An", class_name: "8A", left: false };
@@ -399,6 +417,25 @@ describe("saving", () => {
     expect(screen.getByText(NOT_SAVED)).toBeInTheDocument();
     server.net.reply = undefined;
     await later(3100);
+    expect(server.stored.get(33)?.answer).toBe("2");
+  });
+
+  test("the page and what is typed stay when reading the attempt again fails", async () => {
+    const server = school();
+    let refused = 0;
+    let broken = false;
+    await renderApp("/my-tests/attempts/9", (r) => {
+      if (!broken || r.method !== "GET" || !r.url.endsWith("/my-attempts/9/"))
+        return server.handler(r);
+      refused++;
+      return { status: 500 };
+    });
+    await screen.findByRole("heading", { name: "Kiểm tra axit", level: 1 });
+    broken = true;
+    type(3, "2");
+    await later(MINUTE + 10_000);
+    expect(refused).toBeGreaterThan(2); // the retries are over
+    expect(field(3)).toHaveValue("2");
     expect(server.stored.get(33)?.answer).toBe("2");
   });
 
