@@ -800,6 +800,29 @@ def test_an_image_is_read_while_the_attempt_runs_and_never_the_solutions(
     assert (readable("mate"), readable()) == ({"content", "option"}, set())
 
 
+def test_what_a_block_uses_is_read_while_the_attempt_runs_and_never_the_solutions(
+    mates, blocks_in_a_test, see, start, submit
+):
+    test, ids = blocks_in_a_test()
+
+    def readable(who="student"):
+        return {
+            (place, what)
+            for place, stored in ids.items()
+            for what, pk in stored.items()
+            if see(who, pk, what=what).status_code == 200
+        }
+
+    asked = {(place, what) for place in ("content", "option") for what in ids["content"]}
+    assert len(asked) == 6
+    assert readable() == set()  # the test is open and not started
+    attempt = start(test)
+    assert readable() == asked
+    assert readable("mate") == set()
+    submit(attempt, unanswered_ok=True)
+    assert readable() == set()
+
+
 def test_an_id_that_no_row_can_have_is_not_found(opened, start, call, see):
     start(opened())
     huge = 10**30

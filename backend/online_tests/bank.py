@@ -2,17 +2,21 @@
 
 import string
 import unicodedata
+from functools import partial
+from itertools import chain
 
 from django.db.models import OuterRef, Q, QuerySet, Subquery
 from django.utils.crypto import get_random_string
 from rest_framework.exceptions import ValidationError
 
-from content.models import ContentImage
-from content.schema import InvalidDocument, check_characters, image_ids, plain_text
+from content.checks import InvalidDocument, check_characters
+from content.models import STORED, Stored
+from content.schema import plain_text
+from content.uses import missing_use, write_uses
 from permissions.actor import Actor
 from permissions.engine import visible_subjects
 
-from .models import Question, QuestionVersion, QuestionVersionImage
+from .models import USED, Question, QuestionVersion
 
 Kind = QuestionVersion.Kind
 OPTION_COUNTS = {
@@ -37,11 +41,12 @@ def latest_versions(questions: QuerySet[Question]) -> QuerySet[QuestionVersion]:
     )
 
 
-def readable_images(actor: Actor) -> QuerySet[ContentImage]:
-    """The images `actor` uploaded, and those of any version of a question they may read."""
-    used = QuestionVersionImage.objects.filter(version__question__in=readable_questions(actor))
-    return ContentImage.objects.filter(
-        Q(uploaded_by=actor.membership) | Q(pk__in=used.values("image"))
+def readable_stored(actor: Actor, kind: str) -> QuerySet[Stored]:
+    """What `actor` uploaded of a kind of `STORED`, and what any version of a question they may
+    read uses."""
+    used = USED[kind].objects.filter(version__question__in=readable_questions(actor))
+    return STORED[kind].objects.filter(
+        Q(uploaded_by=actor.membership) | Q(pk__in=used.values(kind))
     )
 
 
@@ -118,13 +123,9 @@ def write_version(actor: Actor, question: Question, number: int, data: dict) -> 
         "options": [option["content"] for option in options],
         "solution": [data["solution"]] if data["solution"] else [],
     }
-    used = {field: set().union(*map(image_ids, docs)) for field, docs in documents.items()}
-    named = set().union(*used.values())
-    readable = set(readable_images(actor).filter(pk__in=named).values_list("pk", flat=True))
-    for field, images in used.items():
-        # The same words for an image of another group and for one that does not exist.
-        if images - readable:
-            raise ValidationError({field: ["image_not_found"]})
+    for field, docs in documents.items():
+        if code := missing_use(docs, partial(readable_stored, actor)):
+            raise ValidationError({field: [code]})
 
     version = QuestionVersion.objects.create(
         school_id=question.school_id,
@@ -142,8 +143,5 @@ def write_version(actor: Actor, question: Question, number: int, data: dict) -> 
         ),
         made_by=actor.membership,
     )
-    QuestionVersionImage.objects.bulk_create(
-        QuestionVersionImage(school_id=question.school_id, version=version, image_id=pk)
-        for pk in sorted(named)
-    )
+    write_uses(USED, version, chain.from_iterable(documents.values()))
     return version

@@ -133,6 +133,54 @@ class QuestionVersionImage(TenantModel):
         return f"{self.version_id}: image {self.image_id}"
 
 
+class QuestionVersionFigure(TenantModel):
+    """A `ContentFigure` that a version's subject blocks use, as `QuestionVersionImage`."""
+
+    version = models.ForeignKey(QuestionVersion, on_delete=models.PROTECT, db_constraint=False)
+    figure = models.ForeignKey(
+        "content.ContentFigure", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school", "id"], name="questionversionfigure_school_id_key"
+            ),
+            models.UniqueConstraint(
+                fields=["school", "version", "figure"], name="questionversionfigure_key"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.version_id}: figure {self.figure_id}"
+
+
+class QuestionVersionFile(TenantModel):
+    """A `ContentFile` that a version's subject blocks use, as `QuestionVersionImage`."""
+
+    version = models.ForeignKey(QuestionVersion, on_delete=models.PROTECT, db_constraint=False)
+    file = models.ForeignKey(
+        "content.ContentFile", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school", "id"], name="questionversionfile_school_id_key"
+            ),
+            models.UniqueConstraint(
+                fields=["school", "version", "file"], name="questionversionfile_key"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.version_id}: file {self.file_id}"
+
+
+# The tables of what a version uses, by `content.schema.uses`'s name for it.
+USED = {"image": QuestionVersionImage, "figure": QuestionVersionFigure, "file": QuestionVersionFile}
+
+
 class OnlineTest(TenantModel):
     """A set of question versions with points, given to classes in a time window (GLOSSARY "Online
     test"). It changes only as a draft, its classes also once approved; published, only a window's

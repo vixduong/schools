@@ -5,7 +5,8 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from content.schema import MAX_ID, image_ids
+from content.checks import MAX_ID
+from content.schema import uses
 from content.serializers import DocumentField
 from grades.models import GradebookColumn
 from grades.serializers import SaveRefusedSerializer
@@ -109,9 +110,10 @@ class QuestionRefusedSerializer(serializers.Serializer):
     """The 400 of a save: a field's own error; for a document its reason (`unknown_node`,
     `misplaced_node`, `unknown_attribute`, `unknown_mark`, `malformed`, `too_deep`,
     `too_many_nodes`, `too_many_images`, `too_large`, `latex_too_long`, `latex_command`,
-    `bad_character`, `required`) or `image_not_found`; `options` also `wrong_count` or `duplicate`,
-    or each wrong option's errors by its position; `answer` `does_not_fit`; `expected`
-    `changed_meanwhile`; or `constraint`."""
+    `bad_character`, `required`; of a subject block also `bad_text`, `bad_expression`,
+    `too_many_elements`) or `image_not_found`, `figure_not_found`, `file_not_found`; `options` also
+    `wrong_count` or `duplicate`, or each wrong option's errors by its position; `answer`
+    `does_not_fit`; `expected` `changed_meanwhile`; or `constraint`."""
 
     content = serializers.ListField(child=serializers.CharField(), required=False)
     options = serializers.JSONField(required=False)
@@ -254,8 +256,9 @@ class NewOnlineTestSerializer(serializers.Serializer):
     shuffle_options = serializers.BooleanField(required=False, default=False)
 
     def validate_instructions(self, document):
-        # An image is read through the question that uses it; instructions are no question.
-        if document and image_ids(document):
+        # An image, or what a subject block shows, is read through the question that uses it;
+        # instructions are no question.
+        if document and any(uses(document).values()):
             raise serializers.ValidationError("image_not_allowed")
         return document
 

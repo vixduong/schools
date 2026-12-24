@@ -806,8 +806,12 @@ OPEN = {
     "CopySerializer": {"subject", "grade_number"},
     "QuestionCanSerializer": {"edit", "copy"},
     "ImageSerializer": {"id", "width", "height"},
-    "ImageUploadSerializer": {"file"},
+    "UploadSerializer": {"file"},
     "ImageRefusedSerializer": {"file"},
+    "FigureSerializer": {"id"},
+    "FigureRefusedSerializer": {"file"},
+    "MoleculeSerializer": {"id", "format"},
+    "MoleculeRefusedSerializer": {"file"},
     "OnlineTestSerializer": {
         "id",
         "title",

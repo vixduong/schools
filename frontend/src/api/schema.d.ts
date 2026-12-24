@@ -109,6 +109,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/figures/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Upload the SVG snapshot of a board: what is stored is written anew from an allow-list.
+         *     Whoever writes questions and lessons may.
+         */
+        post: operations["content_figures_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/figures/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The SVG snapshot of a board, for an `<img>` only; to whom an image is given. */
+        get: operations["content_figures_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/files/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Upload a molecule, a PDB or SDF file. Whoever writes questions and lessons may. */
+        post: operations["content_files_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/files/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The text of a molecule, a PDB or SDF file; to whom an image is given. */
+        get: operations["content_files_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/images/": {
         parameters: {
             query?: never;
@@ -5867,6 +5938,18 @@ export interface components {
         Expected: {
             expected: number;
         };
+        /** @description An uploaded SVG, reduced: `id` is the `snapshot` of a `board` node. */
+        Figure: {
+            id: number;
+        };
+        /**
+         * @description The 400 of an upload: `required`, `too_large` (500 kB, as sent or as reduced),
+         *     `too_complex` (32 levels, 5,000 elements), `empty` (nothing listed is drawn) or
+         *     `unsupported_type` (not a whole SVG in UTF-8, or one with a document type).
+         */
+        FigureRefused: {
+            file: string[];
+        };
         /**
          * @description The semester 1 rating (`id` and `level` null without one). `can_carry`: this member may
          *     enter the previous School's, the student having arrived after that term.
@@ -5883,6 +5966,12 @@ export interface components {
          * @enum {string}
          */
         FormEnum: "primary" | "secondary";
+        /**
+         * @description * `pdb` - pdb
+         *     * `sdf` - sdf
+         * @enum {string}
+         */
+        FormatEnum: "pdb" | "sdf";
         /**
          * @description A final average: `value`, a string with one decimal, of a scored subject, `result` of a
          *     comment-only one. `carried`: a result of the previous School was used.
@@ -6169,14 +6258,6 @@ export interface components {
          */
         ImageRefused: {
             file: string[];
-        };
-        /**
-         * @description `POST images/` (multipart). The type is judged by the first bytes, the size by the request's
-         *     length before it is read.
-         */
-        ImageUpload: {
-            /** Format: uri */
-            file: string;
         };
         /**
          * @description A previewed (or committed) upload: `counts` of rows by result, every error as
@@ -6490,8 +6571,8 @@ export interface components {
             constraint?: string[];
         };
         /**
-         * @description The 400 of a save: a field's own error; `content` as a question's (`unknown_node` and so on),
-         *     `bad_link` or `image_not_found`; `expected` `changed_meanwhile`; or `constraint`.
+         * @description The 400 of a save: a field's own error; `content` as a question's (`unknown_node`,
+         *     `image_not_found` and so on) or `bad_link`; `expected` `changed_meanwhile`; or `constraint`.
          */
         LessonRefused: {
             title?: string[];
@@ -6738,6 +6819,18 @@ export interface components {
         MissingColumn: {
             kind: components["schemas"]["ColumnKindEnum"];
             index: number;
+        };
+        /** @description An uploaded molecule: `file` and `format` of a `molecule3d` node. */
+        Molecule: {
+            id: number;
+            format: components["schemas"]["FormatEnum"];
+        };
+        /**
+         * @description The 400 of an upload: `required`, `too_large` (1 MB) or `unsupported_type` (not a PDB or
+         *     SDF file in ASCII).
+         */
+        MoleculeRefused: {
+            file: string[];
         };
         /**
          * @description * `happy` - Happy
@@ -7975,9 +8068,10 @@ export interface components {
          * @description The 400 of a save: a field's own error; for a document its reason (`unknown_node`,
          *     `misplaced_node`, `unknown_attribute`, `unknown_mark`, `malformed`, `too_deep`,
          *     `too_many_nodes`, `too_many_images`, `too_large`, `latex_too_long`, `latex_command`,
-         *     `bad_character`, `required`) or `image_not_found`; `options` also `wrong_count` or `duplicate`,
-         *     or each wrong option's errors by its position; `answer` `does_not_fit`; `expected`
-         *     `changed_meanwhile`; or `constraint`.
+         *     `bad_character`, `required`; of a subject block also `bad_text`, `bad_expression`,
+         *     `too_many_elements`) or `image_not_found`, `figure_not_found`, `file_not_found`; `options` also
+         *     `wrong_count` or `duplicate`, or each wrong option's errors by its position; `answer`
+         *     `does_not_fit`; `expected` `changed_meanwhile`; or `constraint`.
          */
         QuestionRefused: {
             content?: string[];
@@ -9318,6 +9412,14 @@ export interface components {
             school_class: number;
             reason: string;
         };
+        /**
+         * @description `POST images/`, `figures/` and `files/` (multipart). The type is judged by what the file
+         *     holds, the size by the request's length before it is read.
+         */
+        Upload: {
+            /** Format: uri */
+            file: string;
+        };
         /** @description `POST tests/{id}/withdraw/`: the reason is kept as the step's comment. */
         WithdrawTest: {
             reason: string;
@@ -9473,6 +9575,110 @@ export interface operations {
             };
         };
     };
+    content_figures_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Upload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Figure"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FigureRefused"];
+                };
+            };
+        };
+    };
+    content_figures_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                };
+            };
+        };
+    };
+    content_files_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Upload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Molecule"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoleculeRefused"];
+                };
+            };
+        };
+    };
+    content_files_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+        };
+    };
     content_images_create: {
         parameters: {
             query?: never;
@@ -9482,7 +9688,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["ImageUpload"];
+                "multipart/form-data": components["schemas"]["Upload"];
             };
         };
         responses: {

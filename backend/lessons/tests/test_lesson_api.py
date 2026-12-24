@@ -10,7 +10,7 @@ from grades.tests.conftest import behind
 from lessons import serializers
 from lessons.models import Lesson, LessonPublication, LessonVersion
 from online_tests.models import Question
-from online_tests.tests.conftest import image_document
+from online_tests.tests.conftest import block_document, image_document
 from schools.models import Subject
 from tenancy.rls import school_scope
 from testing import A, B
@@ -688,3 +688,44 @@ def test_a_lesson_uses_only_images_its_author_may_read(world, call, body, upload
     }
     assert call("chem2", "post", "online-tests/questions/", question).status_code == 201
     assert saved(lesson, content=image_document(theirs))["content"] == image_document(theirs)
+
+
+# --- subject blocks -------------------------------------------------------------------------------
+
+
+def test_a_student_reads_what_the_blocks_of_the_published_version_use_only(
+    pupils, call, see, stored, written, saved, publish, withdraw
+):
+    old, new = stored(), stored()
+    lesson = written(content=block_document(old))
+    assert lesson["content"] == block_document(old)
+    saved(lesson, content=block_document(new))
+
+    def readable(who, ids):
+        return [what for what, pk in ids.items() if see(who, pk, what=what).status_code == 200]
+
+    everything = ["images", "figures", "files"]
+    assert readable("student", old) == readable("student", new) == []
+    publish(lesson)
+    assert (readable("student", old), readable("student", new)) == (everything, [])
+    assert readable("resting", old) == everything
+    for who in ("chem", "board", "gl_science"):
+        assert readable(who, old) == readable(who, new) == everything, who
+    for who in ("binh", "moved", "left", "guardian", "chem2", "physics", "gl_maths", "admin"):
+        assert readable(who, old) == readable(who, new) == [], who
+    publish(lesson, version=2)
+    assert (readable("student", old), readable("student", new)) == ([], everything)
+    withdraw(lesson)
+    assert readable("student", new) == []
+
+
+def test_a_lesson_uses_only_what_its_author_may_read(call, body, stored, written):
+    mine, theirs = stored(), stored("chem2")
+    for what, code in (
+        ("images", "image_not_found"),
+        ("figures", "figure_not_found"),
+        ("files", "file_not_found"),
+    ):
+        sent = body(content=block_document({**mine, what: theirs[what]}))
+        assert told(call("chem", "post", "lessons/", sent)) == (400, {"content": [code]})
+    written(content=block_document(mine))
