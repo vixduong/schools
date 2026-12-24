@@ -211,6 +211,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lessons/{id}/copy/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The shared version as a new lesson of the member's own, in a subject they write for. */
+        post: operations["lessons_copy_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lessons/{id}/publications/": {
         parameters: {
             query?: never;
@@ -264,6 +281,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lessons/{id}/share/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The author shows colleagues a version, in place of the one shared before. */
+        post: operations["lessons_share_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{id}/unshare/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The author ends the sharing, also once they no longer teach the subject. A copy that was made
+         *     stays.
+         */
+        post: operations["lessons_unshare_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lessons/{id}/versions/": {
         parameters: {
             query?: never;
@@ -292,6 +346,43 @@ export interface paths {
         put?: never;
         /** @description Take a lesson back from classes that have it, all or none. */
         post: operations["lessons_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/library/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lessons shared with the readers of the question bank, the one shared last first, 50 a
+         *     page, without their content.
+         */
+        get: operations["lessons_library_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/library/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A lesson in the version its author shares. */
+        get: operations["lessons_library_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5557,6 +5648,17 @@ export interface components {
             subject: number;
             grade_number: number;
         };
+        /** @description Where a lesson goes: `POST lessons/{id}/copy/`. */
+        CopyLesson: {
+            subject: number;
+            grade_number: number;
+        };
+        /** @description The 400 of a copy: a field's own error, or `constraint`. */
+        CopyRefused: {
+            subject?: string[];
+            grade_number?: string[];
+            constraint?: string[];
+        };
         /**
          * @description `POST items/{id}/correct-key/`: the key in the shape of the question's kind, by the options'
          *     own ids.
@@ -6332,6 +6434,10 @@ export interface components {
                 [key: string]: unknown;
             };
             latest: number;
+            /** @description The number of the version in the group library */
+            shared_version: number | null;
+            /** @description How often colleagues copied it; null for all but the author */
+            copies: number | null;
             can: components["schemas"]["LessonCan"];
         };
         LessonCan: {
@@ -6410,6 +6516,33 @@ export interface components {
          * @enum {string}
          */
         LevelKindEnum: "preschool" | "primary" | "lower_secondary" | "upper_secondary";
+        LibraryItem: {
+            id: number;
+            title: string;
+            chapter: string;
+            subject: number;
+            subject_name: string;
+            grade_number: number;
+            author: number;
+            author_name: string;
+            /** Format: date-time */
+            shared_at: string;
+        };
+        LibraryLesson: {
+            id: number;
+            title: string;
+            chapter: string;
+            subject: number;
+            subject_name: string;
+            grade_number: number;
+            author: number;
+            author_name: string;
+            /** Format: date-time */
+            shared_at: string;
+            content: {
+                [key: string]: unknown;
+            };
+        };
         /** @description `POST semester-locks/lock/`: the term and the class. */
         LockSemester: {
             term: number;
@@ -7014,6 +7147,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["LessonItem"][];
+        };
+        PaginatedLibraryItemList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["LibraryItem"][];
         };
         PaginatedOnlineTestList: {
             /**
@@ -8525,6 +8671,14 @@ export interface components {
             locked: boolean;
             mark: components["schemas"]["CurrentMark"] | null;
         };
+        /** @description `POST lessons/{id}/share/`: the number of the version colleagues see from now on. */
+        ShareLesson: {
+            version: number;
+        };
+        /** @description The 400 of sharing: `version` `not_found`, or its own error. */
+        ShareRefused: {
+            version: string[];
+        };
         /** @description A held period on a date and its class list, each student with their mark or null. */
         Sheet: {
             entry: number;
@@ -9475,6 +9629,39 @@ export interface operations {
             };
         };
     };
+    lessons_copy_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyLesson"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lesson"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyRefused"];
+                };
+            };
+        };
+    };
     lessons_publications_list: {
         parameters: {
             query?: never;
@@ -9530,6 +9717,60 @@ export interface operations {
         };
     };
     lessons_restore_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lesson"];
+                };
+            };
+        };
+    };
+    lessons_share_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareLesson"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lesson"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareRefused"];
+                };
+            };
+        };
+    };
+    lessons_unshare_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -9612,6 +9853,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LessonPublicationRefused"];
+                };
+            };
+        };
+    };
+    lessons_library_list: {
+        parameters: {
+            query?: {
+                chapter?: string;
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                grade?: number;
+                /** @description Words of the title or the content, without accents or case */
+                q?: string;
+                subject?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLibraryItemList"];
+                };
+            };
+        };
+    };
+    lessons_library_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryLesson"];
                 };
             };
         };

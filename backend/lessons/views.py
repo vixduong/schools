@@ -1,6 +1,7 @@
 """Lessons (docs/slices/4-slice-1.md): written by a teacher of the subject, given to classes, read
 by their students. One the member may not read is a 404. Writing asks the engine's `question.author`
-on the subject, as the bank and the online tests do; reading asks `lessons.view`."""
+on the subject, as the bank and the online tests do; reading asks `lessons.view`, and a version in
+the group library (docs/slices/4-slice-3.md) `question.view`."""
 
 from django.db.models import Max
 from django.utils import timezone
@@ -19,12 +20,13 @@ from schools.views import database_rules
 from . import serializers
 from .library import (
     latest_versions,
+    library_shares,
     newest_publications,
     readable_lessons,
     shown_publications,
     write_version,
 )
-from .models import Lesson, LessonPublication
+from .models import Lesson, LessonPublication, LessonShare
 
 FILTERS = {"subject": "lesson__subject", "grade": "lesson__grade_number", "chapter": "chapter"}
 SAVED = {201: serializers.LessonSerializer, 400: serializers.LessonRefusedSerializer}
@@ -39,6 +41,10 @@ class LessonPages(NewestFirst):
     page_size = 50
 
 
+class LibraryPages(LessonPages):
+    ordering = "-id"  # of the share: the one shared last is first
+
+
 class LessonBaseView(ActorView):
     serializer_class = serializers.LessonSerializer
 
@@ -48,6 +54,15 @@ class LessonBaseView(ActorView):
         if lesson is None:
             raise NotFound
         return lesson
+
+    def shared(self, pk):
+        """The share of a lesson in the member's library."""
+        shares = library_shares(self.actor).filter(lesson=pk)
+        share = shares.select_related("version", "lesson__subject", "lesson__author__account")
+        share = share.first()
+        if share is None:
+            raise NotFound
+        return share
 
     def may_edit(self, lesson):
         return lesson.author_id == self.actor.membership.pk and can(
@@ -88,8 +103,28 @@ class LessonBaseView(ActorView):
         if version is None:
             raise NotFound
         version.latest = latest
+        shares = lesson.lessonshare_set.filter(ended_at__isnull=True)
+        version.shared_version = shares.values_list("version__number", flat=True).first()
+        mine = lesson.author_id == self.actor.membership.pk
+        copies = Lesson.objects.filter(copied_from__lesson=lesson).exclude(author=lesson.author_id)
+        version.copies = copies.count() if mine else None
         version.can = {"edit": self.may_edit(lesson), "withdraw": self.may_withdraw(lesson)}
         return Response(serializers.LessonSerializer(version).data, status=status_code)
+
+    def add(self, data, copied_from=None):
+        """A new lesson of the member's, in a subject they write for."""
+        if not can(self.actor, "question.author", data["subject"]):
+            raise PermissionDenied
+        with database_rules():
+            lesson = Lesson.objects.create(
+                school=self.request.school,
+                subject=data["subject"],
+                grade_number=data["grade_number"],
+                author=self.request.membership,
+                copied_from=copied_from,
+            )
+            write_version(self.actor, lesson, 1, data)
+        return self.answer(lesson.pk, status_code=status.HTTP_201_CREATED)
 
     def publications(self, lesson):
         rows = newest_publications().filter(lesson=lesson).select_related("school_class", "version")
@@ -134,18 +169,7 @@ class LessonsView(LessonBaseView):
     )
     def post(self, request):
         self.check_reach("question.author")
-        data = self.given(serializers.NewLessonSerializer, request.data)
-        if not can(self.actor, "question.author", data["subject"]):
-            raise PermissionDenied
-        with database_rules():
-            lesson = Lesson.objects.create(
-                school=request.school,
-                subject=data["subject"],
-                grade_number=data["grade_number"],
-                author=request.membership,
-            )
-            write_version(self.actor, lesson, 1, data)
-        return self.answer(lesson.pk, status_code=status.HTTP_201_CREATED)
+        return self.add(self.given(serializers.NewLessonSerializer, request.data))
 
 
 class LessonView(LessonBaseView):
@@ -250,6 +274,108 @@ class WithdrawLessonView(LessonBaseView):
                 withdrawn_at=timezone.now(), withdrawn_by=request.membership
             )
         return self.publications(lesson)
+
+
+# --- the group library ----------------------------------------------------------------------------
+
+
+class LibraryView(LessonBaseView):
+    """The lessons shared with the readers of the question bank, the one shared last first, 50 a
+    page, without their content."""
+
+    serializer_class = serializers.LibraryItemSerializer
+    pagination_class = LibraryPages
+
+    @extend_schema(
+        operation_id="lessons_library_list",
+        parameters=[serializers.LibraryQuerySerializer],
+        responses=serializers.LibraryItemSerializer(many=True),
+    )
+    def get(self, request):
+        self.check_reach("question.view")
+        given = self.given(serializers.LibraryQuerySerializer, request.query_params)
+        columns = {**FILTERS, "chapter": "version__chapter"}
+        shares = library_shares(self.actor).filter(
+            **{column: given[name] for name, column in columns.items() if name in given}
+        )
+        if "q" in given:
+            shares = shares.filter(version__search_text__contains=folded(given["q"]))
+        shares = shares.select_related("version", "lesson__subject", "lesson__author__account")
+        page = self.paginate_queryset(shares.defer("version__content", "version__search_text"))
+        data = serializers.LibraryItemSerializer(page, many=True).data
+        return self.get_paginated_response(data)
+
+
+class LibraryLessonView(LessonBaseView):
+    """A lesson in the version its author shares."""
+
+    serializer_class = serializers.LibraryLessonSerializer
+
+    @extend_schema(
+        operation_id="lessons_library_retrieve", responses=serializers.LibraryLessonSerializer
+    )
+    def get(self, request, pk):
+        return Response(serializers.LibraryLessonSerializer(self.shared(pk)).data)
+
+
+class ShareLessonView(LessonBaseView):
+    """The author shows colleagues a version, in place of the one shared before."""
+
+    @extend_schema(
+        request=serializers.ShareLessonSerializer,
+        responses={200: serializers.LessonSerializer, 400: serializers.ShareRefusedSerializer},
+    )
+    def post(self, request, pk):
+        lesson = self.own(pk)
+        number = self.given(serializers.ShareLessonSerializer, request.data)["version"]
+        version = lesson.lessonversion_set.filter(number=number).values_list("pk", flat=True)
+        if not version:
+            raise ValidationError({"version": ["not_found"]})
+        with database_rules():
+            self.lock(lesson)
+            in_force = lesson.lessonshare_set.filter(ended_at__isnull=True)
+            if not in_force.filter(version=version[0]).exists():
+                in_force.update(ended_at=timezone.now())
+                LessonShare.objects.create(
+                    school=request.school,
+                    lesson=lesson,
+                    version_id=version[0],
+                    by=request.membership,
+                )
+        return self.answer(pk)
+
+
+class UnshareLessonView(LessonBaseView):
+    """The author ends the sharing, also once they no longer teach the subject. A copy that was made
+    stays."""
+
+    @extend_schema(request=None, responses=serializers.LessonSerializer)
+    def post(self, request, pk):
+        lesson = self.found(pk)
+        if lesson.author_id != request.membership.pk:
+            raise PermissionDenied
+        with database_rules():
+            self.lock(lesson)
+            lesson.lessonshare_set.filter(ended_at__isnull=True).update(ended_at=timezone.now())
+        return self.answer(pk)
+
+
+class CopyLessonView(LessonBaseView):
+    """The shared version as a new lesson of the member's own, in a subject they write for."""
+
+    @extend_schema(
+        request=serializers.CopyLessonSerializer,
+        responses={201: serializers.LessonSerializer, 400: serializers.CopyRefusedSerializer},
+    )
+    def post(self, request, pk):
+        lesson = self.shared(pk).lesson
+        self.check_reach("question.author")
+        given = self.given(serializers.CopyLessonSerializer, request.data)
+        with database_rules():
+            self.lock(lesson)
+            version = self.shared(pk).version  # again: ended or moved on while this one waited
+            copied = {name: getattr(version, name) for name in ("title", "chapter", "content")}
+            return self.add({**copied, **given}, copied_from=version)
 
 
 # --- the student ----------------------------------------------------------------------------------

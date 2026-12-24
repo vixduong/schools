@@ -9,7 +9,7 @@ from online_tests.bank import folded, readable_images
 from permissions.actor import Actor
 from permissions.engine import visible_subjects
 
-from .models import Lesson, LessonPublication, LessonVersion, LessonVersionImage
+from .models import Lesson, LessonPublication, LessonShare, LessonVersion, LessonVersionImage
 
 
 def readable_lessons(actor: Actor) -> QuerySet[Lesson]:
@@ -44,11 +44,22 @@ def shown_publications(actor: Actor) -> QuerySet[LessonPublication]:
     )
 
 
+def library_shares(actor: Actor) -> QuerySet[LessonShare]:
+    """The group library: what is shared now, to the readers of the subject's question bank. A
+    lesson put away is not in it."""
+    return LessonShare.objects.filter(
+        ended_at__isnull=True,
+        lesson__archived_at__isnull=True,
+        lesson__subject__in=visible_subjects(actor, "question.view"),
+    )
+
+
 def lesson_images(actor: Actor) -> QuerySet[ContentImage]:
-    """The images of any version of a lesson staff may read, and of the version a student is
-    shown."""
+    """The images of any version of a lesson staff may read, of a version shared with them, and of
+    the version a student is shown."""
     versions = LessonVersion.objects.filter(
         Q(lesson__in=readable_lessons(actor))
+        | Q(pk__in=library_shares(actor).values("version"))
         | Q(pk__in=shown_publications(actor).values("version"))
     )
     used = LessonVersionImage.objects.filter(version__in=versions)

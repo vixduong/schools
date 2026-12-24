@@ -424,6 +424,62 @@
                 }
             }
         },
+        "/api/lessons/{id}/copy/": {
+            "post": {
+                "operationId": "lessons_copy_create",
+                "description": "The shared version as a new lesson of the member's own, in a subject they write for.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CopyLesson"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Lesson"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CopyRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/lessons/{id}/publications/": {
             "get": {
                 "operationId": "lessons_publications_list",
@@ -525,6 +581,98 @@
         "/api/lessons/{id}/restore/": {
             "post": {
                 "operationId": "lessons_restore_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Lesson"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/{id}/share/": {
+            "post": {
+                "operationId": "lessons_share_create",
+                "description": "The author shows colleagues a version, in place of the one shared before.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ShareLesson"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Lesson"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ShareRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/{id}/unshare/": {
+            "post": {
+                "operationId": "lessons_unshare_create",
+                "description": "The author ends the sharing, also once they no longer teach the subject. A copy that was made\nstays.",
                 "parameters": [
                     {
                         "in": "path",
@@ -664,6 +812,110 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/LessonPublicationRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/library/": {
+            "get": {
+                "operationId": "lessons_library_list",
+                "description": "The lessons shared with the readers of the question bank, the one shared last first, 50 a\npage, without their content.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "chapter",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "required": false,
+                        "in": "query",
+                        "description": "The pagination cursor value.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "grade",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "description": "Words of the title or the content, without accents or case"
+                    },
+                    {
+                        "in": "query",
+                        "name": "subject",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedLibraryItemList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/library/{id}/": {
+            "get": {
+                "operationId": "lessons_library_retrieve",
+                "description": "A lesson in the version its author shares.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LibraryLesson"
                                 }
                             }
                         },
@@ -16660,6 +16912,48 @@
                     "subject"
                 ]
             },
+            "CopyLesson": {
+                "type": "object",
+                "description": "Where a lesson goes: `POST lessons/{id}/copy/`.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "grade_number": {
+                        "type": "integer",
+                        "maximum": 12,
+                        "minimum": 6
+                    }
+                },
+                "required": [
+                    "grade_number",
+                    "subject"
+                ]
+            },
+            "CopyRefused": {
+                "type": "object",
+                "description": "The 400 of a copy: a field's own error, or `constraint`.",
+                "properties": {
+                    "subject": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "grade_number": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "CorrectKey": {
                 "type": "object",
                 "description": "`POST items/{id}/correct-key/`: the key in the shape of the question's kind, by the options'\nown ids.",
@@ -18924,6 +19218,16 @@
                     "latest": {
                         "type": "integer"
                     },
+                    "shared_version": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The number of the version in the group library"
+                    },
+                    "copies": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How often colleagues copied it; null for all but the author"
+                    },
                     "can": {
                         "$ref": "#/components/schemas/LessonCan"
                     }
@@ -18935,11 +19239,13 @@
                     "can",
                     "chapter",
                     "content",
+                    "copies",
                     "grade_number",
                     "id",
                     "latest",
                     "made_at",
                     "number",
+                    "shared_version",
                     "subject",
                     "subject_name",
                     "title"
@@ -19149,6 +19455,99 @@
                 ],
                 "type": "string",
                 "description": "* `preschool` - Preschool\n* `primary` - Primary\n* `lower_secondary` - Lower Secondary\n* `upper_secondary` - Upper Secondary"
+            },
+            "LibraryItem": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "chapter": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "grade_number": {
+                        "type": "integer"
+                    },
+                    "author": {
+                        "type": "integer"
+                    },
+                    "author_name": {
+                        "type": "string"
+                    },
+                    "shared_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "author",
+                    "author_name",
+                    "chapter",
+                    "grade_number",
+                    "id",
+                    "shared_at",
+                    "subject",
+                    "subject_name",
+                    "title"
+                ]
+            },
+            "LibraryLesson": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "chapter": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "grade_number": {
+                        "type": "integer"
+                    },
+                    "author": {
+                        "type": "integer"
+                    },
+                    "author_name": {
+                        "type": "string"
+                    },
+                    "shared_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                },
+                "required": [
+                    "author",
+                    "author_name",
+                    "chapter",
+                    "content",
+                    "grade_number",
+                    "id",
+                    "shared_at",
+                    "subject",
+                    "subject_name",
+                    "title"
+                ]
             },
             "LockSemester": {
                 "type": "object",
@@ -20971,6 +21370,32 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/LessonItem"
+                        }
+                    }
+                }
+            },
+            "PaginatedLibraryItemList": {
+                "type": "object",
+                "required": [
+                    "results"
+                ],
+                "properties": {
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cD00ODY%3D\""
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cj0xJnA9NDg3"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LibraryItem"
                         }
                     }
                 }
@@ -25254,6 +25679,33 @@
                     "locked",
                     "mark",
                     "name"
+                ]
+            },
+            "ShareLesson": {
+                "type": "object",
+                "description": "`POST lessons/{id}/share/`: the number of the version colleagues see from now on.",
+                "properties": {
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "version"
+                ]
+            },
+            "ShareRefused": {
+                "type": "object",
+                "description": "The 400 of sharing: `version` `not_found`, or its own error.",
+                "properties": {
+                    "version": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "version"
                 ]
             },
             "Sheet": {

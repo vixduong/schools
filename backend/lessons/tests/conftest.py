@@ -2,9 +2,9 @@
 
 import pytest
 
-from accounts.models import Membership
+from accounts.models import Membership, RoleAssignment
 from grades.tests.conftest import lock_wait, second_conn  # noqa: F401
-from lessons.models import Lesson, LessonPublication, LessonVersion
+from lessons.models import Lesson, LessonPublication, LessonShare, LessonVersion
 from online_tests.tests.conftest import (  # noqa: F401
     DAY,
     TODAY,
@@ -21,6 +21,21 @@ from schools.models import Enrollment, GuardianLink, Student
 from schools.tests.factories import make_student
 from tenancy.rls import school_scope
 from testing import A, enroll, make_account
+
+
+def told(response):
+    return response.status_code, response.json()
+
+
+def ids(response):
+    assert response.status_code == 200, response.content
+    found = response.json()
+    return [row["id"] for row in (found["results"] if isinstance(found, dict) else found)]
+
+
+def end_teaching(world, name="chem"):  # noqa: F811
+    with school_scope(world["school"].pk):
+        RoleAssignment.objects.filter(membership=world[name]).update(valid_to=TODAY - DAY)
 
 
 @pytest.fixture
@@ -98,6 +113,56 @@ def body(world):  # noqa: F811
 
 
 @pytest.fixture
+def scope(world):  # noqa: F811
+    return lambda: school_scope(world["school"].pk)
+
+
+@pytest.fixture
+def written(call, body):
+    """`written(title="...")`: a lesson saved by its author; what the API says of it."""
+
+    def save(who="chem", **fields):
+        response = call(who, "post", "lessons/", body(**fields))
+        assert response.status_code == 201, response.content
+        return response.json()
+
+    return save
+
+
+@pytest.fixture
+def saved(call, body):
+    """`saved(lesson, expected=1, title="...")`: the author's next version."""
+
+    def save(lesson, expected=1, who="chem", **fields):
+        sent = body(expected=expected, **fields)
+        response = call(who, "post", f"lessons/{lesson['id']}/versions/", sent)
+        assert response.status_code == 201, response.content
+        return response.json()
+
+    return save
+
+
+@pytest.fixture
+def publish(world, call):  # noqa: F811
+    """`publish(lesson, version=2, classes=("7A",))`: the response."""
+
+    def send(lesson, version=1, classes=("7A",), who="chem", **fields):
+        sent = {"classes": [world[name].pk for name in classes], "version": version, **fields}
+        return call(who, "post", f"lessons/{lesson['id']}/publish/", sent)
+
+    return send
+
+
+@pytest.fixture
+def withdraw(world, call):  # noqa: F811
+    def send(lesson, classes=("7A",), who="chem"):
+        sent = {"classes": [world[name].pk for name in classes]}
+        return call(who, "post", f"lessons/{lesson['id']}/withdraw/", sent)
+
+    return send
+
+
+@pytest.fixture
 def raw_lesson(world):  # noqa: F811
     """A lesson as a bare row: `raw_lesson(archived_at=...)`. In a scope."""
 
@@ -145,6 +210,24 @@ def raw_publication(world):  # noqa: F811
                 "version": version,
                 "school_class": world[klass] if isinstance(klass, str) else klass,
                 "visible_from": TODAY,
+                "by": version.lesson.author,
+                **fields,
+            },
+        )
+
+    return make
+
+
+@pytest.fixture
+def raw_share(world):  # noqa: F811
+    """A version shared as a bare row, by the lesson's author. In a scope."""
+
+    def make(version, **fields):
+        return LessonShare.objects.create(
+            school=world["school"],
+            **{
+                "lesson": version.lesson,
+                "version": version,
                 "by": version.lesson.author,
                 **fields,
             },

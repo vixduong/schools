@@ -9,8 +9,9 @@ NOW = Func(function="now", output_field=models.DateTimeField())
 class Lesson(TenantModel):
     """Written teaching content of one subject and Grade, by one teacher (GLOSSARY "Lesson"); what
     it says is in its versions. Only `archived_at` changes (grant, and trigger `lesson_frozen`). Its
-    subject was active when it was written (trigger `lesson_subject_is_active`). No DELETE.
-    Audited."""
+    subject was active when it was written (trigger `lesson_subject_is_active`), and what it was
+    copied from was shared then (trigger `lesson_copied_from_shared`). No DELETE. Audited without
+    `copied_from`: who copied is the copier's own business."""
 
     subject = models.ForeignKey("schools.Subject", on_delete=models.PROTECT, db_constraint=False)
     grade_number = models.PositiveSmallIntegerField()
@@ -19,6 +20,14 @@ class Lesson(TenantModel):
     )
     created_at = models.DateTimeField(db_default=NOW)
     archived_at = models.DateTimeField(null=True, blank=True)
+    copied_from = models.ForeignKey(
+        "lessons.LessonVersion",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        db_constraint=False,
+        related_name="+",
+    )
 
     class Meta:
         constraints = [
@@ -137,3 +146,32 @@ class LessonPublication(TenantModel):
 
     def __str__(self):
         return f"{self.version_id}: class {self.school_class_id}"
+
+
+class LessonShare(TenantModel):
+    """One version of a lesson shown to the readers of its subject's bank (GLOSSARY "Sharing"). At
+    most one per lesson is in force, that is not ended. Its author's (trigger `lessonshare_rules`);
+    the version is the lesson's (foreign key). Append-only but for its end, once. Audited."""
+
+    lesson = models.ForeignKey(Lesson, on_delete=models.PROTECT, db_constraint=False)
+    version = models.ForeignKey(
+        LessonVersion, on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(db_default=NOW)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="lessonshare_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "lesson"],
+                condition=Q(ended_at__isnull=True),
+                name="lessonshare_one_in_force",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.version_id}: shared"

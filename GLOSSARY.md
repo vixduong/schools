@@ -286,6 +286,14 @@ _Avoid_: Revision, edit
 One Lesson version given to one class from a day on, by the Lesson's author. The newest one of a Lesson and class counts alone; once it is withdrawn the class sees nothing of the Lesson.
 _Avoid_: Publishing (that is an Online test's), sharing, assigning
 
+**Sharing** (of a Lesson):
+One Lesson version shown to colleagues in the group library, by the Lesson's author, until they end it or share another. No class sees anything by it.
+_Avoid_: Publication (that is to a class), publishing
+
+**Group library**:
+The Lessons shared with the readers of a subject group's bank. A colleague copies one into a Lesson of their own; the copy and the original change apart.
+_Avoid_: Subject group's bank (that holds Questions), lesson bank
+
 ### Activities
 
 **Activity**:

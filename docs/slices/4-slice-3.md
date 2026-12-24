@@ -26,3 +26,17 @@ As slice 1, and: a colleague of another group, a teacher with no group, a Primar
 ## Not in this slice
 
 Sharing between Schools or groups; approval; co-editing; merging changes back; ratings and comments.
+
+## Deviations (Part A)
+
+- **The version is the lesson's** by a foreign key of three columns (`lessons_lessonshare_version_id_same_lesson`), as a publication's, not by a trigger. Triggers hold that the author shares it (`lessonshare_by_author`), that a share is only ended, once (`lessonshare_frozen`), and that a lesson is copied from a version shared at that moment (`lesson_copied_from_shared`).
+- **View only**: who reads and copies (the engine's scopes are Python), that the author still teaches the subject when sharing, and that an archived lesson is not copied.
+- **An archived original** leaves the library for everybody, its page, images and copying included; its share is kept, so that restoring the lesson brings it back. `shared_version` still names the version then: Part B looks at `archived` too.
+- **Ending a share** is open to the author also once they no longer teach the subject, when they share nothing any more; to nobody else. `can.edit` says who shares; there is no flag for who ends it. When the author leaves the School the share stays, as a question does.
+- **Any version** may be shared, an older one too; the one in force again changes nothing, and neither does ending what is not shared.
+- **Copying** takes the shared version alone, whoever asks: the author, the board and the group leader get 404 for a lesson that is not shared, though they read it. When the version was replaced while the copy waited, the copy is of the new one.
+- **Who copied**: `copied_from` is in no answer, the copier's included, and hidden from the audit log, which the School admin reads; so are the title and chapter of every lesson version, which a copy shares with its original. `copies` is null for all but the author, whose own copies it leaves out. The board and the group leader still read the copy itself, as every lesson of the subject.
+- **In the answers of `lessons/<id>/`**: `shared_version` and `copies`. The library's answers name neither a version's number nor that a later one exists. `shared_at` is the day of the list, which is ordered by it.
+- **The library holds the member's own shared lessons too**, as the bank does. Who has no bank gets 403 for the list, whoever may not read a lesson 404.
+- **Chapters**: `?chapter=` is an exact match, and no endpoint names the chapters of the library; Part B decides whether it needs one.
+- Figures and files of slice 2 are used by reference as images are, through `write_version` and the rule for images: when both slices are merged, `library_shares` belongs in `lesson_stored`.
