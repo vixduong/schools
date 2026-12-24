@@ -6,7 +6,7 @@ from rest_framework import serializers
 from permissions.actor import Actor
 from permissions.engine import can
 
-from .models import Activity, ActivitySession, Registration
+from .models import Activity, ActivityMark, ActivityPointAdjustment, ActivitySession, Registration
 
 # Names only: no serializer here reaches a contact detail.
 CONSENTS = ["not_needed", "missing", "given", "withdrawn"]
@@ -50,6 +50,8 @@ class ActivitySerializer(serializers.ModelSerializer):
         "consent_text",
         "off_grounds",
         "registers_until",
+        "points",
+        "sessions_needed",
         "lead",
     )
 
@@ -79,6 +81,8 @@ class ActivitySerializer(serializers.ModelSerializer):
             "consent_text",
             "off_grounds",
             "registers_until",
+            "points",
+            "sessions_needed",
             "lead",
             "lead_name",
             "status",
@@ -164,17 +168,143 @@ class RegistrationSerializer(serializers.Serializer):
         return consent_of(registration)
 
 
+# --- attendance and points -----------------------------------------------------------------------
+
+
+class CurrentMarkSerializer(serializers.Serializer):
+    id = serializers.IntegerField()  # what a save sends back as `expected`
+    status = serializers.ChoiceField(choices=ActivityMark.Status.choices)
+
+
+class SessionStudentSerializer(serializers.Serializer):
+    """`class_name` is null for a student who has left since. `locked`: the semester is, for their
+    class; their mark does not change, and a save may leave them out."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    class_name = serializers.CharField(allow_null=True)
+    locked = serializers.BooleanField()
+    mark = CurrentMarkSerializer(allow_null=True)
+
+
+class SessionSheetSerializer(serializers.Serializer):
+    """A session and those who had a place in it. `can_take`: it is its day, or up to 14 days
+    after, and the activity is not cancelled."""
+
+    activity = serializers.IntegerField()
+    title = serializers.CharField()
+    session = serializers.IntegerField()
+    on = serializers.DateField()
+    starts_at = serializers.TimeField()
+    ends_at = serializers.TimeField()
+    can_take = serializers.BooleanField()
+    students = SessionStudentSerializer(many=True)
+
+
+class SessionMarkInputSerializer(serializers.Serializer):
+    """`expected` is the `id` of the mark as the client last saw it (null without one)."""
+
+    student = serializers.IntegerField()
+    status = serializers.ChoiceField(choices=ActivityMark.Status.choices)
+    expected = serializers.IntegerField(allow_null=True)
+
+
+class SaveSessionSerializer(serializers.Serializer):
+    """A mark for every student of the session, but those of a locked semester."""
+
+    marks = SessionMarkInputSerializer(many=True)
+
+
+class SessionMisfitSerializer(serializers.Serializer):
+    missing = serializers.ListField(child=serializers.IntegerField())
+    extra = serializers.ListField(child=serializers.IntegerField())
+
+
+class SessionMarkErrorSerializer(serializers.Serializer):
+    student = serializers.IntegerField()
+    code = serializers.ChoiceField(choices=["changed_meanwhile", "semester_locked"])
+
+
+class SessionRefusedSerializer(serializers.Serializer):
+    """Nothing was saved: the students who are `missing` or `extra`, the `marks` that cannot
+    change, or `constraint` (`activitymark_day_has_come`, `activitymark_open_for_14_days`,
+    `activitymark_activity_live`, ...)."""
+
+    students = SessionMisfitSerializer(required=False)
+    marks = SessionMarkErrorSerializer(many=True, required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class AdjustmentSerializer(serializers.ModelSerializer):
+    """`expected`: the points the student has as the client last saw them, so a second click adds
+    nothing."""
+
+    student = serializers.IntegerField(source="student_id")
+    expected = serializers.IntegerField(write_only=True)
+
+    class Meta:
+        model = ActivityPointAdjustment
+        fields = ["student", "points", "reason", "expected"]
+
+
+class AdjustedSerializer(serializers.Serializer):
+    """What the student has of the activity now."""
+
+    student = serializers.IntegerField()
+    sessions_present = serializers.IntegerField()
+    points = serializers.IntegerField()
+
+
+class AdjustmentRefusedSerializer(serializers.Serializer):
+    """`expected` (`changed_meanwhile`) or `constraint`
+    (`activitypointadjustment_not_below_0`, `..._took_part`, `..._semester_open`), beside a
+    field's own error."""
+
+    expected = serializers.ListField(child=serializers.CharField(), required=False)
+    points = serializers.ListField(child=serializers.CharField(), required=False)
+    reason = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class ActivityPointsSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    title = serializers.CharField()
+    sessions_present = serializers.IntegerField()
+    points = serializers.IntegerField()
+
+
+class StudentPointsSerializer(serializers.Serializer):
+    """`points` is the sum over the `activities` the student took part in."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    points = serializers.IntegerField()
+    activities = ActivityPointsSerializer(many=True)
+
+
+class ClassPointsSerializer(serializers.Serializer):
+    """The students the class rates for the term, by name, with what they did in the activities
+    that end in it. Data for the teacher: no rating follows from it."""
+
+    school_class = serializers.IntegerField()
+    term = serializers.IntegerField()
+    students = StudentPointsSerializer(many=True)
+
+
 # --- the family's side ---------------------------------------------------------------------------
 
 
 class ChildRegistrationSerializer(serializers.Serializer):
-    """`queue_place` counts from 1 and is null when not waiting. `reason` is of a removal."""
+    """`queue_place` counts from 1 and is null when not waiting. `reason` is of a removal.
+    `sessions_present` and `points`: what the child has of the activity so far."""
 
     status = serializers.ChoiceField(choices=Registration.Status.choices)
     reason = serializers.CharField()
     queue_place = serializers.IntegerField(allow_null=True)
     consent = serializers.SerializerMethodField()
     left = serializers.SerializerMethodField()
+    sessions_present = serializers.IntegerField()
+    points = serializers.IntegerField()
 
     def get_left(self, registration) -> bool:
         return registration.class_name is None

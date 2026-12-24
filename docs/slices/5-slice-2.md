@@ -27,6 +27,22 @@ Done when the homeroom teacher sees a student's activities and points when ratin
 - On the conduct sheet, per student, a line "Hoạt động: 3, 12 điểm" that opens to the list. It fills nothing in.
 - Student and Guardian: under **Hoạt động**.
 
+## Deviations (Part A)
+
+- **Who had a place in a session**: whose registration was accepted, with the consent it needs in force, when the session began or ended (now, while that is to come), and who was in the activity's class or Grades that day. Stricter than "is accepted": one accepted only after a session, or whose Guardian agreed only after it, is not marked for it; one whose consent was taken back is on the sheet of the earlier sessions and not of the later ones.
+- **Removed** counts for nothing: no mark at any session, also one before the removal, and no points. Marks already there stay as history. One who withdrew keeps the sessions before it.
+- **What else would change the points of a locked semester** is refused too: adding a session to an activity with marks or moving one (out of the locked term or into it), and removing a student who has marks. Cancelling takes no points away, so it stays possible; a cancelled activity takes adjustments but no marks.
+- **A session with marks keeps its time**: moved, its marks could be before its day.
+- **The class that decides the lock** is the one that rates the student's conduct (on the term's last day, today while it runs); for one who left, the last class in that year.
+- **An activity whose last session is in no term** counts in none, and no lock holds it.
+- **The sheet** needs every student who had a place, but those of a locked class: they may be left out, so one locked class does not hold up a whole-School activity. `expected` is the `id` of the mark last seen. A homeroom teacher who does not run the activity does not open the sheet (403).
+- **Adjustments**: the plan names no address. `POST activities/<id>/adjustments/` {student, points, reason, expected} with `activity.manage`; `expected` is the points last seen, so a second click adds nothing. Only for a student present at one session or more. No screen reads the reasons yet. A correction of a mark is never refused for an adjustment: the sum is then shown as 0.
+- **Points are capped at 10 per activity only before adjustments**; the plan gives the sum no upper limit.
+- **`activities/points/`** uses `activity.view_participants` on the class (the principal board, the class's homeroom teacher) and lists whom the class rates for that term, so a former class does not read a student's points. The person in charge does not see points.
+- **Who may mark** is checked by the views alone: it is a right of the engine, not a fact the row holds.
+- **Audit**: the points of an adjustment are hidden as well as its reason, as a conduct level is.
+- **Not held**: the School admin can still change a term's dates under a semester lock (as for conduct), which may move an activity into another term.
+
 ## Checks
 
 As slice 1, and: a mark before the day, after 14 days, of someone not accepted; the session after a withdrawal; sessions needed; adjustments to below 0; the lock; two terms; a class change; conduct's answers unchanged; roles; School B; query counts.

@@ -257,7 +257,7 @@ _Avoid_: Publishing (that is an Online test's), sharing, assigning
 ### Activities
 
 **Activity**:
-An extracurricular event or club of the whole School (or some of its Grades) or of one class, with one or more sessions. Made as a draft, opened for registration, then closed or cancelled. Its lead, a staff member, is in charge on the day and edits nothing.
+An extracurricular event or club of the whole School (or some of its Grades) or of one class, with one or more sessions. Made as a draft, opened for registration, then closed or cancelled. Its lead, a staff member, is in charge on the day: takes attendance and edits nothing else.
 _Avoid_: Event, club (alone), Lesson, hoạt động (in English text)
 
 **Registration**:
@@ -267,3 +267,15 @@ _Avoid_: Enrollment (that is a class), sign-up, booking
 **Consent**:
 A Guardian's agreement to one Registration, kept with the text agreed to; the latest one counts, and it can be taken back. Never given by staff or by the student.
 _Avoid_: Approval, permission (that is the matrix), signature
+
+**Activity mark**:
+Whether a student who had a place in one session of an Activity was there: present, absent or excused. A correction is a new mark; the latest one counts.
+_Avoid_: Attendance (alone: that is of lessons, or of a Preschool day), check-in
+
+**Activity points** (điểm hoạt động):
+What a student has of the Activities they took part in, in the term each one ends in: whole numbers, worked out from the Activity marks and never stored. A teacher reads them when rating conduct; they rate nothing by themselves, and are not on the Report card.
+_Avoid_: Conduct points, điểm rèn luyện, score
+
+**Points adjustment**:
+Points added to or taken from what one student has of one Activity, with a reason, by whoever runs it. Never to below 0.
+_Avoid_: Bonus, penalty, correction (that is a new Activity mark)
