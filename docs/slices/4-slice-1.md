@@ -1,0 +1,54 @@
+# Phase 4, slice 1: Lessons
+
+Slice 1 of `docs/phase-4.md` (design notes and decisions L1 to L6 there). Standing rules: `backend/CODING_STANDARDS.md`, `frontend/CODING_STANDARDS.md`, `docs/slices/README.md`, `docs/roles.md`. Builds on `backend/content` and the editor of phase 3 slice 1, and on the way a test is given to classes (phase 3 slice 2).
+
+Two parts, each committed on its own: **Part A, backend**, then **Part B, frontend**.
+
+Done when a teacher publishes a lesson to 7A, a 7A student reads it on a phone, a 7B student gets 404, and a later edit reaches students only when published again.
+
+## Terms (`GLOSSARY.md`)
+
+- **Lesson**: written teaching content of one subject and Grade, by one teacher. (A period in the timetable is a period, never a lesson.)
+- **Lesson version**: the content at one saving; never changes.
+- **Publication**: one version given to one class from a day on.
+
+## Content schema
+
+- `validate(document, profile="question")`: the default stays exactly what it is; `profile="lesson"` adds `heading` (`level` 2 or 3, inline children, only at the top of the document), `callout` (`tone`: `note`, `example`, `remember`; holds blocks, no callout inside one) and the mark `link` (`href`: https, at most 2,000 characters, a host, no user or password, no control character). Limits for a lesson: 5,000 nodes, 300 kB, 50 images.
+- A question with one of these is refused as today (test each).
+- Links are shown with their host after the text, `rel="noopener noreferrer nofollow"`, new tab.
+
+## Model (new app `lessons`)
+
+- **`Lesson`** (tenant): `subject`, `grade_number` (6 to 12), `author`, `created_at`, `archived_at`. The first three never change (trigger `lesson_frozen`).
+- **`LessonVersion`** (append-only): `lesson`, `number`, `title` (at most 200), `chapter` (at most 200), `content`, `search_text`, `made_by`, `made_at`. Unique lesson x number.
+- **`LessonVersionImage`**: which images a version uses, written with it, as `QuestionVersionImage`.
+- **`LessonPublication`** (append-only but for the withdrawal): `lesson`, `version` (of that lesson: composite key), `school_class` (of the lesson's Grade, in the current School year: trigger), `visible_from` (date), `by`, `at`, `withdrawn_at`, `withdrawn_by`. The newest per lesson x class counts; withdrawn: the class sees nothing of it.
+- Audited, with `content`, `search_text` hidden. RLS on all; composite keys.
+
+## Permissions
+
+- `lesson.author` **Author and publish lessons**: the row in `docs/roles.md` exists: ✔ subject teacher own subject; publishing only to classes they teach the subject in on that day. `lesson.view`: 👁 principal board; 👁 group leader, own group; the author. A colleague sees nothing until slice 3. Only the author edits, publishes, archives; once they no longer teach the subject nobody edits, and the principal board may withdraw.
+- `lesson.read` for a student: a publication in force of a class they are in today (or a continuing student's last class), `visible_from` reached on the School's day. A former class: no (it is the class's own record, roles.md "After leaving"). Guardians: none (L1).
+- **Images**: the read rule of `ContentImage` gains: whoever may read the version shown to them. A student gets the images of the published version only, never those of a later draft.
+
+## API
+
+- `/api/lessons/`: `GET lessons/?subject=&grade=&chapter=&q=&archived=` (cursor), `POST`, `GET lessons/<id>/?version=`, `POST …/versions/` {…, expected}, `/archive/`, `/restore/`, `GET …/publications/`, `POST …/publish/` {classes, version, visible_from}, `POST …/withdraw/` {classes}.
+- Student: `GET /api/my-lessons/?subject=` (title, subject, chapter, day; no content), `GET /api/my-lessons/<id>/`: the published version. Its serializer names every field; a test lists them.
+
+## Screen (Part B)
+
+- Nav **Bài giảng**: staff `/lessons`, `/lessons/new`, `/lessons/$lessonId`; the editor of the question bank with headings, callouts and links added by profile. Beside the editor what each class sees now: "7A: bản 3, từ 02/03. Bản đang soạn là 5."
+- **Giao cho lớp**: classes, the day, which version. **Thu hồi**.
+- Student `/my-lessons` and `/my-lessons/$lessonId`: reading width, headings as an outline, works at 375 px; loads KaTeX with the page and no editor.
+
+## Checks
+
+1. `make check` green; new tests seen failing first.
+2. Backend: every new node, mark and attribute accepted in a lesson and refused in a question; hostile links (`javascript:`, `https://user:pass@`, a newline, no host, IDN shown as sent); publish: another class, Grade, year, a class no longer taught, a version of another lesson; before the day; withdrawn; published again; a student of 7B, one who moved class, one who left; images of a draft; author gone; races of versions; RLS; School B; audit without content; query counts.
+3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed.
+
+## Not in this slice
+
+Sharing with colleagues (slice 3); subject blocks (slice 2); print (slice 4); who opened it (L6); attachments; comments.
