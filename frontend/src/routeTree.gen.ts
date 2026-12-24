@@ -19,6 +19,9 @@ import { Route as AppSemesterLocksRouteImport } from './routes/_app/semester-loc
 import { Route as AppSignRouteImport } from './routes/_app/sign'
 import { Route as AppTimetableRouteImport } from './routes/_app/timetable'
 import { Route as AppTransfersRouteImport } from './routes/_app/transfers'
+import { Route as AppActivitiesIndexRouteImport } from './routes/_app/activities.index'
+import { Route as AppActivitiesActivityIdRouteImport } from './routes/_app/activities.$activityId'
+import { Route as AppActivitiesNewRouteImport } from './routes/_app/activities.new'
 import { Route as AppGradebookIndexRouteImport } from './routes/_app/gradebook.index'
 import { Route as AppGradebookGradebookIdRouteImport } from './routes/_app/gradebook.$gradebookId'
 import { Route as AppQuestionsIndexRouteImport } from './routes/_app/questions.index'
@@ -83,6 +86,21 @@ const AppTimetableRoute = AppTimetableRouteImport.update({
 const AppTransfersRoute = AppTransfersRouteImport.update({
   id: '/transfers',
   path: '/transfers',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppActivitiesIndexRoute = AppActivitiesIndexRouteImport.update({
+  id: '/activities/',
+  path: '/activities/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppActivitiesActivityIdRoute = AppActivitiesActivityIdRouteImport.update({
+  id: '/activities/$activityId',
+  path: '/activities/$activityId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppActivitiesNewRoute = AppActivitiesNewRouteImport.update({
+  id: '/activities/new',
+  path: '/activities/new',
   getParentRoute: () => AppRoute,
 } as any)
 const AppGradebookIndexRoute = AppGradebookIndexRouteImport.update({
@@ -180,6 +198,8 @@ export interface FileRoutesByFullPath {
   '/sign': typeof AppSignRoute
   '/timetable': typeof AppTimetableRoute
   '/transfers': typeof AppTransfersRoute
+  '/activities/$activityId': typeof AppActivitiesActivityIdRoute
+  '/activities/new': typeof AppActivitiesNewRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/questions/new': typeof AppQuestionsNewRoute
@@ -187,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
   '/students/$studentId': typeof AppStudentsStudentIdRoute
+  '/activities/': typeof AppActivitiesIndexRoute
   '/gradebook/': typeof AppGradebookIndexRoute
   '/questions/': typeof AppQuestionsIndexRoute
   '/setup/': typeof AppSetupIndexRoute
@@ -207,6 +228,8 @@ export interface FileRoutesByTo {
   '/timetable': typeof AppTimetableRoute
   '/transfers': typeof AppTransfersRoute
   '/': typeof AppIndexRoute
+  '/activities/$activityId': typeof AppActivitiesActivityIdRoute
+  '/activities/new': typeof AppActivitiesNewRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/questions/new': typeof AppQuestionsNewRoute
@@ -214,6 +237,7 @@ export interface FileRoutesByTo {
   '/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
   '/students/$studentId': typeof AppStudentsStudentIdRoute
+  '/activities': typeof AppActivitiesIndexRoute
   '/gradebook': typeof AppGradebookIndexRoute
   '/questions': typeof AppQuestionsIndexRoute
   '/setup': typeof AppSetupIndexRoute
@@ -236,6 +260,8 @@ export interface FileRoutesById {
   '/_app/timetable': typeof AppTimetableRoute
   '/_app/transfers': typeof AppTransfersRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/activities/$activityId': typeof AppActivitiesActivityIdRoute
+  '/_app/activities/new': typeof AppActivitiesNewRoute
   '/_app/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
   '/_app/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/_app/questions/new': typeof AppQuestionsNewRoute
@@ -243,6 +269,7 @@ export interface FileRoutesById {
   '/_app/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/_app/setup/subjects': typeof AppSetupSubjectsRoute
   '/_app/students/$studentId': typeof AppStudentsStudentIdRoute
+  '/_app/activities/': typeof AppActivitiesIndexRoute
   '/_app/gradebook/': typeof AppGradebookIndexRoute
   '/_app/questions/': typeof AppQuestionsIndexRoute
   '/_app/setup/': typeof AppSetupIndexRoute
@@ -265,6 +292,8 @@ export interface FileRouteTypes {
     | '/sign'
     | '/timetable'
     | '/transfers'
+    | '/activities/$activityId'
+    | '/activities/new'
     | '/gradebook/$gradebookId'
     | '/questions/$questionId'
     | '/questions/new'
@@ -272,6 +301,7 @@ export interface FileRouteTypes {
     | '/setup/subject-loads'
     | '/setup/subjects'
     | '/students/$studentId'
+    | '/activities/'
     | '/gradebook/'
     | '/questions/'
     | '/setup/'
@@ -292,6 +322,8 @@ export interface FileRouteTypes {
     | '/timetable'
     | '/transfers'
     | '/'
+    | '/activities/$activityId'
+    | '/activities/new'
     | '/gradebook/$gradebookId'
     | '/questions/$questionId'
     | '/questions/new'
@@ -299,6 +331,7 @@ export interface FileRouteTypes {
     | '/setup/subject-loads'
     | '/setup/subjects'
     | '/students/$studentId'
+    | '/activities'
     | '/gradebook'
     | '/questions'
     | '/setup'
@@ -320,6 +353,8 @@ export interface FileRouteTypes {
     | '/_app/timetable'
     | '/_app/transfers'
     | '/_app/'
+    | '/_app/activities/$activityId'
+    | '/_app/activities/new'
     | '/_app/gradebook/$gradebookId'
     | '/_app/questions/$questionId'
     | '/_app/questions/new'
@@ -327,6 +362,7 @@ export interface FileRouteTypes {
     | '/_app/setup/subject-loads'
     | '/_app/setup/subjects'
     | '/_app/students/$studentId'
+    | '/_app/activities/'
     | '/_app/gradebook/'
     | '/_app/questions/'
     | '/_app/setup/'
@@ -414,6 +450,27 @@ declare module '@tanstack/react-router' {
       path: '/transfers'
       fullPath: '/transfers'
       preLoaderRoute: typeof AppTransfersRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/activities/': {
+      id: '/_app/activities/'
+      path: '/activities'
+      fullPath: '/activities/'
+      preLoaderRoute: typeof AppActivitiesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/activities/$activityId': {
+      id: '/_app/activities/$activityId'
+      path: '/activities/$activityId'
+      fullPath: '/activities/$activityId'
+      preLoaderRoute: typeof AppActivitiesActivityIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/activities/new': {
+      id: '/_app/activities/new'
+      path: '/activities/new'
+      fullPath: '/activities/new'
+      preLoaderRoute: typeof AppActivitiesNewRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/gradebook/': {
@@ -539,6 +596,8 @@ interface AppRouteChildren {
   AppTimetableRoute: typeof AppTimetableRoute
   AppTransfersRoute: typeof AppTransfersRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppActivitiesActivityIdRoute: typeof AppActivitiesActivityIdRoute
+  AppActivitiesNewRoute: typeof AppActivitiesNewRoute
   AppGradebookGradebookIdRoute: typeof AppGradebookGradebookIdRoute
   AppQuestionsQuestionIdRoute: typeof AppQuestionsQuestionIdRoute
   AppQuestionsNewRoute: typeof AppQuestionsNewRoute
@@ -546,6 +605,7 @@ interface AppRouteChildren {
   AppSetupSubjectLoadsRoute: typeof AppSetupSubjectLoadsRoute
   AppSetupSubjectsRoute: typeof AppSetupSubjectsRoute
   AppStudentsStudentIdRoute: typeof AppStudentsStudentIdRoute
+  AppActivitiesIndexRoute: typeof AppActivitiesIndexRoute
   AppGradebookIndexRoute: typeof AppGradebookIndexRoute
   AppQuestionsIndexRoute: typeof AppQuestionsIndexRoute
   AppSetupIndexRoute: typeof AppSetupIndexRoute
@@ -565,6 +625,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppTimetableRoute: AppTimetableRoute,
   AppTransfersRoute: AppTransfersRoute,
   AppIndexRoute: AppIndexRoute,
+  AppActivitiesActivityIdRoute: AppActivitiesActivityIdRoute,
+  AppActivitiesNewRoute: AppActivitiesNewRoute,
   AppGradebookGradebookIdRoute: AppGradebookGradebookIdRoute,
   AppQuestionsQuestionIdRoute: AppQuestionsQuestionIdRoute,
   AppQuestionsNewRoute: AppQuestionsNewRoute,
@@ -572,6 +634,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSetupSubjectLoadsRoute: AppSetupSubjectLoadsRoute,
   AppSetupSubjectsRoute: AppSetupSubjectsRoute,
   AppStudentsStudentIdRoute: AppStudentsStudentIdRoute,
+  AppActivitiesIndexRoute: AppActivitiesIndexRoute,
   AppGradebookIndexRoute: AppGradebookIndexRoute,
   AppQuestionsIndexRoute: AppQuestionsIndexRoute,
   AppSetupIndexRoute: AppSetupIndexRoute,

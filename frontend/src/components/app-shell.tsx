@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
+import { activitiesQuery } from "@/api/activities";
 import { api } from "@/api/client";
 import { childrenQuery } from "@/api/portal";
 import { meQuery } from "@/api/queries";
@@ -15,6 +16,7 @@ import {
   countRatingDrafts,
   unsavedText,
 } from "@/lib/drafts";
+import { cn } from "@/lib/utils";
 
 const navLink =
   "whitespace-nowrap px-1 py-2 underline-offset-4 hover:underline data-[status=active]:pen-under data-[status=active]:font-semibold data-[status=active]:no-underline";
@@ -22,6 +24,15 @@ const navLink =
 export function AppShell() {
   const { data: me } = useSuspenseQuery(meQuery);
   const children = useQuery(childrenQuery);
+  // Any member of staff may be put in charge of an activity: whoever makes none sees the link once
+  // there is one for them.
+  const manages = !!reach(me, "activity.manage");
+  const activities = useQuery({
+    ...activitiesQuery,
+    enabled: !manages && me.role_assignments.length > 0,
+  });
+  // The principal board has eight links: they take a row of their own for longer.
+  const crowded = manages && !!reach(me, "school.configure");
   const queryClient = useQueryClient();
   const router = useRouter();
 
@@ -61,7 +72,10 @@ export function AppShell() {
           </Link>
           <nav
             aria-label="Chính"
-            className="flex flex-1 flex-wrap items-center gap-x-3 max-xl:order-last max-xl:basis-full"
+            className={cn(
+              "flex flex-1 flex-wrap items-center gap-x-3 max-xl:order-last max-xl:basis-full",
+              crowded && "max-2xl:order-last max-2xl:basis-full",
+            )}
           >
             <Link to="/" className={navLink}>
               Hôm nay
@@ -85,6 +99,11 @@ export function AppShell() {
             <Link to="/notices" className={navLink}>
               Thông báo
             </Link>
+            {(manages || !!activities.data?.length) && (
+              <Link to="/activities" className={navLink}>
+                Hoạt động
+              </Link>
+            )}
             {reach(me, "semester.lock") && (
               <Link to="/semester-locks" className={navLink}>
                 Khóa học kỳ
@@ -101,7 +120,12 @@ export function AppShell() {
               </>
             )}
           </nav>
-          <span className="text-sm max-xl:ml-auto max-sm:mr-auto max-sm:ml-0">
+          <span
+            className={cn(
+              "text-sm max-xl:ml-auto max-sm:mr-auto max-sm:ml-0",
+              crowded && "sm:max-2xl:ml-auto",
+            )}
+          >
             {me.account.display_name}
           </span>
           <ModeToggle />

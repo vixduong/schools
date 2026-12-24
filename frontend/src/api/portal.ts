@@ -10,6 +10,7 @@ export type ChildResults = components["schemas"]["ChildResults"];
 export type ChildAverage = components["schemas"]["ChildAverage"];
 export type ChildTransferConsent = components["schemas"]["ChildTransferConsent"];
 export type ChildReportCard = components["schemas"]["ChildReportCard"];
+export type ChildActivity = components["schemas"]["ChildActivity"];
 
 /** Every portal key starts here, so one invalidation refreshes them all. */
 export const PORTAL_KEY = ["portal"] as const;
@@ -72,5 +73,16 @@ export const childReportCardsQuery = (id: number) =>
       ok(
         api.GET("/api/portal/children/{id}/report-cards/", { params: { path: { id } } }),
         "child report cards",
+      ),
+  });
+
+/** The activities the child may join now, and those they asked for. */
+export const childActivitiesQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "activities", id],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/activities/", { params: { path: { id } } }),
+        "child activities",
       ),
   });

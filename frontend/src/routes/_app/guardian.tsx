@@ -15,6 +15,7 @@ import {
   childrenQuery,
   childScoresQuery,
 } from "@/api/portal";
+import { ActivitiesBlock } from "@/components/activities-block";
 import { Field } from "@/components/auth-page";
 import { LeaveBlock } from "@/components/leave-block";
 import { PageHead } from "@/components/page-head";
@@ -108,6 +109,7 @@ function Screen() {
               <Results key={`results-${child.id}`} child={child} />
             </div>
             <div>
+              <ActivitiesBlock key={`activities-${child.id}`} child={child} />
               <ReportCards key={`cards-${child.id}`} child={child} />
               <Leave child={child} />
               <Notices />

@@ -70,6 +70,15 @@ Done when two registrations at once for the last place give one place and one on
 - **Open, close and cancel** ask for the right again on the locked activity: a draft may have moved to another class.
 - **Decided**: a homeroom teacher chooses the lead of a class activity from the School's active staff; families read the reason of a cancellation and of a removal, and the forms say so.
 
+## Part B, as built
+
+- **Screens**: `/activities` (by status), `/activities/new`, `/activities/$activityId` (the activity, its participants, edit, open, close, cancel, take off); the block "Hoạt động" on `/guardian`, for a student and for a Guardian.
+- **In the header**: "Hoạt động" for whoever makes activities, and for other staff once there is one for them (they may be put in charge of one). The principal board has eight links with it: up to `2xl` they take a row of their own.
+- **Counts** leave out what is nobody, and without a capacity read "4 học sinh tham gia". A homeroom teacher of a whole-School activity is told why the list is shorter than the counts.
+- **For which Grades** a family is not told: `ChildActivity` does not have it, so the block names a class or nothing.
+- **A Guardian's agreement** is taken back by withdrawing the registration; there is no button of its own for it, and a registration whose agreement was taken back through the API says so in words.
+- **The editor** keeps no draft in the browser and does not ask before the page is left. What an opened activity no longer lets change is said, not shown as closed fields.
+
 ## Checks
 
 1. `make check` green; new tests seen failing first.
