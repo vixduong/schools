@@ -7,6 +7,7 @@ from django.db.models.functions import Now
 from schools.models import TenantModel
 
 UNKNOWN = "unknown"  # `Message.error_code`: the provider's answer never came
+TRY_LATER = "try_later"  # and: queued again, the provider did not take it
 
 
 class Channel(models.TextChoices):
@@ -93,9 +94,10 @@ class ChannelSend(TenantModel):
 class Message(TenantModel):
     """One Notice to one Guardian on one Paid channel, with its cost and result. `sending` is
     committed before the provider is called and is entered once (trigger `message_lifecycle`), so
-    no message is paid for twice; `reference` is the provider's idempotency key. The cost is
-    written with the message and later only falls to 0, when nothing is to be paid. An answer that
-    never came is `failed` with the code `unknown` and keeps its cost. `error_code` is that, the
+    no message is paid for twice; only one the provider says it did not take is queued again, with
+    the code `try_later`. `reference` is the provider's idempotency key. The cost is written with
+    the message and later only falls to 0, when nothing is to be paid. An answer that never came is
+    `failed` with the code `unknown` and keeps its cost. `error_code` is one of these two, the
     provider's code, or why a message was skipped. Not audited (it says to whom), and the phone
     number is not kept."""
 

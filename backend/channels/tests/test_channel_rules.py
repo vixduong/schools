@@ -123,18 +123,21 @@ def test_what_is_not_to_be_paid_frees_the_limit_and_an_unknown_answer_does_not(
 
 MOVES = {
     S.QUEUED: {S.SENDING, S.SKIPPED},
-    S.SENDING: {S.SENT, S.FAILED, "unknown"},
+    S.SENDING: {S.SENT, S.FAILED, "unknown", "try_later"},
     S.SENT: {S.DELIVERED, S.FAILED},
     S.DELIVERED: set(),
     S.FAILED: set(),
     S.SKIPPED: set(),
     "unknown": {S.SENT, S.DELIVERED, S.FAILED},
+    "try_later": {S.SENDING, S.SKIPPED},
 }
 
 
 def state(name):
     if name == "unknown":
         return {"status": S.FAILED, "error_code": "unknown"}
+    if name == "try_later":  # the provider did not take it: queued again, with that mark alone
+        return {"status": S.QUEUED, "error_code": "try_later"}
     code = {S.FAILED: "no_credit", S.SKIPPED: "not_agreed"}.get(name, "")
     return {"status": name, "error_code": code, **({"cost": 0} if name == S.SKIPPED else {})}
 

@@ -425,6 +425,23 @@ def test_a_guardian_agrees_and_takes_it_back_themself(paid, scope, call, ask):
     assert given == [False, True]
 
 
+def test_an_adapter_that_cannot_be_built_blocks_no_answer_and_no_withdrawal(
+    paid, scope, call, ask, provider, monkeypatch
+):
+    def broken(self):
+        raise RuntimeError("no key")
+
+    monkeypatch.setattr(provider, "__init__", broken)
+    assert call("g_an", "put", f"{PORTAL}zalo/", {"given": False}).json()["given"] is False
+    with scope():
+        assert not ChannelConsent.objects.filter(membership=paid["m"]["g_an"]).last().given
+    assert [row["connected"] for row in call("g_an", "get", PORTAL).json()] == [True, True]
+    assert [row["connected"] for row in call("board", "get", "channels/").json()] == [True, True]
+    path = f"notices/{paid['notices']['7A'].pk}/channels/"
+    assert [row["connected"] for row in call("hr_7a", "get", path).json()] == [True, True]
+    assert ask("hr_7a", "7A", 200).status_code == 201  # it waits, as for a worker without one
+
+
 def test_only_a_linked_guardian_agrees_and_for_nobody_else(paid, scope, call):
     for who in ("admin", "board", "t_math", "s_an", "g_an_ended", "nobody"):
         assert call(who, "put", f"{PORTAL}zalo/", {"given": True}).status_code == 403, who

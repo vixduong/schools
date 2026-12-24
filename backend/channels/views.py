@@ -59,7 +59,7 @@ def described(school, channel, setting) -> dict:
     limit = setting.monthly_limit if setting else 0
     return {
         "channel": channel,
-        "connected": setting is not None and providers.provider(channel) is not None,
+        "connected": setting is not None and providers.is_configured(channel),
         "enabled": setting is not None and setting.enabled,
         "price": setting and setting.price,
         "monthly_limit": limit,
@@ -202,7 +202,7 @@ class NoticeChannelSendView(NoticeChannelBase):
     def post(self, request, pk, channel):
         notice = self.get_notice(pk)
         body = serializers.SendOnChannelSerializer(data=request.data)
-        if providers.provider(known(channel)) is None:
+        if not providers.is_configured(known(channel)):
             raise no_provider()
         body.is_valid(raise_exception=True)
         school = request.school
@@ -257,7 +257,7 @@ def consents(member) -> list[dict]:
     return [
         {
             "channel": channel,
-            "connected": setting is not None and providers.provider(channel) is not None,
+            "connected": setting is not None and providers.is_configured(channel),
             "given": (channel, member.pk) in yes,
         }
         for channel, setting in settings_by_channel().items()

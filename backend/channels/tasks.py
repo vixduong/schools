@@ -16,7 +16,7 @@ from django_tasks import task
 from tenancy.rls import school_scope, set_actor
 
 from . import providers
-from .models import UNKNOWN, ChannelSend, ChannelSetting, Message
+from .models import TRY_LATER, UNKNOWN, ChannelSend, ChannelSetting, Message
 from .sending import agreed, guardians, opens_at, parts, template_params
 
 logger = logging.getLogger(__name__)
@@ -46,7 +46,7 @@ WITHOUT_ANSWER = Q(status=Status.FAILED, error_code=UNKNOWN)
 @task(priority=BELOW_THE_REST)
 def send_messages(school_id: int, send_id: int) -> None:
     """One turn of a send: every message still queued, unless it is night. Two turns at once share
-    the messages between them."""
+    the messages between them. A send without a turn is given one by `manage.py resume_sends`."""
     now = timezone.now()
     opens = opens_at(now)
     with school_scope(school_id):
@@ -91,7 +91,8 @@ def _provider(channel):
 
 
 def _send_next(send, provider) -> bool:
-    """Hand over the next queued message, or skip it. False when there is none, or night fell."""
+    """Hand over the next queued message, or skip it. False ends the turn: there is none, night
+    fell, this worker has no provider, or the provider takes no more now."""
     with school_scope(send.school_id):
         if opens_at(now := timezone.now()) > now:
             return False
@@ -111,7 +112,7 @@ def _send_next(send, provider) -> bool:
         if not setting.enabled:
             reason = "channel_off"
         elif provider is None:
-            reason = "no_provider"
+            return False  # this worker's configuration, not the message's: it stays queued
         elif not found:
             reason = "not_linked"
         elif not phone:
@@ -125,7 +126,7 @@ def _send_next(send, provider) -> bool:
         if reason:
             row.update(status=Status.SKIPPED, error_code=reason, cost=0)
             return True
-        row.update(status=Status.SENDING, provider=provider.name)
+        row.update(status=Status.SENDING, provider=provider.name, error_code="")
     try:
         answer = provider.send(
             phone, setting.template_id, setting.sender_name, params, str(message.reference)
@@ -133,10 +134,10 @@ def _send_next(send, provider) -> bool:
     except Exception as error:
         logger.warning("message %s: no answer (%s)", message.pk, type(error).__name__)
         answer = None
-    if not isinstance(answer, providers.Sent | providers.Refused):
+    if not isinstance(answer, providers.Sent | providers.Refused | providers.NotNow):
         answer = None
     _record(send.school_id, message.pk, answer)
-    return True
+    return not isinstance(answer, providers.NotNow)
 
 
 def _record(school_id, message_id, answer) -> None:
@@ -157,6 +158,8 @@ def _record(school_id, message_id, answer) -> None:
                 row.filter(WITHOUT_ANSWER | Q(status__in=[Status.SENDING, Status.SENT])).update(
                     status=Status.FAILED, error_code=_code(code), **({} if charged else {"cost": 0})
                 )
+            case providers.NotNow():
+                row.filter(status=Status.SENDING).update(status=Status.QUEUED, error_code=TRY_LATER)
             case _:
                 row.filter(status=Status.SENDING).update(status=Status.FAILED, error_code=UNKNOWN)
 

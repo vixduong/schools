@@ -7,15 +7,17 @@ import threading
 from datetime import timedelta
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import connections
+from django.db.models.functions import Now
 from django.utils import timezone
 from django_tasks.base import TaskResultStatus
 from django_tasks_db.models import DBTaskResult
 
 from accounts.models import Account, Membership
 from channels.models import ChannelConsent, ChannelSend, ChannelSetting, Message
-from channels.providers import Delivered, Refused, Sent
+from channels.providers import Delivered, NotNow, Refused, Sent
+from channels.sending import used
 from channels.tasks import CHECKS, check_messages, send_messages
 from config.observability import JsonFormatter
 from notices.tests.conftest import link
@@ -74,12 +76,24 @@ def queued(name="send_messages"):
     return sorted(rows.values_list("run_after", flat=True))
 
 
-def stale(paid, send):
-    """A message handed over eleven minutes ago."""
+def stale(paid, send, minutes=10):
+    """A message handed over that long ago, by the database's clock."""
     with without_triggers(paid["school"]):
         Message.objects.filter(send=send, status="sending").update(
-            claimed_at=timezone.localtime() - timedelta(days=1)
+            claimed_at=Now() - timedelta(minutes=minutes)
         )
+
+
+def lose_turns():
+    """The worker died, or its database did, before a turn had queued the next one."""
+    DBTaskResult.objects.filter(status=TaskResultStatus.READY).update(
+        status=TaskResultStatus.FAILED
+    )
+
+
+def work():
+    """A worker, until no turn is due."""
+    call_command("db_worker", batch=True, reload=False, startup_delay=False, interval=0)
 
 
 # --- what is sent ---------------------------------------------------------------------------------
@@ -194,7 +208,10 @@ def test_a_worker_that_died_after_the_call_sends_that_message_no_more_and_anothe
     run(send)  # it may still be at work: its message is left alone
     assert results(send) == [("sending", "", 200), ("sent", "", 200)]
     assert status(send) == "sending"
-    stale(paid, send)
+    stale(paid, send, minutes=9)
+    run(send)
+    assert results(send) == [("sending", "", 200), ("sent", "", 200)]
+    stale(paid, send, minutes=10)
     run(send)
     assert results(send) == [("failed", "unknown", 200), ("sent", "", 200)]
     assert status(send) == "done"
@@ -212,6 +229,101 @@ def test_an_answer_that_came_late_is_still_recorded(paid, send, run, results, pr
     provider.answer = staticmethod(late)
     run(send)
     assert results(send) == [("sent", "", 200)] * 2
+    assert len(provider.sent) == 2
+
+
+def test_a_turn_lost_before_it_queued_the_next_is_resumed_and_each_message_goes_out_once(
+    paid, send, results, status, provider, monkeypatch
+):
+    send_messages.enqueue(school_id=paid["school"].pk, send_id=send.pk)
+    with monkeypatch.context() as broken:
+        broken.setattr("channels.tasks._move", lambda *args: 1 / 0)
+        work()
+    assert (queued(), status(send)) == ([], "queued")
+    assert results(send) == [("queued", "", 200)] * 2  # and they hold the limit
+    call_command("resume_sends")
+    call_command("resume_sends")  # a send whose turn waits is left alone
+    assert len(queued()) == 1
+    work()
+    assert results(send) == [("sent", "", 200)] * 2
+    assert [call["to"] for call in provider.sent] == [PHONES["g_an"], PHONES["g_chi"]]
+    assert status(send) == "done"
+    lose_turns()
+    call_command("resume_sends")
+    assert queued() == []
+
+
+def test_a_message_left_in_sending_is_resumed_as_unknown_and_not_sent_again(
+    paid, send, run, results, status, provider
+):
+    provider.answer = staticmethod(raising(Killed()))
+    with pytest.raises(Killed):
+        run(send)
+    lose_turns()
+    stale(paid, send)
+    provider.answer = staticmethod(lambda call: Sent("ref"))
+    call_command("resume_sends")
+    work()
+    assert results(send) == [("failed", "unknown", 200), ("sent", "", 200)]
+    assert [call["to"] for call in provider.sent] == [PHONES["g_an"], PHONES["g_chi"]]
+    assert status(send) == "done"
+
+
+def test_a_send_that_is_not_resumed_keeps_no_other_from_it(
+    scope, send, make_send, monkeypatch, caplog
+):
+    with scope():
+        other = make_send("7A again")
+
+    class Broken:
+        module_path = send_messages.module_path
+
+        @staticmethod
+        def enqueue(school_id, send_id):
+            if send_id == send.pk:
+                raise ValueError("SECRET")
+            send_messages.enqueue(school_id=school_id, send_id=send_id)
+
+    monkeypatch.setattr("channels.management.commands.resume_sends.send_messages", Broken)
+    with pytest.raises(CommandError, match="1 sends"):
+        call_command("resume_sends")
+    [turn] = DBTaskResult.objects.filter(status=TaskResultStatus.READY)
+    assert turn.args_kwargs["kwargs"]["send_id"] == other.pk
+    assert "ValueError" in caplog.text and "SECRET" not in caplog.text
+
+
+def test_a_message_the_provider_does_not_take_now_waits_and_is_paid_for_once(
+    paid, scope, send, run, results, status, provider
+):
+    provider.answer = staticmethod(lambda call: NotNow())
+    run(send)
+    assert len(provider.sent) == 1  # the turn ends there
+    assert results(send) == [("queued", "try_later", 200), ("queued", "", 200)]
+    assert (status(send), len(queued())) == ("sending", 1)
+    with scope():
+        assert Message.objects.filter(send=send, claimed_at__isnull=False).count() == 0
+        assert used(paid["school"], "zalo") == 400  # held, as before
+    provider.answer = staticmethod(lambda call: Sent("ref"))
+    run(send)
+    assert results(send) == [("sent", "", 200)] * 2
+    assert status(send) == "done"
+    references = [call["reference"] for call in provider.sent]
+    assert references[0] == references[1] != references[2]
+
+
+def test_not_now_said_too_late_does_not_send_a_message_given_up_on(
+    paid, send, run, results, provider
+):
+    def late(call):
+        if len(provider.sent) == 1:
+            stale(paid, send)
+            run(send)
+            return NotNow()
+        return Sent("ref")
+
+    provider.answer = staticmethod(late)
+    run(send)
+    assert results(send) == [("failed", "unknown", 200), ("sent", "", 200)]
     assert len(provider.sent) == 2
 
 
@@ -325,7 +437,12 @@ def test_who_is_asked_again_at_the_moment_of_sending(
     assert status(send) == "done"
 
 
-def test_nothing_goes_out_once_the_channel_is_off(scope, send, run, results, status, provider):
+@pytest.mark.parametrize("configured", [True, False])
+def test_nothing_goes_out_once_the_channel_is_off(
+    scope, send, run, results, status, provider, settings, configured
+):
+    if not configured:
+        settings.CHANNEL_PROVIDERS = {"zalo": "", "sms": ""}
     with scope():
         ChannelSetting.objects.filter(channel="zalo").update(enabled=False)
     run(send)
@@ -338,11 +455,18 @@ def broken(self):
     raise RuntimeError("SECRET key")
 
 
-def test_nothing_is_sent_without_a_provider(send, run, results, provider, settings):
+def test_the_messages_wait_for_a_worker_that_has_a_provider(
+    send, run, results, status, provider, settings
+):
+    configured = settings.CHANNEL_PROVIDERS
     settings.CHANNEL_PROVIDERS = {"zalo": "", "sms": ""}
     run(send)
     assert provider.sent == []
-    assert results(send) == [("skipped", "no_provider", 0)] * 2
+    assert results(send) == [("queued", "", 200)] * 2
+    assert (status(send), len(queued())) == ("sending", 1)
+    settings.CHANNEL_PROVIDERS = configured
+    run(send)
+    assert results(send) == [("sent", "", 200)] * 2
 
 
 def test_a_provider_that_cannot_be_loaded_is_none(
@@ -350,7 +474,7 @@ def test_a_provider_that_cannot_be_loaded_is_none(
 ):
     monkeypatch.setattr(provider, "__init__", broken)
     run(send)
-    assert results(send) == [("skipped", "no_provider", 0)] * 2
+    assert results(send) == [("queued", "", 200)] * 2
     assert "RuntimeError" in caplog.text and "SECRET" not in caplog.text
 
 
@@ -446,7 +570,7 @@ def test_it_is_asked_a_few_times_and_not_once_all_is_known(send, run, check, pro
 def test_the_worker_leaves_no_number_name_or_secret_in_the_log_or_its_table(
     paid, scope, send, results, provider, caplog
 ):
-    caplog.set_level(logging.DEBUG)
+    caplog.set_level(logging.INFO)  # every logger, at the level of config/settings.py
     with scope():
         Student.objects.filter(pk=paid["students"]["an"].pk).update(full_name="Lê Tuệ-Nhi")
 
@@ -459,14 +583,14 @@ def test_the_worker_leaves_no_number_name_or_secret_in_the_log_or_its_table(
     with scope():
         ids = {"school_id": send.school_id, "send_id": send.pk}
     send_messages.enqueue(**ids)
-    call_command("db_worker", batch=True, reload=False, startup_delay=False, interval=0)
+    work()
     assert results(send) == [("failed", "unknown", 200), ("failed", "other", 0)]
     rows = DBTaskResult.objects.filter(task_path__startswith=TASKS)
     assert [r.status for r in rows.filter(finished_at__isnull=False)] == ["SUCCESSFUL"]
     lines = [JsonFormatter().format(record) for record in caplog.records]
-    ours = [line for line in lines if json.loads(line)["logger"].startswith("channels")]
-    assert any("ConnectionError" in line for line in ours)
-    text = str(rows.values()) + "".join(ours)
+    assert any("ConnectionError" in line for line in lines)
+    assert {"channels.tasks", "django_tasks"} <= {json.loads(line)["logger"] for line in lines}
+    text = str(rows.values()) + "".join(lines)
     for secret in ("SECRET", *PHONES.values(), "Tuệ-Nhi", "Bí mật"):
         assert secret not in text, secret
     assert set(rows.first().args_kwargs["kwargs"]) >= {"school_id", "send_id"}

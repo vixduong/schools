@@ -30,6 +30,12 @@ class Refused:
     charged: bool = False
 
 
+@dataclass(frozen=True)
+class NotNow:
+    """Not accepted and not paid for, and the provider will take it later (too many at once, a
+    pause of its service). The message waits for the send's next turn, with the same reference."""
+
+
 class ChannelProvider(Protocol):
     """Both methods are called outside any database transaction, by a task that waits for them: an
     adapter sets its own timeouts, and reads its own secrets from the environment. The number, the
@@ -42,22 +48,29 @@ class ChannelProvider(Protocol):
 
     def send(
         self, to: str, template_id: str, sender_name: str, params: dict, reference: str
-    ) -> Sent | Refused:
+    ) -> Sent | Refused | NotNow:
         """Send the approved template to one number. Whatever else comes back, or is raised, counts
-        as sent and paid for until `status` says otherwise: an adapter that knows nothing went out
-        (no connection was made) answers `Refused`."""
+        as sent and paid for until `status` says otherwise. An adapter that knows nothing went out
+        (no connection was made) answers `NotNow`, or `Refused` when it never will; in doubt,
+        neither."""
 
     def status(self, reference: str, ref: str) -> Sent | Delivered | Refused | None:
         """What became of a message; `ref` is "" when the answer to `send` never came. None: the
         provider cannot say (yet)."""
 
 
+def is_configured(channel: str) -> bool:
+    """Whether the deploy names a provider for the channel. It is not built here: one that cannot
+    be is the worker's fault to report, and keeps nobody from taking a consent back."""
+    return bool(settings.CHANNEL_PROVIDERS[channel])
+
+
 def provider(channel: str) -> ChannelProvider | None:
     """The configured provider of a channel, or None: then nothing is sent on it. Only from the
     packages the settings module itself names, as `report_cards.signing.provider`."""
-    path = settings.CHANNEL_PROVIDERS[channel]
-    if not path:
+    if not is_configured(channel):
         return None
+    path = settings.CHANNEL_PROVIDERS[channel]
     if not path.startswith(settings.CHANNEL_PROVIDER_PACKAGES):
         raise ImproperlyConfigured("CHANNEL_PROVIDERS names no class of channels.adapters")
     return import_string(path)()
