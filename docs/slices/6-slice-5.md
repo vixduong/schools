@@ -33,8 +33,10 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 ### For the owner to confirm
 
 - **A teacher lists somebody from the next day on** (`collector_by_the_school_from_tomorrow`). The plan lets a homeroom teacher add a Collector on a Guardian's word; from today on, a teacher at the door could list a stranger and hand the child over two taps later. For the same day there is a Guardian's permission.
-- **A bar can name a Guardian** (`PickupBar.guardian`, may be empty). The plan has `who` in words, and also "a bar on them": words cannot be held to. While such a bar is in force the Guardian does not collect, lists nobody, takes nobody off, gives no permission and reads nothing of it; their permissions do not count, **nor do the Collectors they listed**. To let such a Collector come again, another Guardian takes the row off the list and adds a new one: the old one still holds the name and phone (`collector_once_on_the_list`), as an open permission does. A bar in words alone is shown and refuses nobody: if that person is on the list, a homeroom teacher takes them off.
-- **`GuardianLink.may_collect`** (new, default true): the link held no such thing, only the relation and the period. The School admin sets it with the other fields of the link. False does what a bar on that Guardian does, and the family is told the same; it goes on after the link has ended, by the latest link.
+- **A bar can name a Guardian** (`PickupBar.guardian`, may be empty). The plan has `who` in words, and also "a bar on them": words cannot be held to. While such a bar is in force the Guardian does not collect, lists nobody, takes nobody off, gives no permission and reads nothing of it; their permissions do not count, **nor do the Collectors they listed**. To let such a Collector come again, another Guardian takes the row off the list and adds a new one: the old one still holds the phone (`collector_once_on_the_list`), as an open permission does. A bar in words alone is shown and refuses nobody: if that person is on the list, a homeroom teacher takes them off.
+- **Who is named is asked too**, by phone: a Collector or a permission with the account phone of a Guardian who may not collect the child, linked now or before, is refused at the hand-over, whoever named them. The list and the permission themselves are taken, and the family is told to ask the School. By name alone nothing is refused: the sheet marks who is called like somebody barred (`same_name_as_barred`).
+- **Photos and documents have no end.** The photo of somebody taken off the list and the document of an ended bar stay in storage, served to nobody and only to the class's staff and the board. How long does the School keep them, and who deletes them?
+- **`GuardianLink.may_collect`** (new, default true): the link held no such thing, only the relation and the period. The School admin sets it with the other fields of the link. False does what a bar on that Guardian does, and the family is told the same; it goes on after the link has ended, by the latest link, and a new link (an invitation too) starts with the last one's until the School admin says otherwise.
 
 ### Choices
 
@@ -47,15 +49,17 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 - **How far the portal looks**: `handovers/` the last 30 days, `day-permissions/` today and later, without those withdrawn.
 - **Guardians' phones** are in the sheet for who sees "sensitive details" anyway; every reading of today's sheet is logged as `pickup.view` on the class. The portal shows no Guardian's phone to another.
 - **The photo of somebody off the list** is served to nobody. A photo and a document go by the rights of today, and the browser keeps neither (`no-store`).
-- **The same name and phone twice** on a list, or in two open permissions for a day, is refused: ending one would leave the other in force.
+- **The same phone twice** on a child's list, or in two open permissions for a day, is refused, whatever the names: ending one would leave the other in force. Two people who share a phone are one row.
+- **Names** are kept in one spelling (NFC, single spaces).
 - **Phones** are Vietnamese mobile numbers, as an Account's.
 - **What the database refuses it writes to its own log**: the API asks the rule first (`…_refusal`), so no refused statement carries a name.
-- **Hidden from the audit log**: name, relation, phone, photo; of a bar the words, the document and the Guardian. That a bar was entered for a child, by whom and when, is there.
+- **Hidden from the audit log**: name, relation, phone, photo; of a bar the words, the document and the Guardian; of a hand-over whom it names. That a bar was entered for a child, by whom and when, is there.
 - **Locks**: a hand-over takes the child FOR SHARE, then the day's mark, the row of the list or the permission, the Membership, the link. A change of a child's list, permissions or bars takes that one child FOR NO KEY UPDATE, so that it and a hand-over take turns; it takes no enrollment, which a class change holds while it waits for the child.
 - **Going back** to before this slice stops while an age group exists, as slice 1's.
 
 ### Known limits
 
 - **A hand-over recorded for the wrong child** cannot be taken back, only corrected to another person: that child counts as gone until then. When they leave, the teacher records it as a correction.
+- **Another account of the same person**: a barred Guardian who is linked again with a new phone is a new member, whom nothing ties to the bar. A homeroom teacher's printed code can do that; the bar has to name the new one.
 - **A child marked absent after the hand-over** keeps the record: attendance does not look at it.
 - **Yesterday's hand-over** cannot be added or corrected.

@@ -81,8 +81,9 @@ def test_the_sheet_shows_who_may_collect_each_child_today(schools, door, rows, p
     ]
 
     def shown(row, **more):
-        person = {"id": row.pk, "name": row.name, "phone": PHONE}
+        person = {"id": row.pk, "name": row.name, "phone": row.phone}
         listed = {"relation": "Bà ngoại", "has_photo": False, "from_on": str(TODAY)}
+        listed["same_name_as_barred"] = False
         return {**person, **listed, **more}
 
     assert body["children"][0] == {
@@ -124,8 +125,9 @@ def test_the_sheet_shows_who_may_collect_each_child_today(schools, door, rows, p
             {
                 "id": permission.pk,
                 "name": "Chú Tư",
-                "phone": PHONE,
+                "phone": permission.phone,
                 "given_by_name": "Mẹ của Bông",
+                "same_name_as_barred": False,
             }
         ],
     }
@@ -137,6 +139,42 @@ def test_the_sheet_shows_who_may_collect_each_child_today(schools, door, rows, p
         refusal(pickup(co1, **person), MAY_NOT)
     ok(pickup(co1, permission=permission.pk), 201)
     assert child(pickup(co1))["permissions"] == []  # used
+
+
+def test_the_sheet_agrees_about_somebody_barred_whom_others_named(schools, door, rows, pickup):
+    """The father, by his phone. By his name alone, with another phone, the teacher is warned and
+    nothing is refused."""
+    with school_scope(schools[0].pk):
+        named = rows.collector(name="Ba nó", phone=FATHER)
+        hidden = rows.permission(name="Ba nó", phone=FATHER)
+        fathers = rows.collector(name="bo  cua BÔNG")
+        described = rows.permission(name="Lê Ba")
+        rows.collector(name="Bà Sáu")
+        rows.bar(guardian=door["father"], who="Bố của bé")
+        rows.bar(who="Ông Lê Ba, hàng xóm")
+    co1 = sign_in(A, CO1)
+    sheet = child(pickup(co1))
+    told = {c["name"]: (c["may_collect"], c["same_name_as_barred"]) for c in sheet["collectors"]}
+    assert told == {
+        "Ba nó": (False, False),
+        "bo  cua BÔNG": (True, True),
+        "Bà Sáu": (True, False),
+    }
+    assert [(p["name"], p["same_name_as_barred"]) for p in sheet["permissions"]] == [
+        ("Lê Ba", True)
+    ]
+    for person in ({"collector": named.pk}, {"permission": hidden.pk}):
+        refusal(pickup(co1, **person), MAY_NOT)
+    first = ok(pickup(co1, collector=fathers.pk), 201)
+    ok(pickup(co1, permission=described.pk, corrects=first["id"]), 201)
+
+
+def test_an_id_no_row_can_have_is_refused(door, pickup):
+    co1 = sign_in(A, CO1)
+    for field in ("student", "guardian", "collector", "permission", "corrects"):
+        for number in (2**63, 0):
+            answer = pickup(co1, **{"guardian": door["mother"].pk, field: number})
+            assert (answer.status_code, list(answer.json())) == (400, [field])
 
 
 def test_a_child_is_handed_over_and_the_record_corrected(schools, door, rows, pickup):
@@ -320,6 +358,23 @@ def test_what_changed_a_moment_before_the_hand_over_counts(
     )
     rule = "handover_child_is_present" if change == "marked absent" else "handover_may_collect"
     refusal(answer, {"constraint": [rule]})
+    assert stored(a) == 0
+
+
+@pytest.mark.parametrize("person", ["collector", "permission"])
+def test_who_is_named_and_was_barred_a_moment_before_is_refused(
+    schools, door, rows, pickup, app_conn, lock_wait, person
+):
+    a = schools[0]
+    with school_scope(a.pk):
+        make = getattr(rows, person)
+        named = make(name="Chú Ba", phone=FATHER).pk
+    sql = "UPDATE schools_guardianlink SET may_collect = false WHERE membership_id = %s"
+    co1 = sign_in(A, CO1)
+    answer = behind(
+        app_conn, lock_wait, a, sql, [door["father"].pk], lambda: pickup(co1, **{person: named})
+    )
+    refusal(answer, MAY_NOT)
     assert stored(a) == 0
 
 

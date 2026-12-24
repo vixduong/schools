@@ -1352,6 +1352,18 @@ def test_the_school_admin_says_whether_a_guardian_may_collect_the_child(admin, a
     assert link["may_collect"] is True
     refused = patch(admin, A, "guardian-links", link["id"], {"may_collect": False})
     assert (refused.status_code, refused.json()["may_collect"]) == (200, False)
+    # A new link goes on with what was said, until the School admin says otherwise.
+    assert (
+        patch(admin, A, "guardian-links", link["id"], {"valid_to": "2026-02-01"}).status_code == 200
+    )
+    again = post(admin, A, "guardian-links", {**base, "valid_from": "2026-02-02"}).json()
+    assert again["may_collect"] is False
+    assert (
+        patch(admin, A, "guardian-links", again["id"], {"valid_to": "2026-03-01"}).status_code
+        == 200
+    )
+    allowed = {**base, "valid_from": "2026-03-02", "may_collect": True}
+    assert post(admin, A, "guardian-links", allowed).json()["may_collect"] is True
 
 
 def test_a_guardian_links_relation_is_frozen_once_the_link_has_ended(admin, alice, schools):

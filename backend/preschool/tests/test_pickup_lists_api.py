@@ -2,6 +2,7 @@
 teachers and the principal board (docs/slices/6-slice-5.md)."""
 
 import io
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -120,7 +121,24 @@ def test_what_is_wrong_with_a_new_name_on_the_list_is_said(schools, door, call, 
     ok(call(mother, LIST, person()), 201)
     twice = person(photo=upload(picture()))
     refusal(call(mother, LIST, twice), {"constraint": ["collector_once_on_the_list"]})
+    same_phone = person(name="Bà Bảy")
+    refusal(call(mother, LIST, same_phone), {"constraint": ["collector_once_on_the_list"]})
     assert files() == []  # nothing is left of a refused photo
+
+
+def test_a_name_is_kept_in_one_spelling(door, call):
+    mother = sign_in(A, MOTHER)
+    typed = unicodedata.normalize("NFD", "  Bà   Sáu ")
+    assert ok(call(mother, LIST, person(name=typed)), 201)["name"] == "Bà Sáu"
+    assert ok(call(mother, PERMISSIONS, allowed(name=typed)), 201)["name"] == "Bà Sáu"
+
+
+def test_the_family_is_told_to_ask_about_somebody_barred_whom_they_name(schools, door, rows, call):
+    with school_scope(schools[0].pk):
+        rows.bar(guardian=door["father"])
+    mother = sign_in(A, MOTHER)
+    assert ok(call(mother, LIST, person(phone=FATHER)), 201)["ask_the_school"] is True
+    assert ok(call(mother, PERMISSIONS, allowed(phone=FATHER)), 201)["ask_the_school"] is True
 
 
 def test_the_family_is_told_who_was_listed_by_one_who_no_longer_may(schools, door, rows, call):
@@ -196,11 +214,11 @@ def made(schools, door, rows):
 def portal(made):
     return (
         (LIST, None),
-        (LIST, person(name="Bà Chín")),
+        (LIST, person(name="Bà Chín", phone=NUMBER)),
         (f"{LIST}{made['collector']}/end/", {}),
         (f"{LIST}{made['collector']}/photo/", None),
         (PERMISSIONS, None),
-        (PERMISSIONS, allowed(name="Chú Năm")),
+        (PERMISSIONS, allowed(name="Chú Năm", phone=NUMBER)),
         (f"{PERMISSIONS}{made['permission']}/withdraw/", {}),
         (HAND_OVERS, None),
     )
@@ -433,6 +451,12 @@ def test_the_board_bars_a_guardian_and_ends_it(schools, door, call, pickup, file
     ok(pickup(co1, **bong), 201)
 
 
+def test_a_bar_names_no_id_a_row_cannot_have(door, call):
+    bar = {"who": "Bố của bé", "guardian": 2**63, "from_on": str(TODAY)}
+    refused = call(sign_in(A, BOARD), BARS, bar)
+    assert (refused.status_code, list(refused.json())) == (400, ["guardian"])
+
+
 def test_a_bar_in_words_and_what_is_wrong_with_one(schools, door, call, files):
     board = sign_in(A, BOARD)
     bar = ok(call(board, BARS, {"who": "Người lạ", "from_on": str(TODAY)}), 201)
@@ -519,6 +543,10 @@ def test_no_name_phone_or_word_reaches_the_audit_log_a_notice_a_log_line_or_a_re
     assert not [q for q in refused.captured_queries if SECRET in q["sql"] and "INSERT" in q["sql"]]
     listed = ok(call(mother, LIST, person(**who, relation=SECRET)), 201)
     given = ok(call(mother, PERMISSIONS, allowed(**who)), 201)
+    with CaptureQueriesContext(connection) as twice:
+        for path, fields in ((LIST, person(**who)), (PERMISSIONS, allowed(**who))):
+            assert call(mother, path, fields).status_code == 400
+    assert not [q for q in twice.captured_queries if "INSERT" in q["sql"]]
     bar = ok(
         call(
             board,
@@ -561,7 +589,7 @@ def test_no_name_phone_or_word_reaches_the_audit_log_a_notice_a_log_line_or_a_re
         if event.target_table.startswith("preschool_"):
             hidden = {"name", "relation", "phone", "photo", "who", "document"}
             assert not hidden & set(event.details), event.details
-        if event.target_table == "preschool_pickupbar":
-            assert "guardian_id" not in event.details
+            who = {"guardian_id", "collector_id", "permission_id"}
+            assert not who & set(event.details), event.details
     lines = [JsonFormatter().format(record) for record in caplog.records]
     assert not [line for line in lines if SECRET in line or NUMBER in line]

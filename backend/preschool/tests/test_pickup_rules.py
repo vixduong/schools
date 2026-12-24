@@ -15,7 +15,7 @@ from tenancy.rls import school_scope
 from testing import owner_role
 
 from .conftest import DAY, TODAY
-from .pickup import PHONE, present, without_rules_of
+from .pickup import FATHER, PHONE, present, without_rules_of
 
 
 @pytest.fixture
@@ -147,6 +147,30 @@ def test_who_a_guardian_listed_who_may_not_collect_stays_refused_when_the_link_e
     refused("handover_may_collect", lambda: rows.hand_over(collector=listed))
 
 
+@pytest.mark.parametrize("by", ["mother", "co1"])
+@pytest.mark.parametrize("how", ["a bar", "the link", "a link that ended"])
+def test_a_barred_guardian_does_not_collect_when_somebody_else_names_them(
+    scope, refused, door, rows, how, by
+):
+    """By the phone of their account, whatever the name."""
+    named = {"name": "Chú Ba", "phone": FATHER}
+    with without_rules_of("collector"), scope():  # a teacher's row of yesterday
+        listed = rows.collector(added_by=door[by], **named)
+    with scope():
+        permission = rows.permission(**named)
+        if how == "a bar":
+            rows.bar(guardian=door["father"])
+        else:
+            ended = {"valid_to": TODAY - DAY} if how == "a link that ended" else {}
+            link_of(door["father"], may_collect=False, **ended)
+    for person in ({"collector": listed}, {"permission": permission}):
+        refused("handover_may_collect", lambda who=person: rows.hand_over(**who))
+    with scope():
+        PickupBar.objects.update(ended_on=TODAY)
+        link_of(door["father"], may_collect=True)
+        rows.hand_over(collector=listed)
+
+
 def test_only_a_child_marked_present_today_is_handed_over(schools, scope, refused, door, rows):
     refused(
         "handover_child_is_present",
@@ -248,6 +272,7 @@ def test_the_list_is_only_added_to_and_ended_once(scope, refused, door, rows):
     with scope():
         found = Collector.objects.filter(pk=rows.collector().pk)
     refused("collector_once_on_the_list", lambda: rows.collector())
+    refused("collector_once_on_the_list", lambda: rows.collector(name="Bà Sau", phone=PHONE))
     refused("collector_ended_by_whom", lambda: found.update(ended_on=TODAY))
     refused(
         "collector_ended_once",
@@ -279,6 +304,7 @@ def test_a_bar_names_a_guardian_of_the_child_and_ends_once(scope, refused, door,
         found = PickupBar.objects.filter(pk=rows.bar(guardian=door["father"]).pk)
         found.update(ended_on=TODAY - 9 * DAY)
         assert found.get().ended_on == TODAY
+        rows.bar(guardian=door["aunt"])  # whose link has ended
     refused("pickupbar_ended_once", lambda: found.update(ended_on=None))
     with pytest.raises(ProgrammingError, match="permission denied"), scope():
         found.update(guardian=None)
@@ -293,6 +319,7 @@ def test_a_guardian_who_may_collect_gives_a_permission_for_at_most_14_days_ahead
     refused("daypermission_within_14_days", lambda: rows.permission(on=TODAY + 15 * DAY))
     refused("daypermission_within_14_days", lambda: rows.permission(on=TODAY - DAY))
     refused("daypermission_not_given_twice", lambda: rows.permission())
+    refused("daypermission_not_given_twice", lambda: rows.permission(name="Tư", phone=PHONE))
     with scope():
         rows.bar(guardian=door["father"])
     for who in ("aunt", "neighbour", "father", "co1"):

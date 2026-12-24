@@ -357,7 +357,7 @@ class Collector(TenantModel):
             models.UniqueConstraint(fields=["school", "id"], name="collector_school_id_key"),
             # Twice on the list, one taken off would still collect.
             models.UniqueConstraint(
-                fields=["school", "student", "name", "phone"],
+                fields=["school", "student", "phone"],
                 condition=Q(ended_on__isnull=True),
                 name="collector_once_on_the_list",
             ),
@@ -430,7 +430,7 @@ class DayPermission(TenantModel):
             models.UniqueConstraint(fields=["school", "id"], name="daypermission_school_id_key"),
             # Given twice, one withdrawn would still count.
             models.UniqueConstraint(
-                fields=["school", "student", "on", "name", "phone"],
+                fields=["school", "student", "on", "phone"],
                 condition=Q(withdrawn_at__isnull=True),
                 name="daypermission_not_given_twice",
             ),

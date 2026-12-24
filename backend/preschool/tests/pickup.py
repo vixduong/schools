@@ -74,7 +74,12 @@ def door(schools, n):
 @pytest.fixture
 def rows(schools, door):
     """`rows.collector(...)`, `.permission`, `.bar`, `.hand_over`: inserts one, of Bông and by the
-    mother unless said (a hand-over by co1@); call them inside a `school_scope`."""
+    mother unless said (a hand-over by co1@); call them inside a `school_scope`. Each name has a
+    phone of its own, the first one `PHONE`."""
+    phones = {}
+
+    def phone_of(name):
+        return phones.setdefault(name, f"0{int(PHONE) + len(phones)}")
 
     class Rows:
         def made(self, model, fields):
@@ -82,13 +87,12 @@ def rows(schools, door):
             return model.objects.create(school=schools[0], student=student, **fields)
 
         def collector(self, **fields):
-            names = {"name": "Bà Sáu", "relation": "Bà ngoại", "phone": PHONE}
-            who = {"added_by": door["mother"], "from_on": TODAY}
-            return self.made(Collector, {**names, **who, **fields})
+            who = {"name": "Bà Sáu", "relation": "Bà ngoại", "added_by": door["mother"], **fields}
+            return self.made(Collector, {"phone": phone_of(who["name"]), "from_on": TODAY, **who})
 
         def permission(self, **fields):
-            who = {"name": "Chú Tư", "phone": PHONE, "given_by": door["mother"], "on": TODAY}
-            return self.made(DayPermission, {**who, **fields})
+            who = {"name": "Chú Tư", "given_by": door["mother"], "on": TODAY, **fields}
+            return self.made(DayPermission, {"phone": phone_of(who["name"]), **who})
 
         def bar(self, **fields):
             return self.made(PickupBar, {"who": "Bố của bé", "from_on": TODAY, **fields})

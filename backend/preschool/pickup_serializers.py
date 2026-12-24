@@ -1,11 +1,20 @@
 import re
+import unicodedata
 
 from django.utils import timezone
 from rest_framework import serializers
 
 from accounts.models import PHONE_PATTERN, normalize_phone
+from online_tests.serializers import ROW_ID
 
 from .models import DayAttendance, HandOver
+
+
+class NameField(serializers.CharField):
+    """Kept in one spelling: composed letters, single spaces."""
+
+    def to_internal_value(self, data):
+        return " ".join(unicodedata.normalize("NFC", super().to_internal_value(data)).split())
 
 
 class PhoneField(serializers.CharField):
@@ -48,11 +57,11 @@ class HandOverInputSerializer(serializers.Serializer):
     """`POST classes/{id}/days/{on}/pickup/`: the child and exactly one of who collects them.
     `corrects` is the hand-over in force of that day, when that was wrong."""
 
-    student = serializers.IntegerField()
-    guardian = serializers.IntegerField(allow_null=True, default=None)
-    collector = serializers.IntegerField(allow_null=True, default=None)
-    permission = serializers.IntegerField(allow_null=True, default=None)
-    corrects = serializers.IntegerField(allow_null=True, default=None)
+    student = serializers.IntegerField(**ROW_ID)
+    guardian = serializers.IntegerField(allow_null=True, default=None, **ROW_ID)
+    collector = serializers.IntegerField(allow_null=True, default=None, **ROW_ID)
+    permission = serializers.IntegerField(allow_null=True, default=None, **ROW_ID)
+    corrects = serializers.IntegerField(allow_null=True, default=None, **ROW_ID)
 
 
 class HandOverRefusedSerializer(serializers.Serializer):
@@ -72,7 +81,7 @@ class PickupBarSerializer(serializers.Serializer):
     id = serializers.IntegerField(read_only=True)
     who = serializers.CharField(max_length=300)
     guardian = serializers.IntegerField(
-        source="guardian_id", required=False, allow_null=True, default=None
+        source="guardian_id", required=False, allow_null=True, default=None, **ROW_ID
     )
     from_on = serializers.DateField()
     has_document = serializers.SerializerMethodField()
@@ -99,7 +108,8 @@ class PickupGuardianSerializer(serializers.Serializer):
 
 class PickupCollectorSerializer(serializers.Serializer):
     """Somebody on the child's list. `may_collect` is false before `from_on`, and while the School
-    bars who added them."""
+    bars them, by their phone, or who added them. `same_name_as_barred` refuses nothing: look
+    twice, a barred person may give another phone."""
 
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -108,6 +118,7 @@ class PickupCollectorSerializer(serializers.Serializer):
     has_photo = serializers.SerializerMethodField()
     from_on = serializers.DateField()
     may_collect = serializers.SerializerMethodField()
+    same_name_as_barred = serializers.BooleanField()
 
     def get_has_photo(self, row) -> bool:
         return bool(row.photo)
@@ -121,6 +132,7 @@ class PickupPermissionSerializer(serializers.Serializer):
     name = serializers.CharField()
     phone = serializers.CharField()
     given_by_name = serializers.CharField(source="given_by.account.display_name")
+    same_name_as_barred = serializers.BooleanField()
 
 
 class PickupChildSerializer(serializers.Serializer):
@@ -153,7 +165,7 @@ class CollectorSerializer(serializers.Serializer):
     may not collect the child now, and only the School says why."""
 
     id = serializers.IntegerField(read_only=True)
-    name = serializers.CharField(max_length=150)
+    name = NameField(max_length=150)
     relation = serializers.CharField(max_length=50)
     phone = PhoneField()
     has_photo = serializers.SerializerMethodField()
@@ -182,11 +194,11 @@ class CollectorInputSerializer(CollectorSerializer):
 
 class DayPermissionSerializer(serializers.Serializer):
     """Somebody who may collect the child on one day, once. With `ask_the_school` it does not
-    count: who gave it may no longer do so."""
+    count: who gave it may no longer do so, or the School bars who is named."""
 
     id = serializers.IntegerField(read_only=True)
     on = serializers.DateField()
-    name = serializers.CharField(max_length=150)
+    name = NameField(max_length=150)
     phone = PhoneField()
     given_by_name = serializers.CharField(source="given_by.account.display_name", read_only=True)
     used = serializers.BooleanField(read_only=True)

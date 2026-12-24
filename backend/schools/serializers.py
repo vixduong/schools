@@ -496,8 +496,8 @@ class LeaveSerializer(serializers.Serializer):
 class GuardianLinkSerializer(PeriodSerializer):
     """A Guardian's link to a student. End it with `valid_to`; to link again later, create a new
     one. Never deleted. The relation can be corrected until the link has ended. `may_collect` says
-    whether the Guardian collects a Preschool child and names who else does. A student's own
-    sign-in is no Guardian."""
+    whether the Guardian collects a Preschool child and names who else does; a new link goes on with
+    the last one's, unless it is sent. A student's own sign-in is no Guardian."""
 
     IMMUTABLE = ("membership", "student", "valid_from")
 
@@ -522,6 +522,10 @@ class GuardianLinkSerializer(PeriodSerializer):
         ended = row is not None and row.valid_to is not None and row.valid_to < timezone.localdate()
         if ended and attrs.get("relation", row.relation) != row.relation:
             raise serializers.ValidationError({"relation": ["period_already_ended"]})
+        if row is None and "may_collect" not in attrs:
+            attrs["may_collect"] = GuardianLink.may_collect_so_far(
+                attrs["membership"], attrs["student"]
+            )
         return attrs
 
 

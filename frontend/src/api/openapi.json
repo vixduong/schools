@@ -16917,7 +16917,7 @@
             },
             "DayPermission": {
                 "type": "object",
-                "description": "Somebody who may collect the child on one day, once. With `ask_the_school` it does not\ncount: who gave it may no longer do so.",
+                "description": "Somebody who may collect the child on one day, once. With `ask_the_school` it does not\ncount: who gave it may no longer do so, or the School bars who is named.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -17850,7 +17850,7 @@
             },
             "GuardianLink": {
                 "type": "object",
-                "description": "A Guardian's link to a student. End it with `valid_to`; to link again later, create a new\none. Never deleted. The relation can be corrected until the link has ended. `may_collect` says\nwhether the Guardian collects a Preschool child and names who else does. A student's own\nsign-in is no Guardian.",
+                "description": "A Guardian's link to a student. End it with `valid_to`; to link again later, create a new\none. Never deleted. The relation can be corrected until the link has ended. `may_collect` says\nwhether the Guardian collects a Preschool child and names who else does; a new link goes on with\nthe last one's, unless it is sent. A student's own sign-in is no Guardian.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -17948,22 +17948,37 @@
                 "description": "`POST classes/{id}/days/{on}/pickup/`: the child and exactly one of who collects them.\n`corrects` is the hand-over in force of that day, when that was wrong.",
                 "properties": {
                     "student": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64"
                     },
                     "guardian": {
                         "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64",
                         "nullable": true
                     },
                     "collector": {
                         "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64",
                         "nullable": true
                     },
                     "permission": {
                         "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64",
                         "nullable": true
                     },
                     "corrects": {
                         "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64",
                         "nullable": true
                     }
                 },
@@ -21368,7 +21383,7 @@
             },
             "PatchedGuardianLink": {
                 "type": "object",
-                "description": "A Guardian's link to a student. End it with `valid_to`; to link again later, create a new\none. Never deleted. The relation can be corrected until the link has ended. `may_collect` says\nwhether the Guardian collects a Preschool child and names who else does. A student's own\nsign-in is no Guardian.",
+                "description": "A Guardian's link to a student. End it with `valid_to`; to link again later, create a new\none. Never deleted. The relation can be corrected until the link has ended. `may_collect` says\nwhether the Guardian collects a Preschool child and names who else does; a new link goes on with\nthe last one's, unless it is sent. A student's own sign-in is no Guardian.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -21765,6 +21780,9 @@
                     },
                     "guardian": {
                         "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64",
                         "nullable": true
                     },
                     "from_on": {
@@ -21797,6 +21815,9 @@
                     },
                     "guardian": {
                         "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64",
                         "nullable": true
                     },
                     "from_on": {
@@ -21888,7 +21909,7 @@
             },
             "PickupCollector": {
                 "type": "object",
-                "description": "Somebody on the child's list. `may_collect` is false before `from_on`, and while the School\nbars who added them.",
+                "description": "Somebody on the child's list. `may_collect` is false before `from_on`, and while the School\nbars them, by their phone, or who added them. `same_name_as_barred` refuses nothing: look\ntwice, a barred person may give another phone.",
                 "properties": {
                     "id": {
                         "type": "integer"
@@ -21913,6 +21934,9 @@
                     "may_collect": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "same_name_as_barred": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -21922,7 +21946,8 @@
                     "may_collect",
                     "name",
                     "phone",
-                    "relation"
+                    "relation",
+                    "same_name_as_barred"
                 ]
             },
             "PickupGuardian": {
@@ -21967,13 +21992,17 @@
                     },
                     "given_by_name": {
                         "type": "string"
+                    },
+                    "same_name_as_barred": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "given_by_name",
                     "id",
                     "name",
-                    "phone"
+                    "phone",
+                    "same_name_as_barred"
                 ]
             },
             "PickupRefused": {

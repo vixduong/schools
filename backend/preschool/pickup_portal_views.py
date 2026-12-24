@@ -123,7 +123,8 @@ class ChildDayPermissionsView(GenericAPIView):
         giver = request.membership
         with database_rules():
             ask_first("day_permission_refusal", child.school_id, pk, giver.pk, given["on"])
-            if DayPermission.objects.filter(student=child, withdrawn_at=None, **given).exists():
+            same = {"student": child, "on": given["on"], "phone": given["phone"]}
+            if DayPermission.objects.filter(withdrawn_at=None, **same).exists():
                 raise ValidationError({"constraint": ["daypermission_not_given_twice"]})
             row = DayPermission.objects.create(
                 school=request.school, student=child, given_by=giver, **given

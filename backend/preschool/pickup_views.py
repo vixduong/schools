@@ -24,6 +24,7 @@ from config.uploads import BoundedUploadMixin
 from content.images import EXTENSIONS, MAX_IMAGE_BYTES, RefusedImage, re_encode
 from grades.serializers import MAX_DOCUMENT_BYTES
 from grades.views import document_type
+from online_tests.bank import folded
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
@@ -68,7 +69,8 @@ def on_the_list():
     return (
         Collector.objects.filter(ended_on=None)
         .annotate(
-            ask_the_school=says("pickup_is_barred", "added_by_id"),
+            ask_the_school=Q(says("pickup_is_barred", "added_by_id"))
+            | Q(says("pickup_names_barred", "phone")),
             by_a_guardian=Exists(links_today().filter(**of_adder)),
             was_linked=Exists(GuardianLink.objects.filter(**of_adder)),
         )
@@ -82,7 +84,8 @@ def permissions_given():
     return (
         DayPermission.objects.filter(withdrawn_at=None)
         .annotate(
-            ask_the_school=~Q(says("pickup_guardian_may", "given_by_id")),
+            ask_the_school=~Q(says("pickup_guardian_may", "given_by_id"))
+            | Q(says("pickup_names_barred", "phone")),
             used=Exists(HandOver.objects.filter(permission=OuterRef("pk"))),
         )
         .select_related("given_by__account")
@@ -126,7 +129,7 @@ def add_collector(request, child, given):
         with database_rules():
             adder = request.membership.pk
             ask_first("collector_refusal", child.school_id, child.pk, adder, row.from_on)
-            if on_the_list().filter(student=child, name=row.name, phone=row.phone).exists():
+            if on_the_list().filter(student=child, phone=row.phone).exists():
                 raise ValidationError({"constraint": ["collector_once_on_the_list"]})
             row.save()
     except Exception:
@@ -203,6 +206,7 @@ class PickupView(GenericAPIView):
             for key, rows in lists.items():
                 for row in rows.filter(**of_them):
                     children[row.student_id][key].append(row)
+            self.warn_of_names(children, of_them)
             audit.record("pickup.view", klass, {"on": on})
         body = {
             "school_class": klass.pk,
@@ -212,6 +216,20 @@ class PickupView(GenericAPIView):
             "children": children.values(),
         }
         return Response(serializers.PickupSheetSerializer(body).data)
+
+    def warn_of_names(self, children, of_them):
+        """Marks who is named like somebody the School bars from collecting that child."""
+        barred = {pk: [folded(bar.who) for bar in child["bars"]] for pk, child in children.items()}
+        links = GuardianLink.objects.annotate(barred=says("pickup_is_barred", "membership_id"))
+        names = links.filter(barred=True, **of_them).values_list(
+            "student_id", "membership__account__display_name"
+        )
+        for pk, name in names:
+            barred[pk].append(folded(name))
+        for pk, child in children.items():
+            for person in child["collectors"] + child["permissions"]:
+                name = folded(person.name)
+                person.same_name_as_barred = any(name in words for words in barred[pk])
 
     @extend_schema(
         responses={

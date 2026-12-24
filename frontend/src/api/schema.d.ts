@@ -5643,7 +5643,7 @@ export interface components {
         };
         /**
          * @description Somebody who may collect the child on one day, once. With `ask_the_school` it does not
-         *     count: who gave it may no longer do so.
+         *     count: who gave it may no longer do so, or the School bars who is named.
          */
         DayPermission: {
             readonly id: number;
@@ -5938,8 +5938,8 @@ export interface components {
         /**
          * @description A Guardian's link to a student. End it with `valid_to`; to link again later, create a new
          *     one. Never deleted. The relation can be corrected until the link has ended. `may_collect` says
-         *     whether the Guardian collects a Preschool child and names who else does. A student's own
-         *     sign-in is no Guardian.
+         *     whether the Guardian collects a Preschool child and names who else does; a new link goes on with
+         *     the last one's, unless it is sent. A student's own sign-in is no Guardian.
          */
         GuardianLink: {
             readonly id: number;
@@ -5978,10 +5978,15 @@ export interface components {
          *     `corrects` is the hand-over in force of that day, when that was wrong.
          */
         HandOverInput: {
+            /** Format: int64 */
             student: number;
+            /** Format: int64 */
             guardian?: number | null;
+            /** Format: int64 */
             collector?: number | null;
+            /** Format: int64 */
             permission?: number | null;
+            /** Format: int64 */
             corrects?: number | null;
         };
         /**
@@ -7163,8 +7168,8 @@ export interface components {
         /**
          * @description A Guardian's link to a student. End it with `valid_to`; to link again later, create a new
          *     one. Never deleted. The relation can be corrected until the link has ended. `may_collect` says
-         *     whether the Guardian collects a Preschool child and names who else does. A student's own
-         *     sign-in is no Guardian.
+         *     whether the Guardian collects a Preschool child and names who else does; a new link goes on with
+         *     the last one's, unless it is sent. A student's own sign-in is no Guardian.
          */
         PatchedGuardianLink: {
             readonly id?: number;
@@ -7350,6 +7355,7 @@ export interface components {
         PickupBar: {
             readonly id: number;
             who: string;
+            /** Format: int64 */
             guardian?: number | null;
             /** Format: date */
             from_on: string;
@@ -7359,6 +7365,7 @@ export interface components {
         PickupBarInput: {
             readonly id: number;
             who: string;
+            /** Format: int64 */
             guardian?: number | null;
             /** Format: date */
             from_on: string;
@@ -7379,7 +7386,8 @@ export interface components {
         };
         /**
          * @description Somebody on the child's list. `may_collect` is false before `from_on`, and while the School
-         *     bars who added them.
+         *     bars them, by their phone, or who added them. `same_name_as_barred` refuses nothing: look
+         *     twice, a barred person may give another phone.
          */
         PickupCollector: {
             id: number;
@@ -7390,6 +7398,7 @@ export interface components {
             /** Format: date */
             from_on: string;
             readonly may_collect: boolean;
+            same_name_as_barred: boolean;
         };
         PickupGuardian: {
             id: number;
@@ -7403,6 +7412,7 @@ export interface components {
             name: string;
             phone: string;
             given_by_name: string;
+            same_name_as_barred: boolean;
         };
         /**
          * @description Nothing was saved: a field's error (`invalid_phone`; of a file `too_large`,

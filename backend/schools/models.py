@@ -538,6 +538,13 @@ class GuardianLink(TenantModel):
     def __str__(self):
         return f"{self.membership_id} -> {self.student_id}"
 
+    @classmethod
+    def may_collect_so_far(cls, membership, student):
+        """What a new link goes on with: a Guardian who may not collect the child does not get it
+        back by being linked again."""
+        links = cls.objects.filter(membership=membership, student=student).order_by("-valid_from")
+        return links.values_list("may_collect", flat=True).first() is not False
+
 
 class AssessmentProfileVersion(models.Model):
     """One dated edition of the assessment rules of a Level kind (ADR 0006). Global table: no
