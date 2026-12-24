@@ -393,7 +393,7 @@ def test_the_terms_are_of_the_latest_year_that_has_started(
     assert get(AN_MOTHER, asked).status_code == 400
 
 
-def test_a_primary_child_has_nothing_to_show_even_when_locked(
+def test_a_primary_child_without_a_primary_profile_has_nothing_to_show_even_when_locked(
     schools, r, guardian, get, monkeypatch
 ):
     who = guardian("chi")

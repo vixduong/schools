@@ -140,12 +140,13 @@ def current_awards(school_year_id, student_ids):
     return {row.student_id: row for row in rows}
 
 
-def primary_results(request, term, klass):
-    """What `PrimaryClassResultsSerializer` shows, in a number of queries that grows with the
-    subjects only. For the report card, and not shown: the `tested` subject ids, per subject the
-    kinds that were `carried`, and `award_undecided` of a year: its rating earns an award that is
-    entered, and nobody has entered it or refused it."""
-    students = term_students(klass, term, timezone.localdate())
+def primary_results(request, term, klass, student=None):
+    """What `PrimaryClassResultsSerializer` shows, or with `student`, an id, of that one only, in a
+    number of queries that grows with the subjects only. For the report card, and not shown: the
+    `tested` subject ids, per subject the kinds that were `carried`, and `award_undecided` of a
+    year: its rating earns an award that is entered, and nobody has entered it or refused it. For
+    the portal, and not shown: a student's `ratings`, the rows `traits` comes from."""
+    students = term_students(klass, term, timezone.localdate(), student)
     ids = [student["id"] for student in students]
     version = AssessmentProfileVersion.in_force_for(klass)
     rules = version.rules if version else None
@@ -168,11 +169,11 @@ def primary_results(request, term, klass):
     for student in students:
         pk, rateable = student["id"], student["rateable"]
         own = {s["subject"]: cells.get((s["subject"], pk), {}) for s in subjects}
-        rated = {
+        latest = {
             checkpoint: visible(found.get(pk), rateable, klass)
             for checkpoint, found in traits.items()
         }
-        rated = {checkpoint: row.levels if row else None for checkpoint, row in rated.items()}
+        rated = {checkpoint: row.levels if row else None for checkpoint, row in latest.items()}
         year = None
         if last and rateable:  # the year is of the class the student ends it in
             given = end_of_year(subjects, tested, own)
@@ -194,6 +195,7 @@ def primary_results(request, term, klass):
                     for subject, found in own.items()
                 ],
                 "traits": rated,
+                "ratings": latest,
                 "year": year,
             }
         )

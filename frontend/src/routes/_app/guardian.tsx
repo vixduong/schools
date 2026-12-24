@@ -280,7 +280,7 @@ function Results({ child }: { child: Child }) {
         </p>
       )}
       {data?.locked &&
-        (data.semester ? (
+        (data.semester && !("form" in data) ? (
           <SecondaryResults results={data} last={data.term === terms.at(-1)?.id} />
         ) : (
           <p className="italic text-ink-3">{COMPLETING}.</p>

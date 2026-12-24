@@ -107,6 +107,15 @@ def test_conduct_and_a_card_are_not_read_before_release(world):
             assert can(actor, action, s1, released=True, read=True), (role, action)
 
 
+def test_only_a_guardian_reads_the_qualities_and_competencies_once_released(world):
+    s1, guardian = world.targets["student_s1"], world.actors["guardian"]
+    assert not can(guardian, "traits.rate", s1, read=True)
+    assert can(guardian, "traits.rate", s1, released=True, read=True)
+    assert not can(guardian, "traits.rate", s1, released=True)
+    # a student of Primary has no account, and one of Secondary is not rated
+    assert not can(world.actors["student"], "traits.rate", s1, released=True, read=True)
+
+
 @pytest.mark.parametrize(
     "born, first_day",
     [
@@ -143,6 +152,8 @@ class TestAfterLeaving:
             for action in ("attendance.view", "tests.take", "leave_request.send"):
                 assert not can(actor, action, s3, read=True, released=True), (member, action)
             assert not can(actor, "conduct.rate", s3, released=True)
+            traits = can(actor, "traits.rate", s3, released=True, read=True)
+            assert traits == (member == "guardian_s3")
 
     def test_a_guardian_still_consents_to_a_transfer_until_the_year_ends(self, world):
         s3, action = world.targets["student_s3"], "transfer_consent.give"
@@ -182,6 +193,7 @@ class TestAfterLeaving:
             assert not can(actor, "student_profile.view", s3)
             assert not can(actor, "scores.view", s3, released=True)
             assert not can(actor, "conduct.rate", s3, released=True, read=True)
+            assert not can(actor, "traits.rate", s3, released=True, read=True)
             assert not can(actor, "report_card.download", s3, released=True)
             assert not any(can(actor, action, c7a) for action in LEFT_CLASS_READS)
 

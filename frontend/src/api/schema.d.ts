@@ -794,8 +794,8 @@ export interface paths {
         };
         /**
          * @description The child's results of `?term=`, a term of their latest school year here, in the class they
-         *     ended it in (today's while it runs): nothing until that class's semester is locked, read each
-         *     time, and nothing yet for a Primary class.
+         *     ended it in (today's while it runs) and in that class's form: nothing until its semester is
+         *     locked, read each time.
          */
         get: operations["portal_children_results_retrieve"];
         put?: never;
@@ -816,8 +816,7 @@ export interface paths {
         /**
          * @description The child's released scores in `?term=`: one gradebook per class they were enrolled in
          *     during the term (a class change or a leave included) that has a released column, with the
-         *     child's current entry of each released column. Unreleased columns are absent, and so are Primary
-         *     gradebooks for now.
+         *     child's current entry of each released column. Unreleased columns are absent.
          */
         get: operations["portal_children_scores_retrieve"];
         put?: never;
@@ -3689,6 +3688,7 @@ export interface components {
             accepted?: string[];
             match_case?: boolean;
         };
+        AnyChildResults: components["schemas"]["ChildResults"] | components["schemas"]["PrimaryChildResults"];
         AnyClassResults: components["schemas"]["ClassResults"] | components["schemas"]["PrimaryClassResults"];
         AnyMadeCards: components["schemas"]["MadeCards"] | components["schemas"]["PrimaryMadeCards"];
         AnySnapshot: components["schemas"]["Snapshot"] | components["schemas"]["PrimarySnapshot"];
@@ -4099,6 +4099,15 @@ export interface components {
             value: number | null;
             result: (components["schemas"]["ResultEnum"] | components["schemas"]["NullEnum"]) | null;
         };
+        /**
+         * @description The qualities and competencies rated at a Checkpoint, in the profile's order. One that is
+         *     not rated is left out.
+         */
+        ChildCheckpoint: {
+            levels: components["schemas"]["ChildTrait"][];
+            qualities_comment: string;
+            competencies_comment: string;
+        };
         ChildDay: {
             /** Format: date */
             on: string;
@@ -4111,7 +4120,9 @@ export interface components {
             /** Format: time */
             arrived_at: string | null;
         };
+        /** @description In a `primary` one a level column carries `result` and a test column `value`. */
         ChildGradebook: {
+            form: components["schemas"]["FormEnum"];
             subject_name: string;
             class_name: string;
             columns: components["schemas"]["ReleasedCell"][];
@@ -4177,11 +4188,26 @@ export interface components {
             conduct_comment: string;
             averages: components["schemas"]["ChildAverage"][];
         };
+        ChildSubjectComment: {
+            subject_name: string;
+            comment: string;
+        };
         /** @description `locked`: in the class the child ended the term in. */
         ChildTerm: {
             id: number;
             name: string;
             locked: boolean;
+        };
+        ChildTrait: {
+            code: string;
+            group: string;
+            name: string;
+            level: string;
+        };
+        /** @description By Checkpoint of the term; null when nothing was rated. */
+        ChildTraits: {
+            mid_term: components["schemas"]["ChildCheckpoint"] | null;
+            end_term: components["schemas"]["ChildCheckpoint"] | null;
         };
         /**
          * @description A consent for the child, without who gave it. `in_force`: not withdrawn, and its giver might
@@ -5815,6 +5841,34 @@ export interface components {
          * @enum {string}
          */
         PrimaryCauseCauseEnum: "not_approved" | "not_opened" | "no_load" | "no_level" | "no_test";
+        /**
+         * @description The results of a term the child ended in a Primary class, told from a secondary one's by
+         *     `form`. The rest is as `ChildResultsSerializer` says.
+         */
+        PrimaryChildResults: {
+            term: number | null;
+            term_name: string | null;
+            terms: components["schemas"]["ChildTerm"][];
+            locked: boolean;
+            semester: components["schemas"]["PrimaryChildSemester"] | null;
+            year: components["schemas"]["PrimaryChildYear"] | null;
+            form: components["schemas"]["PrimaryClassResultsFormEnum"];
+        };
+        /** @description `comments`: the subjects that have one. */
+        PrimaryChildSemester: {
+            comments: components["schemas"]["ChildSubjectComment"][];
+            traits: components["schemas"]["ChildTraits"];
+        };
+        /**
+         * @description `rating` and `completion` are null while the School is still completing them; why is not
+         *     said. `award` is null for none too. `absent_sessions` counts this School's marks only.
+         */
+        PrimaryChildYear: {
+            rating: (components["schemas"]["RatingEnum"] | components["schemas"]["NullEnum"]) | null;
+            completion: (components["schemas"]["PromotionResultEnum"] | components["schemas"]["NullEnum"]) | null;
+            award: (components["schemas"]["PrimaryYearAwardEnum"] | components["schemas"]["NullEnum"]) | null;
+            absent_sessions: number;
+        };
         /**
          * @description A Primary class's results in a term, told from a secondary class's by `form`: the subjects a
          *     rating waits for, those left out as `not_taught`, the qualities and competencies asked, and the
@@ -8487,7 +8541,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChildResults"];
+                    "application/json": components["schemas"]["AnyChildResults"];
                 };
             };
         };
