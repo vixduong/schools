@@ -8,6 +8,7 @@ from schools.models import TenantModel
 
 UNKNOWN = "unknown"  # `Message.error_code`: the provider's answer never came
 TRY_LATER = "try_later"  # and: queued again, the provider did not take it
+CHANNEL_OFF = "channel_off"  # and: skipped, the channel was turned off
 
 
 class Channel(models.TextChoices):

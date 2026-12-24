@@ -16,7 +16,7 @@ from django_tasks import task
 from tenancy.rls import school_scope, set_actor
 
 from . import providers
-from .models import TRY_LATER, UNKNOWN, ChannelSend, ChannelSetting, Message
+from .models import CHANNEL_OFF, TRY_LATER, UNKNOWN, ChannelSend, ChannelSetting, Message
 from .sending import agreed, guardians, opens_at, parts, template_params
 
 logger = logging.getLogger(__name__)
@@ -110,7 +110,7 @@ def _send_next(send, provider) -> bool:
         student, phone = found.get(message.membership_id, ("", None))
         params = template_params(send.notice.school, student) if found else {}
         if not setting.enabled:
-            reason = "channel_off"
+            reason = CHANNEL_OFF
         elif provider is None:
             return False  # this worker's configuration, not the message's: it stays queued
         elif not found:
@@ -159,7 +159,18 @@ def _record(school_id, message_id, answer) -> None:
                     status=Status.FAILED, error_code=_code(code), **({} if charged else {"cost": 0})
                 )
             case providers.NotNow():
-                row.filter(status=Status.SENDING).update(status=Status.QUEUED, error_code=TRY_LATER)
+                # The setting first, as a send and the turning off lock them: a channel turned off
+                # since the message was handed over had no queued message here to skip.
+                setting = ChannelSetting.objects.select_for_update(no_key=True).get(
+                    channel__in=row.values("send__channel")
+                )
+                if (
+                    row.filter(status=Status.SENDING).update(
+                        status=Status.QUEUED, error_code=TRY_LATER
+                    )
+                    and not setting.enabled
+                ):
+                    row.update(status=Status.SKIPPED, error_code=CHANNEL_OFF, cost=0)
             case _:
                 row.filter(status=Status.SENDING).update(status=Status.FAILED, error_code=UNKNOWN)
 

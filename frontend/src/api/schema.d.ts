@@ -2322,8 +2322,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * @description Turn a channel on or off and set its monthly limit. The price, the template and the
-         *     sender's name are the platform operator's (`manage.py set_channel`).
+         * @description Turn a channel on or off and set its monthly limit. Turning it off skips the messages still
+         *     queued, so that none goes out when it is on again. The price, the template and the sender's
+         *     name are the platform operator's (`manage.py set_channel`).
          */
         patch: operations["setup_channels_partial_update"];
         trace?: never;
@@ -5289,13 +5290,15 @@ export interface components {
          */
         ChannelEnum: "zalo" | "sms";
         /**
-         * @description 400 or 409. `status`: `no_provider` (409), `off`, `already_sent`; `estimated_cost`:
-         *     `changed` since it was shown; `recipients`: `none`; `constraint`: a rule of the database.
+         * @description 400 or 409. `status`: `no_provider` (409), `off`, `already_sent`; `estimated_cost`,
+         *     `recipients` and `monthly_limit`: `changed` since it was shown; `recipients` also `none`;
+         *     `constraint`: a rule of the database.
          */
         ChannelRefused: {
             status?: string[];
             estimated_cost?: string[];
             recipients?: string[];
+            monthly_limit?: string[];
             constraint?: string[];
         };
         /**
@@ -7577,10 +7580,14 @@ export interface components {
             /** Format: time */
             ends_at?: string;
         };
-        /** @description `PATCH channels/<channel>/`: what is given changes. */
+        /**
+         * @description `PATCH channels/<channel>/`: what is given changes. `shown_limit` is the monthly limit as it
+         *     was shown: asked for with a new one, compared whenever it is given.
+         */
         PatchedChangeChannel: {
             enabled?: boolean;
             monthly_limit?: number;
+            shown_limit?: number;
         };
         /**
          * @description `PATCH`: what is left out stays. `expected` is the `revision` the editor was opened with.
@@ -8913,6 +8920,7 @@ export interface components {
         /** @description `POST notices/<id>/channels/<channel>/`: the estimate the sender was shown. */
         SendOnChannel: {
             estimated_cost: number;
+            recipients: number;
         };
         /** @description The 400 of sending: a field's codes, `recipients` (`none`), or `constraint`. */
         SendRefused: {
