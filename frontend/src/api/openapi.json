@@ -3185,6 +3185,197 @@
                 }
             }
         },
+        "/api/portal/children/{id}/days/": {
+            "get": {
+                "operationId": "portal_children_days_retrieve",
+                "description": "The days of a month the School wrote something of, latest first: the child's log once the\nclass's day is sent, as it stands now, and the health notes at once. A log sent blank says\nnothing and is left out.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "month",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "YYYY-MM; default this month"
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildMonth"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/medicine/": {
+            "get": {
+                "operationId": "portal_children_medicine_list",
+                "description": "The medicine asked for the child, newest first, whichever Guardian sent it; and a Guardian\nasks for one, from today and for at most 14 days.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildMedicine"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "portal_children_medicine_create",
+                "description": "The medicine asked for the child, newest first, whichever Guardian sent it; and a Guardian\nasks for one, from today and for at most 14 days.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChildMedicine"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChildMedicine"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChildMedicine"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildMedicine"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MedicineRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/medicine/{medicine}/withdraw/": {
+            "post": {
+                "operationId": "portal_children_medicine_withdraw_create",
+                "description": "It is given no more; what was given stays. Any Guardian of the child may: the one who sent\nit may no longer be one. A request already withdrawn is returned as it is.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "medicine",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildMedicine"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/portal/children/{id}/report-cards/": {
             "get": {
                 "operationId": "portal_children_report_cards_list",
@@ -3705,6 +3896,375 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/DayRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/classes/{id}/days/{on}/log/": {
+            "get": {
+                "operationId": "preschool_classes_days_log_retrieve",
+                "description": "The daily log of a Preschool class: GET its children that day (and anyone with a log in it\nwho has left the class since) with their attendance, log and health notes of the day; PUT the\nlogs of any of them, all or nothing, up to 7 days after it. Once the day is sent, a change of\na log is a correction, which the family sees at once.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "on",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "preschool_classes_days_log_update",
+                "description": "The daily log of a Preschool class: GET its children that day (and anyone with a log in it\nwho has left the class since) with their attendance, log and health notes of the day; PUT the\nlogs of any of them, all or nothing, up to 7 days after it. Once the day is sent, a change of\na log is a correction, which the family sees at once.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "on",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveLogs"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveLogs"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveLogs"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/classes/{id}/days/{on}/log/send/": {
+            "post": {
+                "operationId": "preschool_classes_days_log_send_create",
+                "description": "Sends the class's day to the Guardians. A day already sent is returned as it is.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "on",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/classes/{id}/days/{on}/medicine/": {
+            "get": {
+                "operationId": "preschool_classes_days_medicine_list",
+                "description": "The medicine Guardians ask to be given to the class's children on the day, with who gave it\nand when; one withdrawn before that day only when it was given.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "on",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/DayMedicine"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DayRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/medicine/{id}/given/": {
+            "post": {
+                "operationId": "preschool_medicine_given_create",
+                "description": "Records that the medicine of a request was given, on a day of its period, by the member. One\nwith `corrects` puts right an earlier giving of the request, once, and may say it was not.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MedicineGiven"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MedicineGiven"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MedicineGiven"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MedicineGiven"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MedicineGivenRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/students/{id}/health-notes/": {
+            "post": {
+                "operationId": "preschool_students_health_notes_create",
+                "description": "Writes a health note of a child, which their Guardians see at once. One with `corrects`\nputs right an earlier note of the child, once.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HealthNote"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HealthNote"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HealthNote"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthNote"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthNoteRefused"
                                 }
                             }
                         },
@@ -13683,6 +14243,35 @@
                     "periods"
                 ]
             },
+            "ChildDayLog": {
+                "type": "object",
+                "description": "A day the School wrote something of: `log` null until the class's day is sent.",
+                "properties": {
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "log": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ShownLog"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "health_notes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HealthNote"
+                        }
+                    }
+                },
+                "required": [
+                    "health_notes",
+                    "log",
+                    "on"
+                ]
+            },
             "ChildDayMark": {
                 "type": "object",
                 "description": "A Preschool child's attendance of the day (nulls when not taken or not readable).",
@@ -13734,6 +14323,91 @@
                     "columns",
                     "form",
                     "subject_name"
+                ]
+            },
+            "ChildMedicine": {
+                "type": "object",
+                "description": "A request for the child, without which Guardian sent it, and each time it was given.\n`in_force`: not withdrawn, and its sender is still a Guardian of the child today.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "medicine": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "dose": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "when_to_give": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MedicineRequestStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "withdrawn_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "in_force": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "given": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MedicineGiven"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "dose",
+                    "from_on",
+                    "given",
+                    "id",
+                    "in_force",
+                    "medicine",
+                    "status",
+                    "to_on",
+                    "when_to_give",
+                    "withdrawn_at"
+                ]
+            },
+            "ChildMonth": {
+                "type": "object",
+                "properties": {
+                    "month": {
+                        "type": "string"
+                    },
+                    "days": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildDayLog"
+                        }
+                    }
+                },
+                "required": [
+                    "days",
+                    "month"
                 ]
             },
             "ChildPeriod": {
@@ -15307,6 +15981,77 @@
                     "student"
                 ]
             },
+            "DayMedicine": {
+                "type": "object",
+                "description": "A request on one day. `in_force`: not withdrawn, and its sender is still a Guardian of the\nchild that day; else it is not given. `given`: recorded for that day at first or now, for a\ncorrection may have moved it to another (empty: not yet).",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "medicine": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "dose": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "when_to_give": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/MedicineRequestStatusEnum"
+                    },
+                    "withdrawn_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "in_force": {
+                        "type": "boolean"
+                    },
+                    "student": {
+                        "type": "integer"
+                    },
+                    "student_name": {
+                        "type": "string"
+                    },
+                    "guardian_name": {
+                        "type": "string"
+                    },
+                    "given": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MedicineGiven"
+                        }
+                    }
+                },
+                "required": [
+                    "dose",
+                    "from_on",
+                    "given",
+                    "guardian_name",
+                    "id",
+                    "in_force",
+                    "medicine",
+                    "student",
+                    "student_name",
+                    "to_on",
+                    "when_to_give",
+                    "withdrawn_at"
+                ]
+            },
             "DayMisfit": {
                 "type": "object",
                 "properties": {
@@ -15360,6 +16105,22 @@
                         }
                     }
                 }
+            },
+            "DaySent": {
+                "type": "object",
+                "properties": {
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "at",
+                    "by_name"
+                ]
             },
             "DaySheet": {
                 "type": "object",
@@ -16245,6 +17006,63 @@
                     "unanswered_ok": {
                         "type": "boolean",
                         "default": false
+                    }
+                }
+            },
+            "HealthNote": {
+                "type": "object",
+                "description": "`corrected`: a later note, which may be of another day, corrects this one.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "time": {
+                        "type": "string",
+                        "format": "time"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "corrects": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "corrected": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "by_name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "corrected",
+                    "corrects",
+                    "id",
+                    "on",
+                    "text",
+                    "time"
+                ]
+            },
+            "HealthNoteRefused": {
+                "type": "object",
+                "description": "A field error of the body, or `constraint`: `healthnote_` and `not_in_the_future`,\n`open_for_7_days`, `student_in_class`, `preschool_class`, `inside_school_year`,\n`corrects_the_childs`, `corrected_once`.",
+                "properties": {
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -17297,6 +18115,196 @@
                     "term"
                 ]
             },
+            "LogInput": {
+                "type": "object",
+                "description": "A child's log to save. `expected` and `sent` are the `at` and the `sent` of the log as the\nclient last saw it (null and false without one).",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "meal": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MealEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "sleep_minutes": {
+                        "type": "integer",
+                        "maximum": 300,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "toilet": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ToiletEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "mood": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MoodEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "expected": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "sent": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "expected",
+                    "meal",
+                    "mood",
+                    "note",
+                    "sent",
+                    "sleep_minutes",
+                    "student",
+                    "toilet"
+                ]
+            },
+            "LogRefused": {
+                "type": "object",
+                "description": "Nothing was saved: `school_class` and `on` as of day attendance, `sent` when the day was\nsent meanwhile (`changed_meanwhile`), the children who are `extra`, the `logs` another teacher\nchanged, a field error of the body, or `constraint`.",
+                "properties": {
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "on": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "sent": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "students": {
+                        "$ref": "#/components/schemas/DayMisfit"
+                    },
+                    "logs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DayMarkError"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "LogSheet": {
+                "type": "object",
+                "description": "A Preschool class's day: what is written of each child, and since when their Guardians see\nit (null: not sent). A health note they see at once.",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "can_write": {
+                        "type": "boolean"
+                    },
+                    "sent": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DaySent"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LogSheetStudent"
+                        }
+                    }
+                },
+                "required": [
+                    "can_write",
+                    "class_name",
+                    "on",
+                    "school_class",
+                    "sent",
+                    "students"
+                ]
+            },
+            "LogSheetStudent": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "attendance": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DayAttendanceStatusEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "log": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StaffLog"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "health_notes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HealthNote"
+                        }
+                    }
+                },
+                "required": [
+                    "attendance",
+                    "health_notes",
+                    "id",
+                    "log",
+                    "name"
+                ]
+            },
             "Login": {
                 "type": "object",
                 "properties": {
@@ -17552,6 +18560,96 @@
                     "school"
                 ]
             },
+            "MealEnum": {
+                "enum": [
+                    "all",
+                    "most",
+                    "some",
+                    "none"
+                ],
+                "type": "string",
+                "description": "* `all` - All\n* `most` - Most\n* `some` - Some\n* `none` - None"
+            },
+            "MedicineGiven": {
+                "type": "object",
+                "description": "A giving as it stands. `corrected`: it replaces an earlier row, `corrects`; only then\n`was_given` may be false, for one recorded by mistake.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "time": {
+                        "type": "string",
+                        "format": "time"
+                    },
+                    "was_given": {
+                        "type": "boolean"
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "corrects": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "corrected": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "by_name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "corrected",
+                    "corrects",
+                    "id",
+                    "on",
+                    "time",
+                    "was_given"
+                ]
+            },
+            "MedicineGivenRefused": {
+                "type": "object",
+                "description": "A field error of the body, or `constraint`: `medicinegiven_` and `not_withdrawn`,\n`not_in_the_future`, `open_for_7_days`, `in_the_period`, `student_in_class`,\n`child_is_present`, `guardian_is_linked`, `first_is_given`, `once_per_request_day`; of a\ncorrection `corrects_the_requests`, `corrected_once`.",
+                "properties": {
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "MedicineRefused": {
+                "type": "object",
+                "description": "A field error of the body, or `constraint`: `medicinerequest_` and `from_today`,\n`to_on_after_from_on`, `at_most_14_days`, `student_in_class`, `preschool_class`,\n`inside_school_year`, `guardian_is_linked`, `not_sent_twice`.",
+                "properties": {
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "MedicineRequestStatusEnum": {
+                "enum": [
+                    "open",
+                    "withdrawn"
+                ],
+                "type": "string",
+                "description": "* `open` - Open\n* `withdrawn` - Withdrawn"
+            },
             "Membership": {
                 "type": "object",
                 "description": "A person in this School, by the name on their Account (no identifiers: least data).\nStatus changes through `deactivate/` and `reactivate/`.",
@@ -17607,6 +18705,15 @@
                     "index",
                     "kind"
                 ]
+            },
+            "MoodEnum": {
+                "enum": [
+                    "happy",
+                    "calm",
+                    "upset"
+                ],
+                "type": "string",
+                "description": "* `happy` - Happy\n* `calm` - Calm\n* `upset` - Upset"
             },
             "MyLesson": {
                 "type": "object",
@@ -21830,6 +22937,25 @@
                     "marks"
                 ]
             },
+            "SaveLogs": {
+                "type": "object",
+                "description": "`PUT classes/{id}/days/{on}/log/`: the logs of some children of the class. `sent`: whether\nthe client saw the day as sent; the family sees at once what is saved after that.",
+                "properties": {
+                    "sent": {
+                        "type": "boolean"
+                    },
+                    "logs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LogInput"
+                        }
+                    }
+                },
+                "required": [
+                    "logs",
+                    "sent"
+                ]
+            },
             "SaveRefused": {
                 "type": "object",
                 "description": "The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`\n(`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`, `semester_locked`) or\n`constraint` (a rule only the database holds). A malformed body is DRF's own field errors under\n`cells`.",
@@ -22860,6 +23986,71 @@
                     "sha256"
                 ]
             },
+            "ShownLog": {
+                "type": "object",
+                "description": "A log as it stands now: who wrote it last, and whether that was after it was sent.",
+                "properties": {
+                    "meal": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MealEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "sleep_minutes": {
+                        "type": "integer",
+                        "maximum": 300,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "toilet": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ToiletEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "mood": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MoodEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "corrected": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "corrected",
+                    "meal",
+                    "mood",
+                    "note",
+                    "sleep_minutes",
+                    "toilet"
+                ]
+            },
             "SignatureStepEnum": {
                 "enum": [
                     "subject",
@@ -23053,6 +24244,75 @@
                     "student",
                     "subjects",
                     "year"
+                ]
+            },
+            "StaffLog": {
+                "type": "object",
+                "description": "`sent`: the day of the class that holds the log is sent, which for a child whose class\nchanged since is another one: the family sees a change at once.",
+                "properties": {
+                    "meal": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MealEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "sleep_minutes": {
+                        "type": "integer",
+                        "maximum": 300,
+                        "minimum": 0,
+                        "nullable": true
+                    },
+                    "toilet": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ToiletEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "mood": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MoodEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/BlankEnum"
+                            }
+                        ]
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    },
+                    "corrected": {
+                        "type": "boolean"
+                    },
+                    "sent": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "corrected",
+                    "meal",
+                    "mood",
+                    "note",
+                    "sent",
+                    "sleep_minutes",
+                    "toilet"
                 ]
             },
             "StateEnum": {
@@ -24028,6 +25288,14 @@
                     "subject_name",
                     "waiting"
                 ]
+            },
+            "ToiletEnum": {
+                "enum": [
+                    "normal",
+                    "unusual"
+                ],
+                "type": "string",
+                "description": "* `normal` - Normal\n* `unusual` - Unusual"
             },
             "Trait": {
                 "type": "object",

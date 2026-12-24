@@ -151,6 +151,28 @@ MATRIX: dict[str, Row] = {
         "Take a Preschool class's attendance for the day",
         homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
     ),
+    "day_log_write": row(
+        "Write and send a Preschool class's daily log",
+        principal_board=R(S.SCHOOL),
+        homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
+        guardian=R(S.LINKED, "linked, once released", released=True),
+    ),
+    # No School admin and no other teacher: a child's health (docs/phase-6.md, M3).
+    "child_health_view": row(
+        "See a Preschool child's health notes and medicine",
+        principal_board=R(S.SCHOOL, "all"),
+        homeroom_teacher=R(S.HOMEROOM_CLASS, "own class"),
+        guardian=R(S.LINKED, "linked"),
+    ),
+    "child_health_write": row(
+        "Write a health note, record medicine given",
+        principal_board=W(S.SCHOOL),
+        homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
+    ),
+    "medicine_request": row(
+        "Ask for a medicine to be given",
+        guardian=W(S.LINKED, "linked"),
+    ),
     "attendance_view": row(
         "See attendance",
         principal_board=R(S.SCHOOL, "all"),
@@ -379,6 +401,10 @@ ACTIONS: dict[str, ActionDef] = {
     "student_profile.view_sensitive": _read("student_profile_sensitive"),
     "attendance.take": _write("attendance_take"),
     "day_attendance.take": _write("day_attendance_take"),
+    "day_log.write": _write("day_log_write"),
+    "child_health.view": _read("child_health_view"),
+    "child_health.write": _write("child_health_write"),
+    "medicine.request": _write("medicine_request"),
     "attendance.view": _read("attendance_view"),
     "leave_request.send": _write("leave_request_send"),
     "leave_request.approve": _write("leave_request_approve"),

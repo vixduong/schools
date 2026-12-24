@@ -32,3 +32,39 @@ Done when a teacher fills a class of 30 in one screen, a Guardian sees their chi
 ## Not in this slice
 
 Photos; reminders at a time; advice on medicine; incidents with witnesses; push notices.
+
+## Deviations (Part A)
+
+### Choices
+
+- **The Guardian has a cell in the `day_log.write` row**, 👁 linked, once released: the plan names none, and every read goes through the engine (as "Rate conduct").
+- **Staff read health notes on the class's day**: the plan has a POST only. `GET …/log/` gives each child's notes of that day, by `child_health.view` on the child: a class the child has left since reads the log it wrote, and no health note or medicine.
+- **Every value of a log is hidden from the audit log**, not the note alone: `toilet` is health data, and the School admin reads the log. Audited are a change of a draft (as day attendance: the first writing says who and when in its row), every correction, sending, health note, request, withdrawal and giving. Of health notes and requests the child is hidden too, as staff reads do not name one.
+- **Staff reads are logged** as `child_health.view` on the class with the day, no child named, only when there was a note or a request to read.
+- **What the database refuses it writes to its own log, with the statement.** Health notes, requests and givings ask the rule first (`health_note_refusal`, `medicine_request_refusal`, `medicine_given_refusal`, which the triggers call too), under the same locks; the daily log checks the class list and what was sent under its locks.
+- **A PUT takes the logs of any children of the class that day**: an absent child has none, so nobody is missing. An empty row leaves no log. The sheet carries each child's `attendance`, which is how the screen leaves the absent ones out; a log of a child marked absent is not refused.
+- **`expected`** is the `at` of the log or of its latest correction. **`sent`** in the PUT is whether the client saw the day as sent: a teacher who still sees a draft would otherwise publish by saving (400 `{"sent": ["changed_meanwhile"]}`).
+- **A child without a log when the day is sent** can still get a first one; the family sees it at once, and not as a correction.
+- **A child whose class changed**, recorded after a log was written: the new class sees it and takes it over with its own save, as with day attendance, while the old class's day is not sent. A log is sent with the class that holds it. Once sent it stays there, and both classes correct it: each log on the sheet, and in the PUT, says by its own `sent` whether the family sees a change at once, whatever the sheet's day says.
+- **Sending again** returns the day as it is. It makes no Notice.
+- **Health notes**: `corrects` names a note of the same child that nothing corrects yet, so two teachers cannot both correct one. Both notes stay on show, the earlier one marked `corrected`, also when the correction is of another day.
+- **A log sent blank and never corrected** is not shown to the family.
+- **Times** (`healthnote`, `medicinegiven`) are refused when they have not come, with 5 minutes for a phone's clock.
+- **Medicine is given once a day per request** (`medicinegiven_once_per_request_day`): "twice" cannot be told apart otherwise. A medicine to be given twice a day is two requests.
+- **A giving is corrected as a health note is**: a new row (`corrects`, once) with the right day, hour, note, and `was_given` false for one recorded by mistake. It keeps the checks of the day, the hour, the period and the class, and asks nothing of the withdrawal, the attendance, the Guardian's link or the once a day. Staff and the family see the last row, marked `corrected`. A giving keeps the place of the day it was first recorded for: given there after all, it is corrected again, not recorded anew. One moved to another day is listed on both, and that day takes no first giving either.
+- **The same words are open once for a day** (`medicinerequest_not_sent_twice`, over the days of both), by one parent or by both: it would be given twice.
+- **When the sender's link has ended** and another Guardian asks for the same words on one of those days, the earlier request is withdrawn by that asking. The portal's `in_force` says that a request no longer holds.
+- **A dose given before a withdrawal can still be recorded** (a default for the owner to review): `withdrawn_at` is the database's own time, and a giving with an earlier day and hour is accepted within the 7 days. So the class's list keeps a withdrawn request up to the day of its withdrawal, not in force.
+- **A request counts for a day while its sender is a Guardian of the child on that day**: else `in_force` is false in the class's list and it is not given.
+- **Any linked Guardian withdraws a request**: the one who sent it may no longer be one. The portal does not say who sent it; the teachers see the name.
+- **Portal**: `days/?month=YYYY-MM` (default this month) gives the days with something to show, latest first. An unsent log leaves no trace in it. After the child has left it is a 404.
+- **Going back** to before this slice stops while an age group exists, as slice 1's.
+
+### Known limits
+
+- **A request withdrawn after the day's dose and sent again** can be given again that day: once a day is counted per request. The class's list shows both, the first with its giving.
+- **A child marked absent after medicine was recorded** keeps the record: attendance does not look at it.
+- **Two requests for one medicine in other words** (one by each parent) are both given: the app does not compare words. The class's list shows them one under the other.
+- **A log taken over by the new class at the very moment the old class sends its day**: one of two happens. The save is refused by `daylog_not_after_sending`, and the database's own log keeps the refused statement with the note; or the log ends up in the new class's day, unsent. The old class's row is not locked by the save.
+- **The same words sent by both parents at the same moment**, for periods that start in different classes of the child (a class change already recorded for a later day): one is refused by the database (`medicinerequest_not_sent_twice`), whose own log keeps the refused statement with the words. The two take turns only on one class.
+- **For Part B**: `capabilities` gives `day_log.write` and `child_health.*` to every homeroom teacher, and `medicine.request` to every Guardian, whatever the Level: the class's Grade tells, as for `day_attendance.take`. The database refuses the other Levels.
