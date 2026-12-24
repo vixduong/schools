@@ -238,6 +238,24 @@ test("the board makes a draft; leaving the grounds always asks for consent", asy
   await waitFor(() => expect(history.location.pathname).toBe("/activities/1"));
 });
 
+test("an age group is no choice for an activity of the whole School: the server refuses it", async () => {
+  const { handler } = staff([]);
+  await renderApp("/activities/new", (r) =>
+    r.url.endsWith("/api/setup/grades/")
+      ? {
+          status: 200,
+          body: [
+            { id: 1, level: 1, number: 7 },
+            { id: 2, level: 2, number: 104 },
+          ],
+        }
+      : handler(r),
+  );
+  const choices = await screen.findByRole("group", { name: "Chỉ các khối" });
+  expect(within(choices).getAllByRole("checkbox")).toHaveLength(1);
+  expect(within(choices).getByLabelText("Khối 7")).toBeInTheDocument();
+});
+
 test("the board does not make one before the Grades are read, which would be for the whole School", async () => {
   const { handler } = staff([]);
   const broken = async (r: Request) =>

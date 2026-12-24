@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { gradeInText } from "@/lib/age-groups";
 import { plainText } from "@/lib/content";
 import { chosenItem, pointsText, totalPoints, type TypedItem } from "@/lib/online-tests";
 import { DIFFICULTIES, KINDS } from "@/lib/questions";
@@ -234,8 +235,8 @@ export function EditQuestions({
             <DialogHeader>
               <DialogTitle>Viết câu mới</DialogTitle>
               <DialogDescription>
-                Câu môn {test.subject_name}, khối {test.grade_number}: lưu vào ngân hàng của tổ rồi
-                thêm vào bài.
+                Câu môn {test.subject_name}, {gradeInText(test.grade_number)}: lưu vào ngân hàng của
+                tổ rồi thêm vào bài.
               </DialogDescription>
             </DialogHeader>
             {/* Here, not in the form above: a submit would bubble to it, portal or not. */}

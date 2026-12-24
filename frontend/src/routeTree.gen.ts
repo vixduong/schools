@@ -47,6 +47,7 @@ import { Route as AppClassesClassIdReportCardsRouteImport } from './routes/_app/
 import { Route as AppClassesClassIdResultsRouteImport } from './routes/_app/classes.$classId.results'
 import { Route as AppClassesClassIdTraitsRouteImport } from './routes/_app/classes.$classId.traits'
 import { Route as AppMyTestsAttemptsAttemptIdRouteImport } from './routes/_app/my-tests.attempts.$attemptId'
+import { Route as AppClassesClassIdDaysOnRouteImport } from './routes/_app/classes.$classId.days.$on'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -242,6 +243,11 @@ const AppMyTestsAttemptsAttemptIdRoute =
     path: '/my-tests/attempts/$attemptId',
     getParentRoute: () => AppRoute,
   } as any)
+const AppClassesClassIdDaysOnRoute = AppClassesClassIdDaysOnRouteImport.update({
+  id: '/classes/$classId/days/$on',
+  path: '/classes/$classId/days/$on',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -281,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
+  '/classes/$classId/days/$on': typeof AppClassesClassIdDaysOnRoute
 }
 export interface FileRoutesByTo {
   '/activate': typeof ActivateRoute
@@ -320,6 +327,7 @@ export interface FileRoutesByTo {
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
+  '/classes/$classId/days/$on': typeof AppClassesClassIdDaysOnRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -361,6 +369,7 @@ export interface FileRoutesById {
   '/_app/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/_app/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/_app/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
+  '/_app/classes/$classId/days/$on': typeof AppClassesClassIdDaysOnRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -402,6 +411,7 @@ export interface FileRouteTypes {
     | '/classes/$classId/results'
     | '/classes/$classId/traits'
     | '/my-tests/attempts/$attemptId'
+    | '/classes/$classId/days/$on'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/activate'
@@ -441,6 +451,7 @@ export interface FileRouteTypes {
     | '/classes/$classId/results'
     | '/classes/$classId/traits'
     | '/my-tests/attempts/$attemptId'
+    | '/classes/$classId/days/$on'
   id:
     | '__root__'
     | '/_app'
@@ -481,6 +492,7 @@ export interface FileRouteTypes {
     | '/_app/classes/$classId/results'
     | '/_app/classes/$classId/traits'
     | '/_app/my-tests/attempts/$attemptId'
+    | '/_app/classes/$classId/days/$on'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -757,6 +769,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMyTestsAttemptsAttemptIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/classes/$classId/days/$on': {
+      id: '/_app/classes/$classId/days/$on'
+      path: '/classes/$classId/days/$on'
+      fullPath: '/classes/$classId/days/$on'
+      preLoaderRoute: typeof AppClassesClassIdDaysOnRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -796,6 +815,7 @@ interface AppRouteChildren {
   AppClassesClassIdResultsRoute: typeof AppClassesClassIdResultsRoute
   AppClassesClassIdTraitsRoute: typeof AppClassesClassIdTraitsRoute
   AppMyTestsAttemptsAttemptIdRoute: typeof AppMyTestsAttemptsAttemptIdRoute
+  AppClassesClassIdDaysOnRoute: typeof AppClassesClassIdDaysOnRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -834,6 +854,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppClassesClassIdResultsRoute: AppClassesClassIdResultsRoute,
   AppClassesClassIdTraitsRoute: AppClassesClassIdTraitsRoute,
   AppMyTestsAttemptsAttemptIdRoute: AppMyTestsAttemptsAttemptIdRoute,
+  AppClassesClassIdDaysOnRoute: AppClassesClassIdDaysOnRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

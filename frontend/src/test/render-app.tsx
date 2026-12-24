@@ -75,7 +75,9 @@ export async function renderApp(path: string, handler: Handler) {
     let reply = await handler(request);
     if (!reply && pathname === "/api/auth/school/") reply = { status: 200, body: ME.school };
     if (!reply && pathname === "/api/portal/children/") reply = { status: 200, body: [] };
-    // The header asks a teacher's page for these too.
+    // The header asks a teacher's page for these too: whether the homeroom class is a Preschool one.
+    if (!reply && /^\/api\/preschool\/classes\/\d+\/days\//.test(pathname))
+      reply = { status: 400, body: { school_class: ["not_preschool"] } };
     if (!reply && pathname === "/api/setup/activities/") reply = { status: 200, body: [] };
     if (!reply && pathname === "/api/auth/csrf/") {
       document.cookie = "csrftoken=t0ken";

@@ -15,6 +15,7 @@ import { TestFields } from "@/components/online-test-fields";
 import { PartForm, type TestPart, useTestPart } from "@/components/online-test-part";
 import { EditQuestions, TestQuestions } from "@/components/online-test-questions";
 import { PageHead } from "@/components/page-head";
+import { gradeInText } from "@/lib/age-groups";
 import { isEmpty } from "@/lib/content";
 import { testDraftKey, useDraftedEdits } from "@/lib/drafts";
 import {
@@ -142,7 +143,7 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
         title={
           <span className="block text-3xl [overflow-wrap:anywhere] sm:text-4xl">{test.title}</span>
         }
-        lead={`${test.subject_name} · khối ${test.grade_number} · ${TEST_KINDS[test.kind]} · ${test.term_name} · ${test.author_name}`}
+        lead={`${test.subject_name} · ${gradeInText(test.grade_number)} · ${TEST_KINDS[test.kind]} · ${test.term_name} · ${test.author_name}`}
         art="gradebook"
       >
         <p role="status" className="mt-1 text-sm font-semibold">

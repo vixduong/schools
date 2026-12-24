@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { testsToApproveQuery } from "@/api/online-tests";
 import { Ticket } from "@/components/ticket";
 import { Button } from "@/components/ui/button";
+import { gradeInText } from "@/lib/age-groups";
 import { TEST_KINDS } from "@/lib/online-tests";
 
 /** The periodic tests that wait for this member to approve or return them. */
@@ -24,7 +25,7 @@ export function TestTickets() {
           key={test.id}
           pin="waiting"
           state="Bài chờ duyệt"
-          reference={`${test.subject_name} · khối ${test.grade_number} · ${test.author_name}`}
+          reference={`${test.subject_name} · ${gradeInText(test.grade_number)} · ${test.author_name}`}
         >
           <p className="[overflow-wrap:anywhere]">
             {test.title} · {TEST_KINDS[test.kind]}
