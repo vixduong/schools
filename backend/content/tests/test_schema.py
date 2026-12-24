@@ -480,6 +480,12 @@ def test_a_plain_https_link_is_kept_as_it_was_sent(href):
         "https://example.com/\N{RIGHT-TO-LEFT OVERRIDE}gnp.exe",  # the rest runs backwards
         "https://example\N{ZERO WIDTH SPACE}.com",
         "https://example.com\N{FULLWIDTH SOLIDUS}a",
+        # Letters to Unicode, and nothing to see.
+        "https://example\N{HANGUL FILLER}.com",
+        "https://example\N{HANGUL CHOSEONG FILLER}.com",
+        "https://example\N{HANGUL JUNGSEONG FILLER}.com",
+        "https://example\N{HALFWIDTH HANGUL FILLER}.com",
+        "https://example.com/\N{HANGUL FILLER}",
         "https://exa%6dple.com",
         "https://example.com:x",
         "https://example.com:99999",

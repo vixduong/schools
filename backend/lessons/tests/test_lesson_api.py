@@ -629,6 +629,25 @@ def test_a_publication_that_waited_behind_another_is_the_newest(
     assert given_to(call, lesson) == {"7A": (1, TODAY.isoformat(), False)}
 
 
+def test_publishing_takes_the_author_before_their_assignment(
+    world, call, client_of, written, publish, app_conn, lock_wait
+):
+    """As a deactivation does (schools.views), or the two deadlock."""
+    lesson = written()
+    client_of("chem")
+    ends = "UPDATE accounts_roleassignment SET valid_to = %s WHERE membership_id = %s"
+    response = behind(
+        app_conn,
+        lock_wait,
+        world["school"],
+        "SELECT 1 FROM accounts_membership WHERE id = %s FOR UPDATE",
+        [world["chem"].pk],
+        lambda: publish(lesson),
+        then=(ends, [TODAY - DAY, world["chem"].pk]),
+    )
+    assert told(response) == constraint("lessonpublication_taught")
+
+
 # --- the student ----------------------------------------------------------------------------------
 
 

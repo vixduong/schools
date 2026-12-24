@@ -90,6 +90,11 @@ LATEX_COMMAND = re.compile(
 # The host is letters, digits, "-" and "_" between dots, so that a reader is shown the one the
 # browser goes to: no user or password before it, nothing escaped in it.
 LINK = re.compile(r"https://[^\W_][\w-]*(?:\.[\w-]+)*(?::(?P<port>[0-9]{1,5}))?(?:[/?#].*)?")
+# The letters among what Unicode says to show as nothing (Default_Ignorable_Code_Point).
+FILLERS = (
+    "\N{HANGUL FILLER}\N{HANGUL CHOSEONG FILLER}"
+    "\N{HANGUL JUNGSEONG FILLER}\N{HALFWIDTH HANGUL FILLER}"
+)
 SURROGATE = re.compile("[\U0000d800-\U0000dfff]")
 
 
@@ -116,7 +121,7 @@ def _string(value) -> str:
 
 def _check_link(href: str) -> None:
     # Controls, spaces and what turns text around (Unicode's C and Z); a browser reads "\" as "/".
-    hidden = any(c == "\\" or unicodedata.category(c)[0] in "CZ" for c in href)
+    hidden = any(c == "\\" or c in FILLERS or unicodedata.category(c)[0] in "CZ" for c in href)
     found = LINK.fullmatch(href)
     if hidden or len(href) > MAX_LINK_LENGTH or not found or int(found["port"] or 0) > 65535:
         raise InvalidDocument("bad_link")

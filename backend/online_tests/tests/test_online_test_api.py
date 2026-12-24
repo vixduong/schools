@@ -816,9 +816,9 @@ CLASS = """INSERT INTO online_tests_onlinetestclass
 @pytest.fixture
 def waits(world, client_of, call, app_conn, lock_wait):
     """`waits(sql, params, test, action, body)`: the author's step waits for that open write, then
-    answers by what it left."""
+    answers by what it left. `then` as in `behind`."""
 
-    def run(sql, params, test, action, body=None):
+    def run(sql, params, test, action, body=None, then=None):
         client_of("chem")
         return behind(
             app_conn,
@@ -827,9 +827,21 @@ def waits(world, client_of, call, app_conn, lock_wait):
             sql,
             params,
             lambda: call("chem", "post", f"tests/{test.pk}/{action}/", body),
+            then,
         )
 
     return run
+
+
+def test_publishing_takes_the_author_before_their_assignment(world, raw, waits):
+    """The order of a deactivation (schools.views), or the two deadlock. Held as a plain UPDATE
+    does: behind FOR UPDATE the foreign key of the step waits already, before the trigger."""
+    held = "SELECT 1 FROM accounts_membership WHERE id = %s FOR NO KEY UPDATE"
+    ends = "UPDATE accounts_roleassignment SET valid_to = %s WHERE membership_id = %s"
+    pk = world["chem"].pk
+    then = (ends, [TODAY - DAY, pk])
+    response = waits(held, [pk], raw(), "publish", {"expected": 1}, then=then)
+    assert told(response) == constraint("onlinetestclass_taught")
 
 
 def test_publishing_waits_for_the_end_of_the_authors_assignment(world, raw, waits):
