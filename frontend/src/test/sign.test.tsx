@@ -137,17 +137,6 @@ const pick = (within_: HTMLElement, name: string) =>
   within(within_).getByRole("checkbox", { name: `Chọn học bạ của ${name}` });
 const signButton = (within_: HTMLElement) => within(within_).getByRole("button", { name: /^Ký/ });
 
-test("a refused signing request is said before the list is read again", async () => {
-  await openSign({ ask: () => ({ status: 500 }) });
-  const section = await group("Lớp 7A · Toán");
-  fireEvent.click(pick(section, "An"));
-  stallReads();
-  fireEvent.click(signButton(section));
-  expect(await within(section).findByRole("alert")).toHaveTextContent(
-    "Không kết nối được máy chủ.",
-  );
-});
-
 test("a subject teacher sees every value of their subject, and nothing is chosen for them", async () => {
   await openSign({
     groups: [
@@ -486,6 +475,17 @@ test("a refusal about a request still waiting is dropped once that request ends"
   await act(() => vi.advanceTimersByTimeAsync(6000));
   await waitFor(() => expect(status).toHaveTextContent("Đã ký xong"));
   expect(within(math).queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a refused signing request is said before the list is read again", async () => {
+  await openSign({ ask: () => ({ status: 500 }) });
+  const section = await group("Lớp 7A · Toán");
+  fireEvent.click(pick(section, "An"));
+  stallReads();
+  fireEvent.click(signButton(section));
+  expect(await within(section).findByRole("alert")).toHaveTextContent(
+    "Không kết nối được máy chủ.",
+  );
 });
 
 test("a card folded while it loads stays open: no card is chosen unseen", async () => {
