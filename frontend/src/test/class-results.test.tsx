@@ -530,7 +530,7 @@ test("a row opens the student's averages per subject", async () => {
       .map((r) => [...r.children].map((cell) => cell.textContent)),
   ).toEqual([
     ["Môn", "HK II", "Cả năm"],
-    ["Toán", "7,5", "8"],
+    ["Toán", "7,5", "8,0"],
     ["Thể dục", "Đạt", "Chưa đạt tạm"],
     ["Ngữ văn", "—Thiếu điểm GK", "—"],
     ["Vật lí", "—Chưa nhập số tiết", "—"],

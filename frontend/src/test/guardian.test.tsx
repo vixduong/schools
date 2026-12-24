@@ -100,7 +100,7 @@ const YEAR = {
   absent_sessions: 3,
   promotion: "promoted",
   award: "good",
-  averages: [math(8.2), PE],
+  averages: [math(8), PE],
 };
 /** `children/<id>/results/` for a term of a year whose last term is Học kỳ II. */
 const RESULTS = (over: Record<string, unknown> = {}) => ({
@@ -113,6 +113,8 @@ const RESULTS = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const LAST = { term: 2, term_name: "Học kỳ II", terms: TERMS };
+/** Học kỳ II as answered before its lock. */
+const SECOND_OPEN = RESULTS({ term: 2, term_name: "Học kỳ II", locked: false, semester: null });
 const NOT_LOCKED = RESULTS({
   terms: TERMS.map((t) => ({ ...t, locked: false })),
   locked: false,
@@ -211,11 +213,11 @@ test("the last term adds the year, its promotion and its award", async () => {
   const year = await within(await results()).findByRole("group", { name: "Cả năm" });
   expect(value(year, "Học tập")).toHaveTextContent(/^Đạt$/);
   expect(value(year, "Rèn luyện")).toHaveTextContent(/^Tốt$/);
-  expect(value(year, "Số buổi nghỉ")).toHaveTextContent(/^3$/);
+  expect(value(year, "Số buổi nghỉ tại trường")).toHaveTextContent(/^3$/);
   expect(value(year, "Kết quả")).toHaveTextContent(/^Được lên lớp$/);
   expect(value(year, "Danh hiệu")).toHaveTextContent(/^Học sinh Giỏi$/);
   const averages = within(await results()).getByRole("group", { name: "Trung bình môn cả năm" });
-  expect(value(averages, "Toán")).toHaveTextContent(/^8,2$/);
+  expect(value(averages, "Toán")).toHaveTextContent(/^8,0$/);
   // One request: the term shown first is the server's choice.
   expect(calls.filter((r) => r.url.includes("/results/"))).toHaveLength(1);
 });
@@ -228,7 +230,7 @@ test("another term is chosen from those of the year, and one not locked says whe
       results: {
         11: RESULTS(),
         "11?term=1": RESULTS(),
-        "11?term=2": RESULTS({ ...LAST, terms: undefined, locked: false, semester: null }),
+        "11?term=2": SECOND_OPEN,
       },
     }),
   );
@@ -247,6 +249,21 @@ test("another term is chosen from those of the year, and one not locked says whe
   expect(screen.queryByText("Chăm ngoan, hay giúp bạn")).not.toBeInTheDocument();
   fireEvent.change(choice, { target: { value: "1" } });
   expect(await screen.findByText("Chăm ngoan, hay giúp bạn")).toBeInTheDocument();
+});
+
+test("the terms to choose from are those of the latest answer read", async () => {
+  await renderApp(
+    "/guardian",
+    portalApi({
+      children: [AN],
+      // Locked between the two reads.
+      results: { 11: RESULTS(), "11?term=2": RESULTS({ ...LAST, year: YEAR }) },
+    }),
+  );
+  const choice = await screen.findByRole("combobox", { name: "Học kỳ" });
+  fireEvent.change(choice, { target: { value: "2" } });
+  expect(await screen.findByRole("group", { name: "Cả năm" })).toBeInTheDocument();
+  expect(choice).toHaveDisplayValue("Học kỳ II");
 });
 
 test("what the School is still completing is said without naming a subject", async () => {
@@ -270,7 +287,7 @@ test("what the School is still completing is said without naming a subject", asy
     for (const term of ["Học tập", "Rèn luyện"])
       expect(value(group, term)).toHaveTextContent(COMPLETING);
   expect(value(year, "Kết quả")).toHaveTextContent(COMPLETING);
-  expect(value(year, "Số buổi nghỉ")).toHaveTextContent("Chưa tính được");
+  expect(value(year, "Số buổi nghỉ tại trường")).toHaveTextContent("Chưa tính được");
   for (const absent of ["Nhận xét", "Danh hiệu"])
     expect(within(await results()).queryByText(absent)).not.toBeInTheDocument();
   expect(within(await results()).queryByRole("group", { name: /^Trung bình/ })).toBeNull();
@@ -311,7 +328,8 @@ test("a year without terms says so", async () => {
   expect(screen.queryByRole("combobox", { name: "Học kỳ" })).not.toBeInTheDocument();
 });
 
-test("each issued card has its PDF, and one not built yet says so", async () => {
+/** The names of the files the page saves from here on. */
+function savedFiles() {
   const saved: string[] = [];
   URL.createObjectURL = vi.fn(() => "blob:file");
   URL.revokeObjectURL = vi.fn();
@@ -320,10 +338,16 @@ test("each issued card has its PDF, and one not built yet says so", async () => 
   ) {
     saved.push(this.download);
   });
+  return saved;
+}
+
+test("each issued card has its PDF, and one not built yet says so", async () => {
+  const saved = savedFiles();
   const older = { ...CARD, id: 4, school_year: "2024-2025", class_name: "5B", has_file: false };
   const { calls } = await renderApp(
     "/guardian",
-    portalApi({ children: [AN], cards: { 11: [CARD, older] } }),
+    // A name with what a file system refuses.
+    portalApi({ children: [{ ...AN, name: 'Lê "Bi" Ân/Đào' }], cards: { 11: [CARD, older] } }),
   );
   const rows = await within(await cards()).findAllByRole("listitem");
   const [first, second] = rows as [HTMLElement, HTMLElement];
@@ -332,10 +356,29 @@ test("each issued card has its PDF, and one not built yet says so", async () => 
   expect(second).toHaveTextContent("Chưa có tệp PDF. Nhà trường tạo tệp xong thì bạn tải được.");
   expect(within(second).queryByRole("button")).not.toBeInTheDocument();
   fireEvent.click(within(first).getByRole("button", { name: "Tải PDF học bạ năm học 2025-2026" }));
-  await waitFor(() => expect(saved).toEqual(["report-card-2025-2026.pdf"]));
+  await waitFor(() => expect(saved).toEqual(["report-card-Lê -Bi- Ân-Đào-2025-2026.pdf"]));
   expect(calls.map((r) => new URL(r.url).pathname)).toContain(
     "/api/portal/children/11/report-cards/5/pdf/",
   );
+});
+
+test("a PDF that answers after its child was left is not saved", async () => {
+  const saved = savedFiles();
+  const api = portalApi({ cards: { 11: [CARD] } });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const { queryClient } = await renderApp("/guardian", async (r) => {
+    if (r.url.endsWith("/pdf/")) await held;
+    return api(r);
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /^Tải PDF/ }));
+  await waitFor(() => expect(queryClient.isMutating()).toBe(1));
+  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  answer();
+  await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+  expect(saved).toEqual([]);
 });
 
 test.each([
@@ -459,6 +502,8 @@ test("a member with children and no teacher or admin role lands on /guardian", a
   const { history } = await renderApp("/", portalApi({ children: [AN] }));
   await waitFor(() => expect(history.location.pathname).toBe("/guardian"));
   expect(await screen.findByRole("link", { name: "Học tập" })).toBeInTheDocument();
+  // The gradebook is a staff page.
+  expect(screen.queryByRole("link", { name: "Sổ điểm" })).not.toBeInTheDocument();
 });
 
 test("a teacher who is also a Guardian stays on the teacher home, with the link", async () => {
@@ -470,6 +515,7 @@ test("a teacher who is also a Guardian stays on the teacher home, with the link"
   expect(await screen.findByText("Hôm nay bạn không có tiết nào.")).toBeInTheDocument();
   expect(history.location.pathname).toBe("/");
   expect(await screen.findByRole("link", { name: "Học tập" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Sổ điểm" })).toBeInTheDocument();
 });
 
 test("a member with no role and no children stays on the home page", async () => {

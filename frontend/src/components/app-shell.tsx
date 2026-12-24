@@ -68,9 +68,12 @@ export function AppShell() {
                 Học tập
               </Link>
             )}
-            <Link to="/gradebook" className={navLink}>
-              Sổ điểm
-            </Link>
+            {/* A Guardian and a student hold no role: the gradebook is a staff page. */}
+            {me.role_assignments.length > 0 && (
+              <Link to="/gradebook" className={navLink}>
+                Sổ điểm
+              </Link>
+            )}
             <Link to="/notices" className={navLink}>
               Thông báo
             </Link>

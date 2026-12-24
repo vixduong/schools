@@ -62,5 +62,8 @@ Notifying families when results appear; re-assessment; asking for a correction (
 - A term with `locked: false` reads "sẽ hiện khi nhà trường khóa học kỳ" also for one the child was not here at the end of, for the API does not tell them apart. It is for the owner to say whether it should.
 - A Primary child sees the same block, with that line before the lock and "Nhà trường đang hoàn tất kết quả" after it, until Phase 2 slice 5 puts its view beside `SecondaryResults` in `guardian.tsx`.
 - The download button is `Download` of `report-card-files.tsx`, now exported.
+- The saved PDF is named by the child and the school year. One that answers after another child was chosen is not saved.
+- Averages show their one decimal always (8,0), by `formatAverage` of `lib/grades.ts`: the class results and the gradebook's average columns too.
+- "Sổ điểm" in the header is for members with a role: a Guardian and a student hold none.
 
 For the owner: the issued PDF is the School's official card, and it prints the promotion's failing conditions and "sau rèn luyện hè" for a conduct exception. The results block leaves both out, so a family first reads them on the card.

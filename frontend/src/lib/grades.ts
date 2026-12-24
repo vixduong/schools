@@ -28,6 +28,11 @@ export function formatScore(value: number | null | undefined): string {
   return value === null || value === undefined ? "" : String(value).replace(".", ",");
 }
 
+/** An average as the School and its PDF write it, the one decimal always there: 8,0. */
+export function formatAverage(value: number | null | undefined): string {
+  return value === null || value === undefined ? "" : value.toFixed(1).replace(".", ",");
+}
+
 export type Parsed = { kind: "clear" } | { kind: "value"; value: number } | { kind: "invalid" };
 
 /** What the text typed in a score cell means. Never `NaN`: JSON would send it as null, which
@@ -81,7 +86,7 @@ const AVERAGE_WHY = {
 export function describeAverage(average: Average, commentOnly: boolean) {
   const { state, reason, missing } = average;
   if (state === "final" || state === "provisional") {
-    const text = commentOnly ? resultLabel(average.result) : formatScore(average.value);
+    const text = commentOnly ? resultLabel(average.result) : formatAverage(average.value);
     const provisional = state === "provisional";
     return {
       text,

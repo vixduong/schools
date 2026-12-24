@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { leaveChildrenQuery } from "@/api/leave";
 import { receivedNoticesQuery } from "@/api/notices";
@@ -23,7 +23,7 @@ import { Group, Value } from "@/components/result-parts";
 import { NativeSelect } from "@/components/ui/native-select";
 import { STATUSES, viDate } from "@/lib/attendance";
 import { conductLabel, labelOf } from "@/lib/conduct";
-import { columnLabel, formatScore, resultLabel } from "@/lib/grades";
+import { columnLabel, formatAverage, formatScore, resultLabel } from "@/lib/grades";
 import { sentDay } from "@/lib/notices";
 import { AWARD, PROMOTION } from "@/lib/results";
 import { hhmm, schoolClock } from "@/lib/timetable";
@@ -244,7 +244,7 @@ function Results({ child }: { child: Child }) {
   const [chosen, setChosen] = useState<number>();
   const latest = useQuery(childResultsQuery(child.id)); // it names the terms to choose from
   const results = useQuery(childResultsQuery(child.id, chosen));
-  const terms = latest.data?.terms ?? [];
+  const terms = results.data?.terms ?? latest.data?.terms ?? [];
   const { data } = results;
   return (
     <Block id="results" title="Kết quả học kỳ">
@@ -310,7 +310,7 @@ function SecondaryResults({ results, last }: { results: ChildResults; last: bool
           <Group id="year" title="Cả năm">
             <Value term="Học tập">{level(year.learning)}</Value>
             <Value term="Rèn luyện">{level(year.conduct)}</Value>
-            <Value term="Số buổi nghỉ">{year.absent_sessions ?? "Chưa tính được"}</Value>
+            <Value term="Số buổi nghỉ tại trường">{year.absent_sessions ?? "Chưa tính được"}</Value>
             <Value term="Kết quả">{verdict(PROMOTION, year.promotion)}</Value>
             {year.award && <Value term="Danh hiệu">{verdict(AWARD, year.award)}</Value>}
           </Group>
@@ -328,7 +328,7 @@ function Averages({ id, title, of }: { id: string; title: string; of: ChildAvera
     <Group id={id} title={title} columns="grid-cols-[minmax(0,1fr)_auto] max-w-sm tabular-nums">
       {of.map((average) => (
         <Value key={average.subject_name} term={average.subject_name}>
-          {formatScore(average.value) || resultLabel(average.result)}
+          {formatAverage(average.value) || resultLabel(average.result)}
         </Value>
       ))}
     </Group>
@@ -356,6 +356,14 @@ function ReportCards({ child }: { child: Child }) {
 }
 
 function ReportCard({ child, card }: { child: Child; card: ChildReportCard }) {
+  // False once another child is chosen: a PDF that answers then is not saved over their screen.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
       <div>
@@ -366,13 +374,16 @@ function ReportCard({ child, card }: { child: Child; card: ChildReportCard }) {
       </div>
       {card.has_file ? (
         <Download
-          get={() =>
-            api.GET("/api/portal/children/{id}/report-cards/{card}/pdf/", {
+          get={async () => {
+            const answer = await api.GET("/api/portal/children/{id}/report-cards/{card}/pdf/", {
               params: { path: { id: child.id, card: card.id } },
               parseAs: "blob",
-            })
-          }
-          name={`report-card-${card.school_year}.pdf`}
+            });
+            if (!shown.current) throw new Error("the child was left");
+            return answer;
+          }}
+          // The child's name, less what a file system refuses.
+          name={`report-card-${child.name.replace(/[\\/:*?"<>|]/g, "-")}-${card.school_year}.pdf`}
           missing="Không còn tải được học bạ này. Tải lại trang để xem."
           variant="secondary"
           aria-label={`Tải PDF học bạ năm học ${card.school_year}`}
