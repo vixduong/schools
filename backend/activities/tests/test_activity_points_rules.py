@@ -190,6 +190,33 @@ def test_a_student_is_marked_while_they_are_in_the_activitys_class(
     refused(NO_PLACE, a, lambda: raw_mark(later, "an"))
 
 
+@pytest.mark.parametrize("leaves", [True, False])
+def test_a_mark_is_corrected_after_a_backdated_leave_or_move(
+    a, p, make_activity, join, change_class, session_of, mark, raw_mark, refused, points, leaves
+):
+    """As in period attendance: the mark still earns points, so it must not be stuck. It opens the
+    session to no one else, and to no one who was taken off."""
+    activity = make_activity(session_on=TODAY - DAY, school_class=p["7A"], points=5)
+    [an, _] = join(activity, "an", "bao")
+    session = session_of(activity)
+    mark(session, "an")
+    for student in ("an", "bao"):
+        if leaves:
+            with school_scope(a.pk):
+                Enrollment.objects.filter(student=p[student], valid_to=None).update(
+                    valid_to=TODAY - 3 * DAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
+                )
+        else:
+            change_class(student, TODAY - 2 * DAY)
+    assert points("an") == {"Hội trại xuân": (1, 5)}
+    mark(session, "an", "absent")
+    assert points("an") == {}
+    refused(NO_PLACE, a, lambda: raw_mark(session, "bao"))
+    with school_scope(a.pk):
+        Registration.objects.filter(pk=an.pk).update(status="removed", reason="Trùng lịch")
+    refused(NO_PLACE, a, lambda: raw_mark(session, "an"))
+
+
 def test_a_cancelled_activity_is_not_marked(a, make_activity, join, session_of, raw_mark, refused):
     activity = make_activity(session_on=TODAY - DAY)
     join(activity, "an")
@@ -610,5 +637,52 @@ def test_a_mark_beside_a_student_import_does_not_deadlock(
         [p["an"].pk],
         written(a, lambda: raw_mark(session, "an", "absent")),
         then=("SELECT 1 FROM schools_enrollment WHERE student_id = %s FOR UPDATE", [p["an"].pk]),
+    )
+    assert found == "written"
+
+
+def test_a_mark_that_waited_for_a_class_move_is_refused(
+    a, p, make_activity, join, session_of, raw_mark, app_conn, lock_wait
+):
+    """The move holds the enrollment, then takes the student: it is not kept from that."""
+    activity = make_activity(session_on=TODAY - DAY, school_class=p["7A"])
+    join(activity, "an")
+    session = session_of(activity)
+    found = behind(
+        app_conn,
+        lock_wait,
+        a,
+        "UPDATE schools_enrollment SET valid_to = %s, reason_ended = 'class_change'"
+        " WHERE student_id = %s AND valid_to IS NULL",
+        [TODAY - 3 * DAY, p["an"].pk],
+        written(a, lambda: raw_mark(session, "an")),
+        then=(
+            "INSERT INTO schools_enrollment"
+            " (school_id, student_id, school_year_id, school_class_id, valid_from, reason_started)"
+            " VALUES (%s, %s, %s, %s, %s, 'class_change')",
+            [a.pk, p["an"].pk, p["year"].pk, p["7B"].pk, TODAY - 2 * DAY],
+        ),
+    )
+    assert found == NO_PLACE
+
+
+def test_a_removal_beside_closing_the_year_does_not_deadlock(a, p, played, app_conn, lock_wait):
+    """Closing takes the school year, then its enrollments."""
+    activity = played("an")
+
+    def remove():
+        Registration.objects.filter(activity=activity).update(status="removed", reason="Trùng lịch")
+
+    found = behind(
+        app_conn,
+        lock_wait,
+        a,
+        "SELECT 1 FROM schools_schoolyear WHERE id = %s FOR UPDATE",
+        [p["year"].pk],
+        written(a, remove),
+        then=(
+            "SELECT 1 FROM schools_enrollment WHERE school_year_id = %s FOR UPDATE",
+            [p["year"].pk],
+        ),
     )
     assert found == "written"

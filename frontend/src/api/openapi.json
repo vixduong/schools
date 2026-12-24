@@ -12265,7 +12265,9 @@
                 "description": "`expected`: the points the student has as the client last saw them, so a second click adds\nnothing.",
                 "properties": {
                     "student": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64"
                     },
                     "points": {
                         "type": "integer",
@@ -22579,7 +22581,9 @@
                 "description": "`expected` is the `id` of the mark as the client last saw it (null without one).",
                 "properties": {
                     "student": {
-                        "type": "integer"
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64"
                     },
                     "status": {
                         "$ref": "#/components/schemas/ActivityMarkStatusEnum"

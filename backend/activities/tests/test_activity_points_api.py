@@ -12,7 +12,7 @@ from schools.models import SchoolYear, Term
 from schools.tests.factories import make_class
 from tenancy.rls import school_scope
 
-from .conftest import BOARD, DAY, HOMEROOM, TODAY
+from .conftest import BOARD, DAY, HOMEROOM, TODAY, behind
 
 ADMIN, LEAD = "admin-a@example.com", "t1@example.com"
 GUARDIAN, STUDENT, OTHER = "g@example.com", "s_an@example.com", "other@example.com"
@@ -140,6 +140,27 @@ def test_a_sheet_is_saved_whole_or_not_at_all(
     }
     assert [row[0] for row in stored()] == ["Bao"]
     ok(api(LEAD, "put", path, marks(an="present", bao="absent")))  # says the same: no conflict
+
+
+def test_who_was_marked_stays_on_the_sheet_after_a_backdated_move(
+    p, api, make_activity, join, path_of, marks, stored, change_class
+):
+    activity = make_activity(session_on=TODAY - DAY, school_class=p["7A"])
+    join(activity, "an", "bao")
+    path = path_of(activity)
+    ok(api(LEAD, "put", path, marks(an="present", bao="present")))
+    change_class("an", TODAY - 2 * DAY)
+    seen = {row["name"]: row["mark"] for row in ok(api(LEAD, "get", path))["students"]}
+    assert set(seen) == {"An", "Bao"}
+    ok(
+        api(
+            LEAD,
+            "put",
+            path,
+            marks(an=("absent", seen["An"]["id"]), bao=("present", seen["Bao"]["id"])),
+        )
+    )
+    assert stored()[-1] == ("An", "absent", LEAD)
 
 
 def test_a_removed_student_and_one_who_has_not_agreed_are_not_on_the_sheet(
@@ -287,6 +308,35 @@ def test_whoever_runs_the_activity_adjusts_and_a_second_click_does_not(
             alice_member.pk,
         )
         assert rows.count() == 2
+
+
+def test_two_adjustments_at_once_do_not_both_count(
+    schools, p, played, client_of, call, board_member, app_conn, lock_wait
+):
+    activity = played("an")
+    client = client_of(BOARD)  # signed in before the thread starts
+    given = {"student": p["an"].pk, "points": 1, "reason": "x", "expected": 5}
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "INSERT INTO activities_activitypointadjustment"
+        " (school_id, activity_id, student_id, points, reason, by_id)"
+        " VALUES (%s, %s, %s, 1, 'x', %s)",
+        [schools[0].pk, activity.pk, p["an"].pk, p["t1"].pk],
+        lambda: call(client, "post", f"activities/{activity.pk}/adjustments/", given),
+    )
+    assert refusal(response) == {"expected": ["changed_meanwhile"]}
+
+
+def test_a_student_id_past_a_bigint_is_refused(p, api, played, path_of):
+    activity = played("an")
+    given = {"student": 2**63, "points": 1, "reason": "x", "expected": 5}
+    assert set(refusal(api(BOARD, "post", f"activities/{activity.pk}/adjustments/", given))) == {
+        "student"
+    }
+    body = {"marks": [{"student": 2**63, "status": "present", "expected": None}]}
+    assert set(refusal(api(BOARD, "put", path_of(activity), body))["marks"]["0"]) == {"student"}
 
 
 def test_an_adjustment_that_is_refused(p, api, played, semester_step):

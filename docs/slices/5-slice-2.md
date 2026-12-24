@@ -29,7 +29,7 @@ Done when the homeroom teacher sees a student's activities and points when ratin
 
 ## Deviations (Part A)
 
-- **Who had a place in a session**: whose registration was accepted, with the consent it needs in force, when the session began or ended (now, while that is to come), and who was in the activity's class or Grades that day. Stricter than "is accepted": one accepted only after a session, or whose Guardian agreed only after it, is not marked for it; one whose consent was taken back is on the sheet of the earlier sessions and not of the later ones.
+- **Who had a place in a session**: whose registration was accepted, with the consent it needs in force, when the session began or ended (now, while that is to come), and who was in the activity's class or Grades that day. Stricter than "is accepted": one accepted only after a session, or whose Guardian agreed only after it, is not marked for it; one whose consent was taken back is on the sheet of the earlier sessions and not of the later ones. Who has a mark in the session stays on its sheet when a leave or a class move is dated back to before it, so the mark can be corrected, as in period attendance (`0007`).
 - **Removed** counts for nothing: no mark at any session, also one before the removal, and no points. Marks already there stay as history. One who withdrew keeps the sessions before it.
 - **What else would change the points of a locked semester** is refused too: adding a session to an activity with marks or moving one (out of the locked term or into it), and removing a student who has marks. Cancelling takes no points away, so it stays possible; a cancelled activity takes adjustments but no marks.
 - **A session with marks keeps its time**: moved, its marks could be before its day.
@@ -41,7 +41,7 @@ Done when the homeroom teacher sees a student's activities and points when ratin
 - **`activities/points/`** uses `activity.view_participants` on the class (the principal board, the class's homeroom teacher) and lists whom the class rates for that term, so a former class does not read a student's points. The person in charge does not see points.
 - **Who may mark** is checked by the views alone: it is a right of the engine, not a fact the row holds.
 - **Audit**: the points of an adjustment are hidden as well as its reason, as a conduct level is.
-- **Not held**: the School admin can still change a term's dates under a semester lock (as for conduct), which may move an activity into another term.
+- **Not held**: a mark set on the session's day before it begins falls away when the student withdraws before it begins, also if the semester was locked in between. Once a sum is below 0 by a corrected mark, a small added adjustment still shows 0, so `expected` does not stop a second click there. The School admin can still change a term's dates under a semester lock (as for conduct), which may move an activity into another term.
 
 ## Checks
 

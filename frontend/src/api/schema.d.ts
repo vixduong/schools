@@ -4147,6 +4147,7 @@ export interface components {
          *     nothing.
          */
         Adjustment: {
+            /** Format: int64 */
             student: number;
             points: number;
             reason: string;
@@ -7657,6 +7658,7 @@ export interface components {
         SessionMarkErrorCodeEnum: "changed_meanwhile" | "semester_locked";
         /** @description `expected` is the `id` of the mark as the client last saw it (null without one). */
         SessionMarkInput: {
+            /** Format: int64 */
             student: number;
             status: components["schemas"]["ActivityMarkStatusEnum"];
             expected: number | null;

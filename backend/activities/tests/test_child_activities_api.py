@@ -184,6 +184,8 @@ def test_a_student_registers_and_the_guardian_agrees(make_activity, act):
         "queue_place": None,
         "consent": "missing",
         "left": False,
+        "sessions_present": 0,
+        "points": 0,
     }
     assert act("consent", activity, {"given": True, **AGREED}, who=STUDENT).status_code == 403
     agreed = ok(act("consent", activity, {"given": True, **AGREED}))["registration"]
@@ -224,6 +226,8 @@ def test_the_answer_says_the_place_in_the_queue_and_no_other_name(p, make_activi
         "queue_place": 2,
         "consent": "not_needed",
         "left": False,
+        "sessions_present": 0,
+        "points": 0,
     }
     assert found["places_left"] == 0
     assert not {"Bao", "Eve"} & set(json.dumps(found).replace('"', " ").split())

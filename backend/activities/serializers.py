@@ -3,6 +3,7 @@ import json
 
 from rest_framework import serializers
 
+from content.schema import MAX_ID
 from permissions.actor import Actor
 from permissions.engine import can
 
@@ -204,7 +205,7 @@ class SessionSheetSerializer(serializers.Serializer):
 class SessionMarkInputSerializer(serializers.Serializer):
     """`expected` is the `id` of the mark as the client last saw it (null without one)."""
 
-    student = serializers.IntegerField()
+    student = serializers.IntegerField(max_value=MAX_ID)
     status = serializers.ChoiceField(choices=ActivityMark.Status.choices)
     expected = serializers.IntegerField(allow_null=True)
 
@@ -239,7 +240,7 @@ class AdjustmentSerializer(serializers.ModelSerializer):
     """`expected`: the points the student has as the client last saw them, so a second click adds
     nothing."""
 
-    student = serializers.IntegerField(source="student_id")
+    student = serializers.IntegerField(source="student_id", max_value=MAX_ID)
     expected = serializers.IntegerField(write_only=True)
 
     class Meta:

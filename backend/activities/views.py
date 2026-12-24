@@ -1,8 +1,8 @@
 """Activities for the staff who run them (docs/slices/5-slice-1.md): the principal board, the
 homeroom teacher of the class, and the person in charge, who takes attendance and reads the rest;
 and the points taking part is worth (docs/slices/5-slice-2.md). The database holds the rules
-(migrations 0002, 0003 and 0006); a view that moves a registration takes the activity FOR UPDATE
-first, as the queue does."""
+(migrations 0002, 0003, 0006 and 0007); a view that moves a registration takes the activity FOR
+UPDATE first, as the queue does."""
 
 from datetime import timedelta
 
