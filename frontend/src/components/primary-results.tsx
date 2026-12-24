@@ -226,7 +226,11 @@ function Row({
         <div className="grid content-start gap-2 pl-6 text-sm lg:pl-0">
           {noYear && <p className="italic text-ink-3">Chưa có xếp loại cả năm</p>}
           {year && (
-            <Group id={`year-${id}`} title="Cả năm">
+            <Group
+              id={`year-${id}`}
+              title="Cả năm"
+              columns="grid-cols-[6.5rem_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)]"
+            >
               <Value term="Xếp loại">
                 <Rating year={year} traits={results.traits} shared={shared} />
               </Value>
