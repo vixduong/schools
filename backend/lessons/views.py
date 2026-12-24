@@ -216,6 +216,7 @@ class PublishLessonView(LessonBaseView):
         if version is None:
             raise ValidationError({"version": ["not_found"]})
         with database_rules():
+            self.lock(lesson)  # before a row is numbered: the newest is the one that came last
             for klass in sorted(set(data["classes"])):
                 LessonPublication.objects.create(
                     school=request.school,

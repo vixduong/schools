@@ -56,6 +56,8 @@ Sharing with colleagues (slice 3); subject blocks (slice 2); print (slice 4); wh
 ## Deviations (Part A)
 
 - **Permissions**: the matrix had the row already, so no action is added: `lesson.view` is `lessons.view`. Writing, archiving and publishing ask `question.author` on the subject, as the online tests do: taught in a secondary class (L3), and the same teachers may upload images. "Teaches it in that class on that day" is the database's (`lessonpublication_taught`).
+- **View only**, as with questions: the database does not hold who saves a version, archives or withdraws; that whoever publishes is the author it does.
+- **For Part B's nav**: the capabilities `lessons.author` and `lessons.view` also reach a Primary subject teacher, who gets 403 here. For authors `question.author` is the one that agrees with the API.
 - **The student's class**: the row's scope is now `latest_class`, the class of today or between school years the last one; taking a test keeps `enrolled_class`. Whoever has no such class (staff, a Guardian, a student who left) gets 403 from `my-lessons/`, a student of another class 404.
 - **The board's withdrawal** is open only once the author no longer teaches the subject in any secondary class, as with online tests. The author can then no longer withdraw it either.
 - **The newest publication counts alone**: one for a later day takes away what the class sees until that day, and withdrawing does not bring an older one back. Part B should say the first before publishing.

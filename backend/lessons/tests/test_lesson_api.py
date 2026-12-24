@@ -609,6 +609,26 @@ def test_a_withdrawal_that_waited_behind_a_publication_takes_that_one_back(
     assert call("student", "get", f"my-lessons/{lesson['id']}/").status_code == 404
 
 
+def test_a_publication_that_waited_behind_another_is_the_newest(
+    world, call, client_of, written, saved, publish, app_conn, lock_wait
+):
+    """Its row is numbered once the wait is over, not before: the last word is the last one's."""
+    lesson = written()
+    saved(lesson, title="Bản hai")
+    client_of("chem")
+    response = behind(
+        app_conn,
+        lock_wait,
+        world["school"],
+        "SELECT 1 FROM lessons_lesson WHERE id = %s FOR NO KEY UPDATE",
+        [lesson["id"]],
+        lambda: publish(lesson, version=1),
+        then=(PUBLISHED, [world["7A"].pk, TODAY, lesson["id"]]),
+    )
+    assert response.status_code == 200, response.content
+    assert given_to(call, lesson) == {"7A": (1, TODAY.isoformat(), False)}
+
+
 # --- the student ----------------------------------------------------------------------------------
 
 
