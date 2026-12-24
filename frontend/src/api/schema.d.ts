@@ -109,6 +109,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/images/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Upload a picture for rich content: whoever writes questions (`question.author`) may. */
+        post: operations["content_images_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/images/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description An image, to its uploader and to whoever may read content that uses it; for anyone else it
+         *     does not exist.
+         */
+        get: operations["content_images_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/chapters/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The chapters named in the bank, to suggest while writing and to filter by. */
+        get: operations["online_tests_chapters_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/questions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET: the questions the member may read, newest first, 50 a page, without their answers.
+         *     POST: write one.
+         */
+        get: operations["online_tests_questions_list"];
+        put?: never;
+        /**
+         * @description GET: the questions the member may read, newest first, 50 a page, without their answers.
+         *     POST: write one.
+         */
+        post: operations["online_tests_questions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/questions/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A question with its answer and solution: the latest version, or `?version=`. */
+        get: operations["online_tests_questions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/questions/{id}/archive/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The author takes a question out of the list; whoever could read it still can. */
+        post: operations["online_tests_questions_archive_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/questions/{id}/copy/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The latest version as a new question of the member's own, in a subject they write for. */
+        post: operations["online_tests_questions_copy_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/questions/{id}/restore/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["online_tests_questions_restore_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/online-tests/questions/{id}/versions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The author saves a new version. */
+        post: operations["online_tests_questions_versions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/children/": {
         parameters: {
             query?: never;
@@ -2724,6 +2886,18 @@ export interface components {
             password: string;
             display_name?: string;
         };
+        /**
+         * @description The key, by `kind`: `option` (single_choice), `statements` (true_false: true or false by
+         *     option id), `accepted` and `match_case` (short_answer), nothing (written). Staff only.
+         */
+        Answer: {
+            option?: string;
+            statements?: {
+                [key: string]: boolean;
+            };
+            accepted?: string[];
+            match_case?: boolean;
+        };
         AnyClassResults: components["schemas"]["ClassResults"] | components["schemas"]["PrimaryClassResults"];
         /**
          * @description A student who arrived during the term: the day, and, once recorded, the source School and
@@ -3075,6 +3249,9 @@ export interface components {
             result?: (components["schemas"]["ResultEnum"] | components["schemas"]["NullEnum"]) | null;
             expected: number | null;
         };
+        Chapters: {
+            chapters: string[];
+        };
         /**
          * @description * `mid_term` - Mid Term
          *     * `end_term` - End Term
@@ -3384,6 +3561,11 @@ export interface components {
          * @enum {string}
          */
         ConductYearStateEnum: "final" | "missing" | "unavailable";
+        /** @description Where a question goes: `POST questions/{id}/copy/`. */
+        Copy: {
+            subject: number;
+            grade_number: number;
+        };
         /**
          * @description The account name at the School's signing provider, never a password, PIN or key; null when
          *     none is entered for `provider`.
@@ -3419,6 +3601,13 @@ export interface components {
         DeclineLeaveRequest: {
             comment: string;
         };
+        /**
+         * @description * `know` - Know
+         *     * `understand` - Understand
+         *     * `apply` - Apply
+         * @enum {string}
+         */
+        DifficultyEnum: "know" | "understand" | "apply";
         EmptyCell: {
             column: number;
             student: number;
@@ -3630,6 +3819,27 @@ export interface components {
             entered_by_name: string;
             /** Format: date-time */
             entered_at: string;
+        };
+        /** @description An uploaded image: `id` goes into an `image` node; the size is the upright picture's. */
+        Image: {
+            id: number;
+            width: number;
+            height: number;
+        };
+        /**
+         * @description The 400 of an upload: `required`, `too_large` (5 MB), `too_many_pixels` (20 megapixels) or
+         *     `unsupported_type` (not a whole PNG, JPEG or WebP).
+         */
+        ImageRefused: {
+            file: string[];
+        };
+        /**
+         * @description `POST images/` (multipart). The type is judged by the first bytes, the size by the request's
+         *     length before it is read.
+         */
+        ImageUpload: {
+            /** Format: uri */
+            file: string;
         };
         /**
          * @description A previewed (or committed) upload: `counts` of rows by result, every error as
@@ -3928,6 +4138,39 @@ export interface components {
             id: number;
             name: string;
         };
+        /** @description `POST questions/`. */
+        NewQuestion: {
+            subject: number;
+            grade_number: number;
+            kind: components["schemas"]["QuestionKindEnum"];
+            /** @default  */
+            chapter: string;
+            difficulty: components["schemas"]["DifficultyEnum"];
+            content: {
+                [key: string]: unknown;
+            };
+            options?: components["schemas"]["Option"][];
+            answer?: components["schemas"]["Answer"];
+            solution?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** @description `POST questions/{id}/versions/`. `expected` is the latest number the author saw. */
+        NewVersion: {
+            kind: components["schemas"]["QuestionKindEnum"];
+            /** @default  */
+            chapter: string;
+            difficulty: components["schemas"]["DifficultyEnum"];
+            content: {
+                [key: string]: unknown;
+            };
+            options?: components["schemas"]["Option"][];
+            answer?: components["schemas"]["Answer"];
+            solution?: {
+                [key: string]: unknown;
+            } | null;
+            expected: number;
+        };
         /**
          * @description A student without a card. `reason`: the year's `learning` or `conduct` is not final (each
          *     says why), the `rules` in force give no promotion or award, `first_semester_open`, semester 1
@@ -3972,6 +4215,16 @@ export interface components {
             gradebook?: string[];
             constraint?: string[];
         };
+        /**
+         * @description An option (single_choice) or a statement (true_false). The ids sent only tie the answer to
+         *     an option; every saving gives new ones.
+         */
+        Option: {
+            id: string;
+            content: {
+                [key: string]: unknown;
+            };
+        };
         Overview: {
             class_name: string;
             students: components["schemas"]["OverviewStudent"][];
@@ -3994,6 +4247,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["AuditEvent"][];
+        };
+        PaginatedQuestionItemList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["QuestionItem"][];
         };
         /**
          * @description `IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs
@@ -4381,6 +4647,83 @@ export interface components {
          * @enum {string}
          */
         PromotionResultEnum: "promoted" | "completed" | "pending" | "unavailable";
+        /**
+         * @description The one serializer that gives an answer and a solution: for staff who read the bank, never
+         *     for a student's endpoint.
+         */
+        Question: {
+            id: number;
+            number: number;
+            subject: number;
+            subject_name: string;
+            grade_number: number;
+            author: number;
+            author_name: string;
+            kind: components["schemas"]["QuestionKindEnum"];
+            chapter: string;
+            difficulty: components["schemas"]["DifficultyEnum"];
+            content: {
+                [key: string]: unknown;
+            };
+            options: components["schemas"]["Option"][];
+            readonly archived: boolean;
+            /** Format: date-time */
+            made_at: string;
+            answer: components["schemas"]["Answer"];
+            solution: {
+                [key: string]: unknown;
+            } | null;
+            latest: number;
+            can: components["schemas"]["QuestionCan"];
+        };
+        QuestionCan: {
+            edit: boolean;
+            copy: boolean;
+        };
+        /** @description A question as the list shows it: one of its versions, with no answer and no solution. */
+        QuestionItem: {
+            id: number;
+            number: number;
+            subject: number;
+            subject_name: string;
+            grade_number: number;
+            author: number;
+            author_name: string;
+            kind: components["schemas"]["QuestionKindEnum"];
+            chapter: string;
+            difficulty: components["schemas"]["DifficultyEnum"];
+            content: {
+                [key: string]: unknown;
+            };
+            options: components["schemas"]["Option"][];
+            readonly archived: boolean;
+            /** Format: date-time */
+            made_at: string;
+        };
+        /**
+         * @description * `single_choice` - Single Choice
+         *     * `true_false` - True False
+         *     * `short_answer` - Short Answer
+         *     * `written` - Written
+         * @enum {string}
+         */
+        QuestionKindEnum: "single_choice" | "true_false" | "short_answer" | "written";
+        /**
+         * @description The 400 of a save: a field's own error; for a document its reason (`unknown_node`,
+         *     `misplaced_node`, `unknown_attribute`, `unknown_mark`, `malformed`, `too_deep`,
+         *     `too_many_nodes`, `too_many_images`, `too_large`, `latex_too_long`, `latex_command`,
+         *     `bad_character`, `required`) or `image_not_found`; `options` also `wrong_count` or `duplicate`,
+         *     or each wrong option's errors by its position; `answer` `does_not_fit`; `expected`
+         *     `changed_meanwhile`; or `constraint`.
+         */
+        QuestionRefused: {
+            content?: string[];
+            options?: unknown;
+            answer?: string[];
+            solution?: string[];
+            expected?: string[];
+            constraint?: string[];
+        };
         /**
          * @description * `excellent` - excellent
          *     * `well_done` - well_done
@@ -5494,6 +5837,285 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["School"];
+                };
+            };
+        };
+    };
+    content_images_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImageUpload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Image"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageRefused"];
+                };
+            };
+        };
+    };
+    content_images_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+        };
+    };
+    online_tests_chapters_retrieve: {
+        parameters: {
+            query?: {
+                grade?: number;
+                subject?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chapters"];
+                };
+            };
+        };
+    };
+    online_tests_questions_list: {
+        parameters: {
+            query?: {
+                /** @description 1: the archived ones only */
+                archived?: boolean;
+                chapter?: string;
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                /**
+                 * @description * `know` - Know
+                 *     * `understand` - Understand
+                 *     * `apply` - Apply
+                 */
+                difficulty?: "know" | "understand" | "apply";
+                grade?: number;
+                /**
+                 * @description * `single_choice` - Single Choice
+                 *     * `true_false` - True False
+                 *     * `short_answer` - Short Answer
+                 *     * `written` - Written
+                 */
+                kind?: "single_choice" | "true_false" | "short_answer" | "written";
+                mine?: boolean;
+                /** @description Words of the question or an option, without accents or case */
+                q?: string;
+                subject?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedQuestionItemList"];
+                };
+            };
+        };
+    };
+    online_tests_questions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewQuestion"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionRefused"];
+                };
+            };
+        };
+    };
+    online_tests_questions_retrieve: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+        };
+    };
+    online_tests_questions_archive_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+        };
+    };
+    online_tests_questions_copy_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Copy"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionRefused"];
+                };
+            };
+        };
+    };
+    online_tests_questions_restore_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+        };
+    };
+    online_tests_questions_versions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewVersion"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionRefused"];
                 };
             };
         };

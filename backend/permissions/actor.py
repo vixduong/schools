@@ -12,6 +12,7 @@ from accounts.models import Membership, RoleAssignment
 from schools.models import (
     Enrollment,
     GuardianLink,
+    Level,
     SchoolClass,
     SchoolYear,
     Student,
@@ -112,6 +113,29 @@ class Actor:
     @cached_property
     def teaching_classes(self) -> frozenset[int]:
         return frozenset(klass for _, klass in self.teaching_pairs)
+
+    @cached_property
+    def _secondary_teaching(self) -> dict[int, int | None]:
+        """Subject taught in a secondary class -> its group. The question bank is secondary only
+        (docs/phase-3.md)."""
+        if not self.teaching_pairs:
+            return {}
+        rows = RoleAssignment.objects.filter(
+            pk__in=[a.pk for a in self.assignments if a.role == Assignment.SUBJECT_TEACHER],
+            school_class__grade__level__kind__in=[
+                Level.Kind.LOWER_SECONDARY,
+                Level.Kind.UPPER_SECONDARY,
+            ],
+        )
+        return dict(rows.values_list("subject_id", "subject__subject_group_id"))
+
+    @cached_property
+    def secondary_subjects(self) -> frozenset[int]:
+        return frozenset(self._secondary_teaching)
+
+    @cached_property
+    def secondary_groups(self) -> frozenset[int]:
+        return frozenset(g for g in self._secondary_teaching.values() if g is not None)
 
     @cached_property
     def led_groups(self) -> frozenset[int]:

@@ -68,3 +68,18 @@ New action `question.author`: ✔ subject teacher, own subject (any class); ✘ 
 ## Not in this slice
 
 Tests, attempts and grading (slices 2 to 4); drag to resize, merged table cells, links; subject blocks of phase 4; import from Word; deleting an unused image; sharing a question with another group; approval of questions.
+
+## Deviations (Part A)
+
+- **Permissions**: a question has a subject and no class, so the engine takes a `Subject` as a target, with `visible_subjects` and two scopes: `secondary_subjects` (taught in a secondary class) and `secondary_groups` (those and every subject of their groups). The matrix's words are "own subject, any class", "own group" and "own groups' subjects".
+- **Nodes**: cells are `tableCell` and `tableHeader`, rows `tableRow`. Lists, rows and cells take **no attributes**, so Part B's editor sends its JSON without Tiptap's defaults (`start`, `colspan`, `rowspan`, `colwidth`); left out, they are the defaults when it is opened again. A list item starts with a paragraph, and marks may be on any inline node, as the editor writes them. Lone surrogates are refused beside NUL (Postgres stores neither).
+- **An empty document** (no text, formula or image) is refused as `required`, in the content, an option or the solution; no solution is `null`.
+- **LaTeX**: a refused command is found after any backslash, also right after a line break: `\\def` needs a space (`\\ def`). KaTeX's `\verb` could otherwise hide a link from the check.
+- **View only**: the document's allow-list is Python's and no trigger repeats it; the triggers hold the options' and the answer's shape, the active subject and what never changes.
+- **`answer`** is `{"option": id}`, `{"statements": {id: true or false}}`, `{"accepted": [...], "match_case": …}` or `{}`. The ids the client sends for options only tie the answer to an option; every saving replaces them.
+- **`image_not_found`** is under the field that names the image: `content`, `options` or `solution`.
+- **Who may upload an image**: whoever has `question.author` for some subject. There is no limit on how many. `ContentImage` and `QuestionVersionImage` are not audited; both are append-only and the first says who uploaded it. Of an animated picture the first frame is kept, and a colour profile is dropped.
+- **Lists** page by a `cursor`, as the audit log does. Filters and `q` look at the latest version; `q` searches the content and the options, never the solution. `archived=1` lists the archived ones only. A member with no bank gets 403 from the lists and 404 from a question.
+- **Copy** goes into any subject the copier writes for, also another one of the group; `can.copy` says there is one. `copied_from` is stored and not shown.
+- A body of more than 1 MB is refused before it is parsed, and one nested past Python's limit is a 400. An upload's length is checked before the sign-in, whose CSRF check would otherwise read the whole form; without a length it is a 411.
+- **For slices 2 and 3**: `QuestionVersionImage` does not say whether an image is the solution's. A student's right to an image is to be taken from the content and the options, not from that table.

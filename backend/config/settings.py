@@ -32,6 +32,8 @@ INSTALLED_APPS = [
     "report_cards",
     "notices",
     "portal",
+    "content",
+    "online_tests",
     "django_tasks",
     "django_tasks_db",
 ]
@@ -178,6 +180,7 @@ SPECTACULAR_SETTINGS = {
         "ReportCardActionEnum": "report_cards.serializers.CARD_ACTIONS",
         "SignatureStepEnum": "report_cards.models.SignatureStep",
         "SigningRequestStatusEnum": "report_cards.models.SigningRequest.Status",
+        "QuestionKindEnum": "online_tests.models.QuestionVersion.Kind",
     },
 }
 

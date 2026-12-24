@@ -15,10 +15,11 @@ from permissions.engine import (
     visible_classes,
     visible_pairs,
     visible_students,
+    visible_subjects,
 )
 from permissions.matrix import ACTIONS, Scope
 from schools.models import Enrollment, GuardianLink, SchoolYear, Student, StudentStatusEvent
-from schools.tests.factories import make_class, make_student
+from schools.tests.factories import make_class, make_primary_class, make_student, make_subject
 
 from .conftest import Assignment, assign, enroll, link, make_member
 
@@ -708,3 +709,70 @@ def test_without_a_scope_can_answers_as_before(world):
     assert can(hr, "notices.send", klass) is True
     assert can(teacher, "notices.send", klass) is True
     assert can(hr, "notices.send", world.targets["class_7b"]) is False
+
+
+# --- the question bank (docs/slices/3-slice-1.md) ----------------------------------------------
+
+BANK = ("question.view", "question.author")
+
+
+def bank_of(membership):
+    """(the subjects whose questions they see, those they write for)."""
+    return tuple(ids(visible_subjects(Actor(membership), action)) for action in BANK)
+
+
+def test_visible_subjects_agree_with_can(world):
+    subjects = [world.targets[f"subject_{n}"] for n in ("math", "geometry", "lit")]
+    math, geometry, lit = (s.pk for s in subjects)
+    expected = {
+        "principal_board": {math, geometry, lit},
+        "group_leader": {math, geometry},
+        "subject_teacher": {math, geometry},
+    }
+    for role, actor in world.actors.items():
+        assert ids(visible_subjects(actor, "question.view")) == expected.get(role, set()), role
+        for action in BANK:
+            seen = {s.pk for s in subjects if can(actor, action, s)}
+            assert ids(visible_subjects(actor, action)) == seen, (role, action)
+
+
+def test_the_bank_follows_the_subjects_taught_in_a_secondary_class(world):
+    school, lit = world.school, world.targets["subject_lit"]
+    primary = make_primary_class(school, world.year)
+    alone = make_subject(school, "ART")  # in no group
+    teacher = make_member(school, "both@example.com")
+    assign(school, teacher, Assignment.SUBJECT_TEACHER, subject=lit, school_class=primary)
+    assert bank_of(teacher) == (set(), set())
+    assert not [c for c in capabilities(Actor(teacher)) if c["action"] in BANK]
+    given = assign(
+        school,
+        teacher,
+        Assignment.SUBJECT_TEACHER,
+        subject=alone,
+        school_class=world.targets["class_7a"],
+    )
+    assert bank_of(teacher) == ({alone.pk}, {alone.pk})
+    assert can(Actor(teacher), "question.author", alone)
+    # A subject without a group is its own teachers' only, not every such subject's.
+    make_subject(school, "MUSIC")
+    assert bank_of(teacher) == ({alone.pk}, {alone.pk})
+    ended(given, world.today - DAY)
+    assert bank_of(teacher) == (set(), set())
+
+
+def test_the_capabilities_name_the_subjects_of_the_bank(world):
+    math = world.targets["subject_math"]
+    caps = {c["action"]: c["scopes"] for c in capabilities(world.actors["subject_teacher"])}
+    base = {"once_released": False}
+    assert caps["question.author"] == [
+        {**base, "kind": "secondary_subjects", "access": "write", "subjects": [math.pk]}
+    ]
+    assert caps["question.view"] == [
+        {
+            **base,
+            "kind": "secondary_groups",
+            "access": "read",
+            "subjects": [math.pk],
+            "subject_groups": [math.subject_group_id],
+        }
+    ]

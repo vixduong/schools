@@ -58,6 +58,8 @@ class Scope(StrEnum):
     TEACHING_PAIR = "teaching_pair"  # the subject x class pairs the person teaches
     TEACHING_SUBJECT = "teaching_subject"  # any class of a subject the person teaches
     TEACHING_CLASSES = "teaching_classes"  # classes the person teaches, and their students
+    SECONDARY_SUBJECTS = "secondary_subjects"  # subjects the person teaches in a secondary class
+    SECONDARY_GROUPS = "secondary_groups"  # those, and every subject of their groups
     SELF = "self"  # the student themself
     ENROLLED_CLASS = "enrolled_class"  # the class a student is enrolled in (its content)
     LINKED = "linked"  # students the Guardian is linked to
@@ -224,6 +226,17 @@ MATRIX: dict[str, Row] = {
         subject_teacher=W(S.TEACHING_SUBJECT, "own subject"),
         student=R(S.ENROLLED_CLASS, "published to own class"),
     ),
+    # The question bank is secondary only (docs/phase-3.md); its scopes reach a Subject, no class.
+    "questions_author": row(
+        "Write questions for the bank",
+        subject_teacher=W(S.SECONDARY_SUBJECTS, "own subject, any class"),
+    ),
+    "questions_view": row(
+        "See the question bank",
+        principal_board=R(S.SCHOOL),
+        group_leader=R(S.GROUP_SUBJECTS, "own group"),
+        subject_teacher=R(S.SECONDARY_GROUPS, "own groups' subjects"),
+    ),
     "tests_author": row(
         "Author a test; publish a regular test (incl. 15 and 30-minute quizzes)",
         principal_board=R(S.SCHOOL),
@@ -340,6 +353,8 @@ ACTIONS: dict[str, ActionDef] = {
     "conduct.exception": _write("conduct_exception"),
     "lessons.author": _write("lessons"),
     "lessons.view": _read("lessons"),
+    "question.author": _write("questions_author"),
+    "question.view": _read("questions_view"),
     "tests.author": _write("tests_author"),
     "tests.publish_regular": _write("tests_author"),
     "tests.approve_periodic": _write("tests_approve_periodic"),

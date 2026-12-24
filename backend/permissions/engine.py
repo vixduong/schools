@@ -1,18 +1,19 @@
 """One answer to "may this member do this action on this target, on this date?" (docs/roles.md).
 
 `can(actor, action, target)` is the only check features call; `visible_students` and
-`visible_classes` and `visible_pairs` are its queryset form (filtered in SQL, and tested to agree
-with `can` for every role and action); `capabilities` summarises an actor for the frontend, which
-hides controls with it while the server still checks every request.
+`visible_classes` and `visible_pairs` and `visible_subjects` are its queryset form (filtered in
+SQL, and tested to agree with `can` for every role and action); `capabilities` summarises an actor
+for the frontend, which hides controls with it while the server still checks every request.
 
-Targets: `School`, `SubjectGroup`, `SchoolClass`, `TeachingPair(subject, school_class)`, `Student`.
+Targets: `School`, `SubjectGroup`, `SchoolClass`, `TeachingPair(subject, school_class)`, `Student`,
+and `Subject` for the question bank, whose questions belong to no class.
 A scope that cannot say anything about a target type refuses it (for example a score is a
 subject x class fact, so a group leader's "own group" reaches `TeachingPair`s, never a `Student`,
 and the engine cannot leak other subjects through a student)."""
 
 from django.db.models import Q, QuerySet
 
-from schools.models import Enrollment, SchoolClass, Student, SubjectGroup
+from schools.models import Enrollment, SchoolClass, Student, Subject, SubjectGroup
 from tenancy.models import School
 
 from .actor import Actor, TeachingPair
@@ -47,7 +48,7 @@ STAFF_CLASS_READS = {
     Role.SUBJECT_TEACHER: Scope.TEACHING_CLASSES,
 }
 
-Target = School | SubjectGroup | SchoolClass | TeachingPair | Student
+Target = School | SubjectGroup | SchoolClass | TeachingPair | Student | Subject
 
 
 def _school_id(target) -> int | None:
@@ -144,6 +145,8 @@ def _matches(actor: Actor, scope: Scope, action: str, target) -> bool:
         case Scope.GROUP_SUBJECTS:
             if isinstance(target, SubjectGroup):
                 return target.pk in actor.led_groups
+            if isinstance(target, Subject):
+                return target.subject_group_id in actor.led_groups
             return (
                 isinstance(target, TeachingPair)
                 and target.subject.subject_group_id in actor.led_groups
@@ -168,6 +171,13 @@ def _matches(actor: Actor, scope: Scope, action: str, target) -> bool:
             )
         case Scope.TEACHING_SUBJECT:
             return isinstance(target, TeachingPair) and target.subject.pk in actor.teaching_subjects
+        case Scope.SECONDARY_SUBJECTS:
+            return isinstance(target, Subject) and target.pk in actor.secondary_subjects
+        case Scope.SECONDARY_GROUPS:
+            return isinstance(target, Subject) and (
+                target.pk in actor.secondary_subjects
+                or target.subject_group_id in actor.secondary_groups
+            )
         case Scope.SELF:
             return isinstance(target, Student) and target.pk in _open_students(
                 actor, actor.own_student_ids, action
@@ -276,6 +286,23 @@ def visible_classes(
     return classes.filter(pk__in=ids)
 
 
+def visible_subjects(actor: Actor, action: str) -> QuerySet[Subject]:
+    """The subjects `can(actor, action, subject)` accepts (the question bank's targets)."""
+    reach = Q(pk__in=[])
+    for cell in _cells(actor, action, released=False, read=False):
+        match cell.scope:
+            case Scope.SCHOOL:
+                return Subject.objects.filter(school_id=actor.school_id)
+            case Scope.GROUP_SUBJECTS:
+                reach |= Q(subject_group_id__in=actor.led_groups)
+            case Scope.SECONDARY_SUBJECTS:
+                reach |= Q(pk__in=actor.secondary_subjects)
+            case Scope.SECONDARY_GROUPS:
+                reach |= Q(pk__in=actor.secondary_subjects)
+                reach |= Q(subject_group_id__in=actor.secondary_groups)
+    return Subject.objects.filter(reach, school_id=actor.school_id)
+
+
 def visible_pairs(
     actor: Actor,
     action: str,
@@ -350,6 +377,13 @@ def _describe(actor: Actor, cell: Cell, action: str) -> dict | None:
             }
         case Scope.TEACHING_SUBJECT:
             ids = {"subjects": sorted(actor.teaching_subjects)}
+        case Scope.SECONDARY_SUBJECTS:
+            ids = {"subjects": sorted(actor.secondary_subjects)}
+        case Scope.SECONDARY_GROUPS:
+            ids = {
+                "subjects": sorted(actor.secondary_subjects),
+                "subject_groups": sorted(actor.secondary_groups),
+            }
         case Scope.SELF:
             ids = {"students": sorted(_open_students(actor, actor.own_student_ids, action))}
         case Scope.LINKED:

@@ -141,6 +141,514 @@
                 }
             }
         },
+        "/api/content/images/": {
+            "post": {
+                "operationId": "content_images_create",
+                "description": "Upload a picture for rich content: whoever writes questions (`question.author`) may.",
+                "tags": [
+                    "content"
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ImageUpload"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Image"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ImageRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/content/images/{id}/": {
+            "get": {
+                "operationId": "content_images_retrieve",
+                "description": "An image, to its uploader and to whoever may read content that uses it; for anyone else it\ndoes not exist.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "content"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "image/*": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/chapters/": {
+            "get": {
+                "operationId": "online_tests_chapters_retrieve",
+                "description": "The chapters named in the bank, to suggest while writing and to filter by.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "grade",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "subject",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Chapters"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/questions/": {
+            "get": {
+                "operationId": "online_tests_questions_list",
+                "description": "GET: the questions the member may read, newest first, 50 a page, without their answers.\nPOST: write one.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "archived",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "1: the archived ones only"
+                    },
+                    {
+                        "in": "query",
+                        "name": "chapter",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "required": false,
+                        "in": "query",
+                        "description": "The pagination cursor value.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "difficulty",
+                        "schema": {
+                            "enum": [
+                                "know",
+                                "understand",
+                                "apply"
+                            ],
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "description": "* `know` - Know\n* `understand` - Understand\n* `apply` - Apply"
+                    },
+                    {
+                        "in": "query",
+                        "name": "grade",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "enum": [
+                                "single_choice",
+                                "true_false",
+                                "short_answer",
+                                "written"
+                            ],
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "description": "* `single_choice` - Single Choice\n* `true_false` - True False\n* `short_answer` - Short Answer\n* `written` - Written"
+                    },
+                    {
+                        "in": "query",
+                        "name": "mine",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "description": "Words of the question or an option, without accents or case"
+                    },
+                    {
+                        "in": "query",
+                        "name": "subject",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedQuestionItemList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "online_tests_questions_create",
+                "description": "GET: the questions the member may read, newest first, 50 a page, without their answers.\nPOST: write one.",
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewQuestion"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Question"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/QuestionRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/questions/{id}/": {
+            "get": {
+                "operationId": "online_tests_questions_retrieve",
+                "description": "A question with its answer and solution: the latest version, or `?version=`.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "version",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Question"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/questions/{id}/archive/": {
+            "post": {
+                "operationId": "online_tests_questions_archive_create",
+                "description": "The author takes a question out of the list; whoever could read it still can.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Question"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/questions/{id}/copy/": {
+            "post": {
+                "operationId": "online_tests_questions_copy_create",
+                "description": "The latest version as a new question of the member's own, in a subject they write for.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Copy"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Question"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/QuestionRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/questions/{id}/restore/": {
+            "post": {
+                "operationId": "online_tests_questions_restore_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Question"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/online-tests/questions/{id}/versions/": {
+            "post": {
+                "operationId": "online_tests_questions_versions_create",
+                "description": "The author saves a new version.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "online-tests"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewVersion"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Question"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/QuestionRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/portal/children/": {
             "get": {
                 "operationId": "portal_children_list",
@@ -7821,6 +8329,30 @@
                     "password"
                 ]
             },
+            "Answer": {
+                "type": "object",
+                "description": "The key, by `kind`: `option` (single_choice), `statements` (true_false: true or false by\noption id), `accepted` and `match_case` (short_answer), nothing (written). Staff only.",
+                "properties": {
+                    "option": {
+                        "type": "string"
+                    },
+                    "statements": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "boolean"
+                        }
+                    },
+                    "accepted": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "match_case": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "AnyClassResults": {
                 "oneOf": [
                     {
@@ -8859,6 +9391,20 @@
                     "student"
                 ]
             },
+            "Chapters": {
+                "type": "object",
+                "properties": {
+                    "chapters": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "chapters"
+                ]
+            },
             "CheckpointEnum": {
                 "enum": [
                     "mid_term",
@@ -9832,6 +10378,24 @@
                 "type": "string",
                 "description": "* `final` - final\n* `missing` - missing\n* `unavailable` - unavailable"
             },
+            "Copy": {
+                "type": "object",
+                "description": "Where a question goes: `POST questions/{id}/copy/`.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "grade_number": {
+                        "type": "integer",
+                        "maximum": 12,
+                        "minimum": 6
+                    }
+                },
+                "required": [
+                    "grade_number",
+                    "subject"
+                ]
+            },
             "CurrentCredential": {
                 "type": "object",
                 "description": "The account name at the School's signing provider, never a password, PIN or key; null when\nnone is entered for `provider`.",
@@ -9944,6 +10508,15 @@
                 "required": [
                     "comment"
                 ]
+            },
+            "DifficultyEnum": {
+                "enum": [
+                    "know",
+                    "understand",
+                    "apply"
+                ],
+                "type": "string",
+                "description": "* `know` - Know\n* `understand` - Understand\n* `apply` - Apply"
             },
             "EmptyCell": {
                 "type": "object",
@@ -10611,6 +11184,54 @@
                     "id",
                     "result",
                     "value"
+                ]
+            },
+            "Image": {
+                "type": "object",
+                "description": "An uploaded image: `id` goes into an `image` node; the size is the upright picture's.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "width": {
+                        "type": "integer"
+                    },
+                    "height": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "height",
+                    "id",
+                    "width"
+                ]
+            },
+            "ImageRefused": {
+                "type": "object",
+                "description": "The 400 of an upload: `required`, `too_large` (5 MB), `too_many_pixels` (20 megapixels) or\n`unsupported_type` (not a whole PNG, JPEG or WebP).",
+                "properties": {
+                    "file": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "file"
+                ]
+            },
+            "ImageUpload": {
+                "type": "object",
+                "description": "`POST images/` (multipart). The type is judged by the first bytes, the size by the request's\nlength before it is read.",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "uri"
+                    }
+                },
+                "required": [
+                    "file"
                 ]
             },
             "ImportBatch": {
@@ -11469,6 +12090,100 @@
                     "name"
                 ]
             },
+            "NewQuestion": {
+                "type": "object",
+                "description": "`POST questions/`.",
+                "properties": {
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "grade_number": {
+                        "type": "integer",
+                        "maximum": 12,
+                        "minimum": 6
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/QuestionKindEnum"
+                    },
+                    "chapter": {
+                        "type": "string",
+                        "default": "",
+                        "maxLength": 200
+                    },
+                    "difficulty": {
+                        "$ref": "#/components/schemas/DifficultyEnum"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Option"
+                        }
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/Answer"
+                    },
+                    "solution": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "content",
+                    "difficulty",
+                    "grade_number",
+                    "kind",
+                    "subject"
+                ]
+            },
+            "NewVersion": {
+                "type": "object",
+                "description": "`POST questions/{id}/versions/`. `expected` is the latest number the author saw.",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/QuestionKindEnum"
+                    },
+                    "chapter": {
+                        "type": "string",
+                        "default": "",
+                        "maxLength": 200
+                    },
+                    "difficulty": {
+                        "$ref": "#/components/schemas/DifficultyEnum"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Option"
+                        }
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/Answer"
+                    },
+                    "solution": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    },
+                    "expected": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "content",
+                    "difficulty",
+                    "expected",
+                    "kind"
+                ]
+            },
             "NotMade": {
                 "type": "object",
                 "description": "A student without a card. `reason`: the year's `learning` or `conduct` is not final (each\nsays why), the `rules` in force give no promotion or award, `first_semester_open`, semester 1\nis not locked in the class they were in then, or `card_in_other_class`, a card of another class\n(`card_class`) is not revoked.",
@@ -11582,6 +12297,24 @@
                     }
                 }
             },
+            "Option": {
+                "type": "object",
+                "description": "An option (single_choice) or a statement (true_false). The ids sent only tie the answer to\nan option; every saving gives new ones.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "maxLength": 40
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                },
+                "required": [
+                    "content",
+                    "id"
+                ]
+            },
             "Overview": {
                 "type": "object",
                 "properties": {
@@ -11651,6 +12384,32 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/AuditEvent"
+                        }
+                    }
+                }
+            },
+            "PaginatedQuestionItemList": {
+                "type": "object",
+                "required": [
+                    "results"
+                ],
+                "properties": {
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cD00ODY%3D\""
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cj0xJnA9NDg3"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuestionItem"
                         }
                     }
                 }
@@ -12529,6 +13288,226 @@
                 ],
                 "type": "string",
                 "description": "* `promoted` - promoted\n* `completed` - completed\n* `pending` - pending\n* `unavailable` - unavailable"
+            },
+            "Question": {
+                "type": "object",
+                "description": "The one serializer that gives an answer and a solution: for staff who read the bank, never\nfor a student's endpoint.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "grade_number": {
+                        "type": "integer"
+                    },
+                    "author": {
+                        "type": "integer"
+                    },
+                    "author_name": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/QuestionKindEnum"
+                    },
+                    "chapter": {
+                        "type": "string"
+                    },
+                    "difficulty": {
+                        "$ref": "#/components/schemas/DifficultyEnum"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Option"
+                        }
+                    },
+                    "archived": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "made_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/Answer"
+                    },
+                    "solution": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "nullable": true
+                    },
+                    "latest": {
+                        "type": "integer"
+                    },
+                    "can": {
+                        "$ref": "#/components/schemas/QuestionCan"
+                    }
+                },
+                "required": [
+                    "answer",
+                    "archived",
+                    "author",
+                    "author_name",
+                    "can",
+                    "chapter",
+                    "content",
+                    "difficulty",
+                    "grade_number",
+                    "id",
+                    "kind",
+                    "latest",
+                    "made_at",
+                    "number",
+                    "options",
+                    "solution",
+                    "subject",
+                    "subject_name"
+                ]
+            },
+            "QuestionCan": {
+                "type": "object",
+                "properties": {
+                    "edit": {
+                        "type": "boolean"
+                    },
+                    "copy": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "copy",
+                    "edit"
+                ]
+            },
+            "QuestionItem": {
+                "type": "object",
+                "description": "A question as the list shows it: one of its versions, with no answer and no solution.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "grade_number": {
+                        "type": "integer"
+                    },
+                    "author": {
+                        "type": "integer"
+                    },
+                    "author_name": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/QuestionKindEnum"
+                    },
+                    "chapter": {
+                        "type": "string"
+                    },
+                    "difficulty": {
+                        "$ref": "#/components/schemas/DifficultyEnum"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Option"
+                        }
+                    },
+                    "archived": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "made_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "archived",
+                    "author",
+                    "author_name",
+                    "chapter",
+                    "content",
+                    "difficulty",
+                    "grade_number",
+                    "id",
+                    "kind",
+                    "made_at",
+                    "number",
+                    "options",
+                    "subject",
+                    "subject_name"
+                ]
+            },
+            "QuestionKindEnum": {
+                "enum": [
+                    "single_choice",
+                    "true_false",
+                    "short_answer",
+                    "written"
+                ],
+                "type": "string",
+                "description": "* `single_choice` - Single Choice\n* `true_false` - True False\n* `short_answer` - Short Answer\n* `written` - Written"
+            },
+            "QuestionRefused": {
+                "type": "object",
+                "description": "The 400 of a save: a field's own error; for a document its reason (`unknown_node`,\n`misplaced_node`, `unknown_attribute`, `unknown_mark`, `malformed`, `too_deep`,\n`too_many_nodes`, `too_many_images`, `too_large`, `latex_too_long`, `latex_command`,\n`bad_character`, `required`) or `image_not_found`; `options` also `wrong_count` or `duplicate`,\nor each wrong option's errors by its position; `answer` `does_not_fit`; `expected`\n`changed_meanwhile`; or `constraint`.",
+                "properties": {
+                    "content": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "options": {},
+                    "answer": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "solution": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "expected": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
             },
             "RatingEnum": {
                 "enum": [

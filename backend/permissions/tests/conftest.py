@@ -90,6 +90,7 @@ def world(db):
         "class_b": class_b,
         "pair_b": TeachingPair(subject_b, class_b),
         "student_b": student_b,
+        "subject_b": subject_b,
     }
 
     set_school(a.pk)
@@ -97,6 +98,7 @@ def world(db):
     c7a, c7b = make_class(a, year, "7A"), make_class(a, year, "7B")
     math_group, lit_group = make_group(a, "Math"), make_group(a, "Literature")
     math, lit = make_subject(a, "MATH", math_group), make_subject(a, "LIT", lit_group)
+    geometry = make_subject(a, "GEO", math_group)
     other["pair_mixed"] = TeachingPair(math, class_b)
 
     members = {
@@ -176,6 +178,9 @@ def world(db):
             "student_s1": s1,
             "student_s2": s2,
             "student_s3": s3,
+            "subject_math": math,
+            "subject_geometry": geometry,
+            "subject_lit": lit,
         },
         other_school_targets=other,
         year=year,

@@ -179,3 +179,17 @@ _Avoid_: Recipient list, distribution list, target
 **Read mark**:
 The first time a recipient opens a Notice; set once, and the sender sees only the count of them, never who read.
 _Avoid_: Seen, read receipt
+
+### Online tests
+
+**Question**:
+One item of the bank, of one subject and one Grade (6 to 12), with a history of Question versions. Its author alone changes it, by a new version or by archiving it; a colleague copies it. Its subject and Grade never change.
+_Avoid_: Exercise, item, câu hỏi (in English text)
+
+**Question version**:
+What a Question says at one saving: its content, options, answer and worked solution. Never changes; the latest one is shown.
+_Avoid_: Revision, edit, draft
+
+**Subject group's bank**:
+The Questions the teachers of a subject group share, read also by its group leader and the principal board. A subject in no group has a bank of its own teachers only. There is none at Primary.
+_Avoid_: Library, question pool, ngân hàng câu hỏi (in English text)

@@ -17,8 +17,8 @@ PLANNED_ACTIONS = """school.configure accounts.manage guardian_invite.issue stud
 student_profile.view_sensitive attendance.take attendance.view leave_request.send
 leave_request.approve scores.enter carried_results.enter
 gradebook.review gradebook.reopen semester.lock semester.unlock scores.view conduct.rate traits.rate
-internal_ratings.view conduct.exception lessons.author lessons.view tests.author
-tests.publish_regular tests.approve_periodic tests.take tests.grade notices.send
+internal_ratings.view conduct.exception lessons.author lessons.view question.author question.view
+tests.author tests.publish_regular tests.approve_periodic tests.take tests.grade notices.send
 report_card.sign_subject report_card.sign_class report_card.sign_principal
 report_card.manage report_card.view report_card.download report_card.build
 ministry_reports.export support_access.grant audit.read""".split()
@@ -88,6 +88,7 @@ DOC_SCOPES = {
     ("Group leader", "👁"): S.GROUP_SUBJECTS,
     ("Group leader", "👁 all"): S.SCHOOL,
     ("Group leader", "👁 group's"): S.GROUP_SUBJECTS,
+    ("Group leader", "👁 own group"): S.GROUP_SUBJECTS,
     ("Guardian", "✔ linked"): S.LINKED,
     ("Guardian", "👁 linked"): S.LINKED,
     ("Guardian", "👁 linked, once released"): S.LINKED,
@@ -112,9 +113,11 @@ DOC_SCOPES = {
     ("Subject teacher", "✔ own periods"): S.TEACHING_PAIR,
     ("Subject teacher", "✔ own subject"): S.TEACHING_SUBJECT,
     ("Subject teacher", "✔ own subject × class"): S.TEACHING_PAIR,
+    ("Subject teacher", "✔ own subject, any class"): S.SECONDARY_SUBJECTS,
     ("Subject teacher", "✔ own tests"): S.TEACHING_PAIR,
     ("Subject teacher", "👁 all"): S.SCHOOL,
     ("Subject teacher", "👁 own periods"): S.TEACHING_PAIR,
+    ("Subject teacher", "👁 own groups' subjects"): S.SECONDARY_GROUPS,
 }
 
 
@@ -137,17 +140,20 @@ def test_every_cell_of_the_document_has_the_scope_the_table_pins():
 SCHOOL_A = {
     "school_a", "group_math", "group_lit", "class_7a", "class_7b", "pair_math_7a",
     "pair_lit_7a", "pair_math_7b", "pair_lit_7b", "student_s1", "student_s2", "student_s3",
+    "subject_math", "subject_geometry", "subject_lit",
 }  # fmt: skip
 IN_SCOPE = {
     None: set(),
     Scope.SCHOOL: SCHOOL_A,
-    # gl_math leads Math; Math is taught (in force) only in 7A
-    Scope.GROUP_SUBJECTS: {"group_math", "pair_math_7a"},
+    # gl_math leads Math; Math is taught (in force) only in 7A, Geometry of the same group nowhere
+    Scope.GROUP_SUBJECTS: {"group_math", "pair_math_7a", "subject_math", "subject_geometry"},
     # hr_7a: S3 left 7A, S2 is in 7B
     Scope.HOMEROOM_CLASS: {"class_7a", "pair_math_7a", "pair_lit_7a", "student_s1"},
     # t_math teaches Math in 7A only
     Scope.TEACHING_PAIR: {"pair_math_7a"},
     Scope.TEACHING_SUBJECT: {"pair_math_7a", "pair_math_7b"},
+    Scope.SECONDARY_SUBJECTS: {"subject_math"},
+    Scope.SECONDARY_GROUPS: {"subject_math", "subject_geometry"},
     Scope.TEACHING_CLASSES: {"class_7a", "pair_math_7a", "pair_lit_7a", "student_s1"},
     Scope.SELF: {"student_s1"},
     Scope.ENROLLED_CLASS: {"class_7a", "pair_math_7a", "pair_lit_7a"},
