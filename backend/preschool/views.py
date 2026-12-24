@@ -108,8 +108,9 @@ class DayAttendanceView(GenericAPIView):
             list(SchoolYear.objects.raw(year, [klass.school_year_id]))
             # Two saves of a class take turns: what is read next is what the other committed.
             SchoolClass.objects.select_for_update(no_key=True).get(pk=klass.pk)
-            children = Student.objects.filter(pk__in=[mark["student"] for mark in given])
-            list(children.select_for_update(no_key=True).order_by("pk"))
+            # FOR SHARE: a class change holds the enrollment and then takes the student so.
+            children = "SELECT * FROM schools_student WHERE id = ANY(%s) ORDER BY id FOR SHARE"
+            list(Student.objects.raw(children, [[mark["student"] for mark in given]]))
             students = roster(klass, on, DayAttendance.objects.filter(school_class=klass, on=on))
             refusal = sheet_misfit(students, [mark["student"] for mark in given])
             refusal = refusal or self.save_marks(request, klass, on, given)

@@ -405,8 +405,8 @@ class StepRefusedSerializer(serializers.Serializer):
 
 class OpenRefusedSerializer(serializers.Serializer):
     """The 400 of opening a gradebook: `gradebook` (`no_profile_version`, `no_subject_load`,
-    `no_primary_code`, `semester_locked`), `term` (`not_in_class_year`), `constraint`, or a field
-    error of the body."""
+    `no_primary_code`, `semester_locked`), `term` (`not_in_class_year`), `school_class`
+    (`not_secondary`: a Preschool class), `constraint`, or a field error of the body."""
 
     term = serializers.ListField(child=serializers.CharField(), required=False)
     subject = serializers.ListField(child=serializers.CharField(), required=False)

@@ -234,13 +234,15 @@ def test_a_save_that_waited_behind_another_is_changed_meanwhile(
 
 
 @pytest.mark.parametrize(
-    ("first", "then"),
+    ("first", "then", "mode"),
     [
-        ("schools_schoolyear", "schools_schoolclass"),  # the closing of a year starts there
-        ("schools_student", "schools_enrollment"),  # as the student import takes them
+        ("schools_schoolyear", "schools_schoolclass", "UPDATE"),
+        ("schools_student", "schools_enrollment", "UPDATE"),
+        ("schools_enrollment", "schools_student", "SHARE"),
     ],
+    ids=["the closing of a year", "the student import", "a class change"],
 )
-def test_a_save_takes_the_year_the_class_the_child_and_the_enrollment_in_this_order(
+def test_a_save_never_deadlocks_with(
     schools,
     n,
     day,
@@ -249,9 +251,10 @@ def test_a_save_takes_the_year_the_class_the_child_and_the_enrollment_in_this_or
     lock_wait,  # noqa: F811
     first,
     then,
+    mode,
 ):
-    """The other transaction holds the first row and then takes the second: a save that held the
-    second already would deadlock with it."""
+    """The other transaction holds the first row, which the save waits for, and then takes the
+    second in its own mode: a save that kept it from that would deadlock with it."""
     with school_scope(schools[0].pk):
         held = {
             "schools_schoolyear": n["year"].pk,
@@ -267,7 +270,7 @@ def test_a_save_takes_the_year_the_class_the_child_and_the_enrollment_in_this_or
     thread = in_thread(lambda: day(client, rows(*ALL)), results, "save")
     try:
         lock_wait()
-        app_conn.execute(f"SELECT 1 FROM {then} WHERE id = %s FOR UPDATE NOWAIT", [held[then]])
+        app_conn.execute(f"SELECT 1 FROM {then} WHERE id = %s FOR {mode} NOWAIT", [held[then]])
     finally:
         app_conn.execute("ROLLBACK")
         thread.join(10)

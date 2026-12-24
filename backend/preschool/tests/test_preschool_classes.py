@@ -85,7 +85,7 @@ def test_the_pages_of_scores_and_ratings_refuse_or_leave_out_a_preschool_class(s
     mine = str(ok(call(MUSIC, "setup/gradebooks/mine/")))
     assert "7A" in mine and "Mầm" not in mine
     opened = call(MUSIC, "setup/gradebooks/", {**term, "subject": s["subject"].pk})
-    assert opened.status_code == 400, opened.content
+    assert (opened.status_code, opened.json()) == (400, {"school_class": ["not_secondary"]})
 
 
 def test_the_tables_of_ratings_tests_and_activities_refuse_a_preschool_class(schools, s):

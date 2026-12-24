@@ -86,10 +86,11 @@ Listed before the code was changed. "Refused" is in the database; the rule's nam
 - **The portal**: `children/<id>/today/?on=` gains `day_attendance` ({status, arrived_at}), null for a child of another Level. There is no other attendance page of a child in the portal.
 - **Locks of a save**: year, class, children, then the enrollments its rule reads, as the coding standards say; a student import that holds a child no longer deadlocks with it.
 - **Shared with period attendance**: who is on a sheet and which leave is proposed are the same functions (`timetable/views.py`).
+- **Going back** (`migrate schools 0017`) stops before anything is dropped while an age group exists: `preschool/0002` does nothing forward, and asks it on the way down.
 
 ### Known limits
 
 - **A child who moves from a Preschool class to Grade 1 inside a School year** gets no Primary report card for that year: it waits for the lock of semester 1 in the class the child was in, and a Preschool class is never locked. Decided 2026-12-24: it stays a known limit.
 - **A subject teacher of a Preschool class** can still be assigned (music, English): it gives what any teacher reads, and no gradebook, question bank or test. Decided 2026-12-24: it stays allowed.
-- **A student import and a save of the same class at once** can still deadlock when the file lists two of its children in another order than their ids: the import locks its students row by row. Period attendance has the same limit. One of the two fails whole and is sent again.
-- **For Part B**: `setup/subject-loads` lists every Grade as "Khối <number>", so an age group shows as "Khối 101" there until it is left out. `capabilities` gives `day_attendance.take` to every homeroom teacher; the class's Grade tells which class is a Preschool one.
+- **A student import and a save of the same class at once** can still deadlock when the file lists two of its children in another order than their ids: the import locks its students row by row. Period attendance has the same limit. One of the two fails whole with a 500 and is sent again.
+- **For Part B**: `setup/subject-loads` lists every Grade as "Khối <number>", so an age group shows as "Khối 101" there until it is left out. So does the choice of Grades of a whole-School activity (`activity-form.tsx`), which the server then refuses (`activity_grades_1_to_12`). `capabilities` gives `day_attendance.take` to every homeroom teacher; the class's Grade tells which class is a Preschool one.

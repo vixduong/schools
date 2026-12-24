@@ -338,6 +338,8 @@ class GradebooksView(GradebookMixin, GenericAPIView):
     def open(self, request, term, subject, klass):
         """The gradebook with its columns, in one transaction; None when it already exists. The
         profile version is the class's Level kind's in force on the school year's first day."""
+        if klass.grade.level.kind == Level.Kind.PRESCHOOL:
+            raise ValidationError({"school_class": ["not_secondary"]})
         year = klass.school_year
         with database_rules():
             # The load and the subject's form (at Primary its code) decide the columns and are

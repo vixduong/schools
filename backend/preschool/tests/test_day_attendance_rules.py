@@ -4,11 +4,13 @@ app role."""
 from datetime import time
 
 import pytest
+from django.core.management import call_command
 from django.db import IntegrityError, ProgrammingError, connection
 
 from preschool.models import DayAttendance
 from schools.models import SchoolYear
 from tenancy.rls import school_scope
+from testing import owner_role
 
 from .conftest import DAY, TODAY
 
@@ -59,6 +61,19 @@ def test_a_mark_is_of_a_child_in_that_preschool_class_that_day(schools, mark, re
     with school_scope(schools[0].pk):
         mark("dau", TODAY - 3 * DAY)
         mark("ech", TODAY - 6 * DAY)
+
+
+def test_going_back_stops_before_the_marks_are_dropped(schools, mark):
+    with school_scope(schools[0].pk):
+        kept = mark("bong", TODAY)
+    with owner_role():
+        try:
+            with pytest.raises(IntegrityError, match="grade_number_in_1_to_12"):
+                call_command("migrate", "schools", "0017", verbosity=0)
+        finally:
+            call_command("migrate", verbosity=0)
+    with school_scope(schools[0].pk):
+        assert DayAttendance.objects.filter(pk=kept.pk).exists()
 
 
 def test_a_mark_is_of_a_day_that_has_come_at_most_7_days_ago(schools, mark, refused):
