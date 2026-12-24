@@ -1,4 +1,4 @@
-"""What the database holds of a lesson, whatever a view does (migration 0001)."""
+"""What the database holds of a lesson, whatever a view does (migrations 0001 and 0003)."""
 
 import pytest
 from django.db import IntegrityError, ProgrammingError, connection
@@ -7,16 +7,17 @@ from django.utils import timezone
 from accounts.models import Membership, RoleAssignment
 from audit.models import AuditEvent
 from content.models import ContentImage
-from lessons.models import Lesson, LessonPublication, LessonVersion, LessonVersionImage
+from lessons.models import (
+    Lesson,
+    LessonPublication,
+    LessonShare,
+    LessonVersion,
+    LessonVersionImage,
+)
 from schools.models import Grade, SchoolClass, SchoolYear, Subject
 from tenancy.rls import school_scope
 
 from .conftest import DAY, TODAY, Role, assign, text_document
-
-
-@pytest.fixture
-def scope(world):
-    return lambda: school_scope(world["school"].pk)
 
 
 @pytest.fixture
@@ -219,18 +220,116 @@ def test_a_publication_is_only_withdrawn_and_once(
     refused(frozen, lambda: rows.update(withdrawn_by=world["board"]))
 
 
+# --- sharing and copying one ----------------------------------------------------------------------
+
+
+def test_one_version_of_a_lesson_is_shared_at_a_time(
+    scope, refused, raw_lesson, raw_version, raw_share
+):
+    with scope():
+        first = raw_version(raw_lesson())
+        second = raw_version(first.lesson, 2)
+        raw_share(raw_version(raw_lesson()))
+        share = raw_share(first)
+    refused("lessonshare_one_in_force", lambda: raw_share(second))
+    with scope():
+        LessonShare.objects.filter(pk=share.pk).update(ended_at=timezone.now())
+        raw_share(second)
+
+
+def test_only_its_author_shares_a_lesson(world, scope, refused, raw_lesson, raw_version, raw_share):
+    with scope():
+        version = raw_version(raw_lesson())
+    for who in ("chem2", "gl_science"):
+        refused("lessonshare_by_author", lambda who=who: raw_share(version, by=world[who]))
+
+
+def test_the_shared_version_is_one_of_the_lesson(
+    scope, refused, raw_lesson, raw_version, raw_share
+):
+    with scope():
+        mine, another = raw_lesson(), raw_version(raw_lesson())
+    refused("lessons_lessonshare_version_id_same_lesson", lambda: raw_share(another, lesson=mine))
+
+
+def test_a_share_is_only_ended_and_once(world, scope, refused, raw_lesson, raw_version, raw_share):
+    frozen, now = "lessonshare_frozen", timezone.now()
+    with scope():
+        version = raw_version(raw_lesson())
+        later = raw_version(version.lesson, 2)
+        rows = LessonShare.objects.filter(pk=raw_share(version).pk)
+    refused(frozen, lambda: raw_share(raw_version(raw_lesson()), ended_at=now))
+    for change in ({"version": later}, {"by": world["chem2"]}, {"at": now}):
+        refused(frozen, lambda change=change: rows.update(**change))
+        refused(frozen, lambda change=change: rows.update(ended_at=now, **change))
+    with scope():
+        assert rows.update(ended_at=now) == 1
+    refused(frozen, lambda: rows.update(ended_at=None))
+    refused(frozen, lambda: rows.update(ended_at=timezone.now()))
+
+
+def test_a_lesson_is_copied_from_what_is_shared_then(
+    scope, refused, raw_lesson, raw_version, raw_share
+):
+    def copy(version):
+        return raw_lesson(author="chem2", copied_from=version)
+
+    with scope():
+        version = raw_version(raw_lesson())
+        later = raw_version(version.lesson, 2)
+    refused("lesson_copied_from_shared", lambda: copy(version))
+    with scope():
+        share = raw_share(version)
+        made = copy(version)
+    refused("lesson_copied_from_shared", lambda: copy(later))
+    with scope():
+        LessonShare.objects.filter(pk=share.pk).update(ended_at=timezone.now())
+    refused("lesson_copied_from_shared", lambda: copy(version))
+    rows = Lesson.objects.filter(pk=made.pk)
+    with scope():
+        assert rows.update(archived_at=timezone.now()) == 1  # a copy that exists stays as it is
+    refused("lesson_frozen", lambda: rows.update(copied_from=None))
+
+
+def test_shares_and_copies_point_only_at_their_own_school(
+    world, refused, raw_lesson, raw_version, raw_share
+):
+    other = world["other"]
+    with school_scope(other["school"].pk):
+        lesson = Lesson.objects.create(
+            school=other["school"], subject=other["CHEM"], author=other["chem"], grade_number=7
+        )
+        theirs = LessonVersion.objects.create(
+            school=other["school"],
+            lesson=lesson,
+            number=1,
+            title="Axit",
+            content=text_document("a"),
+            made_by=other["chem"],
+        )
+        LessonShare.objects.create(
+            school=other["school"], lesson=lesson, version=theirs, by=other["chem"]
+        )
+    refused("lesson_copied_from_shared", lambda: raw_lesson(copied_from=theirs))
+    refused(
+        "lessonshare_by_author",
+        lambda: raw_share(raw_version(raw_lesson()), by=other["chem"]),
+    )
+
+
 # --- the app role and the log ---------------------------------------------------------------------
 
 
 @pytest.mark.usefixtures("as_app_role")
 class TestAsTheAppRole:
     @pytest.fixture
-    def rows(self, world, scope, raw_lesson, raw_version, raw_publication):
+    def rows(self, world, scope, raw_lesson, raw_version, raw_publication, raw_share):
         with scope():
             version = raw_version(raw_lesson())
             image = make_image(world["school"], world["chem"])
             LessonVersionImage.objects.create(school=world["school"], version=version, image=image)
             raw_publication(version)
+            raw_share(version)
 
     @pytest.mark.parametrize(
         "sql",
@@ -245,6 +344,9 @@ class TestAsTheAppRole:
             "UPDATE lessons_lessonpublication SET version_id = version_id",
             "UPDATE lessons_lessonpublication SET visible_from = visible_from",
             "DELETE FROM lessons_lessonpublication",
+            "UPDATE lessons_lesson SET copied_from_id = copied_from_id",
+            "UPDATE lessons_lessonshare SET version_id = version_id",
+            "DELETE FROM lessons_lessonshare",
         ],
     )
     def test_nothing_is_edited_or_deleted(self, scope, rows, sql):
@@ -252,11 +354,11 @@ class TestAsTheAppRole:
             connection.cursor().execute(sql)
 
     def test_a_school_sees_nothing_of_anothers_lessons(self, world, rows):
-        models = (Lesson, LessonVersion, LessonVersionImage, LessonPublication)
+        models = (Lesson, LessonVersion, LessonVersionImage, LessonPublication, LessonShare)
         with school_scope(world["school"].pk):
-            assert [model.objects.count() for model in models] == [1, 1, 1, 1]
+            assert [model.objects.count() for model in models] == [1, 1, 1, 1, 1]
         with school_scope(world["other"]["school"].pk):
-            assert [model.objects.count() for model in models] == [0, 0, 0, 0]
+            assert [model.objects.count() for model in models] == [0, 0, 0, 0, 0]
 
 
 def test_the_audit_log_says_who_wrote_and_gave_and_not_what(
@@ -286,3 +388,24 @@ def test_the_audit_log_says_who_wrote_and_gave_and_not_what(
     assert details[2]["school_class_id"] == world["7A"].pk
     assert set(details[3]) == {"withdrawn_at", "withdrawn_by_id"}
     assert set(details[4]) == {"archived_at"}
+
+
+def test_the_audit_log_says_who_shared_and_not_who_copied(
+    world, scope, raw_lesson, raw_version, raw_share
+):
+    with scope():
+        version = raw_version(raw_lesson())
+        share = raw_share(version)
+        copy = raw_lesson(author="chem2", copied_from=version)
+        LessonShare.objects.filter(pk=share.pk).update(ended_at=timezone.now())
+        events = AuditEvent.objects.filter(target_table="lessons_lessonshare").order_by("id")
+        shares = [(e.action, e.target_id, e.details) for e in events]
+        made = AuditEvent.objects.get(target_table="lessons_lesson", target_id=copy.pk).details
+    assert [(action, pk) for action, pk, _ in shares] == [
+        ("insert", share.pk),
+        ("update", share.pk),
+    ]
+    assert (shares[0][2]["by_id"], shares[0][2]["version_id"]) == (world["chem"].pk, version.pk)
+    assert set(shares[1][2]) == {"ended_at"}
+    assert made["author_id"] == world["chem2"].pk
+    assert "copied_from_id" not in made

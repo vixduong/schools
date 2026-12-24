@@ -6,7 +6,6 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from accounts.models import RoleAssignment
 from grades.tests.conftest import behind
 from lessons import serializers
 from lessons.models import Lesson, LessonPublication, LessonVersion
@@ -16,61 +15,11 @@ from schools.models import Subject
 from tenancy.rls import school_scope
 from testing import A, B
 
-from .conftest import DAY, TODAY, Role, assign, text_document
+from .conftest import DAY, TODAY, Role, assign, end_teaching, ids, text_document, told
 
 pytestmark = pytest.mark.usefixtures("as_app_role")
 
 NO_LESSONS = ("admin", "homeroom", "primary", "student", "nobody")
-
-
-@pytest.fixture
-def scope(world):
-    return lambda: school_scope(world["school"].pk)
-
-
-@pytest.fixture
-def written(call, body):
-    """`written(title="...")`: a lesson saved by its author; what the API says of it."""
-
-    def save(who="chem", **fields):
-        response = call(who, "post", "lessons/", body(**fields))
-        assert response.status_code == 201, response.content
-        return response.json()
-
-    return save
-
-
-@pytest.fixture
-def saved(call, body):
-    """`saved(lesson, expected=1, title="...")`: the author's next version."""
-
-    def save(lesson, expected=1, **fields):
-        sent = body(expected=expected, **fields)
-        response = call("chem", "post", f"lessons/{lesson['id']}/versions/", sent)
-        assert response.status_code == 201, response.content
-        return response.json()
-
-    return save
-
-
-@pytest.fixture
-def publish(world, call):
-    """`publish(lesson, version=2, classes=("7A",))`: the response."""
-
-    def send(lesson, version=1, classes=("7A",), who="chem", **fields):
-        sent = {"classes": [world[name].pk for name in classes], "version": version, **fields}
-        return call(who, "post", f"lessons/{lesson['id']}/publish/", sent)
-
-    return send
-
-
-@pytest.fixture
-def withdraw(world, call):
-    def send(lesson, classes=("7A",), who="chem"):
-        sent = {"classes": [world[name].pk for name in classes]}
-        return call(who, "post", f"lessons/{lesson['id']}/withdraw/", sent)
-
-    return send
 
 
 @pytest.fixture
@@ -85,23 +34,8 @@ def teaches_7b(world, scope):
         )
 
 
-def told(response):
-    return response.status_code, response.json()
-
-
 def constraint(name):
     return (400, {"constraint": [name]})
-
-
-def ids(response):
-    assert response.status_code == 200, response.content
-    found = response.json()
-    return [row["id"] for row in (found["results"] if isinstance(found, dict) else found)]
-
-
-def end_teaching(world, name="chem"):
-    with school_scope(world["school"].pk):
-        RoleAssignment.objects.filter(membership=world[name]).update(valid_to=TODAY - DAY)
 
 
 # --- the slice's "done when" ----------------------------------------------------------------------

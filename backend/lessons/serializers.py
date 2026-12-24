@@ -25,7 +25,7 @@ class LessonItemSerializer(serializers.Serializer):
 
 
 class LessonCanSerializer(serializers.Serializer):
-    edit = serializers.BooleanField()  # a new version, archive, restore, publish
+    edit = serializers.BooleanField()  # a new version, archive, restore, publish, share
     withdraw = serializers.BooleanField()
 
 
@@ -34,6 +34,12 @@ class LessonSerializer(LessonItemSerializer):
 
     content = DocumentField(profile="lesson")
     latest = serializers.IntegerField()  # the number of the latest version: `expected` of a save
+    shared_version = serializers.IntegerField(
+        allow_null=True, help_text="The number of the version in the group library"
+    )
+    copies = serializers.IntegerField(
+        allow_null=True, help_text="How often colleagues copied it; null for all but the author"
+    )
     can = LessonCanSerializer()
 
 
@@ -43,11 +49,15 @@ class LessonInputSerializer(serializers.Serializer):
     content = DocumentField(profile="lesson")
 
 
-class NewLessonSerializer(LessonInputSerializer):
-    """`POST lessons/`."""
+class CopyLessonSerializer(serializers.Serializer):
+    """Where a lesson goes: `POST lessons/{id}/copy/`."""
 
     subject = serializers.PrimaryKeyRelatedField(queryset=Subject.objects.filter(is_active=True))
     grade_number = serializers.IntegerField(min_value=6, max_value=12)
+
+
+class NewLessonSerializer(LessonInputSerializer, CopyLessonSerializer):
+    """`POST lessons/`."""
 
 
 class NewLessonVersionSerializer(LessonInputSerializer):
@@ -66,8 +76,8 @@ class LessonRefusedSerializer(serializers.Serializer):
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
 
 
-class LessonQuerySerializer(serializers.Serializer):
-    """Filters on the lesson and its latest version."""
+class LibraryQuerySerializer(serializers.Serializer):
+    """Filters on a lesson and the version shown."""
 
     subject = serializers.IntegerField(required=False)
     grade = serializers.IntegerField(required=False)
@@ -75,11 +85,56 @@ class LessonQuerySerializer(serializers.Serializer):
     q = serializers.CharField(
         required=False, help_text="Words of the title or the content, without accents or case"
     )
+
+
+class LessonQuerySerializer(LibraryQuerySerializer):
+    """Filters on the lesson and its latest version."""
+
     archived = serializers.BooleanField(required=False, help_text="1: the archived ones only")
 
 
 class LessonVersionQuerySerializer(serializers.Serializer):
     version = serializers.IntegerField(required=False, min_value=1)
+
+
+# --- the group library ----------------------------------------------------------------------------
+# Every field by name, of the shared version, and nothing of a later draft or of who copied.
+
+
+class LibraryItemSerializer(serializers.Serializer):
+    id = serializers.IntegerField(source="lesson_id")
+    title = serializers.CharField(source="version.title")
+    chapter = serializers.CharField(source="version.chapter")
+    subject = serializers.IntegerField(source="lesson.subject_id")
+    subject_name = serializers.CharField(source="lesson.subject.name")
+    grade_number = serializers.IntegerField(source="lesson.grade_number")
+    author = serializers.IntegerField(source="lesson.author_id")
+    author_name = serializers.CharField(source="lesson.author.account.display_name")
+    shared_at = serializers.DateTimeField(source="at")
+
+
+class LibraryLessonSerializer(LibraryItemSerializer):
+    content = DocumentField(profile="lesson", source="version.content")
+
+
+class ShareLessonSerializer(serializers.Serializer):
+    """`POST lessons/{id}/share/`: the number of the version colleagues see from now on."""
+
+    version = serializers.IntegerField()
+
+
+class ShareRefusedSerializer(serializers.Serializer):
+    """The 400 of sharing: `version` `not_found`, or its own error."""
+
+    version = serializers.ListField(child=serializers.CharField())
+
+
+class CopyRefusedSerializer(serializers.Serializer):
+    """The 400 of a copy: a field's own error, or `constraint`."""
+
+    subject = serializers.ListField(child=serializers.CharField(), required=False)
+    grade_number = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
 
 
 # --- giving it to classes -------------------------------------------------------------------------
