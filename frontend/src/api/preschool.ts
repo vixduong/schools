@@ -1,4 +1,5 @@
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
+import { reach } from "@/lib/capabilities";
 import { schoolClock } from "@/lib/timetable";
 import { api, type Me } from "./client";
 import { myGradebooksQuery } from "./grades";
@@ -34,7 +35,10 @@ export function usePreschoolOnly(me: Me | undefined): boolean | undefined {
   const led = roles.filter((r) => r.role === "homeroom_teacher");
   const teaches = led.length < roles.length;
   const teacher =
+    !!me &&
     roles.length > 0 &&
+    // The question bank is of secondary classes: who has it teaches one, and is not asked about.
+    !reach(me, "question.view") &&
     roles.every((r) => r.role === "homeroom_teacher" || r.role === "subject_teacher");
   const { day } = schoolClock(new Date());
   const classes = teacher ? [...new Set(led.flatMap((r) => r.school_class ?? []))] : [];
