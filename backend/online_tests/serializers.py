@@ -429,6 +429,8 @@ class SaveAnswerSerializer(serializers.Serializer):
     answer = GivenField(allow_null=True)
     # Raised by the browser with each change to the question; as far as it counts exactly.
     seq = serializers.IntegerField(min_value=1, max_value=2**53 - 1)
+    # The `seq` of that question's answer the device last had from the server; 0 for none.
+    base = serializers.IntegerField(min_value=0, max_value=2**53 - 1)
 
 
 class SaveAnswersSerializer(serializers.Serializer):
@@ -441,6 +443,8 @@ class SavedAnswerSerializer(serializers.Serializer):
     item = serializers.IntegerField()
     seq = serializers.IntegerField()  # of the answer that counts now, 0 for none
     taken = serializers.BooleanField()  # that is the one that was sent
+    newer_elsewhere = serializers.BooleanField()  # another came first, after the one sent began
+    given = GivenField(allow_null=True)  # that newer one, only then
 
 
 class SavedSerializer(serializers.Serializer):

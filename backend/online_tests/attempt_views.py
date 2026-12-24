@@ -102,15 +102,15 @@ class MyTestsView(TakingView):
             taken = attempts.get(window.test_id, [])
             running = next((a for a in taken if a.status == RUNNING), None)
             in_class = window.school_class_id in self.actor.own_classes
+            left = in_class and len(taken) < window.test.attempts
             sits_here = running is not None and running.school_class_id == window.school_class_id
             window.running = running and running.pk
             window.attempts_used = len(taken)
             if running:
                 window.state = "open"
-            elif in_class and window.now < window.opens_at:
+            elif left and window.now < window.opens_at:
                 window.state = "upcoming"
             else:
-                left = in_class and len(taken) < window.test.attempts
                 window.state = "open" if left and window.now < window.closes_at else "done"
             kept = rows.get(window.test_id)
             if kept is None or (sits_here, in_class) > kept[0]:
@@ -121,7 +121,7 @@ class MyTestsView(TakingView):
 
 class StartView(TakingView):
     """Start an attempt (201), or go on with the one that is running (200): a double press starts
-    one."""
+    one. A refusal is answered, not raised: that would undo the ending of an overdue attempt."""
 
     @extend_schema(
         request=None,
@@ -143,7 +143,7 @@ class StartView(TakingView):
         )
         given = given.select_related("test").first()
         if given is None:
-            raise NotFound
+            return Response({"detail": NotFound.default_detail}, status.HTTP_404_NOT_FOUND)
         (student,) = self.actor.own_student_ids
         try:
             with database_rules():
@@ -154,10 +154,10 @@ class StartView(TakingView):
                     student_id=student,
                     layout=drawn_layout(given.test),
                 )
-        except ValidationError:
+        except ValidationError as refused:
             running = mine.filter(status=RUNNING).first()  # another start came first
             if running is None:
-                raise
+                return Response(refused.detail, status.HTTP_400_BAD_REQUEST)
             return self.answer(running.pk)
         return self.answer(attempt.pk, status.HTTP_201_CREATED)
 
@@ -172,8 +172,11 @@ class AttemptView(TakingView):
 
 
 class AnswersView(TakingView):
-    """Save answers, all or none, and hear which one counts for each question. One that comes late
-    or twice is no error: what is not `taken` was overtaken by another, or came after the end."""
+    """Save answers and hear which one counts for each question. Each says which answer the device
+    had from the server (`base`): where another device has saved a newer one since, what was sent is
+    not taken and the newer one is told (`newer_elsewhere`); the others are. The same answer with
+    the same `seq` again, for its reply was lost, is `taken`. What came after the end is not, and is
+    no error either. `base` is this view's rule: a trigger could not check the device's word."""
 
     serializer_class = serializers.SavedSerializer
 
@@ -196,37 +199,52 @@ class AnswersView(TakingView):
             raise ValidationError({"answers": ["item_not_found"]})
         if not all(fits(versions[pk_], row["answer"]) for pk_, row in sent.items()):
             raise ValidationError({"answers": ["does_not_fit"]})
+        # Savings of an attempt take turns: what is read next is what another device stored.
+        Attempt.objects.select_for_update(no_key=True).only("pk").get(pk=pk)
+        latest = {item: row for (_, item), row in latest_answers([pk], sent).items()}
+
+        def counts(item):  # what was sent is what counts
+            row = latest.get(item)
+            return row is not None and (row.seq, row.answer) == (
+                sent[item]["seq"],
+                sent[item]["answer"],
+            )
+
+        newer = {
+            item
+            for item, row in latest.items()
+            if not counts(item) and row.seq > min(sent[item]["base"], sent[item]["seq"] - 1)
+        }
+        new = [
+            AttemptAnswer(
+                school=request.school,
+                attempt=attempt,
+                item_id=item,
+                answer=row["answer"],
+                seq=row["seq"],
+            )
+            for item, row in sent.items()
+            if item not in newer and not counts(item)
+        ]
         try:
             with database_rules():
-                AttemptAnswer.objects.bulk_create(
-                    [
-                        AttemptAnswer(
-                            school=request.school,
-                            attempt=attempt,
-                            item_id=item,
-                            answer=row["answer"],
-                            seq=row["seq"],
-                        )
-                        # In one order: two devices would wait for each other's keys.
-                        for item, row in sorted(sent.items())
-                    ],
-                    ignore_conflicts=True,  # the same `seq` again
-                )
+                AttemptAnswer.objects.bulk_create(new)
+            latest |= {row.item_id: row for row in new}
         except ValidationError as refused:
             if refused.detail != {"constraint": ["attemptanswer_in_time"]}:
                 raise
-            end_overdue(own_attempts(self.actor).filter(pk=pk))
-        attempt, latest = self.found(pk), latest_answers([pk])
-        attempt.answers = []
-        for item, row in sent.items():
-            counts = latest.get((pk, item))
-            taken = counts is not None and (counts.seq, counts.answer) == (
-                row["seq"],
-                row["answer"],
-            )
-            attempt.answers.append(
-                {"item": item, "seq": counts.seq if counts else 0, "taken": taken}
-            )
+        end_overdue(own_attempts(self.actor).filter(pk=pk))
+        attempt = self.found(pk)
+        attempt.answers = [
+            {
+                "item": item,
+                "seq": latest[item].seq if item in latest else 0,
+                "taken": counts(item),
+                "newer_elsewhere": item in newer,
+                "given": latest[item].answer if item in newer else None,
+            }
+            for item in sent
+        ]
         return Response(serializers.SavedSerializer(attempt).data)
 
 

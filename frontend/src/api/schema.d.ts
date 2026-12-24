@@ -189,8 +189,11 @@ export interface paths {
         };
         get?: never;
         /**
-         * @description Save answers, all or none, and hear which one counts for each question. One that comes late
-         *     or twice is no error: what is not `taken` was overtaken by another, or came after the end.
+         * @description Save answers and hear which one counts for each question. Each says which answer the device
+         *     had from the server (`base`): where another device has saved a newer one since, what was sent is
+         *     not taken and the newer one is told (`newer_elsewhere`); the others are. The same answer with
+         *     the same `seq` again, for its reply was lost, is `taken`. What came after the end is not, and is
+         *     no error either. `base` is this view's rule: a trigger could not check the device's word.
          */
         put: operations["online_tests_my_attempts_answers_update"];
         post?: never;
@@ -251,7 +254,7 @@ export interface paths {
         put?: never;
         /**
          * @description Start an attempt (201), or go on with the one that is running (200): a double press starts
-         *     one.
+         *     one. A refusal is answered, not raised: that would undo the ending of an overdue attempt.
          */
         post: operations["online_tests_my_tests_attempts_create"];
         delete?: never;
@@ -451,8 +454,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Who sits the test: per class, its students of today and whoever sat it there and has left.
-         *     Nothing of what they answered.
+         * @description Who sits the test: per class, its students of today and whoever sat it there and has left,
+         *     with their attempts in whichever class. Nothing of what they answered.
          */
         get: operations["online_tests_tests_attempts_list"];
         put?: never;
@@ -6386,6 +6389,8 @@ export interface components {
             }) | null;
             /** Format: int64 */
             seq: number;
+            /** Format: int64 */
+            base: number;
         };
         /** @description `PUT my-attempts/{id}/answers/`. */
         SaveAnswers: {
@@ -6446,6 +6451,10 @@ export interface components {
             item: number;
             seq: number;
             taken: boolean;
+            newer_elsewhere: boolean;
+            given: (string | {
+                [key: string]: boolean;
+            }) | null;
         };
         SavedCell: {
             column: number;

@@ -56,7 +56,7 @@ def _mark(ended: list[int]) -> None:
         question_version__kind=QuestionVersion.Kind.WRITTEN
     )
     items = list(items.select_related("question_version"))
-    given = latest_answers(ended)
+    given = latest_answers(ended, [item.pk for item in items])
     marks = []
     for attempt, test in test_of.items():
         for item in items:
@@ -76,9 +76,11 @@ def _mark(ended: list[int]) -> None:
     ItemMark.objects.bulk_create(marks)
 
 
-def latest_answers(attempts: Iterable[int]) -> dict[tuple[int, int], AttemptAnswer]:
+def latest_answers(
+    attempts: Iterable[int], items: Iterable[int]
+) -> dict[tuple[int, int], AttemptAnswer]:
     """(attempt, item) -> the answer that counts: the one with the highest `seq`."""
-    rows = AttemptAnswer.objects.filter(attempt__in=attempts)
+    rows = AttemptAnswer.objects.filter(attempt__in=attempts, item__in=items)
     rows = rows.order_by("attempt_id", "item_id", "-seq").distinct("attempt_id", "item_id")
     return {(row.attempt_id, row.item_id): row for row in rows}
 
@@ -105,7 +107,7 @@ def asked_items(attempt: Attempt) -> list[OnlineTestItem]:
     fields = ("kind", "content", "options")
     items = items.only("points", *(f"question_version__{name}" for name in fields))
     by_id = {item.pk: item for item in items}
-    given = latest_answers([attempt.pk])
+    given = latest_answers([attempt.pk], by_id)
     asked = []
     for place in attempt.layout:
         item = by_id[place["item"]]

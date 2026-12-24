@@ -410,8 +410,8 @@ class CloseView(OnlineTestView):
 
 
 class TestAttemptsView(OnlineTestView):
-    """Who sits the test: per class, its students of today and whoever sat it there and has left.
-    Nothing of what they answered."""
+    """Who sits the test: per class, its students of today and whoever sat it there and has left,
+    with their attempts in whichever class. Nothing of what they answered."""
 
     @extend_schema(responses=serializers.ClassAttemptsSerializer(many=True))
     def get(self, request, pk):
@@ -419,13 +419,15 @@ class TestAttemptsView(OnlineTestView):
         attempts = Attempt.objects.filter(test=test)
         end_overdue(attempts)
         given = [row.school_class_id for row in test.classes]
-        taken = {pk_: {} for pk_ in given}
+        shown = {pk_: set() for pk_ in given}
         enrolled = Enrollment.objects.in_force(self.actor.on).filter(school_class__in=given)
         for klass, student in enrolled.values_list("school_class_id", "student_id"):
-            taken[klass][student] = []
+            shown[klass].add(student)
+        taken = {}
         for attempt in attempts.order_by("number").defer("layout"):
-            taken[attempt.school_class_id].setdefault(attempt.student_id, []).append(attempt)
-        students = visible_students(self.actor).filter(pk__in=set().union(*taken.values()))
+            shown[attempt.school_class_id].add(attempt.student_id)
+            taken.setdefault(attempt.student_id, []).append(attempt)
+        students = visible_students(self.actor).filter(pk__in=set().union(*shown.values()))
         students = list(students.order_by("full_name", "pk").values_list("pk", "full_name"))
         for row in test.classes:
             row.students = [
@@ -437,7 +439,8 @@ class TestAttemptsView(OnlineTestView):
                     "submitted_at": sat[-1].submitted_at if sat else None,
                 }
                 for student, name in students
-                if (sat := taken[row.school_class_id].get(student)) is not None
+                if student in shown[row.school_class_id]
+                for sat in [taken.get(student, [])]
             ]
         return Response(serializers.ClassAttemptsSerializer(test.classes, many=True).data)
 

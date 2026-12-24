@@ -134,10 +134,11 @@ def world(schools):
     with school_scope(b.pk):
         chem_b = Membership.objects.create(school=b, account=account_b)
         subject_b = make_subject(b, "CHEM", make_group(b, "Khoa học"))
-        assign(b, chem_b, Role.SUBJECT_TEACHER, subject=subject_b, school_class=make_class(b))
+        k7a_b = make_class(b)
+        assign(b, chem_b, Role.SUBJECT_TEACHER, subject=subject_b, school_class=k7a_b)
     return {
         "school": a,
-        "other": {"school": b, "chem": chem_b, "CHEM": subject_b},
+        "other": {"school": b, "chem": chem_b, "CHEM": subject_b, "7A": k7a_b},
         "7A": k7a,
         "7B": k7b,
         "term": term,

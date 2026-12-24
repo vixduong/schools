@@ -14,7 +14,7 @@ from django.utils import timezone
 from accounts.models import Membership, RoleAssignment
 from online_tests.attempts import end
 from online_tests.models import Attempt, AttemptAnswer, ItemMark, QuestionVersionImage
-from schools.models import Enrollment, GuardianLink, Student
+from schools.models import Enrollment, GuardianLink, Student, Term
 from schools.tests.factories import make_student
 from tenancy.rls import school_scope
 from testing import A, B, enroll, make_account, owner_role, sign_in
@@ -98,11 +98,13 @@ def start(call):
 
 @pytest.fixture
 def put(call):
-    """`put(attempt, {"written": "Bài làm"}, seq=2)`: saves answers by the question's kind."""
+    """`put(attempt, {"written": "Bài làm"}, seq=2)`: saves answers by the question's kind, from a
+    device that has the answer before (`base`)."""
 
-    def save(attempt, answers, seq=1, who="student"):
+    def save(attempt, answers, seq=1, who="student", base=None):
         ids = {item["kind"]: item["id"] for item in attempt["items"]}
-        body = [{"item": ids[kind], "answer": a, "seq": seq} for kind, a in answers.items()]
+        rest = {"seq": seq, "base": seq - 1 if base is None else base}
+        body = [{"item": ids[kind], "answer": a, **rest} for kind, a in answers.items()]
         return call(who, "put", f"my-attempts/{attempt['id']}/answers/", {"answers": body})
 
     return save
@@ -256,11 +258,70 @@ def test_the_highest_seq_counts_whatever_comes_when(opened, start, put, call):
     assert now_given() == (None, 4)
 
 
+def test_an_older_answer_typed_offline_replaces_no_newer_one(opened, start, put, call):
+    """Device A saves 4, goes offline and types to 30; B goes on from 4 to 10; A comes back."""
+    attempt = start(opened())
+    assert (
+        saved(put(attempt, {"written": "một", "short_answer": "1"}, 4, base=0)) == [(4, True)] * 2
+    )
+    assert saved(put(attempt, {"written": "B năm"}, 5, base=4)) == [(5, True)]
+    assert saved(put(attempt, {"written": "B mười"}, 10, base=5)) == [(10, True)]
+    response = put(
+        attempt, {"written": "A cũ", "short_answer": "2", "single_choice": "aaaaaaaa"}, 30, base=4
+    )
+    ids = {item["kind"]: item["id"] for item in attempt["items"]}
+    taken = {"seq": 30, "taken": True, "newer_elsewhere": False, "given": None}
+    assert response.json()["answers"] == [
+        {
+            "item": ids["written"],
+            "seq": 10,
+            "taken": False,
+            "newer_elsewhere": True,
+            "given": "B mười",
+        },
+        {"item": ids["short_answer"], **taken},
+        {"item": ids["single_choice"], **taken},
+    ]
+    found = call("student", "get", f"my-attempts/{attempt['id']}/").json()
+    assert {i["kind"]: (i["given"], i["seq"]) for i in found["items"]} == {
+        "single_choice": ("aaaaaaaa", 30),
+        "true_false": (None, 0),
+        "short_answer": ("2", 30),
+        "written": ("B mười", 10),
+    }
+    # The student chose their own words after all: they go on from what they were shown.
+    assert saved(put(attempt, {"written": "A cũ"}, 31, base=10)) == [(31, True)]
+
+
+def test_a_save_whose_reply_was_lost_is_taken_when_it_comes_again(scope, opened, start, put):
+    attempt = start(opened())
+    put(attempt, {"written": "một"}, 1)
+    for _ in range(2):
+        assert saved(put(attempt, {"written": "hai"}, 5, base=1)) == [(5, True)]
+    with scope():
+        assert AttemptAnswer.objects.count() == 2
+    # Typed on before the reply: the answer told is the device's own, and it goes on from that.
+    (told_,) = put(attempt, {"written": "ba"}, 6, base=1).json()["answers"]
+    assert (told_["newer_elsewhere"], told_["seq"], told_["given"]) == (True, 5, "hai")
+    assert saved(put(attempt, {"written": "ba"}, 6, base=5)) == [(6, True)]
+    # Another device went on since: the same request again is the older answer now.
+    (told_,) = put(attempt, {"written": "hai"}, 5, base=1).json()["answers"]
+    assert (told_["newer_elsewhere"], told_["seq"], told_["given"]) == (True, 6, "ba")
+
+
+def test_an_answer_taken_back_elsewhere_is_newer_too(opened, start, put):
+    attempt = start(opened())
+    put(attempt, {"written": "một"}, 1)
+    put(attempt, {"written": None}, 2)
+    (told_,) = put(attempt, {"written": "một, thêm"}, 9, base=1).json()["answers"]
+    assert (told_["newer_elsewhere"], told_["seq"], told_["given"]) == (True, 2, None)
+
+
 def test_one_request_may_bring_several_answers_to_a_question(scope, opened, start, call):
     """What was typed offline: the last one is kept."""
     attempt = start(opened())
     item = attempt["items"][3]["id"]
-    body = [{"item": item, "answer": str(seq), "seq": seq} for seq in (1, 3, 2)]
+    body = [{"item": item, "answer": str(seq), "seq": seq, "base": 0} for seq in (1, 3, 2)]
     response = call("student", "put", f"my-attempts/{attempt['id']}/answers/", {"answers": body})
     assert saved(response) == [(3, True)]
     with scope():
@@ -301,7 +362,7 @@ def test_a_question_of_another_test_is_refused(scope, opened, start, call):
         theirs = item_of(other, "written").pk
     path = f"my-attempts/{attempt['id']}/answers/"
     for item in (theirs, 999_999):
-        body = {"answers": [{"item": item, "answer": "Bài làm", "seq": 1}]}
+        body = {"answers": [{"item": item, "answer": "Bài làm", "seq": 1, "base": 0}]}
         assert told(call("student", "put", path, body)) == (400, {"answers": ["item_not_found"]})
 
 
@@ -314,13 +375,16 @@ def test_a_question_of_another_test_is_refused(scope, opened, start, call):
         {"seq": 2**53},
         {"seq": "x"},
         {"seq": ...},
+        {"base": -1},
+        {"base": 2**53},
+        {"base": ...},
         {"answer": ...},
     ],
     ids=str,
 )
 def test_a_body_that_is_no_answer_is_refused(opened, start, call, bad):
     attempt = start(opened())
-    given = {"item": attempt["items"][3]["id"], "answer": "Bài làm", "seq": 1, **bad}
+    given = {"item": attempt["items"][3]["id"], "answer": "Bài làm", "seq": 1, "base": 0, **bad}
     given = {name: value for name, value in given.items() if value is not ...}
     path = f"my-attempts/{attempt['id']}/answers/"
     response = call("student", "put", path, {"answers": [given]})
@@ -396,6 +460,22 @@ def test_whoever_reads_it_ends_an_attempt_whose_time_is_over(
     }
 
 
+def test_a_refused_start_ends_an_attempt_whose_time_is_over(world, opened, start, call, move):
+    test = opened()
+    attempt = start(test)
+    past_deadline(row_of(world, attempt), 11)
+    response = call("student", "post", f"my-tests/{test.pk}/attempts/")
+    assert told(response) == constraint("attempt_limit")
+    assert row_of(world, attempt).submitted_by == "time"
+
+    left = opened()  # the same where the student's class has it no more
+    attempt = start(left)
+    past_deadline(row_of(world, attempt), 11)
+    move()
+    assert call("student", "post", f"my-tests/{left.pk}/attempts/").status_code == 404
+    assert row_of(world, attempt).submitted_by == "time"
+
+
 def test_the_command_ends_the_rest(world, mates, opened, start, put):
     test = opened()
     late, running = start(test), start(test, "mate")
@@ -407,6 +487,27 @@ def test_the_command_ends_the_rest(world, mates, opened, start, put):
         assert row_of(world, running).status == "running"
         assert marks_of(world, late)["short_answer"] == Decimal("1.5")
         assert marks_of(world, running) == {}
+
+
+def test_the_command_ends_them_in_every_school(world, opened, start, open_test):
+    here, there = start(opened()), world["other"]
+    past_deadline(row_of(world, here), 11)
+    with school_scope(there["school"].pk):
+        fields = {"name": "HK I", "starts_on": TODAY - 30 * DAY, "ends_on": TODAY + 60 * DAY}
+        year = there["7A"].school_year
+        term = Term.objects.create(school=there["school"], school_year=year, **fields)
+        pupil = make_student(there["school"], "Bình")
+        enroll(there["school"], pupil, there["7A"])
+        ours = dict(world)
+        world.update(there, term=term)  # `open_test` in School B
+        late = begin(open_test(), there["7A"], pupil)
+        world.update(ours)
+    past_deadline(late, 11)
+    call_command("end_attempts", stdout=StringIO())
+    assert row_of(world, here).submitted_by == "time"
+    with school_scope(there["school"].pk):
+        late.refresh_from_db()
+        assert (late.submitted_by, ItemMark.objects.count()) == ("time", 3)
 
 
 def test_an_attempt_that_does_not_end_keeps_no_other_from_ending(
@@ -514,23 +615,52 @@ def test_a_student_who_left_takes_no_test(world, scope, opened, start, call):
         assert call("student", "get", path).status_code == 403
 
 
+@pytest.fixture
+def move(world, scope):
+    """`move()`: the student is in 7B from today."""
+
+    def change():
+        with scope():
+            pupil = pupil_of(world)
+            rows = Enrollment.objects.filter(student=pupil)
+            rows.update(valid_to=TODAY - DAY, reason_ended="class_change")
+            Enrollment.objects.create(
+                school=world["school"],
+                student=pupil,
+                school_year=world["7B"].school_year,
+                school_class=world["7B"],
+                valid_from=TODAY,
+                reason_started="class_change",
+            )
+
+    return change
+
+
+def test_an_attempt_counts_in_whichever_class_it_was_sat(
+    world, scope, opened, start, submit, call, move
+):
+    """One attempt, sat in 7A; then 7B, whose window is still to open."""
+    test = opened(classes=("7A", "7B"))
+    submit(start(test), unanswered_ok=True)
+    move()
+    with scope():
+        window = test.onlinetestclass_set.get(school_class=world["7B"])
+    now = timezone.now()
+    for opens, closes in ((1, 3), (-1, 3)):
+        as_if(window, opens_at=now + opens * HOUR, closes_at=now + closes * HOUR)
+        (row,) = call("student", "get", "my-tests/").json()
+        assert (row["state"], row["attempts_used"], row["running"]) == ("done", 1, None)
+    for klass in call("chem", "get", f"tests/{test.pk}/attempts/").json():
+        (pupil,) = klass["students"]
+        assert (pupil["state"], pupil["attempts_used"]) == ("submitted", 1), klass
+
+
 def test_a_student_who_changes_class_keeps_the_attempt_they_started(
-    world, scope, opened, start, put, submit, call
+    opened, start, put, submit, call, move
 ):
     test, other = opened(attempts=2), opened()
     attempt = start(test)
-    with scope():
-        pupil = pupil_of(world)
-        rows = Enrollment.objects.filter(student=pupil)
-        rows.update(valid_to=TODAY - DAY, reason_ended="class_change")
-        Enrollment.objects.create(
-            school=world["school"],
-            student=pupil,
-            school_year=world["7B"].school_year,
-            school_class=world["7B"],
-            valid_from=TODAY,
-            reason_started="class_change",
-        )
+    move()
     (row,) = call("student", "get", "my-tests/").json()
     assert (row["id"], row["state"], row["running"]) == (test.pk, "open", attempt["id"])
     assert start(test, code=200)["id"] == attempt["id"]
@@ -608,6 +738,7 @@ ATTEMPT_KEYS = {
 }  # fmt: skip
 ITEM_KEYS = {"id", "kind", "content", "options", "points", "given", "seq"}
 SAVED_KEYS = {"status", "deadline", "now", "answers"}
+ANSWER_KEYS = {"item", "seq", "taken", "newer_elsewhere", "given"}
 
 
 @pytest.fixture
@@ -660,7 +791,7 @@ def test_no_answer_solution_or_question_id_reaches_a_student(scope, opened, ever
                 assert all(option.keys() == {"id", "content"} for option in item["options"])
         elif kind == "saved":
             assert body.keys() == SAVED_KEYS
-            assert all(a.keys() == {"item", "seq", "taken"} for a in body["answers"])
+            assert all(a.keys() == ANSWER_KEYS for a in body["answers"])
         else:
             assert response.status_code == 400
             assert len(body) == 1 and body.keys() <= {"answers", "unanswered", "constraint"}
@@ -896,7 +1027,8 @@ def test_two_starts_at_once_are_one_attempt(scope, opened, started, waits):
 
 def test_an_answer_behind_the_end_is_not_taken(opened, start, waits):
     attempt = start(opened())
-    body = {"answers": [{"item": attempt["items"][3]["id"], "answer": "Muộn", "seq": 1}]}
+    answer = {"item": attempt["items"][3]["id"], "answer": "Muộn", "seq": 1, "base": 0}
+    body = {"answers": [answer]}
     path = f"my-attempts/{attempt['id']}/answers/"
     response = waits(END, [attempt["id"]], "student", "put", path, body)
     assert saved(response) == [(0, False)]
@@ -1001,6 +1133,18 @@ def test_a_start_never_deadlocks_with(
     assert response.status_code == 201
 
 
+def test_two_devices_at_once_the_second_is_told_of_the_first(world, opened, start, waits):
+    attempt = start(opened())
+    item = attempt["items"][0]["id"]
+    body = {"answers": [{"item": item, "answer": "aaaaaaaa", "seq": 7, "base": 0}]}
+    path = f"my-attempts/{attempt['id']}/answers/"
+    params = [world["school"].pk, attempt["id"], item]
+    response = waits(SAVE, params, "student", "put", path, body)
+    assert response.json()["answers"] == [
+        {"item": item, "seq": 1, "taken": False, "newer_elsewhere": True, "given": "bbbbbbbb"}
+    ]
+
+
 def test_two_devices_saving_the_same_questions_never_deadlock(
     world, opened, start, client_of, call, app_conn, lock_wait
 ):
@@ -1019,7 +1163,7 @@ def test_two_devices_saving_the_same_questions_never_deadlock(
         lock_wait()
         app_conn.execute(sql, [school, attempt["id"], second])
 
-    body = {"answers": [{"item": item, "answer": "y", "seq": 1} for item in (second, first)]}
+    body = {"answers": [{"item": i, "answer": "y", "seq": 1, "base": 0} for i in (second, first)]}
     path = f"my-attempts/{attempt['id']}/answers/"
     params = [school, attempt["id"], first]
     response = behind(
@@ -1043,7 +1187,7 @@ def test_each_request_takes_a_fixed_number_of_queries(world, scope, opened, star
 
     def requests(test, attempt):
         answers = [
-            {"item": i["id"], "answer": RIGHT[i["kind"]], "seq": next(seq)}
+            {"item": i["id"], "answer": RIGHT[i["kind"]], "seq": next(seq), "base": 2**53 - 1}
             for i in attempt["items"]
         ]
         page = f"my-attempts/{attempt['id']}/"
@@ -1066,6 +1210,17 @@ def test_each_request_takes_a_fixed_number_of_queries(world, scope, opened, star
             enroll(world["school"], pupil, world["7A"])
             begin(large, world["7A"], pupil)
     assert requests(large, attempt) == few
+
+
+def test_marking_loads_no_written_answer(opened, start, put, submit):
+    attempt = start(opened())
+    put(attempt, RIGHT)
+    with CaptureQueriesContext(connection) as queries:
+        submit(attempt, unanswered_ok=True)
+    (sql,) = (q["sql"] for q in queries if 'DISTINCT ON ("online_tests_attemptanswer"' in q["sql"])
+    ids = {item["kind"]: item["id"] for item in attempt["items"]}
+    named = sql.split('"item_id" IN (')[1].split(")")[0].split(", ")
+    assert sorted(named) == sorted(str(ids[k]) for k in ids if k != "written")
 
 
 def test_ending_many_takes_a_fixed_number_of_queries(world, scope, opened):
