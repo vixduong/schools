@@ -872,13 +872,13 @@ OPEN = {
         "items",
     },
     "SaveAnswersSerializer": {"answers"},
-    "SavedAnswerSerializer": {"item", "seq", "taken"},
+    "SavedAnswerSerializer": {"item", "seq", "taken", "newer_elsewhere", "given"},
     "SavedSerializer": {"status", "deadline", "now", "answers"},
     "HandInSerializer": {"unanswered_ok"},
     "TakeRefusedSerializer": {"answers", "unanswered", "constraint"},
 }
 # What a student sends: their own answer, never given back under this name.
-SENT = {"SaveAnswerSerializer": {"item", "answer", "seq"}}
+SENT = {"SaveAnswerSerializer": {"item", "answer", "seq", "base"}}
 
 
 def test_no_serializer_a_student_may_be_given_carries_an_answer():
