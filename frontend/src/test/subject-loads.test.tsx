@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { ME, type Reply, renderApp } from "./render-app";
+import { goOffline, ME, type Reply, renderApp } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -75,6 +75,15 @@ test("a load a gradebook already uses says so instead of saving", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Lưu số tiết Toán, khối 7" }));
   const row = toan.closest("tr") as HTMLElement;
   expect(await within(row).findByRole("alert")).toHaveTextContent("Đã có sổ điểm dùng số tiết này");
+});
+
+test("a save pressed offline is said in Vietnamese", async () => {
+  await renderApp("/setup/subject-loads", loadsApi([]));
+  const toan = await screen.findByRole("textbox", { name: "Toán" });
+  fireEvent.change(toan, { target: { value: "35" } });
+  goOffline();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu số tiết Toán, khối 7" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });
 
 test("the board reads the loads without a way to change them", async () => {

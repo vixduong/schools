@@ -158,8 +158,12 @@ export function GradebookComments({
       setProblems(Object.fromEntries(error.rows.map((r) => [r.student, r.code])));
       setRefused(error.rows[0]?.student ?? null);
     },
-    // Done or not, the gradebook is the server's word.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...GRADEBOOK_KEY, book.id] }),
+    // Done or not, the gradebook is the server's word. Awaited only for refused rows, whose focus
+    // needs the list read again; any other failure is said at once.
+    onSettled: (_, error) => {
+      const read = queryClient.invalidateQueries({ queryKey: [...GRADEBOOK_KEY, book.id] });
+      return error instanceof RowsRefused || !error ? read : undefined;
+    },
   });
 
   // After a refusal the first refused row takes focus, once its field takes input again; when

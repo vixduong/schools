@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { type Reply, renderApp } from "./render-app";
+import { type Reply, renderApp, stallReads } from "./render-app";
 import { AVERAGE, CARD, DETAIL, member, SUBJECT_RESULT, YEAR_RESULT } from "./report-card-fixtures";
 
 afterEach(() => {
@@ -136,6 +136,17 @@ const group = (name: string) => screen.findByRole("region", { name });
 const pick = (within_: HTMLElement, name: string) =>
   within(within_).getByRole("checkbox", { name: `Chọn học bạ của ${name}` });
 const signButton = (within_: HTMLElement) => within(within_).getByRole("button", { name: /^Ký/ });
+
+test("a refused signing request is said before the list is read again", async () => {
+  await openSign({ ask: () => ({ status: 500 }) });
+  const section = await group("Lớp 7A · Toán");
+  fireEvent.click(pick(section, "An"));
+  stallReads();
+  fireEvent.click(signButton(section));
+  expect(await within(section).findByRole("alert")).toHaveTextContent(
+    "Không kết nối được máy chủ.",
+  );
+});
 
 test("a subject teacher sees every value of their subject, and nothing is chosen for them", async () => {
   await openSign({

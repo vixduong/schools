@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { buildCountsQuery, building, type FileKind, type ReportCard } from "@/api/report-cards";
 import { FormError, formMessage } from "@/components/auth-page";
@@ -16,18 +16,27 @@ export function Download({
   get,
   name,
   missing,
+  built,
   children,
   ...button
 }: {
   get: () => Promise<{ data?: unknown; error?: unknown; response: Response }>;
   name: string;
   missing: string; // the API's 404
+  built?: number; // the class's cards with files, where the screen reads the counts
   children: ReactNode;
 } & Pick<React.ComponentProps<typeof Button>, "variant" | "aria-label" | "aria-describedby">) {
+  // Set at the press: the screen knows of a fetch only a moment later.
+  const sending = useRef(false);
+  const noFileYet = useRef(false); // the failure shown is the 404
   const download = useMutation({
     mutationFn: async () => {
+      noFileYet.current = false;
       const { data, response, error } = await get();
-      if (response.status === 404) throw new FormFailure(missing, {});
+      if (response.status === 404) {
+        noFileYet.current = true;
+        throw new FormFailure(missing, {});
+      }
       if (!data) throw cardFailure(response.status, error);
       const url = URL.createObjectURL(data as Blob);
       const link = document.createElement("a");
@@ -37,7 +46,17 @@ export function Download({
       // Not at once: some browsers read the address only after the click has returned.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     },
+    onSettled: () => {
+      sending.current = false;
+    },
   });
+  // The count moved since it said there was no file: old news. Its first read is no move.
+  const { reset } = download;
+  const seen = useRef(built);
+  useEffect(() => {
+    if (seen.current !== undefined && seen.current !== built && noFileYet.current) reset();
+    seen.current = built;
+  }, [built, reset]);
   return (
     <>
       {/* aria-disabled, not disabled: a disabled button drops the keyboard focus. */}
@@ -45,7 +64,11 @@ export function Download({
         {...button}
         aria-disabled={download.isPending || undefined}
         className="aria-disabled:opacity-50"
-        onClick={() => download.isPending || download.mutate()}
+        onClick={() => {
+          if (sending.current) return;
+          sending.current = true;
+          download.mutate();
+        }}
       >
         {children}
       </Button>
@@ -60,10 +83,10 @@ export function Download({
 
 /** What the member may do with the class's files. The XML carries the signers' certificates, so
  * the list's `can` says who takes it; a PDF goes to whoever sees the card. */
-export type FileRights = { canBuild: boolean; canXml: boolean };
+export type FileRights = { canBuild: boolean; canXml: boolean; built?: number };
 
 /** An issued card's files. */
-export function CardFiles({ card, canBuild, canXml }: { card: ReportCard } & FileRights) {
+export function CardFiles({ card, canBuild, canXml, built }: { card: ReportCard } & FileRights) {
   const file = (kind: FileKind) => ({
     get: () =>
       api.GET("/api/setup/report-cards/{id}/files/{kind}/", {
@@ -72,6 +95,7 @@ export function CardFiles({ card, canBuild, canXml }: { card: ReportCard } & Fil
       }),
     name: `${card.number}.${kind}`,
     missing: noFile(`Chưa có tệp ${kind.toUpperCase()}.`, canBuild),
+    built,
     variant: "quiet" as const,
     "aria-label": `Tải ${kind.toUpperCase()} học bạ của ${card.student_name}`,
   });
@@ -92,7 +116,7 @@ export function CardFiles({ card, canBuild, canXml }: { card: ReportCard } & Fil
 
 /** The files of the class as a whole: the build and how far it is, for who may build; every PDF
  * in one ZIP; and what the XML is. */
-export function ClassFiles({ classId, canBuild, canXml }: { classId: number } & FileRights) {
+export function ClassFiles({ classId, canBuild, canXml, built }: { classId: number } & FileRights) {
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-3">
@@ -106,6 +130,7 @@ export function ClassFiles({ classId, canBuild, canXml }: { classId: number } & 
           }
           name={`report-cards-${classId}-pdf.zip`}
           missing={noFile("Lớp chưa có tệp PDF nào.", canBuild)}
+          built={built}
           variant="secondary"
         >
           Tải PDF cả lớp
@@ -126,7 +151,11 @@ function Build({ classId }: { classId: number }) {
   const queryClient = useQueryClient();
   const [asked, setAsked] = useState<number>(); // the issued cards at this screen's last request
   const counts = useQuery(buildCountsQuery(classId, asked));
-  const busy = building(counts.data, asked);
+  const busy = !counts.isError && building(counts.data, asked);
+  // Ended, or the counts are refused: forgotten, or a card issued anew later would read as queued.
+  if (asked !== undefined && !busy) setAsked(undefined);
+  // Set at the press: the screen knows of the request only a moment later.
+  const sending = useRef(false);
 
   const build = useMutation({
     mutationFn: async () => {
@@ -136,9 +165,15 @@ function Build({ classId }: { classId: number }) {
       if (!data) throw cardFailure(response.status, error);
       return data;
     },
-    onSuccess: (data) => {
-      queryClient.setQueryData(buildCountsQuery(classId).queryKey, data);
+    onSuccess: async (data) => {
+      const { queryKey } = buildCountsQuery(classId);
+      // A read sent before the POST must not land on top of its answer.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, data);
       setAsked(data.issued);
+    },
+    onSettled: () => {
+      sending.current = false;
     },
   });
   const waiting = build.isPending || busy;
@@ -150,7 +185,11 @@ function Build({ classId }: { classId: number }) {
         variant="secondary"
         aria-disabled={waiting || undefined}
         className="aria-disabled:opacity-50"
-        onClick={() => waiting || build.mutate()}
+        onClick={() => {
+          if (waiting || sending.current) return;
+          sending.current = true;
+          build.mutate();
+        }}
       >
         {waiting ? "Đang tạo tệp…" : "Tạo tệp"}
       </Button>

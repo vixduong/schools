@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { meQuery } from "@/api/queries";
 import {
+  buildCountsQuery,
   type CardDetail,
   type ClassCards,
   classCardsQuery,
@@ -51,9 +52,12 @@ function Screen() {
   const toSign = useQuery({ ...toSignQuery, enabled: signsCards(me) });
   const mine = toSign.data?.some((group) => group.school_class === classId);
   const live = list.data?.cards.filter((card) => card.status !== "revoked") ?? [];
+  // As far as the build's own reads say; this one never asks.
+  const counts = useQuery({ ...buildCountsQuery(classId), enabled: false });
   const files = {
     canBuild: reach(me, "report_card.build") !== undefined,
     canXml: !!list.data?.can.includes("download_xml"),
+    built: counts.data?.built,
   };
 
   return (
@@ -185,7 +189,10 @@ function Make({ classId, list, canLock }: { classId: number; list: ClassCards; c
       queryClient.setQueryData(classCardsQuery(classId).queryKey, cards);
       setAsking(false);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["report-cards"] }),
+    // Not awaited: a failure is said at once.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["report-cards"] });
+    },
   });
 
   return (
@@ -474,7 +481,10 @@ function Revoke({
       );
       await queryClient.invalidateQueries({ queryKey: reportCardQuery(card.id).queryKey });
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["report-cards"] }),
+    // Not awaited: a failure is said at once.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["report-cards"] });
+    },
   });
 
   function close() {

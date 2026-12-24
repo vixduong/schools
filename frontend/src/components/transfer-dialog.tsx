@@ -126,16 +126,24 @@ export function TransferDialog({
           })
         : undefined;
       if (put && !put.data) throw carriedFailure(put.response.status, put.error);
+      // Part of the write: offline it fails as a write does, rather than pause.
       return (
-        put?.data ?? (await queryClient.fetchQuery({ ...gradebookQuery(book.id), staleTime: 0 }))
+        put?.data ??
+        (await queryClient.fetchQuery({
+          ...gradebookQuery(book.id),
+          staleTime: 0,
+          networkMode: "always",
+        }))
       );
     },
     onSuccess: (data) => {
       queryClient.setQueryData(gradebookQuery(book.id).queryKey, data);
       onClose();
     },
-    // Done or not, the lists are the server's word.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY }),
+    // Done or not, the lists are the server's word. Not awaited: a failure is said at once.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY });
+    },
   });
 
   const fieldError = (name: string) =>

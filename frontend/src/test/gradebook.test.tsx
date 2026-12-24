@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -8,7 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { DRAFT_LIFETIME_MS, draftKey, readDraft } from "@/lib/drafts";
-import { ME, type Reply, renderApp, withAverages } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, withAverages } from "./render-app";
 
 // Role queries walk a whole grid in jsdom, which is slow.
 configure({ asyncUtilTimeout: 4000 });
@@ -289,6 +290,25 @@ test("a reader without scores.enter sees the grid read only", async () => {
   expect(screen.getByText("Bạn chỉ xem được sổ điểm này.")).toBeInTheDocument();
 });
 
+test("a save pressed offline fails at once, and is not sent on reconnect", async () => {
+  await renderApp("/gradebook/7", gradebookApi([]));
+  fireEvent.change(await cell("An, TX1"), { target: { value: "8" } });
+  const tried = goOffline();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  await act(async () => onlineManager.setOnline(true));
+  expect(tried.filter((r) => r.method === "PUT")).toHaveLength(1);
+});
+
+test("a release pressed offline is said in Vietnamese", async () => {
+  await renderApp("/gradebook/7", gradebookApi([]));
+  fireEvent.click(await screen.findByRole("button", { name: "Công bố cột TX1" }));
+  const dialog = await screen.findByRole("dialog", { name: "Công bố cột TX1?" });
+  goOffline();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Công bố" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+});
+
 test("releasing a column asks first, and says who still has no score", async () => {
   const posts: Request[] = [];
   let reply: Reply = {
@@ -470,6 +490,30 @@ test("a term with no subject load says who to ask", async () => {
   });
   fireEvent.click(await screen.findByRole("button", { name: /Mở sổ HK I/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent("chưa nhập số tiết");
+});
+
+test("opening a gradebook offline is said in Vietnamese", async () => {
+  await renderApp("/gradebook", (r) => {
+    const { pathname } = new URL(r.url);
+    if (pathname === "/api/setup/gradebooks/mine/")
+      return {
+        status: 200,
+        body: [
+          {
+            subject: 2,
+            subject_name: "Toán",
+            school_class: 5,
+            class_name: "7A",
+            terms: [{ term: 1, term_name: "HK I", gradebook: null, status: null }],
+          },
+        ],
+      };
+    if (pathname === "/api/auth/me/") return { status: 200, body: ME };
+  });
+  const button = await screen.findByRole("button", { name: /Mở sổ HK I/ });
+  goOffline();
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });
 
 test("opening a gradebook of a locked semester says it is locked", async () => {

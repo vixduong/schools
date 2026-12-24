@@ -467,7 +467,10 @@ function ExceptionDialog({
       throw conductFailure(response.status, error, false);
     },
     onSuccess: () => close(),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY }),
+    // Not awaited: a failure is said at once.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY });
+    },
   });
 
   function close() {

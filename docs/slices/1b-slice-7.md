@@ -63,3 +63,11 @@ XML signatures (slice 6's `payload_format`); PDF/A; the Ministry's display templ
 - **A homeroom teacher** is refused the counts, so their class ZIP can hold part of the class without saying so.
 - **Revoked cards** have no buttons; their files are reached through the API only.
 - **No XML ZIP button**: the screen names the class's PDFs only.
+
+## Deviations (Part B, review fixes)
+
+- **Writes while offline.** The app's mutations run with `networkMode: "always"` (`makeApp`): a press with no connection fails at once with the network message, and nothing runs by itself on reconnect. This covers every write, not only this screen's. Marking a notice read is no longer queued: it stays unread until opened again.
+- **Reads while offline** are unchanged (TanStack's default): a refetch pauses, the screen keeps what it had and says nothing, and the read runs on reconnect. A first read shows the loading line until then.
+- **Following a build** ends when the build does, and on any read of the counts that still fails after its retries (a refusal and an outage look the same here): "Tạo tệp" is offered again and the alert says to reload.
+- **"Chưa có tệp"** is cleared when the number of cards with files changes, which only a member who reads the counts can see.
+- **Failures are said at once** on `/sign`, the report cards, traits, conduct and gradebook screens: their writes no longer wait for the re-read. Refused rows of a rating sheet or of comments still wait for it, since the focus needs the list read again. Semester locks and leave requests still wait.

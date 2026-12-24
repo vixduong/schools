@@ -194,8 +194,10 @@ export function StepActions({
       emptyCells.current = error.cells;
       close();
     },
-    // Done or not, the lists are the server's word.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY }),
+    // Done or not, the lists are the server's word. Not awaited: a failure is said at once.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY });
+    },
   });
 
   function close() {

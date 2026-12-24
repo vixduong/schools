@@ -13,6 +13,9 @@ import { routeTree } from "./routeTree.gen";
  * (another tab signed out, it expired) back to /login and forgets their data. */
 export function makeApp(history?: RouterHistory) {
   const queryClient: QueryClient = new QueryClient({
+    // A write goes out when it is pressed or fails saying so: paused while offline, it would say
+    // nothing and then run by itself on reconnect. Reads keep pausing.
+    defaultOptions: { mutations: { networkMode: "always" } },
     queryCache: new QueryCache({
       onError: (error, query) => {
         // Only a session that was live: the first load redirects in `_app`'s beforeLoad.

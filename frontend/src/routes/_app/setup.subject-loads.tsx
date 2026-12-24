@@ -5,13 +5,13 @@ import { api } from "@/api/client";
 import { type Grade, gradesQuery, type SubjectLoad, subjectLoadsQuery } from "@/api/grades";
 import { meQuery } from "@/api/queries";
 import { subjectsQuery, yearsQuery } from "@/api/timetable";
-import { Field, FormError } from "@/components/auth-page";
+import { Field, FormError, formMessage } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { reach } from "@/lib/capabilities";
-import { NETWORK } from "@/lib/messages";
+import { FormFailure, NETWORK } from "@/lib/messages";
 
 export const Route = createFileRoute("/_app/setup/subject-loads")({ component: Screen });
 
@@ -192,7 +192,7 @@ function LoadRow({
       if (response.status === 400) {
         const names = ((error as { constraint?: string[] } | undefined)?.constraint ??
           []) as string[];
-        throw new Error(REFUSED[names[0] ?? ""] ?? "Không lưu được số tiết này.");
+        throw new FormFailure(REFUSED[names[0] ?? ""] ?? "Không lưu được số tiết này.", {});
       }
       throw new Error(NETWORK);
     },
@@ -235,7 +235,7 @@ function LoadRow({
           )}
           {save.isSuccess && !changed && <span className="text-xs italic text-ink-3">Đã lưu</span>}
         </div>
-        <FormError message={save.error?.message} />
+        <FormError message={formMessage(save.error)} />
       </td>
     </tr>
   );

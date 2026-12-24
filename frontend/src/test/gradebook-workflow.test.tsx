@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { ME, type Reply, renderApp, withAverages } from "./render-app";
+import { ME, type Reply, renderApp, stallReads, withAverages } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -168,6 +168,15 @@ test.each([
   const alert = await within(dialog).findByRole("alert");
   expect(alert).toHaveTextContent(words);
   expect(alert).not.toHaveTextContent("liên hệ nhà trường");
+});
+
+test("a failed step is said before the gradebook is read again", async () => {
+  await openBook({ status: "submitted", can: ["approve"] }, () => ({ status: 500 }));
+  fireEvent.click(await screen.findByRole("button", { name: "Duyệt" }));
+  const dialog = await screen.findByRole("dialog", { name: "Duyệt sổ điểm?" });
+  stallReads();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Duyệt" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });
 
 test("a reason over 500 characters is told so, not asked for again", async () => {

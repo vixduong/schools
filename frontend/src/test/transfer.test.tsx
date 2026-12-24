@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { File as NodeFile } from "node:buffer";
-import { ME, type Reply, renderApp, withAverages } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, withAverages } from "./render-app";
 
 // Node's File: the FormData the client builds is undici's, which refuses jsdom's File.
 const pdf = (content: string) =>
@@ -170,6 +170,24 @@ test("the homeroom teacher records the document and the results: the file first,
     ],
   });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("a connection lost once the document is sent is said, not waited out", async () => {
+  await openBook({ arrival: ARRIVAL, can_carry: true }, ({ path }) => {
+    if (!path.endsWith("/transfer/")) return;
+    goOffline();
+    return { status: 201, body: DETAIL() };
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập kết quả mang sang, Eve" }));
+  const dialog = await screen.findByRole("dialog", { name: /Kết quả mang sang: Eve/ });
+  fireEvent.change(within(dialog).getByLabelText("Trường cũ"), {
+    target: { value: "THCS Lê Lợi" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Hồ sơ chuyển"), {
+    target: { files: [pdf("%PDF-1.7")] },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });
 
 test("a first record needs the document, and a refused file or score is worded on its field", async () => {

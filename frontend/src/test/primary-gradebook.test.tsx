@@ -1,6 +1,6 @@
 import { configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { countDrafts } from "@/lib/drafts";
-import { ME, type Reply, renderApp } from "./render-app";
+import { ME, type Reply, renderApp, stallReads } from "./render-app";
 
 // Role queries walk a whole grid in jsdom, which is slow.
 configure({ asyncUtilTimeout: 4000 });
@@ -339,6 +339,15 @@ test("a refused comment save that names the draft is not followed by a second me
   expect(screen.getAllByText(/bản nháp trên máy này/)).toHaveLength(1);
 });
 
+test("a comment save that fails is said before the gradebook is read again", async () => {
+  const { handler } = primary({}, (r) => (r.method === "PUT" ? { status: 500 } : undefined));
+  await renderApp("/gradebook/7", handler);
+  fireEvent.change(await comment("An"), { target: { value: "Viết cẩn thận" } });
+  stallReads();
+  fireEvent.click(saveComments());
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+});
+
 test("a read-only level cell names its level", async () => {
   await renderApp("/gradebook/7", primary({ can_enter: false }).handler);
   expect(await screen.findByText("Bảo, Mức giữa kỳ: Hoàn thành")).toBeInTheDocument();
@@ -496,6 +505,24 @@ test("a student no longer listed is named, and their typed comment no longer hol
     await screen.findByText(/Không còn trong lớp nên chưa lưu được: Bảo\./),
   ).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("button", { name: "Nộp sổ" })).toBeEnabled());
+});
+
+test("a refused student's name takes the focus however slowly the gradebook is read", async () => {
+  const { server, handler } = primary({}, (r) => {
+    if (r.method !== "PUT") return undefined;
+    server.detail = DETAIL({ students: [ROW(11, "An")] });
+    return { status: 400, body: { comments: [{ student: 12, code: "not_enrolled" }] } };
+  });
+  await renderApp("/gradebook/7", async (r) => {
+    if (server.writes.length && r.method === "GET")
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    return handler(r);
+  });
+  fireEvent.change(await comment("Bảo"), { target: { value: "Của tôi" } });
+  fireEvent.click(saveComments());
+  const note = await screen.findByText(/Không còn trong lớp nên chưa lưu được: Bảo\./);
+  await waitFor(() => expect(document.activeElement).toContainElement(note));
+  expect(document.activeElement).not.toBe(document.body);
 });
 
 test.each([

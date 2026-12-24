@@ -1,5 +1,6 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { type Reply, renderApp } from "./render-app";
+import { goOffline, type Reply, renderApp, stallReads } from "./render-app";
 import { CARD, DETAIL, member, SNAPSHOT } from "./report-card-fixtures";
 
 afterEach(() => {
@@ -36,7 +37,9 @@ async function openCards({
   server: before,
   counts = { issued: 1, built: 0, failed: 0 },
   file = () => ({ status: 200, body: "tệp" }),
+  hold,
 }: {
+  hold?: (pathname: string) => Promise<unknown> | void; // a read is answered once this resolves
   counts?: { issued: number; built: number; failed: number } | null; // of the class's files; null: a 500
   file?: () => Reply; // answers a download
   server?: (server: { list: Record<string, unknown> }) => void; // before the list is answered
@@ -61,11 +64,13 @@ async function openCards({
       return reply(server);
     }
     before?.(server);
+    const counted = server.counts; // as they were when asked
+    await hold?.(pathname);
     if (pathname === "/api/setup/report-cards/")
       return search === "?school_class=5" ? { status: 200, body: server.list } : { status: 404 };
     if (pathname === "/api/setup/report-cards/build-files/")
-      return search === "?school_class=5" && counts
-        ? { status: 200, body: server.counts }
+      return search === "?school_class=5" && counted
+        ? { status: 200, body: counted }
         : { status: 500 };
     if (pathname.includes("/files/")) return file();
     const id = Number(pathname.split("/").at(-2));
@@ -598,6 +603,7 @@ const downloads = (calls: Request[]) =>
     .map((r) => new URL(r.url))
     .filter((url) => url.pathname.includes("/files/"))
     .map((url) => url.pathname.replace("/api/setup/report-cards/", "") + url.search);
+const BUILD_KEY = ["report-cards", "build", 5];
 const NOT_ACCEPTED =
   "Tệp XML là cách chúng tôi tự đọc định dạng học bạ của Bộ Giáo dục và Đào tạo, chưa được Bộ chấp nhận.";
 
@@ -625,6 +631,7 @@ test("issued cards alone offer PDF and XML, and XML says the Ministry does not a
 });
 
 test("a card's files and the class's PDFs are saved under the server's names", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const names = saved();
   const { calls } = await openCards({ list: ISSUED() });
   const an = await row("An");
@@ -643,6 +650,77 @@ test("a card's files and the class's PDFs are saved under the server's names", a
   ]);
   expect(asked(calls, "1/")).toBe(0); // a download opens no card
   expect(within(an).queryByRole("alert")).not.toBeInTheDocument();
+  // The bytes as they came, not read as JSON; their address is let go later, not at once.
+  for (const [given] of vi.mocked(URL.createObjectURL).mock.calls)
+    expect(Object.prototype.toString.call(given)).toBe("[object Blob]");
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(vi.mocked(URL.revokeObjectURL).mock.calls).toEqual(Array(3).fill(["blob:file"]));
+});
+
+test("a double press on a download fetches once", async () => {
+  const names = saved();
+  const { calls } = await openCards({ list: ISSUED() });
+  const button = await screen.findByRole("button", { name: "Tải PDF học bạ của An" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(button).not.toHaveAttribute("aria-disabled"));
+  await waitFor(() => expect(names).not.toEqual([]));
+  expect(downloads(calls)).toEqual(["1/files/pdf/"]);
+  expect(names).toHaveLength(1);
+});
+
+test("a download pressed offline fails at once, and does not run by itself on reconnect", async () => {
+  const names = saved();
+  await openCards({ list: ISSUED() });
+  const an = await row("An");
+  const tried = goOffline();
+  fireEvent.click(within(an).getByRole("button", { name: "Tải PDF học bạ của An" }));
+  expect(await within(an).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  await act(async () => onlineManager.setOnline(true));
+  expect(downloads(tried)).toEqual(["1/files/pdf/"]);
+  expect(names).toEqual([]);
+});
+
+test.each([
+  ["Tải PDF học bạ của An", "Chưa có tệp PDF."],
+  ["Tải PDF cả lớp", "Lớp chưa có tệp PDF nào."],
+])("%s: the alert that there is no file goes once more are built", async (name, words) => {
+  let server: { counts: Record<string, number> } | undefined;
+  const { queryClient } = await openCards({
+    list: ISSUED(),
+    server: (given) => {
+      server = given as unknown as typeof server;
+    },
+    file: () => ({ status: 404 }),
+  });
+  await screen.findByText("0/1 học bạ đã có tệp");
+  fireEvent.click(screen.getByRole("button", { name }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(words);
+  const read = () => act(() => queryClient.invalidateQueries({ queryKey: BUILD_KEY }));
+  await read(); // nothing new: it stays
+  expect(screen.getByRole("alert")).toHaveTextContent(words);
+  if (server) server.counts = { issued: 1, built: 1, failed: 0 };
+  await read();
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+});
+
+test("another refusal of a download stays when more files are built", async () => {
+  let server: { counts: Record<string, number> } | undefined;
+  const { queryClient } = await openCards({
+    list: ISSUED(),
+    server: (given) => {
+      server = given as unknown as typeof server;
+    },
+    file: () => ({ status: 500 }),
+  });
+  await screen.findByText("0/1 học bạ đã có tệp");
+  fireEvent.click(screen.getByRole("button", { name: "Tải PDF cả lớp" }));
+  await screen.findByRole("alert");
+  if (server) server.counts = { issued: 1, built: 1, failed: 0 };
+  await act(() => queryClient.invalidateQueries({ queryKey: BUILD_KEY }));
+  await screen.findByText("1/1 học bạ đã có tệp");
+  expect(screen.getByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });
 
 test.each([
@@ -680,25 +758,26 @@ test.each([
   [{ issued: 38, built: 35, failed: 3 }, "35/38 học bạ đã có tệp. 3 học bạ không tạo được tệp."],
 ])("Tạo tệp is followed until nothing is queued: %j", async (end, words) => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  const queued = { issued: 38, built: 12, failed: 0 };
+  const queued = { issued: 38, built: 35, failed: 0 };
   let server: { counts: Record<string, number> } | undefined;
   const { writes, calls } = await openCards({
     list: ISSUED(),
-    counts: { issued: 38, built: 12, failed: 2 }, // the last build's
+    counts: { issued: 38, built: 35, failed: 3 }, // the last build's: nothing to follow
     reply: (given) => {
       server = given;
       given.counts = queued;
       return { status: 202, body: queued };
     },
   });
-  fireEvent.click(await screen.findByRole("button", { name: "Tạo tệp" }));
+  await screen.findByText(/^35\/38/);
+  const button = screen.getByRole("button", { name: "Tạo tệp" });
+  fireEvent.click(button);
+  fireEvent.click(button); // before the screen has drawn the first
   const busy = await screen.findByRole("button", { name: "Đang tạo tệp…" });
   expect(busy).toHaveAttribute("aria-disabled", "true");
   fireEvent.click(busy);
-  expect(writes).toHaveLength(1);
-  expect(await writes[0]?.json()).toEqual({ school_class: 5 });
   const progress = screen.getByText(/học bạ đã có tệp/);
-  expect(progress).toHaveTextContent("12/38 học bạ đã có tệp");
+  await waitFor(() => expect(progress).toHaveTextContent(/^35\/38 học bạ đã có tệp$/));
   const reads = () => asked(calls, "build-files/") - writes.length;
   const before = reads();
   await act(() => vi.advanceTimersByTimeAsync(11_000));
@@ -710,6 +789,101 @@ test.each([
   await act(() => vi.advanceTimersByTimeAsync(20_000));
   expect(reads()).toBe(ended);
   expect(screen.getByRole("button", { name: "Tạo tệp" })).not.toHaveAttribute("aria-disabled");
+  expect(writes).toHaveLength(1);
+  expect(await writes[0]?.json()).toEqual({ school_class: 5 });
+});
+
+test("a build once ended is not taken up again by a card revoked and issued anew", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let server: { counts: Record<string, number> } | undefined;
+  const { calls, queryClient } = await openCards({
+    list: ISSUED(),
+    counts: { issued: 38, built: 12, failed: 0 },
+    reply: (given) => {
+      server = given;
+      return { status: 202, body: given.counts };
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Tạo tệp" }));
+  await screen.findByRole("button", { name: "Đang tạo tệp…" });
+  if (server) server.counts = { issued: 38, built: 38, failed: 0 };
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  await screen.findByRole("button", { name: "Tạo tệp" });
+  if (server) server.counts = { issued: 38, built: 37, failed: 0 };
+  await act(() => queryClient.invalidateQueries({ queryKey: BUILD_KEY }));
+  await screen.findByText("37/38 học bạ đã có tệp");
+  expect(screen.getByRole("button", { name: "Tạo tệp" })).not.toHaveAttribute("aria-disabled");
+  const read = asked(calls, "build-files/");
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(asked(calls, "build-files/")).toBe(read);
+});
+
+test("counts refused while a build is followed end the following", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let server: { counts: Record<string, number> | null } | undefined;
+  const { calls } = await openCards({
+    list: ISSUED(),
+    reply: (given) => {
+      server = given;
+      return { status: 202, body: given.counts };
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Tạo tệp" }));
+  await screen.findByRole("button", { name: "Đang tạo tệp…" });
+  if (server) server.counts = null;
+  await act(() => vi.advanceTimersByTimeAsync(20_000)); // the read and its retries
+  expect(screen.getByRole("alert")).toHaveTextContent("Không đọc được số tệp đã tạo.");
+  expect(screen.getByRole("button", { name: "Tạo tệp" })).not.toHaveAttribute("aria-disabled");
+  const read = asked(calls, "build-files/");
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(asked(calls, "build-files/")).toBe(read);
+});
+
+test("counts asked for before the build do not replace its answer", async () => {
+  let release: (() => void) | undefined;
+  let holding = false;
+  const queued = { issued: 38, built: 35, failed: 0 };
+  const { queryClient, writes } = await openCards({
+    list: ISSUED(),
+    counts: { issued: 38, built: 35, failed: 3 },
+    hold: (pathname) => {
+      if (holding && pathname.endsWith("/build-files/"))
+        return new Promise<void>((resolve) => {
+          release = resolve;
+        });
+    },
+    reply: (given) => {
+      given.counts = queued;
+      return { status: 202, body: queued };
+    },
+  });
+  await screen.findByText(/^35\/38/);
+  holding = true;
+  act(() => void queryClient.invalidateQueries({ queryKey: BUILD_KEY }));
+  await waitFor(() => expect(release).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: "Tạo tệp" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  await screen.findByRole("button", { name: "Đang tạo tệp…" });
+  await act(async () => release?.());
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(screen.getByText(/học bạ đã có tệp/)).toHaveTextContent(/^35\/38 học bạ đã có tệp$/);
+  expect(screen.getByRole("button", { name: "Đang tạo tệp…" })).toBeInTheDocument();
+});
+
+test.each([
+  ["Lập học bạ", "Lập học bạ"],
+  ["Thu hồi học bạ của An", "Thu hồi"],
+])("a refused %s is said before the list is read again", async (opener, confirm) => {
+  await openCards({ reply: () => ({ status: 500 }) });
+  if (opener !== "Lập học bạ")
+    fireEvent.click(within(await row("An")).getByRole("button", { name: "An" }));
+  fireEvent.click(await screen.findByRole("button", { name: opener }));
+  const dialog = await screen.findByRole("dialog");
+  const reason = within(dialog).queryByRole("textbox");
+  if (reason) fireEvent.change(reason, { target: { value: "Sai điểm" } });
+  stallReads();
+  fireEvent.click(within(dialog).getByRole("button", { name: confirm }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });
 
 test("a class never built is read once, and no more", async () => {
@@ -765,7 +939,8 @@ test("a homeroom teacher downloads, and is neither offered a build nor told its 
 });
 
 test("without download_xml in the list's can, a card offers its PDF alone", async () => {
-  await openCards({ me: HOMEROOM, list: ISSUED({ can: [] }) });
+  // Even to the principal board: the list says who takes the XML, not the role.
+  await openCards({ me: BOARD, list: ISSUED({ can: ["make", "revoke"] }) });
   const an = await row("An");
   expect(within(an).getByRole("button", { name: "Tải PDF học bạ của An" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /XML/ })).not.toBeInTheDocument();

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { conductDraftKey, readDraft } from "@/lib/drafts";
-import { ME, type Reply, renderApp } from "./render-app";
+import { ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -432,6 +432,18 @@ test("the board re-rates a Chưa đạt year with a level and a reason", async (
     reason: "Đã rèn luyện hè",
   });
   await waitFor(() => expect(screen.getByRole("button", { name: ASK })).toHaveFocus());
+});
+
+test("a failed exception is said before the sheet is read again", async () => {
+  await openConduct({ me: BOARD, sheet: FAILED_YEAR(), reply: () => ({ status: 500 }) });
+  await row("An");
+  fireEvent.click(screen.getByRole("button", { name: ASK }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "pass" } });
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "r" } });
+  stallReads();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu xếp loại" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });
 
 test("a refused exception stays readable after the refetch; Hủy and Esc wait", async () => {

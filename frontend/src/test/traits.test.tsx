@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { ME, type Reply, renderApp } from "./render-app";
+import { ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -409,6 +409,40 @@ test("a student no longer in the class is named on the closed row", async () => 
   expect(within(chi).queryByRole("radio")).not.toBeInTheDocument();
   fireEvent.click(within(chi).getByRole("button", { name: "Bỏ thay đổi, Chi" }));
   expect(screen.getByRole("status")).toHaveTextContent("Đã lưu");
+});
+
+test("a refused student's name takes the focus however slowly the sheet is read", async () => {
+  let refused = false;
+  const sheet = SHEET();
+  await renderApp("/classes/5/traits", async (r) => {
+    const { pathname } = new URL(r.url);
+    if (pathname === "/api/auth/me/") return { status: 200, body: HOMEROOM };
+    if (pathname !== "/api/setup/traits/") return undefined;
+    if (r.method !== "GET") {
+      refused = true;
+      return { status: 400, body: { ratings: [{ student: 3, code: "not_in_class" }] } };
+    }
+    if (!refused) return { status: 200, body: sheet };
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return { status: 200, body: SHEET({ students: sheet.students.slice(0, 2) }) };
+  });
+  const chi = await open("Chi");
+  fireEvent.click(radio(chi, "Nhân ái", "Chi", "Tốt"));
+  fireEvent.click(save());
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Chi" })).not.toBeInTheDocument(),
+  );
+  await waitFor(() => expect(document.activeElement).toHaveTextContent("Chi"));
+  expect(document.activeElement).not.toBe(document.body);
+});
+
+test("a save that fails is said before the sheet is read again", async () => {
+  await openTraits({ reply: () => ({ status: 500 }) });
+  const chi = await open("Chi");
+  fireEvent.click(radio(chi, "Yêu nước", "Chi", "Tốt"));
+  stallReads();
+  fireEvent.click(save());
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
 });
 
 test("a lock that lands before the save is said, and nothing stays editable", async () => {

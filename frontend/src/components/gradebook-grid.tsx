@@ -1014,11 +1014,14 @@ function ReleaseDialog({
       if (response.status === 400 && Array.isArray(body?.students))
         throw new Incomplete(body.students.map((s) => s.name));
       if (response.status === 400)
-        throw new Error("Cột này đã được công bố hoặc không còn công bố được.");
+        throw new FormFailure("Cột này đã được công bố hoặc không còn công bố được.", {});
       throw new Error(NETWORK);
     },
     onSuccess: () => close(),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...GRADEBOOK_KEY, book.id] }),
+    // Not awaited: a failure is said at once.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: [...GRADEBOOK_KEY, book.id] });
+    },
   });
   // Every way out clears the last refusal, so the next column opens clean.
   function close() {
@@ -1042,7 +1045,7 @@ function ReleaseDialog({
             message={`Còn ${error.names.length} học sinh chưa có ${column && isLevel(column.kind) ? "mức ở" : "điểm"} cột ${label}: ${error.names.join(", ")}.`}
           />
         ) : (
-          <FormError message={error?.message} />
+          <FormError message={formMessage(error)} />
         )}
         <DialogFooter>
           <Button variant="secondary" onClick={close}>

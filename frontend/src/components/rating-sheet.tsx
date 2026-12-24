@@ -329,8 +329,12 @@ export function useRatingSheet<
       setRefused(marked.length ? marked.map((r) => r.student) : null);
       if (marked[0]) onReveal?.(marked[0].student);
     },
-    // Done or not, the sheet and the lock list are the server's word.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY }),
+    // Done or not, the sheet and the lock list are the server's word. Awaited only for refused
+    // rows, whose focus needs the sheet read again; any other failure is said at once.
+    onSettled: (_, error) => {
+      const read = queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY });
+      return error instanceof RowsRefused || !error ? read : undefined;
+    },
   });
 
   // A sheet that turns writable again (unlocked) drops the refusal that said it was locked.

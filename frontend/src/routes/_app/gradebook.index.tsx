@@ -3,8 +3,9 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { api } from "@/api/client";
 import { GRADEBOOK_KEY, type MyPair, myGradebooksQuery } from "@/api/grades";
-import { FormError } from "@/components/auth-page";
+import { FormError, formMessage } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
+import { FormFailure } from "@/lib/messages";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_app/gradebook/")({ component: Screen });
@@ -58,19 +59,16 @@ function PairRow({ pair }: { pair: MyPair }) {
       const code = Object.values((error ?? {}) as Record<string, string[]>)
         .flat()
         .find((c) => c in NO_SETUP);
-      throw new Error(
-        code
-          ? (NO_SETUP[code] as string)
-          : response.status === 400
-            ? "Không mở được sổ. Hãy liên hệ nhà trường."
-            : "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại sau ít phút.",
-      );
+      if (code) throw new FormFailure(NO_SETUP[code], {});
+      if (response.status === 400)
+        throw new FormFailure("Không mở được sổ. Hãy liên hệ nhà trường.", {});
+      throw new Error(`HTTP ${response.status}`);
     },
     onSuccess: (book) => {
       queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY });
       navigate({ to: "/gradebook/$gradebookId", params: { gradebookId: String(book.id) } });
     },
-    onError: (error) => setRefused(error.message),
+    onError: (error) => setRefused(formMessage(error)),
   });
   return (
     <li className="grid gap-2 py-3">

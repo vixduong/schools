@@ -307,7 +307,10 @@ function Group({
       status.current?.focus(); // the button goes
     },
     onError: onRefused, // before the list is read again, which may no longer have this class
-    onSettled: () => queryClient.invalidateQueries({ queryKey: toSignQuery.queryKey }),
+    // Not awaited: a failure is said at once.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: toSignQuery.queryKey });
+    },
   });
 
   const { reset } = sign;

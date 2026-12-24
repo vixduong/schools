@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import { makeApp } from "@/router";
@@ -38,6 +38,27 @@ export function withAverages(detail: Record<string, unknown>) {
       return { averages: { semester, year: null }, ...s };
     }),
   };
+}
+
+/** From here on the browser is offline and every request fails; returns what was tried. */
+export function goOffline() {
+  onlineManager.setOnline(false);
+  const tried: Request[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo) => {
+    if (input instanceof Request) tried.push(input);
+    throw new TypeError("Failed to fetch");
+  });
+  return tried;
+}
+
+/** From here on a read never answers: what a screen says of a write must not wait for one. */
+export function stallReads() {
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo, init?: RequestInit) =>
+    input instanceof Request && input.method === "GET"
+      ? new Promise(() => {})
+      : answer(input, init),
+  );
 }
 
 /** The app at `path` with the API answered by `handler` (school and csrf answered for it). */
