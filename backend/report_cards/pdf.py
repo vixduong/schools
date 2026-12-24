@@ -32,9 +32,15 @@ from .wording import (
 )
 
 HERE = Path(__file__).parent
-# The only addresses the renderer may read, by the names the template uses: Be Vietnam Pro (OFL,
-# fonts/OFL.txt) by weight.
-FONTS = {f"font:{weight}": weight for weight in (400, 700)}
+# The bundled @fontsource subsets by family, both OFL (fonts/OFL.txt, fonts/OFL-noto-sans.txt).
+# Noto Sans is the fallback for what Be Vietnam Pro lacks: ŏ ĕ ĭ ŭ ƀ in names of ethnic minorities.
+SUBSETS = {"be-vietnam-pro": ("latin", "latin-ext", "vietnamese"), "noto-sans": ("latin-ext",)}
+# The only addresses the renderer may read, by the names the template uses: a weight of a family.
+FONTS = {
+    f"{name}:{weight}": (weight, family)
+    for name, family in (("font", "be-vietnam-pro"), ("fallback", "noto-sans"))
+    for weight in (400, 700)
+}
 STEPS = {
     SignatureStep.SUBJECT: "Giáo viên bộ môn",
     SignatureStep.HOMEROOM: "Giáo viên chủ nhiệm",
@@ -69,14 +75,14 @@ def available() -> bool:
 
 
 @functools.cache
-def font(weight) -> bytes:
-    """The bundled Latin, Latin Extended and Vietnamese subsets of a weight as one font. As several,
-    the PDF shows the text right but its characters can be neither searched nor copied."""
+def font(weight, family="be-vietnam-pro") -> bytes:
+    """The bundled subsets of a family's weight as one font. As several, the PDF shows the text
+    right but its characters can be neither searched nor copied."""
     from fontTools.merge import Merger  # weasyprint's own dependency
 
     parts = [
-        str(HERE / "fonts" / f"be-vietnam-pro-{subset}-{weight}-normal.woff")
-        for subset in ("latin", "latin-ext", "vietnamese")
+        str(HERE / "fonts" / f"{family}-{subset}-{weight}-normal.woff")
+        for subset in SUBSETS[family]
     ]
     merged = Merger().merge(parts)
     merged.flavor = None
@@ -93,7 +99,7 @@ def fetcher():
             # Never `super().fetch`: that reads files and the network.
             if url not in FONTS:
                 raise urls.FatalURLFetchingError("not a bundled font")
-            return urls.URLFetcherResponse(url, font(FONTS[url]), {"Content-Type": "font/ttf"})
+            return urls.URLFetcherResponse(url, font(*FONTS[url]), {"Content-Type": "font/ttf"})
 
     return Fonts()
 

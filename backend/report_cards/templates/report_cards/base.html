@@ -7,12 +7,14 @@
 /* The family's name is the one the PDF lists. */
 @font-face { font-family: BeVietnamPro; font-weight: 400; src: url(font:400) }
 @font-face { font-family: BeVietnamPro; font-weight: 700; src: url(font:700) }
+@font-face { font-family: NotoSans; font-weight: 400; src: url(fallback:400) }
+@font-face { font-family: NotoSans; font-weight: 700; src: url(fallback:700) }
 @page {
   size: A4;
   margin: 16mm 15mm 22mm;
   @bottom-center { content: element(foot); width: 100% }
 }
-html { font-family: BeVietnamPro; font-size: 10pt; line-height: 1.4; color: #111 }
+html { font-family: BeVietnamPro, NotoSans; font-size: 10pt; line-height: 1.4; color: #111 }
 body { margin: 0; overflow-wrap: anywhere }
 footer { position: running(foot); border-top: 0.5pt solid #999; padding-top: 2mm; font-size: 8pt; color: #444 }
 footer .page::after { content: "Trang " counter(page) "/" counter(pages) }

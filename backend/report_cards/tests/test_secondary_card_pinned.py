@@ -97,6 +97,14 @@ def pinned():
     return card, signatures
 
 
+# The fallback font (docs/slices/1b-slice-7.md) is all that a secondary card's HTML has gained.
+FALLBACK_FONT = (
+    "@font-face { font-family: NotoSans; font-weight: 400; src: url(fallback:400) }\n",
+    "@font-face { font-family: NotoSans; font-weight: 700; src: url(fallback:700) }\n",
+    ", NotoSans",
+)
+
+
 def digest(content):
     return hashlib.sha256(content).hexdigest()
 
@@ -115,9 +123,12 @@ def test_the_bytes_and_the_hash_of_a_secondary_snapshot_are_the_same():
 
 def test_the_pdf_html_and_the_xml_of_a_secondary_card_are_the_same():
     card, signatures = pinned()
+    html = pdf.html(card, signatures)
+    for added in FALLBACK_FONT:
+        assert html.count(added) == 1
+        html = html.replace(added, "")
     assert (
-        digest(pdf.html(card, signatures).encode())
-        == "6bb994a691a468cc74792afeeddef5bf3e89edd37a0d7b957040ff24757035ae"
+        digest(html.encode()) == "6bb994a691a468cc74792afeeddef5bf3e89edd37a0d7b957040ff24757035ae"
     )
     assert (
         digest(xml.build(card, signatures))

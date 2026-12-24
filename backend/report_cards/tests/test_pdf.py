@@ -54,9 +54,10 @@ def card_as_read(call, client_of):
 @pytest.fixture
 def card(issued, frozen):
     card, signatures = frozen(issued["An"])
-    card.snapshot["student"]["full_name"] = "Nguyễn Thị Ánh Tuyết Čač " + HOSTILE
+    # In bold and in regular: letters of Be Vietnam Pro, and of the fallback font.
+    card.snapshot["student"]["full_name"] = "Nguyễn Thị Ánh Tuyết Čač ŎĔĬŬɃ Krŏĕĭŭƀng " + HOSTILE
     card.snapshot["semester_2"]["conduct"]["comment"] = (
-        "Ngoan, chăm học. ĂÂĐÊÔƠƯ ăâđêôơư ỳỵỷỹ " + HOSTILE
+        "Ngoan, chăm học. ĂÂĐÊÔƠƯ ăâđêôơư ỳỵỷỹ Y Bŏĕĭŭƀp ĔĬŬɃŎ " + HOSTILE
     )
     return card, signatures
 
@@ -117,6 +118,13 @@ def test_the_font_has_the_letter_of_minority_names_the_family_has(weight):
     assert {ord("č"), ord("Č")} <= set(letters)
 
 
+@pytest.mark.parametrize("weight", [400, 700])
+def test_the_fallback_font_has_the_letters_of_minority_names_the_family_lacks(weight):
+    lacking = {ord(letter) for letter in "ŏĕĭŭƀŎĔĬŬɃ"}
+    assert not lacking & set(TTFont(io.BytesIO(pdf.font(weight))).getBestCmap())
+    assert lacking <= set(TTFont(io.BytesIO(pdf.font(weight, "noto-sans"))).getBestCmap())
+
+
 def test_names_and_comments_are_text_in_the_template(card):
     card[1][0].signer_name = HOSTILE
     html = pdf.html(*card)
@@ -146,7 +154,7 @@ def test_the_fetcher_refuses_everything_but_the_fonts(renderer, url):
 
 
 def test_the_fetcher_serves_the_bundled_fonts(renderer):
-    for url in ("font:400", "font:700"):
+    for url in ("font:400", "font:700", "fallback:400", "fallback:700"):
         assert pdf.fetcher().fetch(url).read()[:4] == b"\x00\x01\x00\x00"  # TrueType
 
 
@@ -160,7 +168,7 @@ def run(*args):
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
-def test_the_pdf_has_the_bundled_font_alone_and_says_the_text(poppler, card, tmp_path, caplog):
+def test_the_pdf_has_the_bundled_fonts_alone_and_says_the_text(poppler, card, tmp_path, caplog):
     path = tmp_path / "card.pdf"
     caplog.set_level(logging.INFO)
     path.write_bytes(pdf.build(*card))
@@ -168,13 +176,20 @@ def test_the_pdf_has_the_bundled_font_alone_and_says_the_text(poppler, card, tmp
     assert not [r for r in caplog.records if r.name.startswith(("weasyprint", "fontTools"))]
     fonts = run("pdffonts", str(path)).splitlines()[2:]
     # name, type, encoding, emb, sub, uni, object id
-    ours = r"\+BeVietnamPro(-Bold)?\s.*\syes\s+yes\s+yes\s"
-    assert fonts and all(re.search(ours, f) for f in fonts), fonts
+    ours = r"\+((?:BeVietnamPro|NotoSans)(?:-Bold)?)\s.*\syes\s+yes\s+yes\s"
+    named = [re.search(ours, f) for f in fonts]
+    assert all(named), fonts
+    assert {n[1] for n in named} == {
+        "BeVietnamPro",
+        "BeVietnamPro-Bold",
+        "NotoSans",
+        "NotoSans-Bold",
+    }
     text = " ".join(run("pdftotext", str(path), "-").split())
     for said in (
         "HỌC BẠ",
-        "Nguyễn Thị Ánh Tuyết Čač",
-        "ĂÂĐÊÔƠƯ ăâđêôơư ỳỵỷỹ",
+        "Nguyễn Thị Ánh Tuyết Čač ŎĔĬŬɃ Krŏĕĭŭƀng",
+        "ĂÂĐÊÔƠƯ ăâđêôơư ỳỵỷỹ Y Bŏĕĭŭƀp ĔĬŬɃŎ",
         "<script>alert(1)</script>",
         "MATH",
         "Được lên lớp",
