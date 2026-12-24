@@ -420,6 +420,30 @@ class TestBetweenSchoolYears:
         assert can(actor, "class_records.view", world.targets["class_7a"])
         assert actor.student_access[world.targets["student_s1"].pk].enrolled_class == c8a.pk
 
+    def test_the_student_reads_the_lessons_of_the_last_class_until_the_next_one(self, world):
+        end_year_for_s1(world)
+        c7a, c7b = world.targets["class_7a"], world.targets["class_7b"]
+        summer = world.year.ends_on + 40 * DAY
+        student = at(world, "student_s1", summer)
+        assert can(student, "lessons.view", c7a)
+        assert ids(visible_classes(student, "lessons.view")) == {c7a.pk}
+        assert not can(student, "lessons.view", c7b)
+        assert not can(student, "tests.take", c7a)  # a test asks for a class of today
+        assert not can(at(world, "guardian_s1", summer), "lessons.view", c7a)
+        assert not can(at(world, "student_s3", world.today), "lessons.view", c7a)  # has left
+        too_late = at(world, "student_s1", world.year.ends_on + 121 * DAY)
+        assert not can(too_late, "lessons.view", c7a)
+        next_year = SchoolYear.objects.create(
+            school=world.school,
+            name="next",
+            starts_on=world.year.ends_on + 20 * DAY,
+            ends_on=world.year.ends_on + 300 * DAY,
+        )
+        c8a = make_class(world.school, next_year, "8A")
+        enroll(world.school, world.targets["student_s1"], c8a, valid_from=next_year.starts_on)
+        student = at(world, "student_s1", next_year.starts_on)
+        assert ids(visible_classes(student, "lessons.view")) == {c8a.pk}
+
     def test_with_no_next_year_the_break_ends_120_days_after_the_year_end(self, world):
         end_year_for_s1(world)
         s1 = world.targets["student_s1"]

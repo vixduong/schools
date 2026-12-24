@@ -44,6 +44,7 @@ class StudentAccess:
     classes_ever: frozenset[int]  # every class they started in, on or before the date
     classes_left: frozenset[int]  # classes left by a leave whose school year has not ended
     # (only when not at_school: those students keep the post-leave reads)
+    latest_class: int | None = None  # the class in force; between school years the last one
 
 
 @dataclass(frozen=True)
@@ -263,7 +264,7 @@ class Actor:
     def _access(self, in_force_class, started, year_starts, left_on) -> "StudentAccess":
         ever = frozenset(klass for klass, _, _ in started)
         if in_force_class is not None:
-            return StudentAccess(in_force_class, True, ever, frozenset())
+            return StudentAccess(in_force_class, True, ever, frozenset(), in_force_class)
         # Nothing in force: a continuing student between years (the last period ended with the
         # year, or is still open after its year) stays through the break; one who left keeps the
         # post-leave reads until the school year of the leaving period ends; anything else (a
@@ -282,7 +283,7 @@ class Actor:
                 over = self.on > next_start + timedelta(days=BREAK_DAYS_AFTER_NEXT_YEAR_STARTS)
             else:
                 over = self.on > year_ends_on + timedelta(days=BREAK_DAYS_WITHOUT_NEXT_YEAR)
-            return StudentAccess(None, not over, ever, frozenset())
+            return StudentAccess(None, not over, ever, frozenset(), None if over else klass)
         left = frozenset(
             klass
             for klass, reason, year_ends_on in started
@@ -297,6 +298,15 @@ class Actor:
             access.enrolled_class
             for student, access in self.student_access.items()
             if student in self.own_student_ids and access.enrolled_class is not None
+        )
+
+    @cached_property
+    def latest_classes(self) -> frozenset[int]:
+        """`own_classes`, or for a student between school years the class of the last one."""
+        return frozenset(
+            access.latest_class
+            for student, access in self.student_access.items()
+            if student in self.own_student_ids and access.latest_class is not None
         )
 
     # Students of the classes this person works in (one query, only when there are such classes).

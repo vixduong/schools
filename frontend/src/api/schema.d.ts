@@ -118,7 +118,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Upload a picture for rich content: whoever writes questions (`question.author`) may. */
+        /**
+         * @description Upload a picture for rich content: whoever writes questions and lessons (`question.author`)
+         *     may.
+         */
         post: operations["content_images_create"];
         delete?: never;
         options?: never;
@@ -134,10 +137,193 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description An image, to its uploader and to whoever may read content that uses it, a student while they
-         *     sit a test that shows it; for anyone else it does not exist.
+         * @description An image, to its uploader and to whoever may read content that uses it: a student while they
+         *     sit a test that shows it, and in the version of a lesson their class is given. For anyone else
+         *     it does not exist.
          */
         get: operations["content_images_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET: the lessons the member may read, newest first, 50 a page, without their content. POST:
+         *     write one.
+         */
+        get: operations["lessons_list"];
+        put?: never;
+        /**
+         * @description GET: the lessons the member may read, newest first, 50 a page, without their content. POST:
+         *     write one.
+         */
+        post: operations["lessons_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A lesson: the latest version, or `?version=`. */
+        get: operations["lessons_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{id}/archive/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The author takes a lesson out of the staff's list; the classes it is given to keep it until
+         *     it is withdrawn.
+         */
+        post: operations["lessons_archive_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{id}/publications/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What each class was given last. */
+        get: operations["lessons_publications_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{id}/publish/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The author gives a version to classes, all or none, from a day on. That they fit and that the
+         *     author teaches there is the database's to say (`lessonpublication_rules`).
+         */
+        post: operations["lessons_publish_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{id}/restore/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["lessons_restore_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{id}/versions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The author saves a new version; no class reads it until it is published. */
+        post: operations["lessons_versions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lessons/{id}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Take a lesson back from classes that have it, all or none. */
+        post: operations["lessons_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-lessons/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The lessons the student's class is given, the latest day first, without their content. */
+        get: operations["my_lessons_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-lessons/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A lesson in the version the student's class is given. */
+        get: operations["my_lessons_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5086,6 +5272,85 @@ export interface components {
          * @enum {string}
          */
         LeaveRequestStatusEnum: "waiting" | "approved" | "declined" | "cancelled";
+        /** @description A version of a lesson, for staff. */
+        Lesson: {
+            id: number;
+            number: number;
+            title: string;
+            chapter: string;
+            subject: number;
+            subject_name: string;
+            grade_number: number;
+            author: number;
+            author_name: string;
+            readonly archived: boolean;
+            /** Format: date-time */
+            made_at: string;
+            content: {
+                [key: string]: unknown;
+            };
+            latest: number;
+            can: components["schemas"]["LessonCan"];
+        };
+        LessonCan: {
+            edit: boolean;
+            withdraw: boolean;
+        };
+        /** @description `POST lessons/{id}/withdraw/`. */
+        LessonClasses: {
+            classes: number[];
+        };
+        /** @description A lesson as the list shows it: one of its versions, without its content. */
+        LessonItem: {
+            id: number;
+            number: number;
+            title: string;
+            chapter: string;
+            subject: number;
+            subject_name: string;
+            grade_number: number;
+            author: number;
+            author_name: string;
+            readonly archived: boolean;
+            /** Format: date-time */
+            made_at: string;
+        };
+        /**
+         * @description What a class was given last. It reads that version from `visible_from` on, or nothing once
+         *     it is withdrawn.
+         */
+        LessonPublication: {
+            school_class: number;
+            school_class_name: string;
+            version: number;
+            /** Format: date */
+            visible_from: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            withdrawn_at: string | null;
+        };
+        /**
+         * @description The 400 of publishing and withdrawing, all classes or none: a field's own error; `version`
+         *     `not_found`; `classes` `not_published`; or `constraint`: `lessonpublication_fits` (another
+         *     Grade or School year), `lessonpublication_taught` (the author does not teach it there today).
+         */
+        LessonPublicationRefused: {
+            classes?: unknown;
+            version?: string[];
+            visible_from?: string[];
+            constraint?: string[];
+        };
+        /**
+         * @description The 400 of a save: a field's own error; `content` as a question's (`unknown_node` and so on),
+         *     `bad_link` or `image_not_found`; `expected` `changed_meanwhile`; or `constraint`.
+         */
+        LessonRefused: {
+            title?: string[];
+            content?: string[];
+            expected?: string[];
+            constraint?: string[];
+        };
         /**
          * @description `IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs
          *     from the stored one answers 400 `{"<field>": ["immutable"]}` (the same value is accepted, so a
@@ -5168,6 +5433,27 @@ export interface components {
             kind: components["schemas"]["ColumnKindEnum"];
             index: number;
         };
+        MyLesson: {
+            id: number;
+            title: string;
+            subject: number;
+            subject_name: string;
+            chapter: string;
+            /** Format: date */
+            visible_from: string;
+            content: {
+                [key: string]: unknown;
+            };
+        };
+        MyLessonItem: {
+            id: number;
+            title: string;
+            subject: number;
+            subject_name: string;
+            chapter: string;
+            /** Format: date */
+            visible_from: string;
+        };
         MyPair: {
             subject: number;
             subject_name: string;
@@ -5221,6 +5507,27 @@ export interface components {
         Named: {
             id: number;
             name: string;
+        };
+        /** @description `POST lessons/`. */
+        NewLesson: {
+            title: string;
+            /** @default  */
+            chapter: string;
+            content: {
+                [key: string]: unknown;
+            };
+            subject: number;
+            grade_number: number;
+        };
+        /** @description `POST lessons/{id}/versions/`. `expected` is the latest number the author saw. */
+        NewLessonVersion: {
+            title: string;
+            /** @default  */
+            chapter: string;
+            content: {
+                [key: string]: unknown;
+            };
+            expected: number;
         };
         /** @description `POST tests/`. */
         NewOnlineTest: {
@@ -5468,6 +5775,19 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["AuditEvent"][];
+        };
+        PaginatedLessonItemList: {
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cD00ODY%3D"
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?cursor=cj0xJnA9NDg3
+             */
+            previous?: string | null;
+            results: components["schemas"]["LessonItem"][];
         };
         PaginatedOnlineTestList: {
             /**
@@ -5982,6 +6302,16 @@ export interface components {
          * @enum {string}
          */
         PromotionResultEnum: "promoted" | "completed" | "pending" | "unavailable";
+        /** @description `POST lessons/{id}/publish/`: the number of a version, for each of the classes. */
+        PublishLesson: {
+            classes: number[];
+            version: number;
+            /**
+             * Format: date
+             * @description Left out: today
+             */
+            visible_from?: string;
+        };
         /**
          * @description The one serializer that gives an answer and a solution: for staff who read the bank, never
          *     for a student's endpoint.
@@ -7422,6 +7752,293 @@ export interface operations {
                 };
                 content: {
                     "image/*": string;
+                };
+            };
+        };
+    };
+    lessons_list: {
+        parameters: {
+            query?: {
+                /** @description 1: the archived ones only */
+                archived?: boolean;
+                chapter?: string;
+                /** @description The pagination cursor value. */
+                cursor?: string;
+                grade?: number;
+                /** @description Words of the title or the content, without accents or case */
+                q?: string;
+                subject?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLessonItemList"];
+                };
+            };
+        };
+    };
+    lessons_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLesson"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lesson"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonRefused"];
+                };
+            };
+        };
+    };
+    lessons_retrieve: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lesson"];
+                };
+            };
+        };
+    };
+    lessons_archive_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lesson"];
+                };
+            };
+        };
+    };
+    lessons_publications_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonPublication"][];
+                };
+            };
+        };
+    };
+    lessons_publish_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishLesson"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonPublication"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonPublicationRefused"];
+                };
+            };
+        };
+    };
+    lessons_restore_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lesson"];
+                };
+            };
+        };
+    };
+    lessons_versions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLessonVersion"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lesson"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonRefused"];
+                };
+            };
+        };
+    };
+    lessons_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonClasses"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonPublication"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonPublicationRefused"];
+                };
+            };
+        };
+    };
+    my_lessons_list: {
+        parameters: {
+            query?: {
+                subject?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLessonItem"][];
+                };
+            };
+        };
+    };
+    my_lessons_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLesson"];
                 };
             };
         };

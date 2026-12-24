@@ -110,7 +110,7 @@ DOC_SCOPES = {
     ("School admin", "👁"): S.SCHOOL,
     ("Student", "✔ own class, in its window"): S.ENROLLED_CLASS,
     ("Student", "✔ own, from 18"): S.SELF,
-    ("Student", "👁 published to own class"): S.ENROLLED_CLASS,
+    ("Student", "👁 published to own class"): S.LATEST_CLASS,
     ("Student", "✔ self"): S.SELF,
     ("Student", "👁 self"): S.SELF,
     ("Student", "👁 self, once released"): S.SELF,
@@ -162,6 +162,7 @@ IN_SCOPE = {
     Scope.TEACHING_CLASSES: {"class_7a", "pair_math_7a", "pair_lit_7a", "student_s1"},
     Scope.SELF: {"student_s1"},
     Scope.ENROLLED_CLASS: {"class_7a", "pair_math_7a", "pair_lit_7a"},
+    Scope.LATEST_CLASS: {"class_7a", "pair_math_7a", "pair_lit_7a"},
     Scope.LINKED: {"student_s1"},
 }
 
