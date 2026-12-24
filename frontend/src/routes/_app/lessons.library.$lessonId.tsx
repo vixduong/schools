@@ -1,6 +1,7 @@
 import {
-  type UseMutationResult,
+  type MutationState,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
@@ -50,7 +51,6 @@ function Screen() {
   return <SharedLesson key={lessonId} id={Number(lessonId)} />;
 }
 
-const COPY_KEY = [...LESSONS_KEY, "copy"] as const;
 type Where = { subject: number; grade_number: number };
 
 /** A colleague's lesson in the version they share, to read and to copy. */
@@ -62,9 +62,10 @@ function SharedLesson({ id }: { id: number }) {
   const { data: lesson, isPending, isError } = useQuery(libraryLessonQuery(id));
   // The lesson as it was then: the dialog outlasts the end of the sharing.
   const [copying, setCopying] = useState<LibraryLesson | null>(null);
-  // Here, not in the dialog: one whose answer was lost is remembered when that is closed.
+  const mutationKey = [...LESSONS_KEY, "copy", id];
   const copy = useMutation({
-    mutationKey: COPY_KEY,
+    mutationKey,
+    gcTime: Infinity, // for `last`, when the page is opened again
     mutationFn: async (body: Where) => {
       const { data, response, error } = await api.POST("/api/lessons/{id}/copy/", {
         params: { path: { id } },
@@ -80,6 +81,14 @@ function SharedLesson({ id }: { id: number }) {
       queryClient.invalidateQueries({ queryKey: LESSONS_KEY });
     },
   });
+  // The last copy of this lesson, also one sent before the page was left. After a refusal nothing
+  // was made; after a lost answer only the list says whether it was.
+  const last = useMutationState({
+    filters: { mutationKey },
+    select: ({ state }) => state as MutationState<Lesson, Error, Where>,
+  }).at(-1);
+  const pending = last?.status === "pending";
+  const lost = last?.status === "error" && !(last.error instanceof FormFailure);
   const opener = useRef<HTMLButtonElement>(null);
   return (
     <section className="grid gap-6">
@@ -108,11 +117,16 @@ function SharedLesson({ id }: { id: number }) {
               <Button
                 ref={opener}
                 className="justify-self-start"
-                disabled={subjects.length === 0 || copy.isSuccess}
+                disabled={subjects.length === 0 || pending || copy.isSuccess}
                 onClick={() => setCopying(lesson)}
               >
                 Chép về của tôi
               </Button>
+              {pending && (
+                <p role="status" className="text-sm text-ink-3">
+                  Đang chép…
+                </p>
+              )}
               <FormError
                 message={
                   noSubjects
@@ -144,10 +158,12 @@ function SharedLesson({ id }: { id: number }) {
         <CopyDialog
           lesson={copying}
           subjects={subjects}
-          copy={copy}
+          sent={lost ? last.variables : undefined}
+          pending={pending}
+          error={copy.error}
           onCopy={(where) => {
             // Not `isPending`, which a second press may come before.
-            if (queryClient.isMutating({ mutationKey: COPY_KEY })) return;
+            if (queryClient.isMutating({ mutationKey })) return;
             copy.mutate(where, {
               // Passed here: a page left meanwhile is not left again.
               onSuccess: ({ id: made }) => {
@@ -171,23 +187,26 @@ function SharedLesson({ id }: { id: number }) {
 function CopyDialog({
   lesson,
   subjects,
-  copy: { error, isPending: pending },
+  sent,
+  pending,
+  error,
   onCopy,
   onClose,
   onClosed,
 }: {
   lesson: LibraryLesson;
   subjects: { id: number; name: string }[];
-  copy: UseMutationResult<Lesson, Error, Where>;
+  sent?: Where; // the copy whose answer was lost
+  pending: boolean; // a request in flight cannot be called back, so nothing offers to
+  error: Error | null;
   onCopy: (where: Where) => void;
   onClose: () => void;
   onClosed: () => void;
 }) {
-  const [picked, setPicked] = useState(lesson.subject);
-  const [grade, setGrade] = useState(lesson.grade_number);
+  const [picked, setPicked] = useState(sent?.subject ?? lesson.subject);
+  const [grade, setGrade] = useState(sent?.grade_number ?? lesson.grade_number);
   const subject = subjects.find((s) => s.id === picked)?.id ?? subjects[0]?.id;
-  // After a refusal nothing was made. After a lost answer only the list says whether it was.
-  const lost = !!error && !(error instanceof FormFailure);
+  const lost = !!sent;
   const send = () => {
     if (!pending && subject) onCopy({ subject, grade_number: grade });
   };

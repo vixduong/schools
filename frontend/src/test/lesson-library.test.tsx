@@ -85,6 +85,11 @@ function api({
         return shared
           ? { status: 200, body: { ...ITEM, content: said("Phân số là gì?") } }
           : { status: 404 };
+      if (pathname === "/api/lessons/library/8/")
+        return {
+          status: 200,
+          body: { ...ITEM, id: 8, title: "Số nguyên", content: said("Số nguyên là gì?") },
+        };
       if (pathname === "/api/lessons/9/") return { status: 200, body: COPY };
       if (pathname === "/api/lessons/9/publications/") return { status: 200, body: [] };
       if (pathname.endsWith("/copy/")) {
@@ -266,6 +271,64 @@ test("a lost answer: closed and opened again, nothing is copied twice unseen", a
   await press("Chưa có, chép lại");
   await waitFor(() => expect(history.location.pathname).toBe("/lessons/9"));
   expect(sent).toHaveLength(2);
+});
+
+test("copied again after a lost answer, it goes where it was sent the first time", async () => {
+  const { sent } = await open({ reply: (nth) => (nth === 1 ? { status: 502 } : undefined) });
+  await ask();
+  await enter("Chép vào môn", "6");
+  await enter("Khối của bài chép", "8");
+  await press("Chép bài");
+  await screen.findByText(/^Không rõ bài chép/);
+  await press("Huỷ");
+  await ask();
+  expect(screen.getByLabelText("Chép vào môn")).toHaveValue("6");
+  expect(screen.getByLabelText("Khối của bài chép")).toHaveValue("8");
+  await press("Chưa có, chép lại");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent.map((s) => s.body)).toEqual(Array(2).fill({ subject: 6, grade_number: 8 }));
+});
+
+test("a lost answer is remembered when the page is left and opened again", async () => {
+  const { sent, history } = await open({ reply: () => ({ status: 502 }) });
+  await ask();
+  await press("Chép bài");
+  await screen.findByText(/^Không rõ bài chép/);
+  act(() => history.push("/lessons?tab=library"));
+  fireEvent.click(await screen.findByRole("link", { name: "Phân số" }));
+  await screen.findByText("Phân số là gì?");
+  await ask();
+  expect(screen.getByRole("alert")).toHaveTextContent(/^Không rõ bài chép đã lưu chưa/);
+  expect(button("Chép bài")).toBeDisabled();
+  expect(sent).toHaveLength(1);
+});
+
+test("a refusal is not said again on a later visit", async () => {
+  const { history } = await open({ reply: () => ({ status: 400, body: { subject: ["x"] } }) });
+  await ask();
+  await press("Chép bài");
+  await screen.findByText(/^Không chép vào môn này được/);
+  act(() => history.push("/lessons?tab=library"));
+  fireEvent.click(await screen.findByRole("link", { name: "Phân số" }));
+  await screen.findByText("Phân số là gì?");
+  await ask();
+  expect(screen.queryByText(/^Không chép vào môn này được/)).not.toBeInTheDocument();
+});
+
+test("a copy under way when the page is left is not started again, and holds no other lesson", async () => {
+  const { sent, history } = await open({ reply: () => new Promise<Reply>(() => {}) });
+  await ask();
+  await press("Chép bài");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  act(() => history.push("/lessons/library/8"));
+  await screen.findByText("Số nguyên là gì?");
+  await ask();
+  await press("Chép bài");
+  await waitFor(() => expect(sent[1]?.path).toBe("/api/lessons/8/copy/"));
+  act(() => history.push("/lessons/library/7"));
+  await screen.findByText("Phân số là gì?");
+  expect(await screen.findByText("Đang chép…")).toBeInTheDocument();
+  expect(button("Chép về của tôi")).toBeDisabled();
 });
 
 test("pressed twice at once, it is copied once", async () => {

@@ -50,4 +50,4 @@ Sharing between Schools or groups; approval; co-editing; merging changes back; r
 - **Who may end a sharing** has no flag: the button goes by `copies`, which only the author is given. The same tells one's own lesson ("bài của bạn" in place of the author's name).
 - **A copy says that it is one**, and whose the original is, on the page that opens after copying, a reload included. Opened later from the list it does not: the API names no original, to the copier either.
 - **One's own shared lesson** in the library also offers the copy, as the API does: neither `me` nor the library says that it is one's own.
-- **A copy whose answer was lost** is held as a new lesson is, also when the dialog is closed and opened again, until told that it is not in the list. Leaving the page forgets it, as it does for a new lesson.
+- **A copy whose answer was lost** is held as a new lesson is, until told that it is not in the list, with the subject and Grade it was sent with; also when the page was left and opened again. Reloading the browser forgets it. One that went through after the page was left is in the list and is not announced.
