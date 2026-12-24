@@ -30,6 +30,7 @@ import { Route as AppLessonsNewRouteImport } from './routes/_app/lessons.new'
 import { Route as AppMyLessonsIndexRouteImport } from './routes/_app/my-lessons.index'
 import { Route as AppMyLessonsLessonIdRouteImport } from './routes/_app/my-lessons.$lessonId'
 import { Route as AppMyTestsIndexRouteImport } from './routes/_app/my-tests.index'
+import { Route as AppMyTestsTestIdRouteImport } from './routes/_app/my-tests.$testId'
 import { Route as AppQuestionsIndexRouteImport } from './routes/_app/questions.index'
 import { Route as AppQuestionsQuestionIdRouteImport } from './routes/_app/questions.$questionId'
 import { Route as AppQuestionsNewRouteImport } from './routes/_app/questions.new'
@@ -47,6 +48,8 @@ import { Route as AppClassesClassIdReportCardsRouteImport } from './routes/_app/
 import { Route as AppClassesClassIdResultsRouteImport } from './routes/_app/classes.$classId.results'
 import { Route as AppClassesClassIdTraitsRouteImport } from './routes/_app/classes.$classId.traits'
 import { Route as AppMyTestsAttemptsAttemptIdRouteImport } from './routes/_app/my-tests.attempts.$attemptId'
+import { Route as AppTestsTestIdMarkingRouteImport } from './routes/_app/tests.$testId_.marking'
+import { Route as AppTestsTestIdResultsRouteImport } from './routes/_app/tests.$testId_.results'
 import { Route as AppClassesClassIdDaysOnRouteImport } from './routes/_app/classes.$classId.days.$on'
 
 const AppRoute = AppRouteImport.update({
@@ -153,6 +156,11 @@ const AppMyTestsIndexRoute = AppMyTestsIndexRouteImport.update({
   path: '/my-tests/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMyTestsTestIdRoute = AppMyTestsTestIdRouteImport.update({
+  id: '/my-tests/$testId',
+  path: '/my-tests/$testId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppQuestionsIndexRoute = AppQuestionsIndexRouteImport.update({
   id: '/questions/',
   path: '/questions/',
@@ -243,6 +251,16 @@ const AppMyTestsAttemptsAttemptIdRoute =
     path: '/my-tests/attempts/$attemptId',
     getParentRoute: () => AppRoute,
   } as any)
+const AppTestsTestIdMarkingRoute = AppTestsTestIdMarkingRouteImport.update({
+  id: '/tests/$testId_/marking',
+  path: '/tests/$testId/marking',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTestsTestIdResultsRoute = AppTestsTestIdResultsRouteImport.update({
+  id: '/tests/$testId_/results',
+  path: '/tests/$testId/results',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppClassesClassIdDaysOnRoute = AppClassesClassIdDaysOnRouteImport.update({
   id: '/classes/$classId/days/$on',
   path: '/classes/$classId/days/$on',
@@ -265,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/lessons/$lessonId': typeof AppLessonsLessonIdRoute
   '/lessons/new': typeof AppLessonsNewRoute
   '/my-lessons/$lessonId': typeof AppMyLessonsLessonIdRoute
+  '/my-tests/$testId': typeof AppMyTestsTestIdRoute
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/questions/new': typeof AppQuestionsNewRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
@@ -287,6 +306,8 @@ export interface FileRoutesByFullPath {
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
+  '/tests/$testId/marking': typeof AppTestsTestIdMarkingRoute
+  '/tests/$testId/results': typeof AppTestsTestIdResultsRoute
   '/classes/$classId/days/$on': typeof AppClassesClassIdDaysOnRoute
 }
 export interface FileRoutesByTo {
@@ -305,6 +326,7 @@ export interface FileRoutesByTo {
   '/lessons/$lessonId': typeof AppLessonsLessonIdRoute
   '/lessons/new': typeof AppLessonsNewRoute
   '/my-lessons/$lessonId': typeof AppMyLessonsLessonIdRoute
+  '/my-tests/$testId': typeof AppMyTestsTestIdRoute
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/questions/new': typeof AppQuestionsNewRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
@@ -327,6 +349,8 @@ export interface FileRoutesByTo {
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
+  '/tests/$testId/marking': typeof AppTestsTestIdMarkingRoute
+  '/tests/$testId/results': typeof AppTestsTestIdResultsRoute
   '/classes/$classId/days/$on': typeof AppClassesClassIdDaysOnRoute
 }
 export interface FileRoutesById {
@@ -347,6 +371,7 @@ export interface FileRoutesById {
   '/_app/lessons/$lessonId': typeof AppLessonsLessonIdRoute
   '/_app/lessons/new': typeof AppLessonsNewRoute
   '/_app/my-lessons/$lessonId': typeof AppMyLessonsLessonIdRoute
+  '/_app/my-tests/$testId': typeof AppMyTestsTestIdRoute
   '/_app/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/_app/questions/new': typeof AppQuestionsNewRoute
   '/_app/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
@@ -369,6 +394,8 @@ export interface FileRoutesById {
   '/_app/classes/$classId/results': typeof AppClassesClassIdResultsRoute
   '/_app/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/_app/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
+  '/_app/tests/$testId_/marking': typeof AppTestsTestIdMarkingRoute
+  '/_app/tests/$testId_/results': typeof AppTestsTestIdResultsRoute
   '/_app/classes/$classId/days/$on': typeof AppClassesClassIdDaysOnRoute
 }
 export interface FileRouteTypes {
@@ -389,6 +416,7 @@ export interface FileRouteTypes {
     | '/lessons/$lessonId'
     | '/lessons/new'
     | '/my-lessons/$lessonId'
+    | '/my-tests/$testId'
     | '/questions/$questionId'
     | '/questions/new'
     | '/setup/rating-schemes'
@@ -411,6 +439,8 @@ export interface FileRouteTypes {
     | '/classes/$classId/results'
     | '/classes/$classId/traits'
     | '/my-tests/attempts/$attemptId'
+    | '/tests/$testId/marking'
+    | '/tests/$testId/results'
     | '/classes/$classId/days/$on'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -429,6 +459,7 @@ export interface FileRouteTypes {
     | '/lessons/$lessonId'
     | '/lessons/new'
     | '/my-lessons/$lessonId'
+    | '/my-tests/$testId'
     | '/questions/$questionId'
     | '/questions/new'
     | '/setup/rating-schemes'
@@ -451,6 +482,8 @@ export interface FileRouteTypes {
     | '/classes/$classId/results'
     | '/classes/$classId/traits'
     | '/my-tests/attempts/$attemptId'
+    | '/tests/$testId/marking'
+    | '/tests/$testId/results'
     | '/classes/$classId/days/$on'
   id:
     | '__root__'
@@ -470,6 +503,7 @@ export interface FileRouteTypes {
     | '/_app/lessons/$lessonId'
     | '/_app/lessons/new'
     | '/_app/my-lessons/$lessonId'
+    | '/_app/my-tests/$testId'
     | '/_app/questions/$questionId'
     | '/_app/questions/new'
     | '/_app/setup/rating-schemes'
@@ -492,6 +526,8 @@ export interface FileRouteTypes {
     | '/_app/classes/$classId/results'
     | '/_app/classes/$classId/traits'
     | '/_app/my-tests/attempts/$attemptId'
+    | '/_app/tests/$testId_/marking'
+    | '/_app/tests/$testId_/results'
     | '/_app/classes/$classId/days/$on'
   fileRoutesById: FileRoutesById
 }
@@ -650,6 +686,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMyTestsIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/my-tests/$testId': {
+      id: '/_app/my-tests/$testId'
+      path: '/my-tests/$testId'
+      fullPath: '/my-tests/$testId'
+      preLoaderRoute: typeof AppMyTestsTestIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/questions/': {
       id: '/_app/questions/'
       path: '/questions'
@@ -769,6 +812,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMyTestsAttemptsAttemptIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tests/$testId_/marking': {
+      id: '/_app/tests/$testId_/marking'
+      path: '/tests/$testId/marking'
+      fullPath: '/tests/$testId/marking'
+      preLoaderRoute: typeof AppTestsTestIdMarkingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tests/$testId_/results': {
+      id: '/_app/tests/$testId_/results'
+      path: '/tests/$testId/results'
+      fullPath: '/tests/$testId/results'
+      preLoaderRoute: typeof AppTestsTestIdResultsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/classes/$classId/days/$on': {
       id: '/_app/classes/$classId/days/$on'
       path: '/classes/$classId/days/$on'
@@ -793,6 +850,7 @@ interface AppRouteChildren {
   AppLessonsLessonIdRoute: typeof AppLessonsLessonIdRoute
   AppLessonsNewRoute: typeof AppLessonsNewRoute
   AppMyLessonsLessonIdRoute: typeof AppMyLessonsLessonIdRoute
+  AppMyTestsTestIdRoute: typeof AppMyTestsTestIdRoute
   AppQuestionsQuestionIdRoute: typeof AppQuestionsQuestionIdRoute
   AppQuestionsNewRoute: typeof AppQuestionsNewRoute
   AppSetupRatingSchemesRoute: typeof AppSetupRatingSchemesRoute
@@ -815,6 +873,8 @@ interface AppRouteChildren {
   AppClassesClassIdResultsRoute: typeof AppClassesClassIdResultsRoute
   AppClassesClassIdTraitsRoute: typeof AppClassesClassIdTraitsRoute
   AppMyTestsAttemptsAttemptIdRoute: typeof AppMyTestsAttemptsAttemptIdRoute
+  AppTestsTestIdMarkingRoute: typeof AppTestsTestIdMarkingRoute
+  AppTestsTestIdResultsRoute: typeof AppTestsTestIdResultsRoute
   AppClassesClassIdDaysOnRoute: typeof AppClassesClassIdDaysOnRoute
 }
 
@@ -832,6 +892,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppLessonsLessonIdRoute: AppLessonsLessonIdRoute,
   AppLessonsNewRoute: AppLessonsNewRoute,
   AppMyLessonsLessonIdRoute: AppMyLessonsLessonIdRoute,
+  AppMyTestsTestIdRoute: AppMyTestsTestIdRoute,
   AppQuestionsQuestionIdRoute: AppQuestionsQuestionIdRoute,
   AppQuestionsNewRoute: AppQuestionsNewRoute,
   AppSetupRatingSchemesRoute: AppSetupRatingSchemesRoute,
@@ -854,6 +915,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppClassesClassIdResultsRoute: AppClassesClassIdResultsRoute,
   AppClassesClassIdTraitsRoute: AppClassesClassIdTraitsRoute,
   AppMyTestsAttemptsAttemptIdRoute: AppMyTestsAttemptsAttemptIdRoute,
+  AppTestsTestIdMarkingRoute: AppTestsTestIdMarkingRoute,
+  AppTestsTestIdResultsRoute: AppTestsTestIdResultsRoute,
   AppClassesClassIdDaysOnRoute: AppClassesClassIdDaysOnRoute,
 }
 

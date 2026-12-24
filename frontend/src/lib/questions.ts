@@ -1,6 +1,13 @@
 import type { Difficulty, Question, QuestionKind, QuestionOption } from "@/api/questions";
 import type { components } from "@/api/schema";
-import { blankDocument, type ContentDocument, isEmpty, isKnown, toDocument } from "@/lib/content";
+import {
+  blankDocument,
+  type ContentDocument,
+  isEmpty,
+  isKnown,
+  plainText,
+  toDocument,
+} from "@/lib/content";
 
 export const KINDS: Record<QuestionKind, string> = {
   single_choice: "Chọn một phương án",
@@ -23,6 +30,23 @@ export const MAX_ACCEPTED = 10;
 /** "A" for an option, "a" for a statement, as exam papers letter them. */
 export const letterOf = (kind: QuestionKind, place: number) =>
   String.fromCharCode((kind === "true_false" ? 97 : 65) + place);
+
+/** A student's answer in words: "B. Giấm", "a) Đúng, b) Sai", or the text itself. */
+export function givenText(
+  { kind, options }: { kind: QuestionKind; options: QuestionOption[] },
+  given: string | Record<string, boolean> | null,
+) {
+  if (!given) return "Để trống";
+  if (typeof given === "object")
+    return options
+      .flatMap(({ id }, i) =>
+        id in given ? [`${letterOf(kind, i)}) ${given[id] ? "Đúng" : "Sai"}`] : [],
+      )
+      .join(", ");
+  const chosen = options.findIndex((option) => option.id === given);
+  const option = options[chosen];
+  return option ? `${letterOf(kind, chosen)}. ${plainText(option.content)}` : given;
+}
 
 /** A question as it is being written. Each kind keeps its own answers, so trying another kind loses
  * nothing; only the chosen kind's are sent. */

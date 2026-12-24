@@ -9,12 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Answer, AttemptAnswers } from "@/lib/attempts";
-import { plainText } from "@/lib/content";
 import { pointsText } from "@/lib/online-tests";
-import { letterOf } from "@/lib/questions";
+import { givenText, letterOf } from "@/lib/questions";
 import { cn } from "@/lib/utils";
 
-const TRUTH = [
+export const TRUTH = [
   { value: "true", label: "Đúng" },
   { value: "false", label: "Sai" },
 ];
@@ -203,18 +202,4 @@ function AnswerField({
       )}
     </div>
   );
-}
-
-/** An answer in words: "B. Giấm", "a) Đúng, b) Sai", or the text itself. */
-function givenText(item: TakeItem, given: Given) {
-  if (!given) return "Để trống";
-  if (typeof given === "object")
-    return item.options
-      .flatMap(({ id }, i) =>
-        id in given ? [`${letterOf(item.kind, i)}) ${given[id] ? "Đúng" : "Sai"}`] : [],
-      )
-      .join(", ");
-  const chosen = item.options.findIndex((option) => option.id === given);
-  const option = item.options[chosen];
-  return option ? `${letterOf(item.kind, chosen)}. ${plainText(option.content)}` : given;
 }

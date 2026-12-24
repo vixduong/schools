@@ -3,7 +3,7 @@ import { useId } from "react";
 import type { Question, QuestionItem } from "@/api/questions";
 import { ContentView } from "@/components/content/content-view";
 import { gradeInText } from "@/lib/age-groups";
-import { DIFFICULTIES, KINDS, letterOf } from "@/lib/questions";
+import { DIFFICULTIES, givenText, KINDS, letterOf } from "@/lib/questions";
 import { cn } from "@/lib/utils";
 
 /** "Hóa học · khối 8 · Axit · Biết · Chọn một phương án". */
@@ -105,5 +105,22 @@ export function QuestionDetail({
         </section>
       )}
     </div>
+  );
+}
+
+/** A student's answer, a long text as it was typed. */
+export function GivenAnswer({
+  item,
+  given,
+  label = "Bài làm",
+}: {
+  item: Pick<QuestionItem, "kind" | "options">;
+  given: string | Record<string, boolean> | null;
+  label?: string;
+}) {
+  return (
+    <p className="border-l-2 border-border pl-3 [overflow-wrap:anywhere] whitespace-pre-wrap">
+      <span className="font-semibold">{label}:</span> {givenText(item, given)}
+    </p>
   );
 }

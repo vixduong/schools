@@ -75,6 +75,7 @@ export async function renderApp(path: string, handler: Handler) {
     let reply = await handler(request);
     if (!reply && pathname === "/api/auth/school/") reply = { status: 200, body: ME.school };
     if (!reply && pathname === "/api/portal/children/") reply = { status: 200, body: [] };
+    if (!reply && pathname.endsWith("/test-results/")) reply = { status: 200, body: [] };
     // The header asks a teacher's page for these too.
     if (!reply && pathname === "/api/setup/activities/") reply = { status: 200, body: [] };
     if (!reply && pathname === "/api/auth/csrf/") {

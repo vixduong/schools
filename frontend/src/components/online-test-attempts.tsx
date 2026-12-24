@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import { sayTime } from "@/lib/online-tests";
 
-const STATES: Record<StudentAttempts["state"], string> = {
+export const STATES: Record<StudentAttempts["state"], string> = {
   submitted: "Đã nộp",
   running: "Đang làm",
   not_started: "Chưa làm",

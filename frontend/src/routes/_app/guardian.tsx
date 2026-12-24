@@ -16,6 +16,7 @@ import {
   childResultsQuery,
   childrenQuery,
   childScoresQuery,
+  childTestResultsQuery,
 } from "@/api/portal";
 import { meQuery } from "@/api/queries";
 import { ActivitiesBlock } from "@/components/activities-block";
@@ -211,6 +212,9 @@ const PRIMARY_COLUMN: Partial<Record<string, string>> = {
 
 function Scores({ child }: { child: Child }) {
   const scores = useQuery(childScoresQuery(child.id));
+  const tests = useQuery(childTestResultsQuery(child.id));
+  // One that cannot be read again may be withdrawn: what was read before does not stay.
+  const results = tests.isError ? [] : (tests.data ?? []);
   const gradebooks = scores.data?.gradebooks.filter((g) => g.columns.length > 0);
   // A class change mid-term gives one subject two gradebooks: only then name the class.
   const repeated = (subject: string) =>
@@ -220,7 +224,8 @@ function Scores({ child }: { child: Child }) {
       {scores.data?.term_name && <p className="-mt-2 italic text-ink-3">{scores.data.term_name}</p>}
       {scores.isPending && LOADING}
       {scores.isError && <Failed what="điểm" />}
-      {gradebooks?.length === 0 && (
+      {gradebooks?.length === 0 && tests.isPending && LOADING}
+      {gradebooks?.length === 0 && tests.isSuccess && results.length === 0 && (
         <p className="italic text-ink-3">Chưa có điểm nào được công bố.</p>
       )}
       {!!gradebooks?.length && (
@@ -250,6 +255,26 @@ function Scores({ child }: { child: Child }) {
             </li>
           ))}
         </ul>
+      )}
+      {tests.isError && <Failed what="kết quả bài kiểm tra" />}
+      {results.length > 0 && (
+        <div role="group" aria-labelledby="test-results">
+          <p id="test-results" className="font-semibold text-ink-3">
+            Bài kiểm tra trên máy
+          </p>
+          <ul className="divide-y divide-border">
+            {results.map((test, i) => (
+              // Two tests may have one title and one day.
+              <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 py-2 tabular-nums">
+                <span className="wrap-anywhere">
+                  {test.title}
+                  <span className="block text-sm text-ink-3">{viDate(test.date)}</span>
+                </span>
+                <span className="font-semibold">{formatAverage(test.result)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </Block>
   );
