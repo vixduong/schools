@@ -193,6 +193,7 @@ SPECTACULAR_SETTINGS = {
         "AttemptStatusEnum": "online_tests.models.Attempt.Status",
         "StudentTestStateEnum": "online_tests.serializers.STUDENT_TEST_STATES",
         "StudentAttemptStateEnum": "online_tests.serializers.STUDENT_ATTEMPT_STATES",
+        "ActivityMarkStatusEnum": "activities.models.ActivityMark.Status",
         "ActivityStatusEnum": "activities.models.Activity.Status",
         "RegistrationStatusEnum": "activities.models.Registration.Status",
     },

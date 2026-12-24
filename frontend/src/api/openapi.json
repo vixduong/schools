@@ -3893,6 +3893,72 @@
                 }
             }
         },
+        "/api/setup/activities/{id}/adjustments/": {
+            "post": {
+                "operationId": "setup_activities_adjustments_create",
+                "description": "Whoever runs the activity adds to a student's points of it, or takes from them.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Adjustment"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Adjustment"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Adjustment"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Adjusted"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AdjustmentRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/activities/{id}/cancel/": {
             "post": {
                 "operationId": "setup_activities_cancel_create",
@@ -4212,6 +4278,122 @@
                 }
             }
         },
+        "/api/setup/activities/{id}/sessions/{session}/marks/": {
+            "get": {
+                "operationId": "setup_activities_sessions_marks_retrieve",
+                "description": "The attendance of one session, for the person in charge and whoever runs the activity: GET\nthose who had a place in it, each with their mark; PUT the whole sheet, all or nothing, from\nthe day itself to 14 days after. Only what differs is written.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "session",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SessionSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "setup_activities_sessions_marks_update",
+                "description": "The attendance of one session, for the person in charge and whoever runs the activity: GET\nthose who had a place in it, each with their mark; PUT the whole sheet, all or nothing, from\nthe day itself to 14 days after. Only what differs is written.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "session",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveSession"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveSession"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveSession"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SessionSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SessionRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/activities/leads/": {
             "get": {
                 "operationId": "setup_activities_leads_list",
@@ -4233,6 +4415,50 @@
                                     "items": {
                                         "$ref": "#/components/schemas/Lead"
                                     }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/activities/points/": {
+            "get": {
+                "operationId": "setup_activities_points_retrieve",
+                "description": "What a class's students did in the activities of a term, beside the conduct sheet: for the\nclass's homeroom teacher and the principal board. It rates nothing.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "school_class",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "term",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ClassPoints"
                                 }
                             }
                         },
@@ -11857,6 +12083,17 @@
                         "type": "string",
                         "format": "date"
                     },
+                    "points": {
+                        "type": "integer",
+                        "maximum": 10,
+                        "minimum": 0
+                    },
+                    "sessions_needed": {
+                        "type": "integer",
+                        "maximum": 32767,
+                        "minimum": 1,
+                        "nullable": true
+                    },
                     "lead": {
                         "type": "integer"
                     },
@@ -11925,6 +12162,38 @@
                     "waiting"
                 ]
             },
+            "ActivityMarkStatusEnum": {
+                "enum": [
+                    "present",
+                    "absent",
+                    "excused"
+                ],
+                "type": "string",
+                "description": "* `present` - Present\n* `absent` - Absent\n* `excused` - Excused"
+            },
+            "ActivityPoints": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "sessions_present": {
+                        "type": "integer"
+                    },
+                    "points": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "points",
+                    "sessions_present",
+                    "title"
+                ]
+            },
             "ActivityRefused": {
                 "type": "object",
                 "description": "The 400 of the staff API, beside a field's own error: `expected` (`changed_meanwhile`),\n`status` (`wrong_state`), `sessions` (`unknown`), or `constraint`, the database's rule.",
@@ -11970,6 +12239,86 @@
                 ],
                 "type": "string",
                 "description": "* `draft` - Draft\n* `open` - Open\n* `closed` - Closed\n* `cancelled` - Cancelled"
+            },
+            "Adjusted": {
+                "type": "object",
+                "description": "What the student has of the activity now.",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "sessions_present": {
+                        "type": "integer"
+                    },
+                    "points": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "points",
+                    "sessions_present",
+                    "student"
+                ]
+            },
+            "Adjustment": {
+                "type": "object",
+                "description": "`expected`: the points the student has as the client last saw them, so a second click adds\nnothing.",
+                "properties": {
+                    "student": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64"
+                    },
+                    "points": {
+                        "type": "integer",
+                        "maximum": 10,
+                        "minimum": -10
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "expected": {
+                        "type": "integer",
+                        "writeOnly": true
+                    }
+                },
+                "required": [
+                    "expected",
+                    "points",
+                    "reason",
+                    "student"
+                ]
+            },
+            "AdjustmentRefused": {
+                "type": "object",
+                "description": "`expected` (`changed_meanwhile`) or `constraint`\n(`activitypointadjustment_not_below_0`, `..._took_part`, `..._semester_open`), beside a\nfield's own error.",
+                "properties": {
+                    "expected": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "points": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "reason": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
             },
             "Agreement": {
                 "type": "object",
@@ -13441,7 +13790,7 @@
             },
             "ChildRegistration": {
                 "type": "object",
-                "description": "`queue_place` counts from 1 and is null when not waiting. `reason` is of a removal.",
+                "description": "`queue_place` counts from 1 and is null when not waiting. `reason` is of a removal.\n`sessions_present` and `points`: what the child has of the activity so far.",
                 "properties": {
                     "status": {
                         "$ref": "#/components/schemas/RegistrationStatusEnum"
@@ -13464,13 +13813,21 @@
                     "left": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "sessions_present": {
+                        "type": "integer"
+                    },
+                    "points": {
+                        "type": "integer"
                     }
                 },
                 "required": [
                     "consent",
                     "left",
+                    "points",
                     "queue_place",
                     "reason",
+                    "sessions_present",
                     "status"
                 ]
             },
@@ -14085,6 +14442,29 @@
                 "required": [
                     "pushes",
                     "release"
+                ]
+            },
+            "ClassPoints": {
+                "type": "object",
+                "description": "The students the class rates for the term, by name, with what they did in the activities\nthat end in it. Data for the teacher: no rating follows from it.",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "term": {
+                        "type": "integer"
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StudentPoints"
+                        }
+                    }
+                },
+                "required": [
+                    "school_class",
+                    "students",
+                    "term"
                 ]
             },
             "ClassResults": {
@@ -14801,6 +15181,21 @@
                     "entry",
                     "result",
                     "value"
+                ]
+            },
+            "CurrentMark": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/ActivityMarkStatusEnum"
+                    }
+                },
+                "required": [
+                    "id",
+                    "status"
                 ]
             },
             "CurrentRating": {
@@ -18687,6 +19082,17 @@
                         "type": "string",
                         "format": "date"
                     },
+                    "points": {
+                        "type": "integer",
+                        "maximum": 10,
+                        "minimum": 0
+                    },
+                    "sessions_needed": {
+                        "type": "integer",
+                        "maximum": 32767,
+                        "minimum": 1,
+                        "nullable": true
+                    },
                     "lead": {
                         "type": "integer"
                     },
@@ -21454,6 +21860,21 @@
                     }
                 }
             },
+            "SaveSession": {
+                "type": "object",
+                "description": "A mark for every student of the session, but those of a locked semester.",
+                "properties": {
+                    "marks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SessionMarkInput"
+                        }
+                    }
+                },
+                "required": [
+                    "marks"
+                ]
+            },
             "SaveSheet": {
                 "type": "object",
                 "description": "`PUT attendance/{entry}/{on}/`: a mark for every student enrolled that day, no more.",
@@ -22132,6 +22553,174 @@
                 "type": "string",
                 "description": "* `morning` - Morning\n* `afternoon` - Afternoon"
             },
+            "SessionMarkError": {
+                "type": "object",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/SessionMarkErrorCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "student"
+                ]
+            },
+            "SessionMarkErrorCodeEnum": {
+                "enum": [
+                    "changed_meanwhile",
+                    "semester_locked"
+                ],
+                "type": "string",
+                "description": "* `changed_meanwhile` - changed_meanwhile\n* `semester_locked` - semester_locked"
+            },
+            "SessionMarkInput": {
+                "type": "object",
+                "description": "`expected` is the `id` of the mark as the client last saw it (null without one).",
+                "properties": {
+                    "student": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/ActivityMarkStatusEnum"
+                    },
+                    "expected": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "expected",
+                    "status",
+                    "student"
+                ]
+            },
+            "SessionMisfit": {
+                "type": "object",
+                "properties": {
+                    "missing": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "extra": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "required": [
+                    "extra",
+                    "missing"
+                ]
+            },
+            "SessionRefused": {
+                "type": "object",
+                "description": "Nothing was saved: the students who are `missing` or `extra`, the `marks` that cannot\nchange, or `constraint` (`activitymark_day_has_come`, `activitymark_open_for_14_days`,\n`activitymark_activity_live`, ...).",
+                "properties": {
+                    "students": {
+                        "$ref": "#/components/schemas/SessionMisfit"
+                    },
+                    "marks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SessionMarkError"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "SessionSheet": {
+                "type": "object",
+                "description": "A session and those who had a place in it. `can_take`: it is its day, or up to 14 days\nafter, and the activity is not cancelled.",
+                "properties": {
+                    "activity": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "session": {
+                        "type": "integer"
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "starts_at": {
+                        "type": "string",
+                        "format": "time"
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "format": "time"
+                    },
+                    "can_take": {
+                        "type": "boolean"
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SessionStudent"
+                        }
+                    }
+                },
+                "required": [
+                    "activity",
+                    "can_take",
+                    "ends_at",
+                    "on",
+                    "session",
+                    "starts_at",
+                    "students",
+                    "title"
+                ]
+            },
+            "SessionStudent": {
+                "type": "object",
+                "description": "`class_name` is null for a student who has left since. `locked`: the semester is, for their\nclass; their mark does not change, and a save may leave them out.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "class_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "mark": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CurrentMark"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "class_name",
+                    "id",
+                    "locked",
+                    "mark",
+                    "name"
+                ]
+            },
             "Sheet": {
                 "type": "object",
                 "description": "A held period on a date and its class list, each student with their mark or null.",
@@ -22774,6 +23363,33 @@
                 "required": [
                     "id",
                     "name"
+                ]
+            },
+            "StudentPoints": {
+                "type": "object",
+                "description": "`points` is the sum over the `activities` the student took part in.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "points": {
+                        "type": "integer"
+                    },
+                    "activities": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ActivityPoints"
+                        }
+                    }
+                },
+                "required": [
+                    "activities",
+                    "id",
+                    "name",
+                    "points"
                 ]
             },
             "StudentResults": {

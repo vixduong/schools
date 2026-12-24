@@ -9,9 +9,19 @@ teacher of 7A and t1 teaches there. Everything runs as the app role."""
 from datetime import time
 
 import pytest
+from django.utils import timezone
 
 from accounts.models import Membership
-from activities.models import Activity, ActivityConsent, ActivitySession, Registration
+from activities.models import (
+    Activity,
+    ActivityConsent,
+    ActivityMark,
+    ActivityPointAdjustment,
+    ActivitySession,
+    Registration,
+    RegistrationStep,
+)
+from grades.models import Gradebook, GradebookStep, SemesterLockStep
 from grades.tests.conftest import (
     BOARD,
     DAY,
@@ -30,8 +40,9 @@ from grades.tests.conftest import (
     w,
 )
 from portal.tests.conftest import link, p, portal
+from schools.models import AssessmentProfileVersion, Enrollment
 from tenancy.rls import school_scope
-from testing import A
+from testing import A, owner_role
 
 CONSENT = "Tôi đồng ý cho con tham gia và tự đưa đón."
 
@@ -182,3 +193,176 @@ def portal_post():
     return lambda client, path, body=None: client.post(
         f"/api/portal/{path}", body or {}, content_type="application/json", HTTP_HOST=A
     )
+
+
+# --- attendance and points ------------------------------------------------------------------------
+
+
+@pytest.fixture
+def add_session(schools):
+    """`add_session(activity, TODAY - DAY)`: one more session, from 8 to 11."""
+
+    def make(activity, on):
+        with school_scope(schools[0].pk):
+            return ActivitySession.objects.create(
+                school=schools[0], activity=activity, on=on, starts_at=time(8), ends_at=time(11)
+            )
+
+    return make
+
+
+@pytest.fixture
+def session_of(schools):
+    """`session_of(activity)`: its first session."""
+
+    def get(activity):
+        with school_scope(schools[0].pk):
+            return ActivitySession.objects.filter(activity=activity).order_by("on", "id")[0]
+
+    return get
+
+
+@pytest.fixture
+def happened(schools):
+    """`happened(registration, "accepted", 30)`: that move, or the consent `given` or `taken_back`,
+    was so many days ago. The app role cannot say so: the database writes the times."""
+
+    def update(registration, what, days):
+        at = timezone.now() - days * DAY
+        with owner_role(), school_scope(schools[0].pk):
+            if what in ("given", "taken_back"):
+                rows = ActivityConsent.objects.filter(
+                    registration=registration, given=what == "given"
+                )
+            else:
+                rows = RegistrationStep.objects.filter(registration=registration, to_status=what)
+            assert rows.update(at=at)
+
+    return update
+
+
+@pytest.fixture
+def join(ask, happened):
+    """`join(activity, "an", "bao")`: they have had a place for 40 days; the registrations."""
+
+    def make(activity, *students):
+        found = ask(activity, *students)
+        for registration in found:
+            happened(registration, "accepted", 40)
+        return found
+
+    return make
+
+
+@pytest.fixture
+def raw_mark(schools, p):
+    """`raw_mark(session, "an", "absent")`: as `raw_ask`."""
+
+    def insert(session, student, status="present"):
+        return ActivityMark.objects.create(
+            school=schools[0], session=session, student=p[student], status=status, by=p["t1"]
+        )
+
+    return insert
+
+
+@pytest.fixture
+def mark(schools, raw_mark):
+    def make(*args):
+        with school_scope(schools[0].pk):
+            return raw_mark(*args)
+
+    return make
+
+
+@pytest.fixture
+def raw_adjust(schools, p):
+    """`raw_adjust(activity, "an", -2)`: as `raw_ask`."""
+
+    def insert(activity, student, points, reason="Giúp ban tổ chức"):
+        return ActivityPointAdjustment.objects.create(
+            school=schools[0],
+            activity=activity,
+            student=p[student],
+            points=points,
+            reason=reason,
+            by=p["t1"],
+        )
+
+    return insert
+
+
+@pytest.fixture
+def adjust(schools, raw_adjust):
+    def make(*args):
+        with school_scope(schools[0].pk):
+            return raw_adjust(*args)
+
+    return make
+
+
+@pytest.fixture
+def semester_step(schools, p):
+    """`semester_step("lock", "hk1", "7A")`, straight in the database: before a lock every subject
+    of the class gets an approved book without columns."""
+
+    def make(action="lock", term="hk1", klass="7A"):
+        a = schools[0]
+        of = {"school": a, "term": p[term], "school_class": p[klass]}
+        with school_scope(a.pk):
+            version = AssessmentProfileVersion.objects.get(level_kind="lower_secondary")
+            for subject in ("math", "pe") if klass == "7A" else ("math",):
+                book, opened = Gradebook.objects.get_or_create(
+                    **of,
+                    subject=p[subject],
+                    defaults={
+                        "school_year": p["year"],
+                        "profile_version": version,
+                        "opened_by": p["t1"],
+                    },
+                )
+                for step, by in (("submit", "t1"), ("approve", "t2")) if opened else ():
+                    GradebookStep.objects.create(school=a, gradebook=book, action=step, by=p[by])
+            SemesterLockStep.objects.create(
+                **of,
+                school_year=p["year"],
+                action=action,
+                by=p["t1"],
+                reason="" if action == "lock" else "x",
+            )
+
+    return make
+
+
+@pytest.fixture
+def two_terms(schools, p):
+    """HK I ended ten days ago and HK II runs."""
+    with school_scope(schools[0].pk):
+        for term, dates in (
+            ("hk1", {"ends_on": TODAY - 10 * DAY}),
+            ("hk2", {"starts_on": TODAY - 9 * DAY}),
+        ):
+            for name, value in dates.items():
+                setattr(p[term], name, value)
+            p[term].save()
+
+
+@pytest.fixture
+def change_class(schools, p):
+    """`change_class("an", TODAY)`: from 7A to 7B on that day."""
+
+    def make(student, on, to="7B"):
+        with school_scope(schools[0].pk):
+            Enrollment.objects.filter(student=p[student], valid_to__isnull=True).update(
+                valid_to=on - DAY, reason_ended=Enrollment.ReasonEnded.CLASS_CHANGE
+            )
+            Enrollment.objects.create(
+                school=schools[0],
+                student=p[student],
+                school_year=p["year"],
+                school_class=p[to],
+                valid_from=on,
+                reason_started=Enrollment.ReasonStarted.CLASS_CHANGE,
+            )
+
+    return make

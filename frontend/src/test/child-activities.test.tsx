@@ -29,6 +29,8 @@ const REGISTRATION = (over: Partial<Registration> = {}): Registration => ({
   queue_place: null,
   consent: "given",
   left: false,
+  sessions_present: 0,
+  points: 0,
   ...over,
 });
 const ACTIVITY = (over: Partial<ChildActivity> = {}): ChildActivity => ({

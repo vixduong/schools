@@ -8,6 +8,7 @@ from schools.models import TenantModel
 NOW = Func(function="now", output_field=models.DateTimeField())
 MAX_TEXT = 5000
 MAX_CAPACITY = 5000
+MAX_POINTS = 10
 
 
 class Activity(TenantModel):
@@ -19,7 +20,11 @@ class Activity(TenantModel):
     has a reason that families read. Leaving the School's grounds (`off_grounds`) needs consent.
     Once open, whom it is for and what a Guardian agrees to do not change, and `capacity` (null: no
     limit) does not go below the places taken (all in `activity_rules`). A changed capacity moves
-    the queue (`activity_capacity_fills`). No DELETE. Audited without its texts."""
+    the queue (`activity_capacity_fills`). No DELETE. Audited without its texts.
+
+    `points` is what taking part is worth, to a student present in at least `sessions_needed` of
+    its sessions (null: all of them); both are fixed once open (trigger `activity_points_rules`).
+    What a student has is worked out on read (SQL `activity_points`), never stored."""
 
     class Status(models.TextChoices):
         DRAFT = "draft"
@@ -55,6 +60,10 @@ class Activity(TenantModel):
     )
     status = models.CharField(max_length=10, choices=Status, default=Status.DRAFT)
     cancel_reason = models.CharField(max_length=500, blank=True, default="")
+    points = models.PositiveSmallIntegerField(default=0, validators=[MaxValueValidator(MAX_POINTS)])
+    sessions_needed = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)]
+    )
     made_by = models.ForeignKey(
         "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
     )
@@ -94,6 +103,13 @@ class Activity(TenantModel):
                 | (~Q(status="cancelled") & Q(cancel_reason="")),
                 name="activity_reason_when_cancelled",
             ),
+            models.CheckConstraint(
+                condition=Q(points__gte=0, points__lte=MAX_POINTS), name="activity_points_0_to_10"
+            ),
+            models.CheckConstraint(
+                condition=Q(sessions_needed__isnull=True) | Q(sessions_needed__gte=1),
+                name="activity_sessions_needed_from_1",
+            ),
         ]
 
     def __str__(self):
@@ -102,7 +118,9 @@ class Activity(TenantModel):
 
 class ActivitySession(TenantModel):
     """One meeting of an activity, on one day. Only a draft loses one, so an opened activity keeps
-    at least one, and a cancelled activity's do not change (trigger `activitysession_rules`)."""
+    at least one, and a cancelled activity's do not change (trigger `activitysession_rules`). One
+    with marks keeps its time, and none is added or moved where that would change the points of a
+    locked semester (trigger `activitysession_points`)."""
 
     activity = models.ForeignKey(Activity, on_delete=models.PROTECT, db_constraint=False)
     on = models.DateField()
@@ -232,3 +250,84 @@ class ActivityConsent(TenantModel):
 
     def __str__(self):
         return f"{self.registration_id}: {'given' if self.given else 'withdrawn'}"
+
+
+class ActivityMark(TenantModel):
+    """Whether a student took part in one session, as the person in charge or whoever runs the
+    activity says (a view's check: it is a right, not a fact). Append-only: the latest row by id
+    per session and student is current, so a correction never counts twice. The trigger
+    `activitymark_rules` holds the rest: a student who had a place in the session, with the consent
+    it needs (SQL `activity_takes_part`), on its day or up to 14 days after (the School's day), not
+    in a cancelled activity nor under the semester lock of the student's class."""
+
+    class Status(models.TextChoices):
+        PRESENT = "present"
+        ABSENT = "absent"
+        EXCUSED = "excused"
+
+    session = models.ForeignKey(ActivitySession, on_delete=models.PROTECT, db_constraint=False)
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    status = models.CharField(max_length=10, choices=Status)
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(db_default=NOW)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="activitymark_school_id_key"),
+            models.CheckConstraint(
+                condition=Q(status__in=["present", "absent", "excused"]),
+                name="activitymark_status_is_known",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["school", "student", "session", "id"], name="activitymark_of_student"
+            ),
+            models.Index(fields=["school", "session"], name="activitymark_of_session"),
+        ]
+
+    def __str__(self):
+        return f"{self.student_id} in session {self.session_id}: {self.status}"
+
+
+class ActivityPointAdjustment(TenantModel):
+    """Points added to or taken from what a student has of one activity, with a reason, by whoever
+    runs it. Append-only. Only for a student who took part, never to below 0 in all, and not under
+    the semester lock (trigger `activitypointadjustment_rules`). The points and the reason are
+    hidden from the audit log: the School admin reads it and sees no student's points."""
+
+    activity = models.ForeignKey(Activity, on_delete=models.PROTECT, db_constraint=False)
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    points = models.SmallIntegerField(
+        validators=[MinValueValidator(-MAX_POINTS), MaxValueValidator(MAX_POINTS)]
+    )
+    reason = models.CharField(max_length=500)
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(db_default=NOW)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["school", "id"], name="activitypointadjustment_school_id_key"
+            ),
+            models.CheckConstraint(
+                condition=Q(points__gte=-MAX_POINTS, points__lte=MAX_POINTS) & ~Q(points=0),
+                name="activitypointadjustment_up_to_10",
+            ),
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"),
+                name="activitypointadjustment_reason_not_blank",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["school", "student", "activity"], name="activitypointadjustment_of"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.student_id} in {self.activity_id}: {self.points:+}"

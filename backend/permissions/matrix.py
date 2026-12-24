@@ -270,9 +270,15 @@ MATRIX: dict[str, Row] = {
         homeroom_teacher=W(S.HOMEROOM_CLASS, "own class's Guardians"),
         subject_teacher=W(S.TEACHING_CLASSES, "own classes"),
     ),
-    # The lead of an activity reads its participants too (docs/roles.md): a person, not a role.
+    # The lead of an activity takes its attendance and reads its participants too (docs/roles.md):
+    # a person, not a role.
     "activity_manage": row(
         "Make and run activities",
+        principal_board=W(S.SCHOOL),
+        homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
+    ),
+    "activity_attendance": row(
+        "Take an activity's attendance",
         principal_board=W(S.SCHOOL),
         homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
     ),
@@ -398,6 +404,7 @@ ACTIONS: dict[str, ActionDef] = {
     "tests.grade": _write("tests_grade"),
     "notices.send": _write("notices_send"),
     "activity.manage": _write("activity_manage"),
+    "activity.take_attendance": _write("activity_attendance"),
     "activity.view_participants": _read("activity_participants"),
     "activity.register": _write("activity_register"),
     "activity.consent": _write("activity_consent"),

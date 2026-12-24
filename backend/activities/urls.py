@@ -6,6 +6,7 @@ from .models import Activity
 urlpatterns = [
     path("activities/", views.ActivitiesView.as_view(), name="activities"),
     path("activities/leads/", views.LeadsView.as_view(), name="activity-leads"),
+    path("activities/points/", views.ClassPointsView.as_view(), name="activity-class-points"),
     path("activities/<int:pk>/", views.ActivityView.as_view(), name="activity"),
     path(
         "activities/<int:pk>/open/",
@@ -27,5 +28,15 @@ urlpatterns = [
         "activities/<int:pk>/registrations/<int:registration>/remove/",
         views.RemoveRegistrationView.as_view(),
         name="activity-registration-remove",
+    ),
+    path(
+        "activities/<int:pk>/sessions/<int:session>/marks/",
+        views.SessionMarksView.as_view(),
+        name="activity-session-marks",
+    ),
+    path(
+        "activities/<int:pk>/adjustments/",
+        views.AdjustPointsView.as_view(),
+        name="activity-adjustments",
     ),
 ]

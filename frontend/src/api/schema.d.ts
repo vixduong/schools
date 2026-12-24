@@ -1342,6 +1342,23 @@ export interface paths {
         patch: operations["setup_activities_partial_update"];
         trace?: never;
     };
+    "/api/setup/activities/{id}/adjustments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Whoever runs the activity adds to a student's points of it, or takes from them. */
+        post: operations["setup_activities_adjustments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/activities/{id}/cancel/": {
         parameters: {
             query?: never;
@@ -1437,6 +1454,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/activities/{id}/sessions/{session}/marks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The attendance of one session, for the person in charge and whoever runs the activity: GET
+         *     those who had a place in it, each with their mark; PUT the whole sheet, all or nothing, from
+         *     the day itself to 14 days after. Only what differs is written.
+         */
+        get: operations["setup_activities_sessions_marks_retrieve"];
+        /**
+         * @description The attendance of one session, for the person in charge and whoever runs the activity: GET
+         *     those who had a place in it, each with their mark; PUT the whole sheet, all or nothing, from
+         *     the day itself to 14 days after. Only what differs is written.
+         */
+        put: operations["setup_activities_sessions_marks_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/activities/leads/": {
         parameters: {
             query?: never;
@@ -1449,6 +1492,26 @@ export interface paths {
          *     one: names only.
          */
         get: operations["setup_activities_leads_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/activities/points/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description What a class's students did in the activities of a term, beside the conduct sheet: for the
+         *     class's homeroom teacher and the principal board. It rates nothing.
+         */
+        get: operations["setup_activities_points_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4026,6 +4089,8 @@ export interface components {
             off_grounds?: boolean;
             /** Format: date */
             registers_until: string;
+            points?: number;
+            sessions_needed?: number | null;
             lead?: number;
             readonly lead_name: string;
             readonly status: components["schemas"]["ActivityStatusEnum"];
@@ -4038,6 +4103,19 @@ export interface components {
             /** @description Whether the member is shown only the own class's students of it, not all it counts. */
             readonly own_class_only: boolean;
             readonly revision: string;
+        };
+        /**
+         * @description * `present` - Present
+         *     * `absent` - Absent
+         *     * `excused` - Excused
+         * @enum {string}
+         */
+        ActivityMarkStatusEnum: "present" | "absent" | "excused";
+        ActivityPoints: {
+            id: number;
+            title: string;
+            sessions_present: number;
+            points: number;
         };
         /**
          * @description The 400 of the staff API, beside a field's own error: `expected` (`changed_meanwhile`),
@@ -4058,6 +4136,34 @@ export interface components {
          * @enum {string}
          */
         ActivityStatusEnum: "draft" | "open" | "closed" | "cancelled";
+        /** @description What the student has of the activity now. */
+        Adjusted: {
+            student: number;
+            sessions_present: number;
+            points: number;
+        };
+        /**
+         * @description `expected`: the points the student has as the client last saw them, so a second click adds
+         *     nothing.
+         */
+        Adjustment: {
+            /** Format: int64 */
+            student: number;
+            points: number;
+            reason: string;
+            expected: number;
+        };
+        /**
+         * @description `expected` (`changed_meanwhile`) or `constraint`
+         *     (`activitypointadjustment_not_below_0`, `..._took_part`, `..._semester_open`), beside a
+         *     field's own error.
+         */
+        AdjustmentRefused: {
+            expected?: string[];
+            points?: string[];
+            reason?: string[];
+            constraint?: string[];
+        };
         Agreement: {
             text_sha256: string;
         };
@@ -4529,13 +4635,18 @@ export interface components {
             room_name: string | null;
             status: (components["schemas"]["AttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
         };
-        /** @description `queue_place` counts from 1 and is null when not waiting. `reason` is of a removal. */
+        /**
+         * @description `queue_place` counts from 1 and is null when not waiting. `reason` is of a removal.
+         *     `sessions_present` and `points`: what the child has of the activity so far.
+         */
         ChildRegistration: {
             status: components["schemas"]["RegistrationStatusEnum"];
             reason: string;
             queue_place: number | null;
             readonly consent: components["schemas"]["ConsentEnum"];
             readonly left: boolean;
+            sessions_present: number;
+            points: number;
         };
         /** @description An issued card; `has_file`: its PDF is built. */
         ChildReportCard: {
@@ -4702,6 +4813,15 @@ export interface components {
         ClassGrading: {
             release: components["schemas"]["Released"] | null;
             pushes: components["schemas"]["Pushed"][];
+        };
+        /**
+         * @description The students the class rates for the term, by name, with what they did in the activities
+         *     that end in it. Data for the teacher: no rating follows from it.
+         */
+        ClassPoints: {
+            school_class: number;
+            term: number;
+            students: components["schemas"]["StudentPoints"][];
         };
         /**
          * @description A class's results in a term: the subjects a rating waits for (those that count, and
@@ -4959,6 +5079,10 @@ export interface components {
             entered_by_name: string;
             /** Format: date-time */
             entered_at: string;
+        };
+        CurrentMark: {
+            id: number;
+            status: components["schemas"]["ActivityMarkStatusEnum"];
         };
         CurrentRating: {
             id: number;
@@ -6276,6 +6400,8 @@ export interface components {
             off_grounds?: boolean;
             /** Format: date */
             registers_until?: string;
+            points?: number;
+            sessions_needed?: number | null;
             lead?: number;
             readonly lead_name?: string;
             readonly status?: components["schemas"]["ActivityStatusEnum"];
@@ -7296,6 +7422,10 @@ export interface components {
             gradebook?: string[];
             constraint?: string[];
         };
+        /** @description A mark for every student of the session, but those of a locked semester. */
+        SaveSession: {
+            marks: components["schemas"]["SessionMarkInput"][];
+        };
         /** @description `PUT attendance/{entry}/{on}/`: a mark for every student enrolled that day, no more. */
         SaveSheet: {
             marks: components["schemas"]["MarkInput"][];
@@ -7516,6 +7646,65 @@ export interface components {
          * @enum {string}
          */
         SessionEnum: "morning" | "afternoon";
+        SessionMarkError: {
+            student: number;
+            code: components["schemas"]["SessionMarkErrorCodeEnum"];
+        };
+        /**
+         * @description * `changed_meanwhile` - changed_meanwhile
+         *     * `semester_locked` - semester_locked
+         * @enum {string}
+         */
+        SessionMarkErrorCodeEnum: "changed_meanwhile" | "semester_locked";
+        /** @description `expected` is the `id` of the mark as the client last saw it (null without one). */
+        SessionMarkInput: {
+            /** Format: int64 */
+            student: number;
+            status: components["schemas"]["ActivityMarkStatusEnum"];
+            expected: number | null;
+        };
+        SessionMisfit: {
+            missing: number[];
+            extra: number[];
+        };
+        /**
+         * @description Nothing was saved: the students who are `missing` or `extra`, the `marks` that cannot
+         *     change, or `constraint` (`activitymark_day_has_come`, `activitymark_open_for_14_days`,
+         *     `activitymark_activity_live`, ...).
+         */
+        SessionRefused: {
+            students?: components["schemas"]["SessionMisfit"];
+            marks?: components["schemas"]["SessionMarkError"][];
+            constraint?: string[];
+        };
+        /**
+         * @description A session and those who had a place in it. `can_take`: it is its day, or up to 14 days
+         *     after, and the activity is not cancelled.
+         */
+        SessionSheet: {
+            activity: number;
+            title: string;
+            session: number;
+            /** Format: date */
+            on: string;
+            /** Format: time */
+            starts_at: string;
+            /** Format: time */
+            ends_at: string;
+            can_take: boolean;
+            students: components["schemas"]["SessionStudent"][];
+        };
+        /**
+         * @description `class_name` is null for a student who has left since. `locked`: the semester is, for their
+         *     class; their mark does not change, and a save may leave them out.
+         */
+        SessionStudent: {
+            id: number;
+            name: string;
+            class_name: string | null;
+            locked: boolean;
+            mark: components["schemas"]["CurrentMark"] | null;
+        };
         /** @description A held period on a date and its class list, each student with their mark or null. */
         Sheet: {
             entry: number;
@@ -7736,6 +7925,13 @@ export interface components {
         StudentName: {
             id: number;
             name: string;
+        };
+        /** @description `points` is the sum over the `activities` the student took part in. */
+        StudentPoints: {
+            id: number;
+            name: string;
+            points: number;
+            activities: components["schemas"]["ActivityPoints"][];
         };
         /**
          * @description `year` is null outside the year's last term and for a student not in the class then.
@@ -10349,6 +10545,41 @@ export interface operations {
             };
         };
     };
+    setup_activities_adjustments_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Adjustment"];
+                "application/x-www-form-urlencoded": components["schemas"]["Adjustment"];
+                "multipart/form-data": components["schemas"]["Adjustment"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Adjusted"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdjustmentRefused"];
+                };
+            };
+        };
+    };
     setup_activities_cancel_create: {
         parameters: {
             query?: never;
@@ -10521,6 +10752,64 @@ export interface operations {
             };
         };
     };
+    setup_activities_sessions_marks_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                session: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSheet"];
+                };
+            };
+        };
+    };
+    setup_activities_sessions_marks_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                session: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSession"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaveSession"];
+                "multipart/form-data": components["schemas"]["SaveSession"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRefused"];
+                };
+            };
+        };
+    };
     setup_activities_leads_list: {
         parameters: {
             query?: never;
@@ -10536,6 +10825,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Lead"][];
+                };
+            };
+        };
+    };
+    setup_activities_points_retrieve: {
+        parameters: {
+            query: {
+                school_class: number;
+                term: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassPoints"];
                 };
             };
         };

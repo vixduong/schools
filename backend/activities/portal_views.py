@@ -18,7 +18,7 @@ from schools.views import database_rules
 
 from . import serializers
 from .models import Activity, ActivityConsent, Registration
-from .views import activities_shown, lock, registrations_shown
+from .views import activities_done, activities_shown, lock, registrations_shown
 
 Status = Registration.Status
 LIVE = (Status.AWAITING_CONSENT, Status.WAITING, Status.ACCEPTED)
@@ -69,8 +69,13 @@ class ChildActivityBase(GenericAPIView):
             .filter(student=child, activity__in=[activity.pk for activity in activities])
             .annotate(queue_place=RawSQL(QUEUE_PLACE, [], output_field=IntegerField()))
         }
+        done = {row.pk: row for row in activities_done(self.request.school, [child.pk])}
         for activity in activities:
-            activity.registration = found.get(activity.pk)
+            activity.registration = registration = found.get(activity.pk)
+            if registration:
+                has = done.get(activity.pk)
+                registration.sessions_present = has.sessions_present if has else 0
+                registration.points = has.has_points if has else 0
         return self.get_serializer(activities, many=True).data
 
 

@@ -80,6 +80,8 @@ def test_the_board_makes_an_activity_as_a_draft(p, api, body):
         "accepted": 0,
         "waiting": 0,
         "awaiting_consent": 0,
+        "points": 0,
+        "sessions_needed": None,
         "can_manage": True,
         "own_class_only": False,
     }

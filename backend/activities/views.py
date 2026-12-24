@@ -1,12 +1,16 @@
 """Activities for the staff who run them (docs/slices/5-slice-1.md): the principal board, the
-homeroom teacher of the class, and the person in charge, who reads only. The database holds the
-rules (migrations 0002 and 0003); a view that moves a registration takes the activity FOR UPDATE
-first, as the queue does."""
+homeroom teacher of the class, and the person in charge, who takes attendance and reads the rest;
+and the points taking part is worth (docs/slices/5-slice-2.md). The database holds the rules
+(migrations 0002, 0003, 0006 and 0007); a view that moves a registration takes the activity FOR
+UPDATE first, as the queue does."""
+
+from datetime import timedelta
 
 from django.db.models import BooleanField, CharField, F, Func, IntegerField, Prefetch, Q, Value
 from django.db.models.expressions import RawSQL
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from django.utils import timezone
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
@@ -14,14 +18,20 @@ from rest_framework.response import Response
 
 from accounts.models import Membership, RoleAssignment
 from accounts.permissions import HasMembership
+from grades.conduct_views import AskedMixin, asked_class, check_term, term_students
+from grades.serializers import LockSemesterSerializer
 from permissions.actor import Actor
+from permissions.drf import Can
 from permissions.engine import can, visible_classes, visible_students
+from schools.models import Student
 from schools.views import database_rules
+from timetable.views import sheet_misfit
 
 from . import serializers
-from .models import Activity, ActivitySession, Registration
+from .models import Activity, ActivityMark, ActivityPointAdjustment, ActivitySession, Registration
 
 PARTICIPANTS = "activity.view_participants"
+OPEN_FOR = timedelta(days=14)  # `activitymark_open_for_14_days`
 MOVES_FROM = {
     Activity.Status.OPEN: [Activity.Status.DRAFT],
     Activity.Status.CLOSED: [Activity.Status.OPEN],
@@ -82,6 +92,18 @@ def registrations_shown():
 def lock(activity):
     """The activity, held to the end of the request: what is read next is what others committed."""
     return Activity.objects.select_for_update().get(pk=activity.pk)
+
+
+def activities_done(school, students, term=None):
+    """What the students, by id, took part in, of the term only when given: each activity with
+    `student_id`, `sessions_present` and `has_points` (SQL `activity_points`)."""
+    of_term = "" if term is None else "WHERE activity_term(a.school_id, a.id) = %s"
+    return Activity.objects.raw(
+        "SELECT a.id, a.title, p.student_id, p.present AS sessions_present, p.points AS has_points"
+        " FROM activity_points(%s, %s::bigint[]) p JOIN activities_activity a"
+        f" ON a.id = p.activity_id {of_term} ORDER BY a.title, a.id",
+        [school.pk, list(students), *([] if term is None else [term.pk])],
+    )
 
 
 class ActivityBase(GenericAPIView):
@@ -300,3 +322,206 @@ class RemoveRegistrationView(RegistrationsView):
             row.status, row.reason = Registration.Status.REMOVED, body.validated_data["reason"]
             row.save(update_fields=["status", "reason"])
         return self.registrations(activity)
+
+
+class SessionMarksView(ActivityBase):
+    """The attendance of one session, for the person in charge and whoever runs the activity: GET
+    those who had a place in it, each with their mark; PUT the whole sheet, all or nothing, from
+    the day itself to 14 days after. Only what differs is written."""
+
+    serializer_class = serializers.SaveSessionSerializer
+
+    def taken(self):
+        activity = self.found()
+        target = activity.school_class or self.request.school
+        if not (self.leads(activity) or can(self.actor, "activity.take_attendance", target)):
+            raise PermissionDenied
+        return activity, get_object_or_404(
+            ActivitySession, pk=self.kwargs["session"], activity=activity
+        )
+
+    def locked(self, activity, students, read="activity_points_locked"):
+        """Which of the students, by id, have the activity's semester locked;
+        `activity_points_hold` holds the rows this and the marks' trigger read, in one order."""
+        rows = Student.objects.raw(
+            f"SELECT student_id AS id FROM {read}(%s, %s, %s::bigint[])",
+            [self.request.school.pk, activity.pk, students],
+        )
+        return {row.pk for row in rows}
+
+    def rows(self, activity, session):
+        takes_part = Func(
+            F("school_id"),
+            Value(session.pk),
+            F("student_id"),
+            function="activity_takes_part",
+            output_field=BooleanField(),
+        )
+        students = (
+            registrations_shown()
+            .annotate(takes_part=takes_part)
+            .filter(activity=activity, takes_part=True)
+            .order_by("student__full_name", "student_id")
+        )
+        marks = {
+            mark.student_id: mark
+            for mark in ActivityMark.objects.filter(session=session)
+            .order_by("student_id", "-id")
+            .distinct("student_id")
+        }
+        locked = self.locked(activity, [row.student_id for row in students])
+        return [
+            {
+                "id": row.student_id,
+                "name": row.student.full_name,
+                "class_name": row.class_name,
+                "locked": row.student_id in locked,
+                "mark": marks.get(row.student_id),
+            }
+            for row in students
+        ]
+
+    def sheet(self, activity, session):
+        today = timezone.localdate()
+        body = {
+            "activity": activity.pk,
+            "title": activity.title,
+            "session": session.pk,
+            "on": session.on,
+            "starts_at": session.starts_at,
+            "ends_at": session.ends_at,
+            "can_take": activity.status != Activity.Status.CANCELLED
+            and today - OPEN_FOR <= session.on <= today,
+            "students": self.rows(activity, session),
+        }
+        return Response(serializers.SessionSheetSerializer(body).data)
+
+    @extend_schema(responses=serializers.SessionSheetSerializer)
+    def get(self, request, pk, session):
+        return self.sheet(*self.taken())
+
+    @extend_schema(
+        request=serializers.SaveSessionSerializer,
+        responses={
+            200: serializers.SessionSheetSerializer,
+            400: serializers.SessionRefusedSerializer,
+        },
+    )
+    def put(self, request, pk, session):
+        activity, _ = self.taken()
+        body = self.get_serializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        given = body.validated_data["marks"]
+        with database_rules():
+            lock(activity)
+            activity, session = self.taken()
+            self.locked(activity, [mark["student"] for mark in given], "activity_points_hold")
+            refusal = self.save_marks(self.rows(activity, session), session, given)
+        if refusal:  # not a ValidationError, which would turn the ids into text
+            return Response(refusal, status=status.HTTP_400_BAD_REQUEST)
+        return self.sheet(activity, session)
+
+    def save_marks(self, rows, session, given):
+        """Writes the marks that differ; or nothing, returning what refuses the sheet."""
+        roster = [(row["id"], row["name"], not row["locked"]) for row in rows]
+        if misfit := sheet_misfit(roster, [mark["student"] for mark in given]):
+            return misfit
+        by_student = {row["id"]: row for row in rows}
+        errors, changed = [], []
+        for mark in given:
+            row = by_student[mark["student"]]
+            now = row["mark"]
+            if now and now.status == mark["status"]:
+                continue
+            code = None
+            if row["locked"]:
+                code = "semester_locked"
+            elif (now.pk if now else None) != mark["expected"]:
+                code = "changed_meanwhile"
+            if code:
+                errors.append({"student": row["id"], "code": code})
+            changed.append(
+                ActivityMark(
+                    school=self.request.school,
+                    session=session,
+                    student_id=row["id"],
+                    status=mark["status"],
+                    by=self.request.membership,
+                )
+            )
+        if errors:
+            return {"marks": errors}
+        ActivityMark.objects.bulk_create(changed)
+        return None
+
+
+class AdjustPointsView(ActivityBase):
+    """Whoever runs the activity adds to a student's points of it, or takes from them."""
+
+    serializer_class = serializers.AdjustmentSerializer
+
+    def has(self, activity, student):
+        """(sessions present, points)"""
+        for done in activities_done(self.request.school, [student]):
+            if done.pk == activity.pk:
+                return done.sessions_present, done.has_points
+        return 0, 0
+
+    @extend_schema(
+        responses={
+            201: serializers.AdjustedSerializer,
+            400: serializers.AdjustmentRefusedSerializer,
+        }
+    )
+    def post(self, request, pk):
+        activity = self.managed()
+        body = self.get_serializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        given = body.validated_data
+        student = given["student_id"]
+        with database_rules():
+            lock(activity)
+            self.managed()
+            if self.has(activity, student)[1] != given.pop("expected"):
+                raise ValidationError({"expected": ["changed_meanwhile"]})
+            ActivityPointAdjustment.objects.create(
+                school=request.school, activity=activity, by=request.membership, **given
+            )
+        present, points = self.has(activity, student)
+        data = {"student": student, "sessions_present": present, "points": points}
+        return Response(serializers.AdjustedSerializer(data).data, status=status.HTTP_201_CREATED)
+
+
+class ClassPointsView(AskedMixin, GenericAPIView):
+    """What a class's students did in the activities of a term, beside the conduct sheet: for the
+    class's homeroom teacher and the principal board. It rates nothing."""
+
+    permission_classes = [HasMembership, Can(PARTICIPANTS, asked_class)]
+    serializer_class = serializers.ClassPointsSerializer
+    query = LockSemesterSerializer
+
+    @extend_schema(
+        parameters=[OpenApiParameter(name, int, required=True) for name in ("school_class", "term")]
+    )
+    def get(self, request):
+        given = self.asked(request)
+        term, klass = given["term"], given["school_class"]
+        check_term(klass, term)
+        students = {
+            row["id"]: {"id": row["id"], "name": row["name"], "points": 0, "activities": []}
+            for row in term_students(klass, term, timezone.localdate())
+            if row["rateable"]
+        }
+        for done in activities_done(request.school, students, term):
+            row = students[done.student_id]
+            row["points"] += done.has_points
+            row["activities"].append(
+                {
+                    "id": done.pk,
+                    "title": done.title,
+                    "sessions_present": done.sessions_present,
+                    "points": done.has_points,
+                }
+            )
+        body = {"school_class": klass.pk, "term": term.pk, "students": students.values()}
+        return Response(self.get_serializer(body).data)

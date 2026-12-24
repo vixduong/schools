@@ -395,6 +395,15 @@ class _Run:
                 code = message if re.fullmatch(r"[a-z_]+", str(message)) else message.code
                 self.error(rows[0], str(code), column)
 
+    def hold_students(self, rows):
+        """Locks every student the rows name, in the order of their ids, as the attendance of
+        a day and of an activity takes them: `student` takes them in the order of the file, which
+        could deadlock with those."""
+        named = Q()
+        for key in ("ministry_student_id", "national_id"):
+            named |= Q(**{f"{key}__in": [row[key] for row in rows if row[key]]})
+        list(Student.objects.select_for_update().filter(named).order_by("id").values_list("id"))
+
     def student(self, row) -> Student | None:
         """The student either ID names. Both given must name the same student, and an ID the
         row gives must not differ from one the student already has (a typo would otherwise
@@ -595,6 +604,7 @@ def apply(batch: ImportBatch, request) -> tuple[list[dict], list[dict]]:
             people.setdefault(row["identifier"], []).append(row)
         groups = list(people.values())
     else:
+        run.hold_students(rows)
         groups = [[row] for row in rows]
     writer = getattr(run, batch.kind)
     for group in groups:
