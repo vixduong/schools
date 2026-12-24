@@ -230,6 +230,18 @@ _Avoid_: Recipient list, distribution list, target
 The first time a recipient opens a Notice; set once, and the sender sees only the count of them, never who read.
 _Avoid_: Seen, read receipt
 
+**Paid channel**:
+Zalo or SMS, through a provider the School has registered with, beside the app and email. The School pays per Message, up to a monthly limit its principal board sets.
+_Avoid_: Integration, gateway, a bare "channel" (in UI and prose)
+
+**Message**:
+One Notice to one Guardian on one Paid channel, with its cost and what became of it. It says that there is a Notice and where to read it, never what the Notice says.
+_Avoid_: Notice (that is what it points to), text, tin nhắn (in English text)
+
+**Channel consent**:
+A Guardian's own agreement to Messages on one Paid channel; the latest word counts, and without one there is none. Never given by staff.
+_Avoid_: Opt-out, subscription, a bare "consent"
+
 ### Online tests
 
 **Question**:
