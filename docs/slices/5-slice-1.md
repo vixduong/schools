@@ -74,7 +74,10 @@ Done when two registrations at once for the last place give one place and one on
 
 - **Screens**: `/activities` (by status), `/activities/new`, `/activities/$activityId` (the activity, its participants, edit, open, close, cancel, take off); the block "Hoạt động" on `/guardian`, for a student and for a Guardian.
 - **In the header**: "Hoạt động" for whoever makes activities, and for other staff once there is one for them (they may be put in charge of one). The principal board has eight links with it: up to `2xl` they take a row of their own.
-- **Counts** leave out what is nobody, and without a capacity read "4 học sinh tham gia". A homeroom teacher of a whole-School activity is told why the list is shorter than the counts.
+- **Counts** leave out what is nobody, and without a capacity read "4 học sinh tham gia". A homeroom teacher who sees only the own class's students is told so: the API says it (`own_class_only`), the screen does not count.
+- **Places left**, for a family, are without those the queue is about to take.
+- **A refusal** (closed, cancelled or over meanwhile) often takes the activity off the family's list: the message, and an open dialog, stay in the block and name the activity.
+- **A student who left** reads as such, for families and staff, also once the queue has withdrawn them.
 - **For which Grades** a family is not told: `ChildActivity` does not have it, so the block names a class or nothing.
 - **A Guardian's agreement** is taken back by withdrawing the registration; there is no button of its own for it, and a registration whose agreement was taken back through the API says so in words.
 - **The editor** keeps no draft in the browser and does not ask before the page is left. What an opened activity no longer lets change is said, not shown as closed fields.

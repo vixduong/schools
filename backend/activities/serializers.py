@@ -60,6 +60,7 @@ class ActivitySerializer(serializers.ModelSerializer):
     waiting = serializers.IntegerField(read_only=True)
     awaiting_consent = serializers.IntegerField(read_only=True)
     can_manage = serializers.SerializerMethodField()
+    own_class_only = serializers.SerializerMethodField()
     revision = serializers.SerializerMethodField()
 
     class Meta:
@@ -87,6 +88,7 @@ class ActivitySerializer(serializers.ModelSerializer):
             "waiting",
             "awaiting_consent",
             "can_manage",
+            "own_class_only",
             "revision",
         ]
         read_only_fields = ["status", "cancel_reason"]
@@ -98,6 +100,10 @@ class ActivitySerializer(serializers.ModelSerializer):
     def get_can_manage(self, activity) -> bool:
         request = self.context["request"]
         return can(Actor.of(request), "activity.manage", activity.school_class or request.school)
+
+    def get_own_class_only(self, activity) -> bool:
+        """Whether the member is shown only the own class's students of it, not all it counts."""
+        return not self.context["view"].sees_all(activity)
 
     def get_revision(self, activity) -> str:
         says = [getattr(activity, Activity._meta.get_field(name).attname) for name in self.EDITED]
@@ -198,9 +204,10 @@ class ChildActivitySerializer(serializers.Serializer):
     registration = ChildRegistrationSerializer(allow_null=True)
 
     def get_places_left(self, activity) -> int | None:
+        """For whoever asks now: a freed place is the queue's."""
         if activity.capacity is None:
             return None
-        return max(0, activity.capacity - activity.accepted)
+        return max(0, activity.capacity - activity.accepted - activity.waiting)
 
     def get_consent_text_sha256(self, activity) -> str:
         return sha256(activity.consent_text)

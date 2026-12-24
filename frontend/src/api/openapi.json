@@ -10647,6 +10647,11 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "own_class_only": {
+                        "type": "boolean",
+                        "description": "Whether the member is shown only the own class's students of it, not all it counts.",
+                        "readOnly": true
+                    },
                     "revision": {
                         "type": "string",
                         "readOnly": true
@@ -10660,6 +10665,7 @@
                     "class_name",
                     "id",
                     "lead_name",
+                    "own_class_only",
                     "registers_until",
                     "revision",
                     "school_year",
@@ -11933,6 +11939,7 @@
                     "places_left": {
                         "type": "integer",
                         "nullable": true,
+                        "description": "For whoever asks now: a freed place is the queue's.",
                         "readOnly": true
                     },
                     "registers_until": {
@@ -16322,6 +16329,11 @@
                     },
                     "can_manage": {
                         "type": "boolean",
+                        "readOnly": true
+                    },
+                    "own_class_only": {
+                        "type": "boolean",
+                        "description": "Whether the member is shown only the own class's students of it, not all it counts.",
                         "readOnly": true
                     },
                     "revision": {

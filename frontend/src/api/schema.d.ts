@@ -3653,6 +3653,8 @@ export interface components {
             readonly waiting: number;
             readonly awaiting_consent: number;
             readonly can_manage: boolean;
+            /** @description Whether the member is shown only the own class's students of it, not all it counts. */
+            readonly own_class_only: boolean;
             readonly revision: string;
         };
         /**
@@ -4083,6 +4085,7 @@ export interface components {
             status: components["schemas"]["ActivityStatusEnum"];
             cancel_reason: string;
             capacity: number | null;
+            /** @description For whoever asks now: a freed place is the queue's. */
             readonly places_left: number | null;
             /** Format: date */
             registers_until: string;
@@ -5538,6 +5541,8 @@ export interface components {
             readonly waiting?: number;
             readonly awaiting_consent?: number;
             readonly can_manage?: boolean;
+            /** @description Whether the member is shown only the own class's students of it, not all it counts. */
+            readonly own_class_only?: boolean;
             readonly revision?: string;
             expected?: string;
         };

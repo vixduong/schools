@@ -37,6 +37,7 @@ import {
   countsOf,
   isLive,
   sessionText,
+  removalFailure,
 } from "@/lib/activities";
 import { viDate } from "@/lib/attendance";
 
@@ -91,7 +92,7 @@ function Detail({ activity }: { activity: Activity }) {
           "/api/setup/activities/{id}/registrations/{registration}/remove/",
           { params: { path: { id, registration: asked.row.id } }, body: { reason } },
         );
-        if (!data) throw activityFailure(response.status, error);
+        if (!data) throw removalFailure(response.status, error);
         return void queryClient.setQueryData(registrationsQuery(id).queryKey, data);
       }
       const { data, response, error } =
@@ -246,8 +247,9 @@ const GROUPS: [name: string, has: (r: Registration) => boolean][] = [
   ["Tham gia", here("accepted")],
   ["Đang chờ", here("waiting")],
   ["Chờ phụ huynh đồng ý", here("awaiting_consent")],
-  ["Đã rời lớp", (r) => r.left && isLive(r)],
-  ["Đã rút đăng ký", (r) => r.status === "withdrawn"],
+  // The queue withdraws who left: that is not the family's doing.
+  ["Đã rời lớp", (r) => r.left && r.status !== "removed"],
+  ["Đã rút đăng ký", (r) => r.status === "withdrawn" && !r.left],
   ["Nhà trường đã rút tên", (r) => r.status === "removed"],
 ];
 
@@ -260,8 +262,6 @@ function Participants({
 }) {
   const rows = useQuery(registrationsQuery(activity.id));
   const removes = activity.can_manage && activity.status !== "cancelled";
-  const counted = activity.accepted + activity.waiting + activity.awaiting_consent;
-  const shown = rows.data?.filter((r) => isLive(r) && !r.left).length ?? 0;
   return (
     <section aria-labelledby="participants" className="grid max-w-3xl gap-3">
       <h2 id="participants" className="font-serif text-2xl font-bold">
@@ -274,9 +274,9 @@ function Participants({
           Không tải được danh sách. Kiểm tra mạng rồi tải lại trang.
         </p>
       )}
-      {rows.data && !activity.can_manage && shown < counted && (
+      {rows.data && activity.own_class_only && (
         <p className="text-sm text-ink-3">
-          Bạn chỉ xem được học sinh lớp mình chủ nhiệm, nên danh sách ngắn hơn số ở trên.
+          Bạn chỉ xem được học sinh lớp mình chủ nhiệm; số ở trên là của cả hoạt động.
         </p>
       )}
       {rows.data?.length === 0 && <p className="italic text-ink-3">Chưa có học sinh nào.</p>}
@@ -322,7 +322,10 @@ function Participants({
 
 const FAMILIES_READ = "Học sinh và phụ huynh đọc được lý do.";
 
-function about(asked: Step, { status, title }: Activity): [title: string, description: string] {
+function about(
+  asked: Step,
+  { status, title, capacity }: Activity,
+): [title: string, description: string] {
   switch (asked.kind) {
     case "open":
       return [
@@ -344,7 +347,7 @@ function about(asked: Step, { status, title }: Activity): [title: string, descri
     case "remove":
       return [
         `Rút tên ${asked.row.student_name}?`,
-        `Chỗ này dành cho học sinh tiếp theo trong hàng chờ, và học sinh không tự đăng ký lại được. ${FAMILIES_READ}`,
+        `${asked.row.status === "accepted" && capacity != null ? "Chỗ này dành cho học sinh tiếp theo trong hàng chờ. " : ""}Học sinh không tự đăng ký lại được. ${FAMILIES_READ}`,
       ];
   }
 }

@@ -79,6 +79,15 @@ def test_an_open_activity_as_a_family_sees_it(make_activity, ask, shown):
     assert found["Bóng đá"]["places_left"] == 1
 
 
+def test_a_place_the_queue_is_about_to_take_is_not_left(schools, p, make_activity, ask, shown):
+    ask(make_activity(capacity=1), "eve", "bao")
+    with school_scope(schools[0].pk):  # Bao has the place at the next move, not whoever asks now
+        Enrollment.objects.filter(student=p["eve"]).update(
+            valid_to=TODAY - DAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
+        )
+    assert shown()["Hội trại xuân"]["places_left"] == 0
+
+
 def test_only_what_the_child_may_join_is_listed(p, make_activity, shown):
     for title, fields in {
         "own class": {"school_class": p["7A"]},

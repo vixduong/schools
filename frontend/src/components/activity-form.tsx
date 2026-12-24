@@ -38,7 +38,8 @@ function useAudiences(me: Me) {
   // Without the Grades an activity for some of them would be made for the whole School.
   const grades = useQuery({ ...gradesQuery, enabled: board });
   const read = board ? [years, classes, grades] : [own];
-  const failed = read.some((q) => q.isError);
+  // A list read before still serves when it cannot be read again: what was typed stays.
+  const failed = read.some((q) => q.isError && !q.data);
   if (!read.every((q) => q.data)) return { failed };
   if (!board) {
     const mine = scopes.flatMap((s) => (s.access === "write" ? (s.school_classes ?? []) : []));
@@ -89,7 +90,7 @@ export function ActivityForm(props: Props) {
   const draft = !props.activity || props.activity.status === "draft";
   const { audiences, failed } = useAudiences(props.me);
   const leads = useQuery(leadsQuery);
-  if (leads.isError || (draft && failed))
+  if ((leads.isError && !leads.data) || (draft && failed))
     return (
       <p role="alert" className="text-destructive">
         Không tải được dữ liệu để soạn. Kiểm tra mạng rồi tải lại trang.

@@ -81,6 +81,7 @@ def test_the_board_makes_an_activity_as_a_draft(p, api, body):
         "waiting": 0,
         "awaiting_consent": 0,
         "can_manage": True,
+        "own_class_only": False,
     }
 
 
@@ -375,10 +376,14 @@ def test_a_homeroom_teacher_sees_the_own_students_of_a_whole_school_activity(
 ):
     everyone = make_activity()
     ask(everyone, "an", "binh", "chi")
-    path = f"activities/{everyone.pk}/registrations/"
-    assert names(ok(api(HOMEROOM, "get", path))) == ["An"]
-    assert names(ok(api(BOARD, "get", path))) == ["An", "Binh", "Chi"]
-    assert names(ok(api(LEAD, "get", path))) == ["An", "Binh", "Chi"]
+    path = f"activities/{everyone.pk}/"
+    for who, seen in {
+        HOMEROOM: ["An"],
+        BOARD: ["An", "Binh", "Chi"],
+        LEAD: ["An", "Binh", "Chi"],
+    }.items():
+        assert names(ok(api(who, "get", f"{path}registrations/"))) == seen
+        assert ok(api(who, "get", path))["own_class_only"] == (who == HOMEROOM)
 
 
 def test_removing_a_participant_moves_the_queue(p, api, make_activity, ask):

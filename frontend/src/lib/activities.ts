@@ -69,6 +69,7 @@ const STATUS_RULES = [
   "activity_status_moves",
   "activitysession_kept",
   "activitysession_activity_live",
+  "registration_activity_open",
 ];
 const FIELDS: Record<string, string> = {
   title: "Cần nhập tên hoạt động, tối đa 150 ký tự.",
@@ -105,6 +106,16 @@ export function activityFailure(status: number, body: unknown): Error {
   return new FormFailure(Object.keys(fields).length ? undefined : GENERIC, fields);
 }
 
+/** A refused removal of a student: `status` is then of the registration, not of the activity. */
+export function removalFailure(status: number, body: unknown): Error {
+  if (status === 400 && (body as Refused | undefined)?.status)
+    return new FormFailure(
+      "Học sinh này vừa rút đăng ký hoặc đã được rút tên. Bấm Quay lại để xem danh sách mới.",
+      {},
+    );
+  return activityFailure(status, body);
+}
+
 /** The text a Guardian read is no longer the activity's: nothing was agreed to. */
 export class TextChanged extends FormFailure {}
 
@@ -116,6 +127,8 @@ const FAMILY_RULES: Record<string, string> = {
 
 /** A refused registration, withdrawal or agreement in Vietnamese. */
 export function registrationFailure(status: number, body: unknown): Error {
+  // Closed or cancelled meanwhile: the activity is no longer the family's to see.
+  if (status === 404) return new FormFailure(FAMILY_RULES.registration_activity_open, {});
   if (status !== 400) return notTheForm(status, body);
   const refused = (body ?? {}) as Refused;
   if (refused.text_sha256)

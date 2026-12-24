@@ -50,7 +50,10 @@ def activities_shown():
     return (
         Activity.objects.select_related("school_class", "lead__account")
         .prefetch_related(Prefetch("activitysession_set", queryset=sessions))
-        .annotate(accepted=counted(Registration.Status.ACCEPTED))
+        .annotate(
+            accepted=counted(Registration.Status.ACCEPTED),
+            waiting=counted(Registration.Status.WAITING),
+        )
     )
 
 
@@ -101,8 +104,7 @@ class ActivityBase(GenericAPIView):
     def readable(self):
         """What the member runs, is in charge of, or has students of the own class in."""
         shown = activities_shown().annotate(
-            waiting=counted(Registration.Status.WAITING),
-            awaiting_consent=counted(Registration.Status.AWAITING_CONSENT),
+            awaiting_consent=counted(Registration.Status.AWAITING_CONSENT)
         )
         if can(self.actor, PARTICIPANTS, self.request.school):
             return shown

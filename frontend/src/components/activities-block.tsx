@@ -17,81 +17,23 @@ import { isLive, isOver, registrationFailure, sessionText, TextChanged } from "@
 import { viDate } from "@/lib/attendance";
 import { reachesStudent } from "@/lib/capabilities";
 
-/** "Hoạt động" of one child: what they may join, and what became of what they asked for. Keyed by
- * child where it is used: a dialog or a message is of one child. */
-export function ActivitiesBlock({ child }: { child: Child }) {
-  const activities = useQuery(childActivitiesQuery(child.id));
-  return (
-    <section aria-labelledby="activities" className="mt-8 grid gap-3">
-      <h2 id="activities" className="font-serif text-2xl font-bold">
-        Hoạt động
-      </h2>
-      {activities.isPending && <p className="italic text-ink-3">Đang tải…</p>}
-      {activities.isError && (
-        <p role="alert" className="text-destructive">
-          Không tải được các hoạt động. Kiểm tra mạng rồi tải lại trang.
-        </p>
-      )}
-      {activities.data?.length === 0 && (
-        <p className="italic text-ink-3">Chưa có hoạt động nào đang nhận đăng ký.</p>
-      )}
-      {!!activities.data?.length && (
-        <ul className="divide-y divide-border">
-          {activities.data.map((activity) => (
-            <Item key={activity.id} child={child} activity={activity} />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** What became of the registration, in words; undefined before there is one. */
-function stateOf({ status, cancel_reason, registration }: ChildActivity) {
-  if (!registration) return undefined;
-  if (status === "cancelled") return `Hoạt động đã hủy. Lý do: ${cancel_reason}`;
-  if (registration.status === "removed")
-    return `Nhà trường đã rút tên khỏi hoạt động. Lý do: ${registration.reason}`;
-  if (registration.status === "withdrawn") return "Đã rút đăng ký.";
-  if (registration.left) return "Đã rời lớp nên không còn trong hoạt động.";
-  if (registration.status === "awaiting_consent") return "Chờ phụ huynh đồng ý.";
-  if (registration.status === "waiting")
-    return `Đang chờ, thứ ${registration.queue_place} trong hàng.`;
-  return registration.consent === "withdrawn"
-    ? "Đã có chỗ, nhưng phụ huynh đã rút lại đồng ý."
-    : "Đã có chỗ.";
-}
-
-function placesOf({ capacity, places_left }: ChildActivity) {
-  if (capacity === null || places_left === null) return "Không giới hạn số chỗ";
-  return places_left > 0
-    ? `Còn ${places_left}/${capacity} chỗ`
-    : "Hết chỗ, đăng ký thì vào hàng chờ";
-}
-
 type Step = "register" | "consent" | "withdraw";
 /** A step in the making. `activity` is as it was shown, so what was read is what is agreed to. */
 type Asked = { step: Step; activity: ChildActivity };
 
-function Item({ child, activity }: { child: Child; activity: ChildActivity }) {
+/** "Hoạt động" of one child: what they may join, and what became of what they asked for. Keyed by
+ * child where it is used: a dialog or a message is of one child. The step, its failure and its
+ * dialog are held here, not in the row: a refused one often takes its row off the list. */
+export function ActivitiesBlock({ child }: { child: Child }) {
   const queryClient = useQueryClient();
   const { data: me } = useQuery(meQuery);
   const { queryKey } = childActivitiesQuery(child.id);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const opener = useRef<HTMLElement>(null); // the button that asked, where the focus goes back
-  const [open, setOpen] = useState(false);
+  const activities = useQuery(childActivitiesQuery(child.id));
   const [asking, setAsking] = useState<Asked>();
-
-  const { registration, sessions } = activity;
+  const title = useRef<HTMLHeadingElement>(null);
+  const from = useRef<HTMLElement[]>([]); // the button that asked and its row's heading
   const agrees = !!me && reachesStudent(me, "activity.consent", child.id);
   const writes = !!me && reachesStudent(me, "activity.register", child.id);
-  const live = isLive(registration) && !registration?.left && activity.status !== "cancelled";
-  const over = isOver(activity) || activity.status === "closed";
-  const asks = !registration || (registration.status === "withdrawn" && !registration.left);
-  const mayAsk = writes && asks && activity.status === "open" && !over;
-  // Until when and how many places: of use only while something is still to be done.
-  const undecided = asks || (live && registration?.status === "awaiting_consent");
-  const mayAgree = live && agrees && !over && registration?.status === "awaiting_consent";
 
   const save = useMutation({
     mutationFn: async ({ step, activity: shown }: Asked) => {
@@ -113,27 +55,136 @@ function Item({ child, activity }: { child: Child; activity: ChildActivity }) {
     onSuccess: (data) => {
       queryClient.setQueryData(queryKey, (list) => list?.map((a) => (a.id === data.id ? data : a)));
       setAsking(undefined);
-      heading.current?.focus(); // the button pressed is gone
+      from.current[1]?.focus(); // the button pressed is gone
     },
-    // Its answer may be lost: the list is the server's word. The failure does not wait for it.
-    onError: () => void queryClient.invalidateQueries({ queryKey }),
+    // The list is the server's word, also when the answer was lost. A failure does not wait for it.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey }),
   });
   // Until the list is read again nobody knows what a failed step did. A paused read (offline) does
   // not hold.
   const reading = useIsFetching({ queryKey, exact: true }) > 0;
   const busy = save.isPending || (save.isError && reading);
+  const failure = formMessage(save.error);
+  const failed = failure && !asking ? save.variables?.activity : undefined;
 
-  function ask(step: Step, button: HTMLElement) {
+  function ask(asked: Asked, ...elements: HTMLElement[]) {
     save.reset();
-    opener.current = button;
+    from.current = elements;
     // A registration that needs no agreement here has nothing to read first.
-    if (step === "register" && !(agrees && activity.needs_consent)) save.mutate({ step, activity });
-    else setAsking({ step, activity });
+    if (asked.step === "register" && !(agrees && asked.activity.needs_consent)) save.mutate(asked);
+    else setAsking(asked);
   }
 
+  return (
+    <section aria-labelledby="activities" className="mt-8 grid gap-3">
+      <h2
+        id="activities"
+        ref={title}
+        tabIndex={-1}
+        className="font-serif text-2xl font-bold outline-none"
+      >
+        Hoạt động
+      </h2>
+      {activities.isPending && <p className="italic text-ink-3">Đang tải…</p>}
+      {activities.isError && (
+        <p role="alert" className="text-destructive">
+          Không tải được các hoạt động. Kiểm tra mạng rồi tải lại trang.
+        </p>
+      )}
+      {failed && !activities.data?.some((a) => a.id === failed.id) && (
+        <FormError message={`${failed.title}: ${failure}`} />
+      )}
+      {activities.data?.length === 0 && (
+        <p className="italic text-ink-3">Chưa có hoạt động nào đang nhận đăng ký.</p>
+      )}
+      {!!activities.data?.length && (
+        <ul className="divide-y divide-border">
+          {activities.data.map((activity) => (
+            <Item
+              key={activity.id}
+              activity={activity}
+              agrees={agrees}
+              writes={writes}
+              busy={busy}
+              failure={activity.id === failed?.id ? failure : undefined}
+              onAsk={ask}
+            />
+          ))}
+        </ul>
+      )}
+      {asking && (
+        <AskDialog
+          asked={asking}
+          child={child}
+          busy={busy}
+          failure={failure}
+          stale={save.error instanceof TextChanged}
+          onSend={() => save.mutate(asking)}
+          onClose={() => setAsking(undefined)}
+          onClosed={() =>
+            [...from.current, title.current].find((element) => element?.isConnected)?.focus()
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+/** What became of the registration, in words; undefined before there is one. */
+function stateOf({ status, cancel_reason, registration }: ChildActivity) {
+  if (!registration) return undefined;
+  if (status === "cancelled") return `Hoạt động đã hủy. Lý do: ${cancel_reason}`;
+  if (registration.status === "removed")
+    return `Nhà trường đã rút tên khỏi hoạt động. Lý do: ${registration.reason}`;
+  // Before "withdrawn": that is also what the queue makes of a student who left.
+  if (registration.left) return "Đã rời lớp nên không còn trong hoạt động.";
+  if (registration.status === "withdrawn") return "Đã rút đăng ký.";
+  if (registration.status === "awaiting_consent") return "Chờ phụ huynh đồng ý.";
+  if (registration.status === "waiting")
+    return `Đang chờ, thứ ${registration.queue_place} trong hàng.`;
+  return registration.consent === "withdrawn"
+    ? "Đã có chỗ, nhưng phụ huynh đã rút lại đồng ý."
+    : "Đã có chỗ.";
+}
+
+function placesOf({ capacity, places_left }: ChildActivity) {
+  if (capacity === null || places_left === null) return "Không giới hạn số chỗ";
+  return places_left > 0
+    ? `Còn ${places_left}/${capacity} chỗ`
+    : "Hết chỗ, đăng ký thì vào hàng chờ";
+}
+
+function Item({
+  activity,
+  agrees,
+  writes,
+  busy,
+  failure,
+  onAsk,
+}: {
+  activity: ChildActivity;
+  agrees: boolean;
+  writes: boolean;
+  busy: boolean;
+  failure?: string;
+  onAsk: (asked: Asked, ...from: HTMLElement[]) => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [open, setOpen] = useState(false);
+
+  const { registration, sessions } = activity;
+  const live = isLive(registration) && !registration?.left && activity.status !== "cancelled";
+  const over = isOver(activity) || activity.status === "closed";
+  const asks = !registration || (registration.status === "withdrawn" && !registration.left);
+  const mayAsk = writes && asks && activity.status === "open" && !over;
+  // Until when and how many places: of use only while something is still to be done.
+  const undecided = asks || (live && registration?.status === "awaiting_consent");
+  const mayAgree = live && agrees && !over && registration?.status === "awaiting_consent";
+
+  const ask = (step: Step, button: HTMLElement) =>
+    onAsk({ step, activity }, button, ...(heading.current ? [heading.current] : []));
   const named = (label: string) => ({ "aria-label": `${label}: ${activity.title}` });
   const state = stateOf(activity);
-  const failure = formMessage(save.error);
 
   return (
     <li className="grid gap-1 py-4">
@@ -180,7 +231,7 @@ function Item({ child, activity }: { child: Child; activity: ChildActivity }) {
           )}
         </div>
       )}
-      {!asking && <FormError message={failure} />}
+      <FormError message={failure} />
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
         {mayAsk && (
           <Button
@@ -221,20 +272,25 @@ function Item({ child, activity }: { child: Child; activity: ChildActivity }) {
           </Button>
         )}
       </div>
-      {asking && (
-        <AskDialog
-          asked={asking}
-          child={child}
-          busy={busy}
-          failure={failure}
-          stale={save.error instanceof TextChanged}
-          onSend={() => save.mutate(asking)}
-          onClose={() => setAsking(undefined)}
-          onClosed={() => (opener.current?.isConnected ? opener.current : heading.current)?.focus()}
-        />
-      )}
     </li>
   );
+}
+
+/** What withdrawing means: only a place among a counted number goes to the next. */
+function withdrawalOf(activity: ChildActivity) {
+  const { capacity, registration, status } = activity;
+  return [
+    registration?.status === "accepted" &&
+      capacity !== null &&
+      "Chỗ này sẽ dành cho học sinh tiếp theo trong hàng chờ.",
+    isOver(activity) || status === "closed"
+      ? "Đã hết hạn nên không đăng ký lại được."
+      : capacity === null
+        ? "Vẫn đăng ký lại được khi chưa hết hạn."
+        : "Đăng ký lại thì xếp cuối hàng.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function AskDialog({
@@ -274,11 +330,7 @@ function AskDialog({
           </DialogTitle>
           <DialogDescription>
             {withdraw
-              ? `Chỗ này sẽ dành cho học sinh tiếp theo trong hàng chờ. ${
-                  isOver(activity) || activity.status === "closed"
-                    ? "Đã hết hạn nên không đăng ký lại được."
-                    : "Đăng ký lại thì xếp cuối hàng."
-                }`
+              ? withdrawalOf(activity)
               : `Đọc hết nội dung dưới đây trước khi đồng ý cho ${child.name} tham gia.`}
           </DialogDescription>
         </DialogHeader>

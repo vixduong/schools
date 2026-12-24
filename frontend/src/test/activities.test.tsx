@@ -54,6 +54,7 @@ const ACTIVITY = (over: Partial<Activity> = {}): Activity => ({
   waiting: 3,
   awaiting_consent: 2,
   can_manage: true,
+  own_class_only: false,
   revision: "r1",
   ...over,
 });
@@ -265,6 +266,23 @@ test("a homeroom teacher makes one for the own class, and is in charge unless an
   expect(writes[0]?.body).not.toHaveProperty("lead");
 });
 
+test("a list that cannot be read again does not take away what was typed", async () => {
+  const { handler } = staff([]);
+  let down = false;
+  const lists = /\/(leads|school-years|classes|grades)\/$/;
+  const { queryClient } = await renderApp("/activities/new", (r) =>
+    down && lists.test(new URL(r.url).pathname) ? { status: 500 } : handler(r),
+  );
+  await fillNew();
+  const typed = (screen.getByLabelText("Tên hoạt động") as HTMLInputElement).value;
+  down = true;
+  await queryClient.invalidateQueries();
+  expect(queryClient.getQueryState(["activity-leads"])?.status).toBe("error");
+  await new Promise((resolve) => setTimeout(resolve, 50)); // the screen hears of it a moment later
+  expect(typed).not.toBe("");
+  expect(screen.getByLabelText("Tên hoạt động")).toHaveValue(typed);
+}, 12000);
+
 test("an open activity is edited without what families agreed to", async () => {
   const activity = ACTIVITY();
   const { handler, writes } = staff([activity], {
@@ -436,6 +454,15 @@ const ROWS = [
   }),
   ROW({ id: 25, student: 15, student_name: "Vũ Em", left: true, class_name: null }),
   ROW({ id: 26, student: 16, student_name: "Đỗ Giang", status: "withdrawn" }),
+  // What the queue does with the place of who left.
+  ROW({
+    id: 27,
+    student: 17,
+    student_name: "Bùi Hà",
+    status: "withdrawn",
+    left: true,
+    class_name: null,
+  }),
 ];
 
 test("the participants are grouped in words, with the counts above", async () => {
@@ -447,8 +474,8 @@ test("the participants are grouped in words, with the counts above", async () =>
   expect(await group(/^Tham gia/)).toHaveTextContent(/Trần Bình.*Phụ huynh đã rút lại đồng ý/);
   expect(await group(/^Đang chờ/)).toHaveTextContent("Lê Chi");
   expect(await group(/^Chờ phụ huynh đồng ý/)).toHaveTextContent("Phạm Dung");
-  expect(await group(/^Đã rời lớp/)).toHaveTextContent("Vũ Em");
-  expect(await group(/^Đã rút/)).toHaveTextContent("Đỗ Giang");
+  expect(await group(/^Đã rời lớp/)).toHaveTextContent(/Vũ Em.*Bùi Hà/);
+  expect(await group(/^Đã rút/)).toHaveTextContent(/^Đỗ Giang[^A-Z]*7A$/);
 });
 
 test("a student is taken off with a reason their family reads, and the queue moves", async () => {
@@ -465,6 +492,7 @@ test("a student is taken off with a reason their family reads, and the queue mov
   const dialog = await screen.findByRole("dialog");
   expect(dialog).toHaveTextContent(/phụ huynh.*đọc được lý do/i);
   fireEvent.change(within(dialog).getByLabelText("Lý do"), { target: { value: "Trùng lịch" } });
+  stallReads();
   fireEvent.click(within(dialog).getByRole("button", { name: "Rút tên" }));
   await waitFor(() =>
     expect(writes).toEqual([
@@ -476,16 +504,56 @@ test("a student is taken off with a reason their family reads, and the queue mov
     ]),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  // From the answer: no read has come back yet.
+  const group = (name: RegExp) => screen.getByRole("list", { name });
+  expect(group(/^Nhà trường đã rút tên/)).toHaveTextContent("Nguyễn An");
+  expect(group(/^Tham gia/)).toHaveTextContent("Lê Chi");
+  expect(screen.queryByRole("list", { name: /^Đang chờ/ })).not.toBeInTheDocument();
+});
+
+test.each([
+  ["with a place", "Nguyễn An", 20, true],
+  ["in the queue", "Lê Chi", 20, false],
+  ["without a capacity", "Nguyễn An", null, false],
+])("taking a student off says who gets the place: %s", async (_, name, capacity, next) => {
+  await renderApp("/activities/1", staff([ACTIVITY({ capacity })], { rows: ROWS }).handler);
+  fireEvent.click(await screen.findByRole("button", { name: `Rút tên ${name}` }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent(/không tự đăng ký lại được/);
+  if (next) expect(dialog).toHaveTextContent(/học sinh tiếp theo/);
+  else expect(dialog).not.toHaveTextContent(/học sinh tiếp theo/);
+});
+
+test.each([
+  [{ status: ["wrong_state"] }, /Học sinh này vừa rút/],
+  [{ constraint: ["registration_activity_open"] }, /Hoạt động vừa đổi trạng thái/],
+])("a refused removal says why: %o", async (body, words) => {
+  const { handler } = staff([ACTIVITY()], {
+    rows: ROWS,
+    answer: () => ({ status: 400, body }),
+  });
+  await renderApp("/activities/1", handler);
+  fireEvent.click(await screen.findByRole("button", { name: "Rút tên Nguyễn An" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Lý do"), { target: { value: "Trùng lịch" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rút tên" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(words);
 });
 
 test("whoever only reads it sees the participants, and changes nothing", async () => {
-  const activity = ACTIVITY({ can_manage: false });
+  const activity = ACTIVITY({ can_manage: false, own_class_only: true });
   await renderApp("/activities/1", staff([activity], { me: HOMEROOM, rows: ROWS }).handler);
   expect(await screen.findByText("Nguyễn An")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Sửa" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Rút tên/ })).not.toBeInTheDocument();
-  // Fewer rows than the counts say: the own class's only.
   expect(screen.getByText(/chỉ xem được học sinh lớp mình chủ nhiệm/)).toBeInTheDocument();
+});
+
+test("a whole list is not called partial, though a student left since it was counted", async () => {
+  const activity = ACTIVITY({ can_manage: false });
+  await renderApp("/activities/1", staff([activity], { me: TEACHER, rows: ROWS }).handler);
+  expect(await screen.findByText("Nguyễn An")).toBeInTheDocument();
+  expect(screen.queryByText(/chỉ xem được/)).not.toBeInTheDocument();
 });
 
 test("an activity that is not the member's to see says so", async () => {
