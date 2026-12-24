@@ -126,6 +126,7 @@ type Sent = { method: string; path: string; body: Record<string, unknown> };
 function api({
   me = TEACHER as unknown,
   test: given = TEST as Partial<Test> & Record<string, unknown>,
+  attempts = [] as unknown[],
   list = undefined as unknown[] | undefined,
   reply = (() => undefined) as (sent: Sent) => Reply | Promise<Reply> | undefined,
 } = {}) {
@@ -176,6 +177,8 @@ function api({
         return { status: 200, body: { next: null, previous: null, results } };
       }
       if (pathname === "/api/online-tests/tests/7/") return { status: 200, body: current };
+      if (pathname === "/api/online-tests/tests/7/attempts/")
+        return { status: 200, body: attempts };
       if (pathname === "/api/online-tests/questions/")
         return {
           status: 200,
@@ -831,4 +834,126 @@ test("refused instructions are said by them, with the keyboard there", async () 
   await press("Lưu thông tin");
   expect(await screen.findByText(/Lời dặn không thêm được hình/)).toBeInTheDocument();
   await waitFor(async () => expect(await instructions()).toHaveFocus());
+});
+
+const sat = (student: number, student_name: string, state: string, attempts_used = 1) => ({
+  student,
+  student_name,
+  state,
+  attempts_used,
+  submitted_at: state === "submitted" ? "2026-12-28T07:40:00+07:00" : null,
+});
+const PUBLISHED = { status: "published", can: { ...NONE, close: true } as typeof CAN };
+const OTHER_CLASS = { ...WINDOW, school_class: 2, school_class_name: "8B" };
+
+test("a published test says per class who has sat it, and a draft asks nothing", async () => {
+  const { calls } = await open({
+    test: { ...PUBLISHED, attempts: 2 },
+    attempts: [
+      {
+        ...WINDOW,
+        students: [
+          sat(1, "An", "submitted", 2),
+          sat(2, "Bình", "running"),
+          sat(3, "Chi", "not_started", 0),
+        ],
+      },
+      { ...OTHER_CLASS, students: [] },
+    ],
+  });
+  const part = await screen.findByRole("region", { name: "Học sinh làm bài" });
+  const table = await within(part).findByRole("table", { name: "Lớp 8A" });
+  expect(within(table).getByRole("row", { name: /An/ })).toHaveTextContent(
+    /Đã nộp.*2 lần.*0?7:40 28\/12\/26/,
+  );
+  expect(within(table).getByRole("row", { name: /Bình/ })).toHaveTextContent("Đang làm");
+  expect(within(table).getByRole("row", { name: /Chi/ })).toHaveTextContent("Chưa làm");
+  expect(part).toHaveTextContent("1 đã nộp · 1 đang làm · 1 chưa làm");
+  expect(part).toHaveTextContent("Lớp chưa có học sinh nào.");
+  expect(calls.some((r) => r.url.endsWith("/tests/7/attempts/"))).toBe(true);
+  cleanup();
+  const draft = await open();
+  expect(screen.queryByRole("region", { name: "Học sinh làm bài" })).not.toBeInTheDocument();
+  expect(draft.calls.some((r) => r.url.endsWith("/attempts/"))).toBe(false);
+});
+
+test("who has sat it that cannot be read says so", async () => {
+  const { handler } = api({ test: PUBLISHED });
+  await renderApp("/tests/7", (r) => (r.url.endsWith("/attempts/") ? { status: 500 } : handler(r)));
+  expect(
+    await screen.findByText(/^Không tải được danh sách học sinh làm bài/, {}, { timeout: 9000 }),
+  ).toBeInTheDocument();
+}, 12000);
+
+test("closing a class early asks first, names the class and sends the version read", async () => {
+  const { sent, become } = await open({
+    test: { ...PUBLISHED, classes: [WINDOW, OTHER_CLASS] },
+    reply: () => undefined,
+  });
+  await press("Đóng sớm lớp 8B");
+  expect(screen.getByRole("dialog")).toHaveTextContent("8B");
+  expect(sent).toEqual([]);
+  become({ version: 9 });
+  await press("Đóng bài");
+  await waitFor(() =>
+    expect(sent).toEqual([
+      {
+        method: "POST",
+        path: "/api/online-tests/tests/7/close/",
+        body: { expected: 3, school_class: 2 },
+      },
+    ]),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("a class that is not open is refused in words; without the right there is no closing", async () => {
+  await open({
+    test: PUBLISHED,
+    reply: () => ({ status: 400, body: { school_class: ["not_open"] } }),
+  });
+  await press("Đóng sớm lớp 8A");
+  await press("Đóng bài");
+  expect(await screen.findByRole("alert")).toHaveTextContent("chưa mở hoặc đã đóng rồi");
+  cleanup();
+  await open({ test: { status: "published", can: NONE as typeof CAN } });
+  expect(screen.queryByRole("button", { name: /^Đóng sớm/ })).not.toBeInTheDocument();
+});
+
+test("a class cannot be closed over unsaved changes, nor the dialog while it is sent", async () => {
+  const can = { ...NONE, close: true, edit_classes: true } as typeof CAN;
+  await open({ test: { status: "published", can }, reply: never });
+  await enter("Đóng lúc, lớp 8A", "2026-12-28T09:00");
+  expect(button("Đóng sớm lớp 8A")).toBeDisabled();
+  await enter("Đóng lúc, lớp 8A", "2026-12-28T08:00");
+  await press("Đóng sớm lớp 8A");
+  await press("Đóng bài");
+  await waitFor(() => expect(button("Huỷ")).toBeDisabled());
+  cannotClose();
+});
+
+test("a published test and who sits it are read again each minute; a failed reading takes nothing away", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  onTestFinished(() => void vi.useRealTimers());
+  const minute = () => act(() => vi.advanceTimersByTimeAsync(70_000));
+  const attempts = [{ ...WINDOW, students: [sat(1, "An", "running")] }];
+  const server = api({ test: PUBLISHED, attempts });
+  let refused = 0;
+  let broken = false;
+  await renderApp("/tests/7", (r) => {
+    if (!broken || !r.url.endsWith("/attempts/")) return server.handler(r);
+    refused++;
+    return { status: 500 };
+  });
+  expect(await screen.findByRole("row", { name: /An/ })).toHaveTextContent("Đang làm");
+  expect(button("Đóng sớm lớp 8A")).toBeInTheDocument();
+  attempts[0] = { ...WINDOW, students: [sat(1, "An", "submitted")] };
+  server.become({ can: NONE as typeof CAN }); // every window is over
+  await minute();
+  expect(screen.getByRole("row", { name: /An/ })).toHaveTextContent("Đã nộp");
+  expect(screen.queryByRole("button", { name: /^Đóng sớm/ })).not.toBeInTheDocument();
+  broken = true;
+  await minute();
+  expect(refused).toBeGreaterThan(2); // the retries are over
+  expect(screen.getByRole("row", { name: /An/ })).toHaveTextContent("Đã nộp");
 });

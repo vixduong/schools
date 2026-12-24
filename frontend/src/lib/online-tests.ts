@@ -29,6 +29,9 @@ export const sentTime = (text: string, received?: string) =>
   received && schoolTime(received) === text ? received : text && fromSchoolTime(text);
 export const sayTime = (iso: string) =>
   new Date(iso).toLocaleString("vi-VN", { timeZone: ZONE, dateStyle: "short", timeStyle: "short" });
+/** "10:32:05" */
+export const schoolClockTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString("vi-VN", { timeZone: ZONE });
 
 /** "1.00" as it is typed here: "1", "0,25". */
 export const pointsText = (points: string) => String(Number(points)).replace(".", ",");
@@ -147,6 +150,7 @@ const RULE: Record<string, string> = {
   changed_meanwhile: "Bài này vừa được lưu ở nơi khác.",
   question_not_found: "Có câu hỏi bạn không còn xem được. Bỏ câu đó rồi lưu lại.",
   duplicate: "Mỗi lớp chỉ thêm một lần.",
+  not_open: "Lớp này chưa mở hoặc đã đóng rồi.",
   onlinetest_frozen:
     "Ở bước này không sửa được phần đó. Bài đã phát hành chỉ dời được giờ đóng muộn hơn.",
   onlinetest_has_attempts: "Đã có học sinh làm bài nên không rút được.",
@@ -165,6 +169,21 @@ const RULE: Record<string, string> = {
   onlinetestclass_closes_after_opens: "Giờ đóng phải sau giờ mở.",
   onlinetestclass_once: "Mỗi lớp chỉ thêm một lần.",
 };
+
+const START: Record<string, string> = {
+  attempt_in_window: "Bài chưa mở hoặc đã đóng.",
+  attempt_limit: "Bạn đã làm hết số lần được làm.",
+  attempt_student_in_class: "Bài này không giao cho lớp bạn đang học.",
+  attempt_test_published: "Giáo viên đã rút bài này.",
+};
+/** The refusal of a student's start (`TakeRefusedSerializer`). */
+export function startFailure(status: number, body: unknown): Error {
+  const [rule] = (body as { constraint?: string[] } | undefined)?.constraint ?? [];
+  if (status === 400 && rule && START[rule]) return new FormFailure(START[rule], {});
+  if (status === 403 || status === 404)
+    return new FormFailure("Bạn không làm được bài này nữa. Tải lại trang để xem.", {});
+  return refusal(status, body, "Chưa bắt đầu được. Tải lại trang rồi thử lại.");
+}
 
 /** The refusal of a write to a test: the fields' under `test-<name>`, an item's points under
  * `points-<place>`, everything else in words for the form. */

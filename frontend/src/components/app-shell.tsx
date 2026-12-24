@@ -7,9 +7,11 @@ import { childrenQuery } from "@/api/portal";
 import { meQuery } from "@/api/queries";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
+import { countUnkeptAnswers } from "@/lib/attempts";
 import { reach } from "@/lib/capabilities";
 import {
   clearDrafts,
+  countAttemptDrafts,
   countCommentDrafts,
   countDrafts,
   countQuestionDrafts,
@@ -43,13 +45,15 @@ export function AppShell() {
   // like success while the session is still live.
   async function signOut() {
     // Signing out removes this person's drafts from the browser: ask first.
-    const waiting = countDrafts(me.account.id);
+    const unkept = countUnkeptAnswers(me.account.id);
+    const waiting = countDrafts(me.account.id) + unkept;
     const comments = countCommentDrafts(me.account.id);
     const ratings = countRatingDrafts(me.account.id);
     const questions = countQuestionDrafts(me.account.id);
     const tests = countTestDrafts(me.account.id);
-    const cells = waiting - comments - ratings.parts - questions - tests.parts;
-    const unsaved = unsavedText(cells, comments, ratings.students, questions, tests.tests);
+    const answers = countAttemptDrafts(me.account.id) + unkept;
+    const cells = waiting - comments - ratings.parts - questions - tests.parts - answers;
+    const unsaved = unsavedText(cells, comments, ratings.students, questions, tests.tests, answers);
     if (
       waiting > 0 &&
       !window.confirm(`Còn ${unsaved} chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?`)
@@ -103,6 +107,11 @@ export function AppShell() {
                   Bài kiểm tra
                 </Link>
               </>
+            )}
+            {reach(me, "tests.take") && (
+              <Link to="/my-tests" className={navLink}>
+                Bài kiểm tra
+              </Link>
             )}
             <Link to="/notices" className={navLink}>
               Thông báo

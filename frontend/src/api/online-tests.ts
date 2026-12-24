@@ -8,6 +8,7 @@ import { ok } from "./timetable";
 
 export type TestStatus = components["schemas"]["OnlineTestStatusEnum"];
 export type TestKind = components["schemas"]["OnlineTestKindEnum"];
+export type StudentAttempts = components["schemas"]["StudentAttempts"];
 export type OnlineTest = components["schemas"]["OnlineTest"];
 export type ChosenQuestion = Rich<components["schemas"]["ChosenQuestion"]> & {
   solution: ContentDocument | null;
@@ -34,6 +35,9 @@ export const testsQuery = (status?: TestStatus) =>
       (next && new URL(next, location.origin).searchParams.get("cursor")) || undefined,
   });
 
+/** A published test is read again each minute: windows open and close, students sit it. */
+const EACH_MINUTE = 60_000;
+
 export const testQuery = (id: number) =>
   queryOptions({
     queryKey: [...TESTS_KEY, id],
@@ -42,6 +46,19 @@ export const testQuery = (id: number) =>
         api.GET("/api/online-tests/tests/{id}/", { params: { path: { id } } }),
         "test",
       )) as OnlineTestDetail,
+    refetchInterval: ({ state }) => (state.data?.status === "published" ? EACH_MINUTE : false),
+  });
+
+/** Per class, how far each student is with it. */
+export const testAttemptsQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...TESTS_KEY, id, "attempts"],
+    queryFn: () =>
+      ok(
+        api.GET("/api/online-tests/tests/{id}/attempts/", { params: { path: { id } } }),
+        "test attempts",
+      ),
+    refetchInterval: EACH_MINUTE,
   });
 
 /** The periodic tests that wait for this member, oldest first. */

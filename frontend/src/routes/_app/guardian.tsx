@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { api } from "@/api/client";
@@ -17,9 +17,11 @@ import {
   childrenQuery,
   childScoresQuery,
 } from "@/api/portal";
+import { meQuery } from "@/api/queries";
 import { ActivitiesBlock } from "@/components/activities-block";
 import { Field } from "@/components/auth-page";
 import { LeaveBlock } from "@/components/leave-block";
+import { MyTestTickets } from "@/components/my-test-tickets";
 import { PageHead } from "@/components/page-head";
 import { Download } from "@/components/report-card-files";
 import { Group, Value } from "@/components/result-parts";
@@ -27,6 +29,7 @@ import { TransferBlock } from "@/components/transfer-block";
 import { NativeSelect } from "@/components/ui/native-select";
 import { STATUSES, viDate } from "@/lib/attendance";
 import { conductLabel, labelOf } from "@/lib/conduct";
+import { reach } from "@/lib/capabilities";
 import { columnLabel, formatAverage, formatScore, LEVELS, resultLabel } from "@/lib/grades";
 import { sentDay } from "@/lib/notices";
 import { ANNUAL_RATING, AWARD, PRIMARY_AWARD, PROMOTION, TRAIT_LEVEL } from "@/lib/results";
@@ -57,6 +60,7 @@ function Block({ id, title, children }: { id: string; title: string; children: R
 }
 
 function Screen() {
+  const { data: me } = useSuspenseQuery(meQuery);
   const children = useQuery(childrenQuery);
   const [chosen, setChosen] = useState<number>();
   if (children.isPending) return LOADING;
@@ -103,6 +107,7 @@ function Screen() {
             lead={child.left ? "Đã rời trường" : child.class_name ? `Lớp ${child.class_name}` : ""}
             art="guardian"
           />
+          {reach(me, "tests.take") && <MyTestTickets account={me.account.id} />}
           <div className="grid gap-x-16 lg:grid-cols-2 [&_section]:mt-0 [&_section]:pt-8">
             <div>
               <Today child={child} />
