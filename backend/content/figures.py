@@ -12,6 +12,7 @@ from defusedxml.ElementTree import XMLParser
 MAX_FIGURE_BYTES = 500_000
 MAX_DEPTH = 32  # the svg is 1
 MAX_ELEMENTS = 5000
+MAX_CLIP_ELEMENTS = 50
 
 NAMESPACE = "http://www.w3.org/2000/svg"
 SHAPES = {"path", "line", "polyline", "polygon", "rect", "circle", "ellipse", "text"}
@@ -70,7 +71,7 @@ class _Reducer:
         self.depth = self.count = 0
         self.left_out = 0  # how many elements deep we are in one that is not listed
         self.pieces: list[str] = []
-        self.clip_paths = 0
+        self.clip_paths = self.clip_size = 0
         self.clips: dict[str, str] = {}  # the id a clipPath came with -> ours
         self.clipped: list[tuple[Element, str]] = []
 
@@ -79,7 +80,6 @@ class _Reducer:
         self.count += 1
         if self.depth > MAX_DEPTH or self.count > MAX_ELEMENTS:
             raise RefusedFigure("too_complex")
-        self.write_words()
         namespace, _, name = tag.rpartition("}")
         if self.root is None:
             if tag != f"{{{NAMESPACE}}}svg":
@@ -89,7 +89,14 @@ class _Reducer:
             self.left_out += 1
             return
         else:
+            # Only here: beside what is left out the words would be copied again for each element.
+            self.write_words()
             element = SubElement(self.open[-1], name)
+        # What is clipped draws all that is in the clip, however deep.
+        in_clip = any(parent.tag == "clipPath" for parent in self.open)
+        self.clip_size = self.clip_size + 1 if in_clip else 0
+        if self.clip_size > MAX_CLIP_ELEMENTS:
+            raise RefusedFigure("too_complex")
         self.open.append(element)
         # An attribute of another namespace has it in its name, and is on no list.
         for attribute, value in attributes.items():
@@ -103,7 +110,7 @@ class _Reducer:
             self.clips.setdefault(attributes.get("id", ours), ours)
         # A clip drawn through others multiplies them for whoever looks at it.
         clip = CLIP.fullmatch(attributes.get("clip-path", ""))
-        if clip and not any(parent.tag == "clipPath" for parent in self.open):
+        if clip and not in_clip and name != "clipPath":
             self.clipped.append((element, clip[2]))
 
     def data(self, text: str) -> None:
@@ -111,13 +118,13 @@ class _Reducer:
             self.pieces.append(text)
 
     def write_words(self) -> None:
-        """The pieces since the last tag, if they are of an element that shows words."""
+        """The pieces since the last kept tag, if they are of an element that shows words."""
         if self.pieces and self.open and self.open[-1].tag in WORDS:
             element, words = self.open[-1], "".join(self.pieces)
             if len(element):
-                element[-1].tail = (element[-1].tail or "") + words
+                element[-1].tail = words
             else:
-                element.text = (element.text or "") + words
+                element.text = words
         self.pieces = []
 
     def end(self, tag: str) -> None:

@@ -1,6 +1,7 @@
 """What is stored of an uploaded SVG (content/figures.py): shapes and words, written anew."""
 
 import re
+from time import process_time
 from xml.etree import ElementTree
 
 import pytest
@@ -235,6 +236,18 @@ def test_an_id_is_ours_and_only_a_clip_path_has_one():
     assert re.findall(r'clip-path="(.*?)"', output) == ["url(#c1)", "url(#c1)"]
 
 
+def test_a_clip_path_holds_50_elements():
+    """A reader's browser draws them again for each element that is clipped."""
+
+    def clips(*sizes):
+        return svg(PATH + "".join(f"<clipPath>{PATH * size}</clipPath>" for size in sizes))
+
+    reduce(clips(50, 50))
+    assert code_of(clips(51)) == "too_complex"
+    nested = f"<clipPath>{PATH * 30}<clipPath>{PATH * 5}</clipPath>{PATH * 30}</clipPath>"
+    assert code_of(svg(nested)) == "too_complex"
+
+
 def test_clips_do_not_multiply():
     """Each of twenty clips drawn through the next ten times: 10^20 for the browser of a reader."""
     inside = "".join(
@@ -347,6 +360,15 @@ def test_a_deep_or_a_long_figure_is_refused_where_it_passes_the_limit(monkeypatc
 def test_many_small_pieces_of_text_take_no_time():
     """Each line end is a piece of its own."""
     assert reduce(svg("<text>" + "\n" * 490_000 + "</text>")).count(b"\n") == 490_000
+
+
+def test_words_among_elements_that_are_left_out_are_copied_once():
+    """An "x" takes four bytes beside the triangle: 9 GB in all if each `<a/>` copies them."""
+    triangle = "\N{MATHEMATICAL BOLD SMALL A}"
+    figure = svg("<text>" + triangle + "x" * 470_000 + "<a/>y" * 4900 + "</text>")
+    started = process_time()
+    assert f"{triangle}{'x' * 470_000}{'y' * 4900}</text>" in reduce(figure).decode()
+    assert process_time() - started < 0.1  # 0.003, and 0.3 when they were copied each time
 
 
 @pytest.mark.parametrize(

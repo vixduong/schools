@@ -17729,7 +17729,7 @@
             },
             "FigureRefused": {
                 "type": "object",
-                "description": "The 400 of an upload: `required`, `too_large` (500 kB, as sent or as reduced),\n`too_complex` (32 levels, 5,000 elements), `empty` (nothing listed is drawn) or\n`unsupported_type` (not a whole SVG in UTF-8, or one with a document type).",
+                "description": "The 400 of an upload: `required`, `too_large` (500 kB, as sent or as reduced),\n`too_complex` (32 levels, 5,000 elements, 50 in a clip), `empty` (nothing listed is drawn) or\n`unsupported_type` (not a whole SVG in UTF-8, or one with a document type).",
                 "properties": {
                     "file": {
                         "type": "array",

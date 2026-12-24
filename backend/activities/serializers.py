@@ -3,7 +3,7 @@ import json
 
 from rest_framework import serializers
 
-from content.schema import MAX_ID
+from content.checks import MAX_ID
 from permissions.actor import Actor
 from permissions.engine import can
 

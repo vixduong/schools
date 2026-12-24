@@ -87,10 +87,11 @@ def _check_element(element, kinds: dict[str, str]) -> None:
         expressions.parse(element["expression"], sliders)
     elif kind == "polygon" or kind in PARENTS:
         named = element["points"] if kind == "polygon" else [element[n] for n in PARENTS[kind]]
-        if not isinstance(named, list) or (kind == "polygon" and len(named) < 3):
+        if not isinstance(named, list) or (kind == "polygon" and not 3 <= len(named) <= len(kinds)):
             raise InvalidDocument("malformed")
+        points = {name for name, of in kinds.items() if of == "point"}
         for parent in named:
-            check_choice(parent, {name for name, of in kinds.items() if of == "point"})
+            check_choice(parent, points)
         if len(set(named)) != len(named):
             raise InvalidDocument("malformed")
     kinds[pk] = kind

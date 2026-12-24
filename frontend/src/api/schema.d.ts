@@ -5944,7 +5944,7 @@ export interface components {
         };
         /**
          * @description The 400 of an upload: `required`, `too_large` (500 kB, as sent or as reduced),
-         *     `too_complex` (32 levels, 5,000 elements), `empty` (nothing listed is drawn) or
+         *     `too_complex` (32 levels, 5,000 elements, 50 in a clip), `empty` (nothing listed is drawn) or
          *     `unsupported_type` (not a whole SVG in UTF-8, or one with a document type).
          */
         FigureRefused: {

@@ -2,6 +2,7 @@
 
 import copy
 import json
+from time import process_time
 
 import pytest
 
@@ -334,6 +335,14 @@ def test_a_slider_starts_between_its_ends(fields):
 def test_a_parent_is_an_earlier_point_and_an_id_is_used_once(elements):
     """So there is no cycle."""
     assert code_of(doc(board(*elements))) == "malformed"
+
+
+def test_a_polygon_of_more_points_than_there_are_takes_no_time():
+    points = [point(f"P{n}") for n in range(99)]
+    started = process_time()
+    with pytest.raises(InvalidDocument, match="malformed"):
+        check_block("board", board(*points, element("polygon", points=["P1"] * 500_000))["attrs"])
+    assert process_time() - started < 0.5
 
 
 @pytest.mark.parametrize(
