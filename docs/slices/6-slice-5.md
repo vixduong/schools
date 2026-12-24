@@ -33,8 +33,8 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 ### For the owner to confirm
 
 - **A teacher lists somebody from the next day on** (`collector_by_the_school_from_tomorrow`). The plan lets a homeroom teacher add a Collector on a Guardian's word; from today on, a teacher at the door could list a stranger and hand the child over two taps later. For the same day there is a Guardian's permission.
-- **A bar can name a Guardian** (`PickupBar.guardian`, may be empty). The plan has `who` in words, and also "a bar on them": words cannot be held to. While such a bar is in force the Guardian does not collect, lists nobody, takes nobody off, gives no permission and reads nothing of it; their permissions do not count, **nor do the Collectors they listed**, until another Guardian lists them again. A bar in words alone is shown and refuses nobody: if that person is on the list, a homeroom teacher takes them off.
-- **`GuardianLink.may_collect`** (new, default true): the link held no such thing, only the relation and the period. The School admin sets it with the other fields of the link. False does what a bar on that Guardian does, and the family is told the same.
+- **A bar can name a Guardian** (`PickupBar.guardian`, may be empty). The plan has `who` in words, and also "a bar on them": words cannot be held to. While such a bar is in force the Guardian does not collect, lists nobody, takes nobody off, gives no permission and reads nothing of it; their permissions do not count, **nor do the Collectors they listed**. To let such a Collector come again, another Guardian takes the row off the list and adds a new one: the old one still holds the name and phone (`collector_once_on_the_list`), as an open permission does. A bar in words alone is shown and refuses nobody: if that person is on the list, a homeroom teacher takes them off.
+- **`GuardianLink.may_collect`** (new, default true): the link held no such thing, only the relation and the period. The School admin sets it with the other fields of the link. False does what a bar on that Guardian does, and the family is told the same; it goes on after the link has ended, by the latest link.
 
 ### Choices
 
@@ -44,6 +44,7 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 - **A correction** (`corrects` in the POST) names the hand-over in force of that child and day; one row corrects another once, so exactly one is in force. A permission is used once, also when its hand-over was corrected since. Both rows stay on show, to the family too.
 - **Every "this one may not"** is one answer, `handover_may_collect`: the screen reads the list again.
 - **Endpoints the plan leaves out**: for the teachers `POST preschool/students/<id>/collectors/`, `collectors/<id>/end/`, `GET collectors/<id>/photo/`; for the board `POST students/<id>/pickup-bars/`, `pickup-bars/<id>/end/`, `GET pickup-bars/<id>/document/` (homeroom teachers too, each read logged); in the portal the photo and `GET day-permissions/`. The lists themselves are in the class's sheet, on the day itself only: another day shows who collected and no phone.
+- **How far the portal looks**: `handovers/` the last 30 days, `day-permissions/` today and later, without those withdrawn.
 - **Guardians' phones** are in the sheet for who sees "sensitive details" anyway; every reading of today's sheet is logged as `pickup.view` on the class. The portal shows no Guardian's phone to another.
 - **The photo of somebody off the list** is served to nobody. A photo and a document go by the rights of today, and the browser keeps neither (`no-store`).
 - **The same name and phone twice** on a list, or in two open permissions for a day, is refused: ending one would leave the other in force.

@@ -138,6 +138,15 @@ def test_who_was_listed_still_collects_when_the_link_of_who_listed_them_has_ende
         rows.hand_over(collector=listed)
 
 
+def test_who_a_guardian_listed_who_may_not_collect_stays_refused_when_the_link_ends(
+    scope, refused, door, rows
+):
+    with scope():
+        listed = rows.collector(added_by=door["father"])
+        link_of(door["father"], may_collect=False, valid_to=TODAY - DAY)
+    refused("handover_may_collect", lambda: rows.hand_over(collector=listed))
+
+
 def test_only_a_child_marked_present_today_is_handed_over(schools, scope, refused, door, rows):
     refused(
         "handover_child_is_present",

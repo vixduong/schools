@@ -146,6 +146,12 @@ def test_the_family_is_told_who_was_listed_by_one_who_no_longer_may(schools, doo
         rows.bar(guardian=door["father"])
     # Nothing of a bar, only that the School must be asked.
     assert told()[0] == ("Bà Bảy", "guardian", True)
+    with school_scope(schools[0].pk):
+        PickupBar.objects.update(ended_on=TODAY)
+        GuardianLink.objects.filter(membership=door["father"]).update(
+            may_collect=False, valid_to=TODAY - DAY
+        )
+    assert told()[0] == ("Bà Bảy", "former_guardian", True)
 
 
 def test_a_teacher_lists_somebody_from_tomorrow_on(schools, door, call):
