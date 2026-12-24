@@ -355,9 +355,9 @@ def primary_semester_and_year(request, term, klass, child):
     """As `semester_and_year`, of a Primary class: what is missing and why is not said."""
     results = primary_results(request, term, klass, child.pk)
     [row] = results["students"]
-    traits = {
-        checkpoint: rating
-        and {
+    traits = {}
+    for checkpoint, rating in row["ratings"].items():
+        shown = rating and {
             "levels": [
                 {**trait, "level": rating.levels[trait["code"]]}
                 for trait in results["traits"]
@@ -366,8 +366,8 @@ def primary_semester_and_year(request, term, klass, child):
             "qualities_comment": rating.qualities_comment,
             "competencies_comment": rating.competencies_comment,
         }
-        for checkpoint, rating in row["ratings"].items()
-    }
+        # a cleared rating is one not given
+        traits[checkpoint] = shown if shown and any(shown.values()) else None
     semester = {"comments": subject_comments(results["subjects"], child), "traits": traits}
     year = row["year"] if row["year"] and year_is_locked(child, term.school_year_id) else None
     return semester, year

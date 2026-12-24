@@ -351,6 +351,19 @@ def test_a_draft_books_comment_is_not_shown_when_only_a_later_term_is_locked(
     assert first["semester"]["comments"] == []
 
 
+def test_a_cleared_rating_reads_as_a_checkpoint_not_rated(
+    schools, p, filled, rate_with, lock_4a, seen
+):
+    unrated = dict.fromkeys(p["all good"])
+    rate_with("hoa", "mid_term", **unrated)
+    rate_with("hoa", "end_term", qualities="Lễ phép", **unrated)  # only a comment is left
+    lock_4a("hk1", "hk2")
+    assert seen("hoa")["semester"]["traits"] == {
+        "mid_term": None,
+        "end_term": {"levels": [], "qualities_comment": "Lễ phép", "competencies_comment": ""},
+    }
+
+
 def test_a_child_who_left_keeps_the_terms_they_ended(schools, p, filled, rules, lock_4a, seen):
     lock_4a("hk1", "hk2")
     with school_scope(schools[0].pk):
