@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { api } from "@/api/client";
 import { leaveChildrenQuery } from "@/api/leave";
 import { receivedNoticesQuery } from "@/api/notices";
@@ -9,6 +9,8 @@ import {
   type ChildAverage,
   type ChildReportCard,
   type ChildResults,
+  type ChildTrait,
+  type PrimaryChildResults,
   childDayQuery,
   childReportCardsQuery,
   childResultsQuery,
@@ -25,9 +27,9 @@ import { TransferBlock } from "@/components/transfer-block";
 import { NativeSelect } from "@/components/ui/native-select";
 import { STATUSES, viDate } from "@/lib/attendance";
 import { conductLabel, labelOf } from "@/lib/conduct";
-import { columnLabel, formatAverage, formatScore, resultLabel } from "@/lib/grades";
+import { columnLabel, formatAverage, formatScore, LEVELS, resultLabel } from "@/lib/grades";
 import { sentDay } from "@/lib/notices";
-import { AWARD, PROMOTION } from "@/lib/results";
+import { ANNUAL_RATING, AWARD, PRIMARY_AWARD, PROMOTION, TRAIT_LEVEL } from "@/lib/results";
 import { hhmm, schoolClock } from "@/lib/timetable";
 import { cn } from "@/lib/utils";
 
@@ -189,6 +191,14 @@ function Today({ child }: { child: Child }) {
   );
 }
 
+/** A Primary column in the report card's words: the gradebook's own "Mức" is short for teachers. */
+const PRIMARY_COLUMN: Partial<Record<string, string>> = {
+  mid_level: "Mức đạt được giữa kỳ",
+  mid_test: "Điểm kiểm tra giữa kỳ",
+  end_level: "Mức đạt được cuối kỳ",
+  end_test: "Điểm kiểm tra cuối kỳ",
+};
+
 function Scores({ child }: { child: Child }) {
   const scores = useQuery(childScoresQuery(child.id));
   const gradebooks = scores.data?.gradebooks.filter((g) => g.columns.length > 0);
@@ -214,9 +224,12 @@ function Scores({ child }: { child: Child }) {
               <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
                 {gradebook.columns.map((cell) => (
                   <div key={`${cell.kind}-${cell.index}`} className="flex gap-1.5">
-                    <dt className="text-ink-3">{columnLabel(cell)}</dt>
+                    <dt className="text-ink-3">{PRIMARY_COLUMN[cell.kind] ?? columnLabel(cell)}</dt>
                     <dd>
-                      {formatScore(cell.value) || resultLabel(cell.result) || "–"}
+                      {formatScore(cell.value) ||
+                        LEVELS.find((l) => l.value === cell.result)?.name ||
+                        resultLabel(cell.result) ||
+                        "–"}
                       {cell.changed_after_release && (
                         <span className="ml-1 text-sm italic text-destructive">đã sửa</span>
                       )}
@@ -280,10 +293,16 @@ function Results({ child }: { child: Child }) {
         </p>
       )}
       {data?.locked &&
-        (data.semester && !("form" in data) ? (
-          <SecondaryResults results={data} last={data.term === terms.at(-1)?.id} />
+        (!data.semester ? (
+          <p className="italic text-ink-3">
+            {/* A Guardian always gets a locked Primary term: without it, the reader is the student,
+                now in Lower Secondary. */}
+            {"form" in data ? "Kết quả bậc Tiểu học được gửi cho phụ huynh" : COMPLETING}.
+          </p>
+        ) : "form" in data ? (
+          <PrimaryResults key={data.term} results={data} last={data.term === terms.at(-1)?.id} />
         ) : (
-          <p className="italic text-ink-3">{COMPLETING}.</p>
+          <SecondaryResults results={data} last={data.term === terms.at(-1)?.id} />
         ))}
     </Block>
   );
@@ -321,6 +340,118 @@ function SecondaryResults({ results, last }: { results: ChildResults; last: bool
           </Group>
           <Averages id="year-averages" title="Trung bình môn cả năm" of={year.averages} />
         </>
+      )}
+    </div>
+  );
+}
+
+const CHECKPOINTS = [
+  ["mid_term", "giữa học kỳ"],
+  ["end_term", "cuối học kỳ"],
+] as const;
+
+/** A locked term of a Primary class; `last`: the year's last term. */
+function PrimaryResults({ results, last }: { results: PrimaryChildResults; last: boolean }) {
+  const { term_name: name, semester, year } = results;
+  if (!name || !semester) return null;
+  return (
+    <div className="grid gap-5">
+      {semester.comments.length === 0 ? (
+        <p className="italic text-ink-3">Chưa có nhận xét môn học nào.</p>
+      ) : (
+        <div role="group" aria-labelledby="comments">
+          <p id="comments" className="font-semibold text-ink-3">
+            Nhận xét các môn {name}
+          </p>
+          <ul className="divide-y divide-border">
+            {semester.comments.map(({ subject_name, comment }) => (
+              <li key={subject_name} className="py-2">
+                <p className="font-semibold">{subject_name}</p>
+                <p className="wrap-anywhere whitespace-pre-line">{comment}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {CHECKPOINTS.map(([checkpoint, when]) => {
+        const rated = semester.traits[checkpoint];
+        if (!rated)
+          return (
+            <p key={checkpoint} className="italic text-ink-3">
+              Chưa có đánh giá phẩm chất và năng lực {when}.
+            </p>
+          );
+        return (
+          <Fragment key={checkpoint}>
+            <Traits
+              id={`qualities-${checkpoint}`}
+              title={`Phẩm chất ${when}`}
+              of={rated.levels.filter((trait) => trait.group === "quality")}
+              comment={rated.qualities_comment}
+            />
+            <Traits
+              id={`competencies-${checkpoint}`}
+              title={`Năng lực ${when}`}
+              of={rated.levels.filter((trait) => trait.group !== "quality")}
+              comment={rated.competencies_comment}
+            />
+          </Fragment>
+        );
+      })}
+      {last && (
+        <Group id="year" title="Cả năm">
+          {year ? (
+            <>
+              <Value term="Đánh giá cả năm">{verdict(ANNUAL_RATING, year.rating)}</Value>
+              <Value term="Số buổi nghỉ tại trường">{year.absent_sessions}</Value>
+              <Value term="Kết quả">{verdict(PROMOTION, year.completion)}</Value>
+              {/* None, or not decided yet: the answer does not tell which, so neither is said. */}
+              {year.award && <Value term="Danh hiệu">{verdict(PRIMARY_AWARD, year.award)}</Value>}
+            </>
+          ) : (
+            <Value term="Kết quả">{COMPLETING}</Value>
+          )}
+        </Group>
+      )}
+    </div>
+  );
+}
+
+/** The traits of a group rated at a Checkpoint, and their comment. One not rated is not in the
+ * answer, so it is not named; a group with none says so. */
+function Traits({
+  id,
+  title,
+  of,
+  comment,
+}: {
+  id: string;
+  title: string;
+  of: ChildTrait[];
+  comment: string;
+}) {
+  return (
+    <div role="group" aria-labelledby={id} className="grid gap-1">
+      <p id={id} className="font-semibold text-ink-3">
+        {title}
+      </p>
+      {of.length === 0 ? (
+        <p className="italic text-ink-3">Chưa có đánh giá {title.toLowerCase()}.</p>
+      ) : (
+        <dl className="grid max-w-sm grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
+          {of.map((trait) => (
+            <Value key={trait.code} term={trait.name}>
+              <span className={cn(trait.level === "needs_effort" && "font-semibold")}>
+                {labelOf(TRAIT_LEVEL, trait.level)}
+              </span>
+            </Value>
+          ))}
+        </dl>
+      )}
+      {comment && (
+        <p className="wrap-anywhere whitespace-pre-line">
+          <span className="text-ink-3">Nhận xét:</span> {comment}
+        </p>
       )}
     </div>
   );

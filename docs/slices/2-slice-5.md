@@ -55,3 +55,14 @@ Telling families when something appears; a mid-term slip; replies to a comment; 
 - **A Primary class with no Assessment Profile Version** has nothing to show, as before.
 - **Queries**: 52 for 13 subjects (the secondary form takes 153), whatever the size of the class; one more for each subject. Pinned in a test.
 - **Frontend**: only what the new answer breaks. `guardian.tsx` goes on saying "Nhà trường đang hoàn tất kết quả" for a locked Primary term until Part B. **Điểm mới** lists the released Primary columns from now on, with the labels the gradebook has.
+
+## Deviations (Part B)
+
+- **Điểm mới** names a Primary column in the report card's words ("Mức đạt được giữa kỳ", "Điểm kiểm tra cuối kỳ"), not the gradebook's "Mức giữa kỳ". A released column with nothing in it keeps the dash of the secondary form: a carried result is blank there too, so it is not said to be missing.
+- **Năng lực** is one list a checkpoint: the profile's general and specific competencies are not told apart, as their comment is not.
+- **Each checkpoint has its own lists**, not two columns side by side: a blank cell would name a trait that was not rated, which the answer leaves out on purpose.
+- **Not rated** reads "Chưa có đánh giá phẩm chất và năng lực giữa học kỳ", or of one group "Chưa có đánh giá năng lực giữa học kỳ" above its comment, and, with no comment at all, "Chưa có nhận xét môn học nào".
+- **Danh hiệu** is left out when null, as in the secondary form: the answer does not tell "none" from "not decided yet".
+- **Cả năm** also has "Số buổi nghỉ tại trường", from the table above.
+- **The year's rating** is labelled "Đánh giá cả năm", as in the report card's PDF.
+- **A student's own account** reads "Kết quả bậc Tiểu học được gửi cho phụ huynh." for the term they spent in Primary. The screen knows it by a locked Primary term with no `semester`, which a Guardian never gets.
