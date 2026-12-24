@@ -23,6 +23,8 @@ export type QuestionFilters = Omit<
 
 /** Every list and question of the bank: a write refreshes them all. */
 export const QUESTIONS_KEY = ["questions"] as const;
+/** A question being saved, for who must wait for it. */
+export const QUESTION_SAVE_KEY = [...QUESTIONS_KEY, "save"] as const;
 
 /** The questions the member may read, newest first, 50 a page. */
 export const questionsQuery = (filters: QuestionFilters) =>

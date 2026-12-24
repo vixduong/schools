@@ -18,6 +18,7 @@ const TOO_LONG = "Nội dung quá dài. Bỏ bớt rồi lưu lại.";
 /** Why the server refused a document (`backend/content/schema.py`). */
 const DOCUMENT: Record<string, string> = {
   required: "Cần nhập nội dung.",
+  image_not_allowed: "Lời dặn không thêm được hình. Xóa hình rồi lưu lại.",
   image_not_found: "Có hình không dùng được ở đây. Xóa hình rồi thêm lại bằng nút Hình ảnh.",
   latex_command:
     "Công thức dùng lệnh không được phép (liên kết, hình hoặc tự đặt lệnh). Sửa công thức rồi lưu lại.",
@@ -60,6 +61,10 @@ const ANSWER: Record<string, string> = {
   short_answer: "Nhập ít nhất một đáp án; mỗi đáp án tối đa 100 ký tự.",
 };
 
+/** The refusal of one document, by its first code. */
+export const documentRefused = (codes: unknown) =>
+  DOCUMENT[(codes as string[])[0] ?? ""] ?? NOT_CONTENT;
+
 /** The refusal of a save or a copy, under the ids of the form's fields; an option is `option-2` by
  * its place. */
 export function questionFailure(status: number, body: unknown, kind = ""): Error {
@@ -67,16 +72,16 @@ export function questionFailure(status: number, body: unknown, kind = ""): Error
   const error = (body ?? {}) as Record<string, unknown>;
   const fields: Record<string, string> = {};
   for (const [name, words] of Object.entries(FIELD)) if (error[name]) fields[name] = words;
-  const words = (codes: unknown) => DOCUMENT[(codes as string[])[0] ?? ""] ?? NOT_CONTENT;
-  for (const name of ["content", "solution"]) if (error[name]) fields[name] = words(error[name]);
+  for (const name of ["content", "solution"])
+    if (error[name]) fields[name] = documentRefused(error[name]);
   // Codes for all of them, or the wrong ones' errors by their place.
   if (error.options === undefined) {
     // nothing wrong with them
   } else if (Array.isArray(error.options) && typeof error.options[0] === "string")
-    fields.answer = words(error.options);
+    fields.answer = documentRefused(error.options);
   else
     for (const [place, wrong] of Object.entries(error.options as object))
-      if (wrong?.content) fields[`option-${place}`] = words(wrong.content);
+      if (wrong?.content) fields[`option-${place}`] = documentRefused(wrong.content);
   if (error.answer) fields.answer ??= ANSWER[kind] ?? NOT_SAVED;
   if (error.expected) return new FormFailure(CHANGED, fields);
   return new FormFailure(Object.keys(fields).length ? undefined : NOT_SAVED, fields);

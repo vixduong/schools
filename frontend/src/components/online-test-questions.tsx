@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { OnlineTestDetail } from "@/api/online-tests";
-import { type QuestionFilters, questionQuery } from "@/api/questions";
+import { type QuestionFilters, questionQuery, QUESTION_SAVE_KEY } from "@/api/questions";
 import { fieldError, invalidProps } from "@/components/auth-page";
 import { PartForm, type TestPart } from "@/components/online-test-part";
 import { BankFilters, BankList } from "@/components/question-bank";
@@ -64,6 +64,8 @@ export function EditQuestions({
   const queryClient = useQueryClient();
   const [picking, setPicking] = useState(false);
   const [writing, setWriting] = useState(false);
+  // Closed while it saves, the question would be in the bank and silently not in the test.
+  const savingNew = useIsMutating({ mutationKey: QUESTION_SAVE_KEY }) > 0;
   const items = part.value;
   const add = (item: TypedItem) => part.change((current) => [...current, item]);
   /** What was refused is named by its place: rows that move leave it behind. */
@@ -224,8 +226,11 @@ export function EditQuestions({
       {/* Outside the form: Enter in a filter must not save the test. */}
       {picking && <Picker test={test} items={items} held={part.held} onPick={add} />}
       {writing && (
-        <Dialog open onOpenChange={(open) => !open && setWriting(false)}>
-          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl [&>*]:min-w-0">
+        <Dialog open onOpenChange={(open) => !open && !savingNew && setWriting(false)}>
+          <DialogContent
+            className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl [&>*]:min-w-0"
+            showCloseButton={!savingNew}
+          >
             <DialogHeader>
               <DialogTitle>Viết câu mới</DialogTitle>
               <DialogDescription>

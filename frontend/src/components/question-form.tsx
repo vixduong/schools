@@ -10,6 +10,7 @@ import {
   type Question,
   type QuestionKind,
   type QuestionOption,
+  QUESTION_SAVE_KEY,
   QUESTIONS_KEY,
   questionQuery,
   useAuthoredSubjects,
@@ -115,6 +116,7 @@ export function QuestionForm({
   const set = (part: Partial<TypedQuestion>) => change((current) => ({ ...current, ...part }));
 
   const save = useMutation({
+    mutationKey: QUESTION_SAVE_KEY,
     mutationFn: async (sent: Record<string, DraftEdit>) => {
       const body = versionBody(typed);
       const { data, response, error } = question

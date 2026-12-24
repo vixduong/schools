@@ -1,5 +1,6 @@
 import {
   useInfiniteQuery,
+  useIsFetching,
   useMutation,
   useQueryClient,
   useSuspenseQuery,
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import { reach } from "@/lib/capabilities";
+import { FormFailure } from "@/lib/messages";
 import { blankTest, STATUSES, TEST_KINDS, testBody, testFailure } from "@/lib/online-tests";
 import { GRADES, oneOf } from "@/lib/questions";
 
@@ -62,7 +64,7 @@ function Screen() {
         lead="Bài làm trên máy, giao cho lớp theo giờ."
         art="gradebook"
       >
-        {reach(me, "tests.author") === "write" && (
+        {reach(me, "question.author") === "write" && (
           <Button className="mt-3" onClick={() => setCreating(true)}>
             Soạn bài mới
           </Button>
@@ -147,12 +149,12 @@ function Row({ test }: { test: OnlineTest }) {
 function NewTestDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = Route.useNavigate();
-  const { subjects } = useAuthoredSubjects();
+  const { subjects, isError: noSubjects } = useAuthoredSubjects();
   const [typed, setTyped] = useState(blankTest);
   const [picked, setPicked] = useState("");
   const [grade, setGrade] = useState("");
   const subject = picked || (subjects.length === 1 ? String(subjects[0]?.id) : "");
-  const { terms } = useTeaching(Number(subject));
+  const { terms, isError: noTerms } = useTeaching(Number(subject));
   const create = useMutation({
     mutationFn: async () => {
       const { data, response, error } = await api.POST("/api/online-tests/tests/", {
@@ -169,16 +171,21 @@ function NewTestDialog({ onClose }: { onClose: () => void }) {
   });
   const form = useRef<HTMLFormElement>(null);
   useFocusRefused(form, create.error);
+  const reading = useIsFetching({ queryKey: TESTS_KEY }) > 0;
+  // After a lost answer the list tells whether the test was made: nothing is sent again before.
+  const busy = create.isPending || (create.isError && reading);
+  const unknown = !!create.error && !(create.error instanceof FormFailure);
+  const held = create.isPending || (unknown && reading);
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+    <Dialog open onOpenChange={(open) => !open && !create.isPending && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto" showCloseButton={!create.isPending}>
         <form
           ref={form}
           noValidate
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (create.isPending) return;
+            if (busy) return;
             create.mutate(undefined, {
               onSuccess: ({ id }) =>
                 navigate({ to: "/tests/$testId", params: { testId: String(id) } }),
@@ -191,54 +198,64 @@ function NewTestDialog({ onClose }: { onClose: () => void }) {
               Câu hỏi và lớp thêm ở trang của bài. Môn và khối không đổi được sau khi tạo.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="test-subject" label="Môn" error={fieldError(create.error, "test-subject")}>
-              <NativeSelect
+          <fieldset disabled={held} className="contents">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
                 id="test-subject"
-                value={subject}
-                onChange={(event) => setPicked(event.target.value)}
-                {...invalidProps(create.error, "test-subject")}
+                label="Môn"
+                error={
+                  fieldError(create.error, "test-subject") ??
+                  (noSubjects ? "Không tải được các môn bạn dạy. Tải lại trang." : undefined)
+                }
               >
-                <option value="">Chọn môn</option>
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field
-              id="test-grade_number"
-              label="Khối"
-              error={fieldError(create.error, "test-grade_number")}
-            >
-              <NativeSelect
+                <NativeSelect
+                  id="test-subject"
+                  value={subject}
+                  onChange={(event) => setPicked(event.target.value)}
+                  {...invalidProps(create.error, "test-subject")}
+                >
+                  <option value="">Chọn môn</option>
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field
                 id="test-grade_number"
-                value={grade}
-                onChange={(event) => setGrade(event.target.value)}
-                {...invalidProps(create.error, "test-grade_number")}
+                label="Khối"
+                error={fieldError(create.error, "test-grade_number")}
               >
-                <option value="">Chọn khối</option>
-                {GRADES.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-          </div>
-          <TestFields
-            typed={typed}
-            onChange={(part) => setTyped((current) => ({ ...current, ...part }))}
-            error={create.error}
-            terms={terms}
-          />
+                <NativeSelect
+                  id="test-grade_number"
+                  value={grade}
+                  onChange={(event) => setGrade(event.target.value)}
+                  {...invalidProps(create.error, "test-grade_number")}
+                >
+                  <option value="">Chọn khối</option>
+                  {GRADES.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+            </div>
+            <TestFields
+              typed={typed}
+              onChange={(part) => setTyped((current) => ({ ...current, ...part }))}
+              error={create.error}
+              terms={terms}
+              termsError={noTerms ? "Không tải được học kỳ. Tải lại trang." : undefined}
+            />
+          </fieldset>
           <FormError message={formMessage(create.error)} />
           <DialogFooter>
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" disabled={create.isPending} onClick={onClose}>
               Huỷ
             </Button>
-            <Button type="submit" disabled={create.isPending}>
+            <Button type="submit" disabled={busy}>
               Tạo bài
             </Button>
           </DialogFooter>

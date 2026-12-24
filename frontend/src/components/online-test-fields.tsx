@@ -11,11 +11,13 @@ export function TestFields({
   onChange,
   error,
   terms,
+  termsError,
 }: {
   typed: TypedTest;
   onChange: (part: Partial<TypedTest>) => void;
   error: Error | null;
   terms: (readonly [number, string])[];
+  termsError?: string;
 }) {
   const field = (name: string) => ({
     id: `test-${name}`,
@@ -34,7 +36,7 @@ export function TestFields({
           />
         </Field>
       </div>
-      <Field id="test-term" label="Học kỳ" error={said("term")}>
+      <Field id="test-term" label="Học kỳ" error={said("term") ?? termsError}>
         <NativeSelect
           {...field("term")}
           value={typed.term}

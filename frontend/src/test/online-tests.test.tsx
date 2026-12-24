@@ -127,7 +127,7 @@ function api({
   me = TEACHER as unknown,
   test: given = TEST as Partial<Test> & Record<string, unknown>,
   list = undefined as unknown[] | undefined,
-  reply = (() => undefined) as (sent: Sent) => Reply | undefined,
+  reply = (() => undefined) as (sent: Sent) => Reply | Promise<Reply> | undefined,
 } = {}) {
   let current = { ...TEST, ...given } as Test & Record<string, unknown>;
   const sent: Sent[] = [];
@@ -214,6 +214,21 @@ const press = async (name: string | RegExp) =>
 const enter = async (label: string, value: string) =>
   fireEvent.change(await screen.findByLabelText(label), { target: { value } });
 const button = (name: string) => screen.getByRole("button", { name });
+const never = () => new Promise<Reply>(() => {});
+/** The dialog stays: no close button, and Escape does nothing. */
+const cannotClose = () => {
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+};
+type Box = HTMLElement & { editor: Editor };
+const instructions = () =>
+  screen.findByRole("textbox", { name: "Lời dặn học sinh" }) as Promise<Box>;
+const write = async (html: string) => {
+  const box = await instructions();
+  act(() => void box.editor.commands.setContent(html, { emitUpdate: true }));
+};
 const itemTexts = () =>
   screen.getAllByRole("listitem", { name: /^Câu \d+$/ }).map((li) => li.textContent);
 
@@ -596,4 +611,224 @@ test("the picker closes where scrolling answers with a promise, as in Chrome", a
   } finally {
     Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   }
+});
+
+test("a year being typed stays in the field and is sent as School time", async () => {
+  const { sent } = await open();
+  // What Chrome gives after the first digit of the year.
+  await enter("Đóng lúc, lớp 8A", "0002-12-28T09:00");
+  expect(screen.getByLabelText("Đóng lúc, lớp 8A")).toHaveValue("0002-12-28T09:00");
+  await enter("Đóng lúc, lớp 8A", "2027-01-02T09:00");
+  await press("Lưu lớp và giờ");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]?.body.classes).toEqual([
+    { school_class: 1, opens_at: WINDOW.opens_at, closes_at: "2027-01-02T09:00:00+07:00" },
+  ]);
+});
+
+test.each([
+  ["Phát hành", "Phát hành ngay", { ...CAN }, "draft", TEACHER],
+  ["Duyệt", "Duyệt bài", { ...NONE, review: true }, "submitted", HEAD],
+  ["Rút bài", "Rút bài kiểm tra", { ...NONE, withdraw: true }, "published", TEACHER],
+] as const)("%s cannot be closed while it goes through", async (ask, confirm, can, status, me) => {
+  await open({ me, test: { status, can: can as typeof CAN }, reply: never });
+  await press(ask);
+  const words = screen.queryByLabelText("Lý do rút bài");
+  if (words) fireEvent.change(words, { target: { value: "Sai đề" } });
+  await press(confirm);
+  await waitFor(() => expect(button("Huỷ")).toBeDisabled());
+  cannotClose();
+});
+
+test("a teacher with no question bank is offered no tests", async () => {
+  const primary = { ...TEACHER, capabilities: [TEACHER.capabilities[2]] };
+  await renderApp("/tests", api({ me: primary, list: [] }).handler);
+  expect(await screen.findByText("Chưa có bài kiểm tra nào.")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Bài kiểm tra" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Soạn bài mới" })).not.toBeInTheDocument();
+});
+
+test("after refused points the keyboard is on them, with saving off until the test is read", async () => {
+  await open({ reply: () => ({ status: 400, body: { items: [{ points: ["no"] }, {}] } }) });
+  await enter("Điểm câu 1", "200");
+  const release = stallReads();
+  await press("Lưu danh sách câu");
+  await waitFor(() => expect(screen.getByLabelText("Điểm câu 1")).toHaveFocus());
+  // jsdom focuses a field of a disabled fieldset; a browser does not.
+  expect(screen.getByLabelText("Điểm câu 1")).toBeEnabled();
+  expect(button("Lưu danh sách câu")).toBeDisabled();
+  act(() => release());
+  await waitFor(() => expect(button("Lưu danh sách câu")).toBeEnabled());
+});
+
+test("the new question cannot be closed while it saves", async () => {
+  await open({ reply: never });
+  await press("Viết câu mới");
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Dạng"), { target: { value: "written" } });
+  const editor = (await within(dialog).findByRole("textbox", { name: "Nội dung" })) as Box;
+  act(() => void editor.editor.commands.setContent("<p>Câu viết mới</p>", { emitUpdate: true }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu câu hỏi" }));
+  await within(dialog).findByText("Đang lưu…");
+  cannotClose();
+});
+
+test("one saving holds the other parts", async () => {
+  await open({ reply: never });
+  await enter("Tên bài", "Tên mới");
+  await enter("Điểm câu 1", "2");
+  await press("Lưu thông tin");
+  await waitFor(() => expect(screen.getByLabelText("Điểm câu 1")).toBeDisabled());
+  expect(button("Lưu danh sách câu")).toBeDisabled();
+  expect(screen.getByLabelText("Đóng lúc, lớp 8A")).toBeDisabled();
+});
+
+const fillNewTest = async () => {
+  await press("Soạn bài mới");
+  await screen.findByRole("option", { name: "Học kỳ 1" });
+  await enter("Tên bài", "Bài mới");
+  await enter("Khối", "8");
+  await enter("Học kỳ", "2");
+};
+
+test("the new test cannot be closed while it is made", async () => {
+  await renderApp("/tests", api({ reply: never }).handler);
+  await fillNewTest();
+  await press("Tạo bài");
+  await waitFor(() => expect(button("Huỷ")).toBeDisabled());
+  cannotClose();
+});
+
+test("after a lost answer the new test is held until the list is read again", async () => {
+  await renderApp("/tests", api({ reply: () => ({ status: 500 }) }).handler);
+  await fillNewTest();
+  const release = stallReads();
+  await press("Tạo bài");
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Không kết nối được máy chủ/);
+  expect(screen.getByLabelText("Tên bài")).toBeDisabled();
+  expect(button("Tạo bài")).toBeDisabled();
+  act(() => release());
+  await waitFor(() => expect(button("Tạo bài")).toBeEnabled());
+});
+
+test("the new test says when the subjects or the terms cannot be read", async () => {
+  const { handler } = api();
+  await renderApp("/tests", (r) =>
+    /gradebooks\/mine|online-tests\/subjects/.test(r.url) ? { status: 403 } : handler(r),
+  );
+  await press("Soạn bài mới");
+  const dialog = screen.getByRole("dialog");
+  const wait = { timeout: 9000 };
+  expect(
+    await within(dialog).findByText("Không tải được các môn bạn dạy. Tải lại trang.", {}, wait),
+  ).toBeInTheDocument();
+  expect(
+    await within(dialog).findByText("Không tải được học kỳ. Tải lại trang.", {}, wait),
+  ).toBeInTheDocument();
+}, 12000);
+
+test("approving says what would need approving again", async () => {
+  await open({
+    me: HEAD,
+    test: { status: "submitted", can: { ...NONE, review: true } as typeof CAN },
+  });
+  await press("Duyệt");
+  expect(screen.getByRole("dialog")).toHaveTextContent(
+    "Sửa thông tin hoặc câu hỏi thì phải duyệt lại; lớp và giờ thì không.",
+  );
+});
+
+test("an earlier end on a published test is refused with which way it moves", async () => {
+  await open({
+    test: { status: "published", can: { ...NONE, edit_classes: true } as typeof CAN },
+    reply: () => ({ status: 400, body: { constraint: ["onlinetest_frozen"] } }),
+  });
+  await enter("Đóng lúc, lớp 8A", "2026-12-28T07:50");
+  await press("Lưu lớp và giờ");
+  expect(await screen.findByRole("alert")).toHaveTextContent("chỉ dời được giờ đóng muộn hơn");
+});
+
+test("a copy of last year's test says to change and save its term first", async () => {
+  await open({ test: { term: 9, term_name: "Học kỳ 1 năm trước", classes: [] } });
+  expect(
+    await screen.findByText(/Đổi Học kỳ ở phần Thông tin rồi lưu trước khi thêm lớp/),
+  ).toBeInTheDocument();
+});
+
+test("the preview shows the fields as on the screen, and no points that are no number", async () => {
+  await open();
+  await enter("Tên bài", "Tên mới");
+  await enter("Thời gian làm bài (phút)", "30");
+  await enter("Điểm câu 1", "x");
+  await press("Xem như học sinh");
+  const dialog = screen.getByRole("dialog", { name: "Tên mới" });
+  expect(dialog).toHaveTextContent("30 phút");
+  expect(dialog).not.toHaveTextContent("NaN");
+  expect(dialog).toHaveTextContent("Câu 2 · 0,5 điểm");
+});
+
+test("edits of a part that closed do not hold the page", async () => {
+  const { become, queryClient, history } = await open();
+  await enter("Tên bài", "Tên mới");
+  become({ status: "published", can: { ...NONE, edit_classes: true } as typeof CAN });
+  await act(() => queryClient.invalidateQueries());
+  await waitFor(() => expect(screen.queryByLabelText("Tên bài")).not.toBeInTheDocument());
+  const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+  act(() => history.push("/tests"));
+  await screen.findByRole("heading", { name: "Bài kiểm tra", level: 1 });
+  expect(asked).not.toHaveBeenCalled();
+});
+
+test("the instructions are written, seen as a student and saved with the fields", async () => {
+  const { sent } = await open();
+  const box = await instructions();
+  expect(box).toHaveTextContent("Làm bài nghiêm túc");
+  const fields = screen.getByRole("region", { name: "Thông tin" });
+  // The server takes no image in them.
+  expect(within(fields).queryByRole("button", { name: "Hình ảnh" })).not.toBeInTheDocument();
+  await write("<p>Mang máy tính</p>");
+  await press("Xem như học sinh");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Mang máy tính");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await press("Lưu thông tin");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]?.body).toMatchObject({ expected: 3, instructions: said("Mang máy tính") });
+  await waitFor(async () => expect(await instructions()).toHaveTextContent("Làm bài nghiêm túc"));
+  await write("");
+  await press("Lưu thông tin");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]?.body).toMatchObject({ instructions: null });
+});
+
+test("instructions nobody touched are not sent, and typed back they are no edit", async () => {
+  const { sent } = await open();
+  await write("<p>Khác</p>");
+  expect(button("Lưu thông tin")).toBeEnabled();
+  await write("<p>Làm bài nghiêm túc</p>");
+  expect(button("Lưu thông tin")).toBeDisabled();
+  await enter("Tên bài", "Tên mới");
+  await press("Lưu thông tin");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]?.body).not.toHaveProperty("instructions");
+});
+
+test("a restored draft shows its instructions", async () => {
+  const { history } = await open();
+  await write("<p>Mang máy tính</p>");
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  act(() => history.push("/tests"));
+  await screen.findByRole("heading", { name: "Bài kiểm tra", level: 1 });
+  act(() => history.push("/tests/7"));
+  await press("Khôi phục");
+  await waitFor(async () => expect(await instructions()).toHaveTextContent("Mang máy tính"));
+});
+
+test("refused instructions are said by them, with the keyboard there", async () => {
+  await open({
+    reply: () => ({ status: 400, body: { instructions: ["image_not_allowed"] } }),
+  });
+  await write("<p>Mang máy tính</p>");
+  await press("Lưu thông tin");
+  expect(await screen.findByText(/Lời dặn không thêm được hình/)).toBeInTheDocument();
+  await waitFor(async () => expect(await instructions()).toHaveFocus());
 });

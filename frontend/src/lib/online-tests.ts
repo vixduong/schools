@@ -1,5 +1,7 @@
 import type { ChosenQuestion, OnlineTestDetail, TestKind, TestStatus } from "@/api/online-tests";
 import type { Question, QuestionItem } from "@/api/questions";
+import { blankDocument, type ContentDocument, isKnown, toDocument } from "@/lib/content";
+import { documentRefused } from "@/lib/content-failures";
 import { DRF_DENIED } from "@/lib/grades";
 import { FormFailure, refusal } from "@/lib/messages";
 
@@ -22,6 +24,9 @@ const ZONE = "Asia/Ho_Chi_Minh";
 export const schoolTime = (iso: string) =>
   new Date(iso).toLocaleString("sv-SE", { timeZone: ZONE }).slice(0, 16).replace(" ", "T");
 export const fromSchoolTime = (value: string) => `${value}:00+07:00`;
+/** A time field's text as sent: the instant received, while the field shows that one. */
+export const sentTime = (text: string, received?: string) =>
+  received && schoolTime(received) === text ? received : text && fromSchoolTime(text);
 export const sayTime = (iso: string) =>
   new Date(iso).toLocaleString("vi-VN", { timeZone: ZONE, dateStyle: "short", timeStyle: "short" });
 
@@ -33,6 +38,9 @@ export const totalPoints = (items: { points: string }[]) =>
   (
     items.reduce((sum, i) => sum + (Math.round(Number(sentPoints(i.points)) * 100) || 0), 0) / 100
   ).toLocaleString("vi-VN");
+
+/** The fields of a test's own page: a new test has no instructions yet. */
+export type TypedFields = TypedTest & { instructions: ContentDocument };
 
 /** A test's fields as they are typed. */
 export type TypedTest = {
@@ -75,6 +83,12 @@ export const testBody = (typed: TypedTest) => ({
   shuffle_options: typed.shuffle_options,
 });
 
+/** The instructions as the editor holds them; what a newer page wrote is left as it is. */
+export function typedInstructions({ instructions }: OnlineTestDetail): ContentDocument {
+  if (!instructions) return blankDocument();
+  return isKnown(instructions) ? toDocument(instructions) : instructions;
+}
+
 /** A question of a test as it is edited; `points` as typed. */
 export type TypedItem = Omit<ChosenQuestion, "newest_version">;
 
@@ -101,7 +115,8 @@ export const chosenItem = (question: QuestionItem & Partial<Question>): TypedIte
   solution: question.solution ?? null,
 });
 
-/** A class of a test as it is edited: the instants as received, or "" while not given. */
+/** A class of a test as it is edited: the times as their fields show them, "" while not given.
+ * A year half typed is no instant yet, so nothing is converted before it is sent. */
 export type TypedClass = {
   school_class: number;
   name: string;
@@ -113,8 +128,8 @@ export const typedClasses = (test: OnlineTestDetail): TypedClass[] =>
   test.classes.map((c) => ({
     school_class: c.school_class,
     name: c.school_class_name,
-    opens_at: c.opens_at,
-    closes_at: c.closes_at,
+    opens_at: schoolTime(c.opens_at),
+    closes_at: schoolTime(c.closes_at),
   }));
 
 const NOT_DONE = "Chưa làm được. Đọc lại bài rồi thử lại.";
@@ -132,7 +147,8 @@ const RULE: Record<string, string> = {
   changed_meanwhile: "Bài này vừa được lưu ở nơi khác.",
   question_not_found: "Có câu hỏi bạn không còn xem được. Bỏ câu đó rồi lưu lại.",
   duplicate: "Mỗi lớp chỉ thêm một lần.",
-  onlinetest_frozen: "Ở bước này không sửa được phần đó. Tải lại trang để xem.",
+  onlinetest_frozen:
+    "Ở bước này không sửa được phần đó. Bài đã phát hành chỉ dời được giờ đóng muộn hơn.",
   onlinetest_has_attempts: "Đã có học sinh làm bài nên không rút được.",
   onlinetest_periodic_once: "Bài giữa kỳ, cuối kỳ chỉ làm một lần.",
   onlinetest_without_items: "Bài chưa có câu hỏi nào.",
@@ -162,6 +178,7 @@ export function testFailure(status: number, body: unknown): Error {
     if (error[name]) fields[`test-${name}`] = words;
   const codes = Object.values(error).flatMap((value) => (Array.isArray(value) ? value : []));
   let form = codes.map((code) => RULE[String(code)]).find(Boolean);
+  if (error.instructions) fields["test-instructions"] = documentRefused(error.instructions);
   if (error.classes) form ??= "Nhập đủ giờ mở và giờ đóng của mỗi lớp.";
   // By place: a row with nothing wrong is an empty object.
   for (const [place, wrong] of Object.entries((error.items ?? {}) as object))

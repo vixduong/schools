@@ -1,25 +1,31 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { api } from "@/api/client";
 import { type OnlineTestDetail, testQuery, useTeaching } from "@/api/online-tests";
 import { meQuery } from "@/api/queries";
+import { fieldError } from "@/components/auth-page";
+import { ContentEditor } from "@/components/content/content-editor";
 import { ContentView } from "@/components/content/content-view";
 import { DraftBanner } from "@/components/draft-controls";
 import { TestActions } from "@/components/online-test-actions";
 import { EditClasses, TestClasses } from "@/components/online-test-classes";
 import { TestFields } from "@/components/online-test-fields";
-import { PartForm, useTestPart } from "@/components/online-test-part";
+import { PartForm, type TestPart, useTestPart } from "@/components/online-test-part";
 import { EditQuestions, TestQuestions } from "@/components/online-test-questions";
 import { PageHead } from "@/components/page-head";
+import { isEmpty } from "@/lib/content";
 import { testDraftKey, useDraftedEdits } from "@/lib/drafts";
 import {
   sayTime,
   sentPoints,
+  sentTime,
   STATUSES,
   TEST_KINDS,
   testBody,
+  type TypedFields,
   typedClasses,
+  typedInstructions,
   typedItems,
   typedTest,
 } from "@/lib/online-tests";
@@ -65,14 +71,36 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
     openParts,
     leaveMessage: () => LEAVE,
   });
+  // A part that closed meanwhile has no form left: what was typed in it must not hold the page.
+  const { edits, setEdits } = typed;
+  useEffect(() => {
+    const open = [
+      ...(can.edit ? ["fields", "items"] : []),
+      ...(can.edit_classes ? ["classes"] : []),
+    ];
+    if (Object.keys(edits).some((part) => !open.includes(part)))
+      setEdits(Object.fromEntries(Object.entries(edits).filter(([part]) => open.includes(part))));
+  }, [can.edit, can.edit_classes, edits, setEdits]);
   const drafted = { ...typed, test, draftId, isFetching };
   const params = { path: { id: test.id } };
 
-  const fields = useTestPart("fields", typedTest(test), drafted, (value, expected) =>
-    api.PATCH("/api/online-tests/tests/{id}/", {
-      params,
-      body: { ...testBody(value), expected },
-    }),
+  const savedFields = { ...typedTest(test), instructions: typedInstructions(test) };
+  const fields = useTestPart(
+    "fields",
+    savedFields,
+    drafted,
+    ({ instructions, ...value }, expected) =>
+      api.PATCH("/api/online-tests/tests/{id}/", {
+        params,
+        body: {
+          ...testBody(value),
+          // Untouched ones stay as they are stored; the server refuses an empty document.
+          ...(JSON.stringify(instructions) !== JSON.stringify(savedFields.instructions) && {
+            instructions: isEmpty(instructions) ? null : instructions,
+          }),
+          expected,
+        },
+      }),
   );
   const items = useTestPart("items", typedItems(test), drafted, (value, expected) =>
     api.PUT("/api/online-tests/tests/{id}/items/", {
@@ -91,11 +119,14 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
       params,
       body: {
         expected,
-        classes: value.map(({ school_class, opens_at, closes_at }) => ({
-          school_class,
-          opens_at,
-          closes_at,
-        })),
+        classes: value.map(({ school_class, opens_at, closes_at }) => {
+          const was = test.classes.find((c) => c.school_class === school_class);
+          return {
+            school_class,
+            opens_at: sentTime(opens_at, was?.opens_at),
+            closes_at: sentTime(closes_at, was?.closes_at),
+          };
+        }),
       },
     }),
   );
@@ -116,7 +147,13 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
         <p role="status" className="mt-1 text-sm font-semibold">
           Trạng thái: {STATUSES[test.status]}
         </p>
-        <TestActions test={test} items={items.value} unsaved={unsaved} isFetching={isFetching} />
+        <TestActions
+          test={test}
+          fields={fields.value}
+          items={items.value}
+          unsaved={unsaved}
+          isFetching={isFetching}
+        />
       </PageHead>
       {test.status === "draft" && last?.comment && (
         <p className="max-w-3xl">
@@ -146,7 +183,7 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
               saveLabel="Lưu thông tin"
               warning={warning}
             >
-              <Fields test={test} part={fields} />
+              <Fields test={test} part={fields} restoring={!!typed.pending} />
             </PartForm>
           </div>
         ) : (
@@ -156,7 +193,7 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
             {test.shuffle_options ? "có" : "không"} xáo trộn phương án
           </p>
         )}
-        {test.instructions && (
+        {!can.edit && test.instructions && (
           <div className="grid gap-1">
             <p className="text-sm font-semibold">Lời dặn học sinh</p>
             <ContentView document={test.instructions} />
@@ -224,21 +261,36 @@ function Part({ id, title, children }: { id: string; title: string; children: Re
 function Fields({
   test,
   part,
+  restoring,
 }: {
   test: OnlineTestDetail;
-  part: ReturnType<typeof useTestPart<ReturnType<typeof typedTest>>>;
+  part: TestPart<TypedFields>;
+  restoring: boolean; // a draft is on offer
 }) {
   const { terms } = useTeaching(test.subject);
   // Last year's copy keeps its term until another is chosen.
   const all = terms.some(([term]) => term === test.term)
     ? terms
     : [[test.term, test.term_name] as const, ...terms];
+  const set = (change: Partial<TypedFields>) =>
+    part.change((current) => ({ ...current, ...change }));
   return (
-    <TestFields
-      typed={part.value}
-      onChange={(change) => part.change((current) => ({ ...current, ...change }))}
-      error={part.save.error}
-      terms={all}
-    />
+    <>
+      <TestFields typed={part.value} onChange={set} error={part.save.error} terms={all} />
+      {/* A fieldset does not stop an editor. */}
+      <div inert={part.held} className="grid gap-2">
+        <p className="text-sm font-semibold">Lời dặn học sinh</p>
+        <ContentEditor
+          // It reads its text once: opened again for a restored draft and for another version.
+          key={`${restoring} ${part.draft?.expected ?? test.version}`}
+          id="test-instructions"
+          label="Lời dặn học sinh"
+          noImages
+          initial={part.value.instructions}
+          error={fieldError(part.save.error, "test-instructions")}
+          onChange={(instructions) => set({ instructions })}
+        />
+      </div>
+    </>
   );
 }

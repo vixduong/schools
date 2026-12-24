@@ -45,7 +45,7 @@ Publishing belongs to the author. When the author's assignment ends, the princip
 ## Screen (Part B)
 
 - `/tests` **Bài kiểm tra**: the author's list by status; the approver's inbox as a ticket on the teacher home.
-- `/tests/$testId`: title, kind, time, attempts, shuffling; questions chosen from the bank in a side list with slice 1's filters, or written new; order by buttons (and by keyboard), points per question with the total; "Có bản mới của câu này" with **Dùng bản mới**; classes with their windows; **Xem như học sinh**, which shows no answers.
+- `/tests/$testId`: title, kind, time, attempts, shuffling, and **Lời dặn học sinh** (the content editor of the questions, without images; saved with the fields, so it too loses an approval); questions chosen from the bank in a side list with slice 1's filters, or written new; order by buttons (and by keyboard), points per question with the total; "Có bản mới của câu này" with **Dùng bản mới**; classes with their windows; **Xem như học sinh**, which shows no answers.
 - **Nộp duyệt**, **Duyệt**, **Trả lại** (comment), **Phát hành** with what it does said before it; refusals in words by the control.
 
 ## Checks
@@ -82,7 +82,7 @@ Taking (slice 3); grading and release (slice 4); random draws; sections; a test 
 
 - **A new test** is a dialog on `/tests` (no route of its own). Subject and Grade are fixed once it is made: the screen lists title, kind, time, attempts and shuffling to change, and the term, which a copy of last year's test needs.
 - **Three savings**: fields, questions and classes are saved apart, each a part of the test's draft with the version it was typed over; one's own saving moves the other parts on to the new version.
-- **Instructions** are shown (on the test and as a student sees it) and not written on the screen: the Screen section does not name them.
+- **The menu link** to `/tests` is for who has a question bank (`question.view`), **Soạn bài mới** for who may write questions (`question.author`): `tests.author` alone also reaches a Primary teacher, who has nothing to make a test from.
 - **Classes and terms** come from `gradebooks/mine`, this year's with gradebooks: a subject teacher may not read the setup lists. It does not say a class's Grade, so a class of another one is offered and refused by the server, in words.
 - **Times** are typed and shown as Vietnam's, whatever the browser's zone.
 - **The history** (steps) is listed under the test, and a return's comment is above its fields.

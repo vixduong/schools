@@ -31,6 +31,8 @@ type Props = {
   onChange: (document: ContentDocument) => void;
   /** One field among many: no lists and no table on its toolbar. */
   compact?: boolean;
+  /** Where the server takes no image. */
+  noImages?: boolean;
   error?: string;
 };
 
@@ -45,7 +47,7 @@ const FORMULAS = ["mathInline", "mathBlock"];
 const kindOf = (node: EditorNode) =>
   node.type.name === "image" ? "image" : FORMULAS.includes(node.type.name) ? "formula" : null;
 
-function Editing({ id, label, initial, onChange, compact = false, error }: Props) {
+function Editing({ id, label, initial, onChange, compact = false, noImages, error }: Props) {
   const [opened] = useState(initial);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [leftOut, setLeftOut] = useState<string[]>([]);
@@ -129,7 +131,7 @@ function Editing({ id, label, initial, onChange, compact = false, error }: Props
           compact && "flex flex-wrap items-start",
         )}
       >
-        {!compact && <Tools editor={editor} label={label} onAsk={ask} />}
+        {!compact && <Tools editor={editor} label={label} noImages={noImages} onAsk={ask} />}
         {/* Before the text: Tab moves between cells, so only Shift+Tab leaves a table. */}
         {!compact && <TableTools editor={editor} label={label} />}
         <EditorContent editor={editor} className={cn("min-w-0", compact && "flex-[1_1_12rem]")} />
@@ -137,7 +139,7 @@ function Editing({ id, label, initial, onChange, compact = false, error }: Props
       </div>
       <p role="status" className="text-sm text-ink-2 empty:hidden">
         {leftOut.length > 0 &&
-          `Khi dán đã bỏ: ${leftOut.join(", ")}.${leftOut.includes("hình") ? " Thêm hình bằng nút Hình ảnh." : ""}`}
+          `Khi dán đã bỏ: ${leftOut.join(", ")}.${leftOut.includes("hình") && !noImages ? " Thêm hình bằng nút Hình ảnh." : ""}`}
       </p>
       {error && (
         <p id={`${id}-error`} className="text-sm text-destructive">
@@ -198,11 +200,13 @@ function Tools({
   editor,
   label,
   compact = false,
+  noImages,
   onAsk,
 }: {
   editor: Editor;
   label: string;
   compact?: boolean;
+  noImages?: boolean;
   onAsk: (kind: Asked["kind"]) => void;
 }) {
   const on = useEditorState({
@@ -281,7 +285,14 @@ function Tools({
         </>
       )}
       <Tool name="Công thức" icon={SigmaIcon} words={!compact} onClick={() => onAsk("formula")} />
-      <Tool name="Hình ảnh" icon={ImagePlusIcon} words={!compact} onClick={() => onAsk("image")} />
+      {!noImages && (
+        <Tool
+          name="Hình ảnh"
+          icon={ImagePlusIcon}
+          words={!compact}
+          onClick={() => onAsk("image")}
+        />
+      )}
     </Toolbar.Root>
   );
 }

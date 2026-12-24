@@ -5,7 +5,7 @@ import { PartForm, type TestPart } from "@/components/online-test-part";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { fromSchoolTime, sayTime, schoolTime, type TypedClass } from "@/lib/online-tests";
+import { sayTime, type TypedClass } from "@/lib/online-tests";
 
 export function TestClasses({ test }: { test: OnlineTestDetail }) {
   if (test.classes.length === 0)
@@ -33,20 +33,17 @@ export function EditClasses({
   test: OnlineTestDetail;
   part: TestPart<TypedClass[]>;
 }) {
-  const { classesOf, isError } = useTeaching(test.subject);
+  const { terms, classesOf, isError } = useTeaching(test.subject);
   const published = test.status === "published";
+  // Last year's copy: no class can be given to it until its term is one of this year's.
+  const past = !published && terms.length > 0 && !terms.some(([term]) => term === test.term);
   const classes = part.value;
   const free = classesOf(test.term).filter((k) => !classes.some((c) => c.school_class === k.id));
-  const saved = test.classes;
 
-  /** One time of one class. What the field shows of the instant received stays that instant. */
-  function set(schoolClass: number, name: "opens_at" | "closes_at", value: string) {
-    const was = saved.find((c) => c.school_class === schoolClass)?.[name];
-    const instant = was && schoolTime(was) === value ? was : value && fromSchoolTime(value);
+  const set = (schoolClass: number, name: "opens_at" | "closes_at", value: string) =>
     part.change((current) =>
-      current.map((c) => (c.school_class === schoolClass ? { ...c, [name]: instant } : c)),
+      current.map((c) => (c.school_class === schoolClass ? { ...c, [name]: value } : c)),
     );
-  }
 
   return (
     <PartForm part={part} conflict="lớp và giờ" saveLabel="Lưu lớp và giờ">
@@ -75,7 +72,7 @@ export function EditClasses({
                   type="datetime-local"
                   lang="vi"
                   disabled={published && name === "opens_at"}
-                  value={c[name] && schoolTime(c[name])}
+                  value={c[name]}
                   onChange={(event) => set(c.school_class, name, event.target.value)}
                 />
               </Field>
@@ -99,6 +96,11 @@ export function EditClasses({
           )}
         </div>
       ))}
+      {past && (
+        <p className="text-sm font-semibold">
+          Bài đang ở học kỳ của năm trước. Đổi Học kỳ ở phần Thông tin rồi lưu trước khi thêm lớp.
+        </p>
+      )}
       {!published && (
         <div className="max-w-48">
           <Field id="add-class" label="Thêm lớp">

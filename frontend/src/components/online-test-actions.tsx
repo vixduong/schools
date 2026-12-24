@@ -16,7 +16,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { pointsText, testFailure, type TypedItem } from "@/lib/online-tests";
+import { isEmpty } from "@/lib/content";
+import {
+  pointsText,
+  sentPoints,
+  testFailure,
+  type TypedFields,
+  type TypedItem,
+} from "@/lib/online-tests";
 
 type Step =
   | { step: "submit" | "take-back" | "copy" }
@@ -55,7 +62,8 @@ function send(id: number, asked: Step) {
 const ASK = {
   approve: {
     title: "Duyệt bài này?",
-    said: () => "Duyệt xong, người soạn phát hành được bài. Sửa câu hỏi thì phải duyệt lại.",
+    said: () =>
+      "Duyệt xong, người soạn phát hành được bài. Sửa thông tin hoặc câu hỏi thì phải duyệt lại; lớp và giờ thì không.",
     confirm: "Duyệt bài",
   },
   publish: {
@@ -84,12 +92,14 @@ type Asking = { step: keyof typeof ASK; version: number };
 /** What may be done with a test now, and the test as a student would see it. */
 export function TestActions({
   test,
+  fields,
   items,
   unsaved,
   isFetching,
 }: {
   test: OnlineTestDetail;
-  items: TypedItem[]; // as on the screen, for the preview
+  fields: TypedFields; // as on the screen, for the preview
+  items: TypedItem[];
   unsaved: boolean;
   isFetching: boolean;
 }) {
@@ -185,6 +195,7 @@ export function TestActions({
           test={test}
           asking={asking}
           held={held}
+          pending={step.isPending}
           error={formMessage(step.error)}
           onSend={(asked) => step.mutate(asked)}
           onClose={() => {
@@ -193,7 +204,7 @@ export function TestActions({
           }}
         />
       )}
-      {previewing && <Preview test={test} items={items} onClose={() => setPreviewing(false)} />}
+      {previewing && <Preview fields={fields} items={items} onClose={() => setPreviewing(false)} />}
     </div>
   );
 }
@@ -202,6 +213,7 @@ function StepDialog({
   test,
   asking: { step, version },
   held,
+  pending,
   error,
   onSend,
   onClose,
@@ -209,6 +221,7 @@ function StepDialog({
   test: OnlineTestDetail;
   asking: Asking;
   held: boolean;
+  pending: boolean; // a request in flight cannot be called back, so nothing offers to
   error?: string;
   onSend: (asked: Step) => void;
   onClose: () => void;
@@ -218,8 +231,8 @@ function StepDialog({
   const [missing, setMissing] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
+      <DialogContent showCloseButton={!pending}>
         <form
           noValidate
           className="grid gap-4"
@@ -255,7 +268,7 @@ function StepDialog({
           )}
           <FormError message={error} />
           <DialogFooter>
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" disabled={pending} onClick={onClose}>
               Huỷ
             </Button>
             <Button type="submit" disabled={held}>
@@ -270,11 +283,11 @@ function StepDialog({
 
 /** What a student is given: the questions and their points, never an answer. */
 function Preview({
-  test,
+  fields,
   items,
   onClose,
 }: {
-  test: OnlineTestDetail;
+  fields: TypedFields;
   items: TypedItem[];
   onClose: () => void;
 }) {
@@ -282,18 +295,22 @@ function Preview({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl [&>*]:min-w-0">
         <DialogHeader>
-          <DialogTitle>{test.title}</DialogTitle>
+          <DialogTitle>{fields.title.trim() || "Chưa có tên"}</DialogTitle>
           <DialogDescription>
-            Xem như học sinh · {test.minutes} phút · học sinh không thấy đáp án.
+            Xem như học sinh{/^\d+$/.test(fields.minutes) && ` · ${fields.minutes} phút`} · học sinh
+            không thấy đáp án.
           </DialogDescription>
         </DialogHeader>
-        {test.instructions && <ContentView document={test.instructions} />}
+        {!isEmpty(fields.instructions) && <ContentView document={fields.instructions} />}
         {items.length === 0 && <p className="italic text-ink-3">Bài chưa có câu hỏi nào.</p>}
         <ol className="divide-y divide-border">
           {items.map((item, i) => (
             <li key={item.question} className="grid gap-2 py-3">
               <p className="text-sm font-semibold">
-                Câu {i + 1} · {pointsText(item.points.replace(",", "."))} điểm
+                Câu {i + 1}
+                {item.points.trim() &&
+                  !Number.isNaN(Number(sentPoints(item.points))) &&
+                  ` · ${pointsText(sentPoints(item.points))} điểm`}
               </p>
               <QuestionText question={item} />
             </li>

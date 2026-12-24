@@ -93,15 +93,16 @@ export function AppShell() {
                 Sổ điểm
               </Link>
             )}
+            {/* A Primary teacher may write tests by the matrix, but has no bank to make one from. */}
             {reach(me, "question.view") && (
-              <Link to="/questions" className={navLink}>
-                Ngân hàng câu hỏi
-              </Link>
-            )}
-            {reach(me, "tests.author") && (
-              <Link to="/tests" className={navLink}>
-                Bài kiểm tra
-              </Link>
+              <>
+                <Link to="/questions" className={navLink}>
+                  Ngân hàng câu hỏi
+                </Link>
+                <Link to="/tests" className={navLink}>
+                  Bài kiểm tra
+                </Link>
+              </>
             )}
             <Link to="/notices" className={navLink}>
               Thông báo
