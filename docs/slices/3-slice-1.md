@@ -92,3 +92,12 @@ Tests, attempts and grading (slices 2 to 4); drag to resize, merged table cells,
 - **Search**: compatibility signs are taken apart before case is dropped ("℃" is found by "°c"). `search_text` written before this fix keeps the old form until its question is saved again.
 - **The list** does not load `answer`, `solution` and `search_text`.
 - **Combining marks are not capped**: folding a letter with 50,000 of them takes 2 ms on Python 3.13.15.
+
+## Deviations (Part B)
+
+- **Subjects**: no endpoint names a teacher's subjects (`/api/setup/subjects/` needs `school.configure`). The names come from the member's gradebooks; the filter Môn adds the subjects of the questions on the first page, and all active ones for who may read them.
+- **Đã cất** is one more filter, so that an archived question can be found and taken back. Copy, archive and restore are buttons on the question's page.
+- **Not on the screen**: the search `q` and the earlier versions, which the Screen section does not name.
+- **Editor**: typing "1. " or "**" formats nothing. Tables get buttons to add and delete rows and columns. A paste is reduced to the schema and says what was left out: pictures, drawn formulas, links and headings; merged cells are split.
+- **A draft on the device** is restored or dropped before writing goes on.
+- **Formulas**: the box clips with `contain: paint`, since `overflow` would move an inline formula off its line. jsdom draws nothing, so this was checked in Chrome and has no test in the suite.

@@ -20,6 +20,9 @@ import { Route as AppSignRouteImport } from './routes/_app/sign'
 import { Route as AppTimetableRouteImport } from './routes/_app/timetable'
 import { Route as AppGradebookIndexRouteImport } from './routes/_app/gradebook.index'
 import { Route as AppGradebookGradebookIdRouteImport } from './routes/_app/gradebook.$gradebookId'
+import { Route as AppQuestionsIndexRouteImport } from './routes/_app/questions.index'
+import { Route as AppQuestionsQuestionIdRouteImport } from './routes/_app/questions.$questionId'
+import { Route as AppQuestionsNewRouteImport } from './routes/_app/questions.new'
 import { Route as AppSetupIndexRouteImport } from './routes/_app/setup.index'
 import { Route as AppSetupRatingSchemesRouteImport } from './routes/_app/setup.rating-schemes'
 import { Route as AppSetupSubjectLoadsRouteImport } from './routes/_app/setup.subject-loads'
@@ -84,6 +87,21 @@ const AppGradebookIndexRoute = AppGradebookIndexRouteImport.update({
 const AppGradebookGradebookIdRoute = AppGradebookGradebookIdRouteImport.update({
   id: '/gradebook/$gradebookId',
   path: '/gradebook/$gradebookId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppQuestionsIndexRoute = AppQuestionsIndexRouteImport.update({
+  id: '/questions/',
+  path: '/questions/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppQuestionsQuestionIdRoute = AppQuestionsQuestionIdRouteImport.update({
+  id: '/questions/$questionId',
+  path: '/questions/$questionId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppQuestionsNewRoute = AppQuestionsNewRouteImport.update({
+  id: '/questions/new',
+  path: '/questions/new',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSetupIndexRoute = AppSetupIndexRouteImport.update({
@@ -156,11 +174,14 @@ export interface FileRoutesByFullPath {
   '/sign': typeof AppSignRoute
   '/timetable': typeof AppTimetableRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
+  '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
+  '/questions/new': typeof AppQuestionsNewRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
   '/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
   '/students/$studentId': typeof AppStudentsStudentIdRoute
   '/gradebook/': typeof AppGradebookIndexRoute
+  '/questions/': typeof AppQuestionsIndexRoute
   '/setup/': typeof AppSetupIndexRoute
   '/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
@@ -179,11 +200,14 @@ export interface FileRoutesByTo {
   '/timetable': typeof AppTimetableRoute
   '/': typeof AppIndexRoute
   '/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
+  '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
+  '/questions/new': typeof AppQuestionsNewRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
   '/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
   '/students/$studentId': typeof AppStudentsStudentIdRoute
   '/gradebook': typeof AppGradebookIndexRoute
+  '/questions': typeof AppQuestionsIndexRoute
   '/setup': typeof AppSetupIndexRoute
   '/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
@@ -204,11 +228,14 @@ export interface FileRoutesById {
   '/_app/timetable': typeof AppTimetableRoute
   '/_app/': typeof AppIndexRoute
   '/_app/gradebook/$gradebookId': typeof AppGradebookGradebookIdRoute
+  '/_app/questions/$questionId': typeof AppQuestionsQuestionIdRoute
+  '/_app/questions/new': typeof AppQuestionsNewRoute
   '/_app/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
   '/_app/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/_app/setup/subjects': typeof AppSetupSubjectsRoute
   '/_app/students/$studentId': typeof AppStudentsStudentIdRoute
   '/_app/gradebook/': typeof AppGradebookIndexRoute
+  '/_app/questions/': typeof AppQuestionsIndexRoute
   '/_app/setup/': typeof AppSetupIndexRoute
   '/_app/attendance/$entryId/$on': typeof AppAttendanceEntryIdOnRoute
   '/_app/classes/$classId/attendance': typeof AppClassesClassIdAttendanceRoute
@@ -229,11 +256,14 @@ export interface FileRouteTypes {
     | '/sign'
     | '/timetable'
     | '/gradebook/$gradebookId'
+    | '/questions/$questionId'
+    | '/questions/new'
     | '/setup/rating-schemes'
     | '/setup/subject-loads'
     | '/setup/subjects'
     | '/students/$studentId'
     | '/gradebook/'
+    | '/questions/'
     | '/setup/'
     | '/attendance/$entryId/$on'
     | '/classes/$classId/attendance'
@@ -252,11 +282,14 @@ export interface FileRouteTypes {
     | '/timetable'
     | '/'
     | '/gradebook/$gradebookId'
+    | '/questions/$questionId'
+    | '/questions/new'
     | '/setup/rating-schemes'
     | '/setup/subject-loads'
     | '/setup/subjects'
     | '/students/$studentId'
     | '/gradebook'
+    | '/questions'
     | '/setup'
     | '/attendance/$entryId/$on'
     | '/classes/$classId/attendance'
@@ -276,11 +309,14 @@ export interface FileRouteTypes {
     | '/_app/timetable'
     | '/_app/'
     | '/_app/gradebook/$gradebookId'
+    | '/_app/questions/$questionId'
+    | '/_app/questions/new'
     | '/_app/setup/rating-schemes'
     | '/_app/setup/subject-loads'
     | '/_app/setup/subjects'
     | '/_app/students/$studentId'
     | '/_app/gradebook/'
+    | '/_app/questions/'
     | '/_app/setup/'
     | '/_app/attendance/$entryId/$on'
     | '/_app/classes/$classId/attendance'
@@ -375,6 +411,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGradebookGradebookIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/questions/': {
+      id: '/_app/questions/'
+      path: '/questions'
+      fullPath: '/questions/'
+      preLoaderRoute: typeof AppQuestionsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/questions/$questionId': {
+      id: '/_app/questions/$questionId'
+      path: '/questions/$questionId'
+      fullPath: '/questions/$questionId'
+      preLoaderRoute: typeof AppQuestionsQuestionIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/questions/new': {
+      id: '/_app/questions/new'
+      path: '/questions/new'
+      fullPath: '/questions/new'
+      preLoaderRoute: typeof AppQuestionsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/setup/': {
       id: '/_app/setup/'
       path: '/setup'
@@ -463,11 +520,14 @@ interface AppRouteChildren {
   AppTimetableRoute: typeof AppTimetableRoute
   AppIndexRoute: typeof AppIndexRoute
   AppGradebookGradebookIdRoute: typeof AppGradebookGradebookIdRoute
+  AppQuestionsQuestionIdRoute: typeof AppQuestionsQuestionIdRoute
+  AppQuestionsNewRoute: typeof AppQuestionsNewRoute
   AppSetupRatingSchemesRoute: typeof AppSetupRatingSchemesRoute
   AppSetupSubjectLoadsRoute: typeof AppSetupSubjectLoadsRoute
   AppSetupSubjectsRoute: typeof AppSetupSubjectsRoute
   AppStudentsStudentIdRoute: typeof AppStudentsStudentIdRoute
   AppGradebookIndexRoute: typeof AppGradebookIndexRoute
+  AppQuestionsIndexRoute: typeof AppQuestionsIndexRoute
   AppSetupIndexRoute: typeof AppSetupIndexRoute
   AppAttendanceEntryIdOnRoute: typeof AppAttendanceEntryIdOnRoute
   AppClassesClassIdAttendanceRoute: typeof AppClassesClassIdAttendanceRoute
@@ -485,11 +545,14 @@ const AppRouteChildren: AppRouteChildren = {
   AppTimetableRoute: AppTimetableRoute,
   AppIndexRoute: AppIndexRoute,
   AppGradebookGradebookIdRoute: AppGradebookGradebookIdRoute,
+  AppQuestionsQuestionIdRoute: AppQuestionsQuestionIdRoute,
+  AppQuestionsNewRoute: AppQuestionsNewRoute,
   AppSetupRatingSchemesRoute: AppSetupRatingSchemesRoute,
   AppSetupSubjectLoadsRoute: AppSetupSubjectLoadsRoute,
   AppSetupSubjectsRoute: AppSetupSubjectsRoute,
   AppStudentsStudentIdRoute: AppStudentsStudentIdRoute,
   AppGradebookIndexRoute: AppGradebookIndexRoute,
+  AppQuestionsIndexRoute: AppQuestionsIndexRoute,
   AppSetupIndexRoute: AppSetupIndexRoute,
   AppAttendanceEntryIdOnRoute: AppAttendanceEntryIdOnRoute,
   AppClassesClassIdAttendanceRoute: AppClassesClassIdAttendanceRoute,

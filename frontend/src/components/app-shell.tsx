@@ -11,6 +11,7 @@ import {
   clearDrafts,
   countCommentDrafts,
   countDrafts,
+  countQuestionDrafts,
   countRatingDrafts,
   unsavedText,
 } from "@/lib/drafts";
@@ -33,7 +34,9 @@ export function AppShell() {
     const waiting = countDrafts(me.account.id);
     const comments = countCommentDrafts(me.account.id);
     const ratings = countRatingDrafts(me.account.id);
-    const unsaved = unsavedText(waiting - comments - ratings.parts, comments, ratings.students);
+    const questions = countQuestionDrafts(me.account.id);
+    const cells = waiting - comments - ratings.parts - questions;
+    const unsaved = unsavedText(cells, comments, ratings.students, questions);
     if (
       waiting > 0 &&
       !window.confirm(`Còn ${unsaved} chưa lưu trên máy này. Đăng xuất sẽ xóa chúng. Đăng xuất?`)
@@ -72,6 +75,11 @@ export function AppShell() {
             {me.role_assignments.length > 0 && (
               <Link to="/gradebook" className={navLink}>
                 Sổ điểm
+              </Link>
+            )}
+            {reach(me, "question.view") && (
+              <Link to="/questions" className={navLink}>
+                Ngân hàng câu hỏi
               </Link>
             )}
             <Link to="/notices" className={navLink}>

@@ -77,7 +77,7 @@ export function invalidProps(error: Error | null, name: string) {
 }
 
 /** After a refused submit, focus the first field the API refused (its message is read with it). */
-export function useFocusRefused(form: RefObject<HTMLFormElement | null>, error: Error | null) {
+export function useFocusRefused(form: RefObject<HTMLElement | null>, error: Error | null) {
   useEffect(() => {
     if (error) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [error, form]);

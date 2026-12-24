@@ -1,7 +1,7 @@
 import { useBlocker } from "@tanstack/react-router";
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 
-/** Unsaved gradebook cells, conduct and trait ratings kept in this browser, so a crash or an
+/** Unsaved gradebook cells, conduct and trait ratings and questions kept in this browser, so a crash or an
  * expired session loses nothing. One entry per member and gradebook, or class and term (an Account
  * has one Membership per School, and the host is the School). A part leaves the draft when the
  * server confirms it, also after its screen has gone; a draft untouched for a week is dropped; an
@@ -28,6 +28,10 @@ export const traitDraftKey = (
 /** A gradebook's unsaved comments, apart from its cells: one must not overwrite the other. */
 export const commentDraftKey = (account: number, gradebook: number) =>
   `${prefixOf(account)}comments-${gradebook}`;
+
+/** An unsaved question, whole, as the one part `question`; without an id, a new one. */
+export const questionDraftKey = (account: number, question?: number) =>
+  `${prefixOf(account)}question-${question ?? "new"}`;
 
 /** The saved edits, or null when there is none, it is older than a week, or it is unreadable. */
 export function readDraft(key: string): Record<string, DraftEdit> | null {
@@ -214,6 +218,10 @@ export const countDrafts = (account: number) => countParts(draftKeysOf(account))
 export const countCommentDrafts = (account: number) =>
   countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}comments-`)));
 
+/** The unsaved questions among them, counted apart as well. */
+export const countQuestionDrafts = (account: number) =>
+  countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}question-`)));
+
 /** The conduct, quality and competency drafts, which the sign-out warning counts by student: how
  * many parts they hold, and of how many students. */
 export function countRatingDrafts(account: number) {
@@ -226,12 +234,13 @@ export function countRatingDrafts(account: number) {
 
 /** "2 ô, 1 nhận xét và đánh giá của 3 học sinh": what is unsaved, leaving out what there is none
  * of. */
-export const unsavedText = (cells: number, comments: number, students = 0) =>
+export const unsavedText = (cells: number, comments: number, students = 0, questions = 0) =>
   new Intl.ListFormat("vi").format(
     [
       cells && `${cells} ô`,
       comments && `${comments} nhận xét`,
       students && `đánh giá của ${students} học sinh`,
+      questions && `${questions} câu hỏi`,
     ].filter((named) => typeof named === "string"),
   );
 

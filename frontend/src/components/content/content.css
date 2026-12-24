@@ -1,0 +1,72 @@
+/* Rich content, the same in the editor and where it is read. */
+.content {
+  position: relative;
+  overflow: auto hidden;
+  overflow-wrap: break-word;
+}
+.content > * + *,
+.content :is(li, td, th) > * + * {
+  margin-top: 0.5em;
+}
+.content p {
+  min-height: 1lh;
+  max-width: none;
+}
+.content ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+.content ol {
+  list-style: decimal;
+  padding-left: 1.75em;
+}
+.content img {
+  max-height: var(--picture-height, 24rem);
+  width: auto;
+}
+.content table {
+  border-collapse: collapse;
+}
+.content :is(td, th) {
+  min-width: 3.5em;
+  border: 1px solid var(--color-muted);
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.content th {
+  background: var(--color-paper-3);
+  font-weight: 600;
+}
+
+/* A formula is somebody else's drawing: \kern, \smash and \rule reach outside its box, over the page.
+   Paint stays in the box; `overflow` on the inline one would move it off the line of the text. */
+.formula {
+  display: inline-block;
+  contain: paint;
+  padding: 0.15em 0.1em;
+  margin: -0.15em -0.1em;
+}
+.formula-block {
+  position: relative;
+  overflow: auto hidden;
+  padding-block: 0.25em;
+}
+.formula-block .katex-display {
+  margin: 0;
+}
+.formula-bad {
+  color: var(--color-error);
+  overflow-wrap: anywhere;
+}
+
+.content[contenteditable="true"] :is(.formula, .formula-block, img) {
+  cursor: pointer;
+}
+.content .ProseMirror-selectednode {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.content .selectedCell {
+  background: var(--color-select);
+}

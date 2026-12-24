@@ -1,0 +1,121 @@
+import type { Difficulty, Question, QuestionKind, QuestionOption } from "@/api/questions";
+import type { components } from "@/api/schema";
+import { blankDocument, type ContentDocument, isEmpty, toDocument } from "@/lib/content";
+
+export const KINDS: Record<QuestionKind, string> = {
+  single_choice: "Chọn một phương án",
+  true_false: "Đúng hoặc sai",
+  short_answer: "Trả lời ngắn",
+  written: "Tự luận",
+};
+export const DIFFICULTIES: Record<Difficulty, string> = {
+  know: "Nhận biết",
+  understand: "Thông hiểu",
+  apply: "Vận dụng",
+};
+export const GRADES = [6, 7, 8, 9, 10, 11, 12];
+export const MAX_OPTIONS = 6;
+export const MAX_ACCEPTED = 10;
+
+/** "A" for an option, "a" for a statement, as exam papers letter them. */
+export const letterOf = (kind: QuestionKind, place: number) =>
+  String.fromCharCode((kind === "true_false" ? 97 : 65) + place);
+
+/** A question as it is being written. Each kind keeps its own answers, so trying another kind loses
+ * nothing; only the chosen kind's are sent. */
+export type TypedQuestion = {
+  subject: string;
+  grade: string;
+  kind: QuestionKind;
+  chapter: string;
+  difficulty: Difficulty;
+  content: ContentDocument;
+  options: QuestionOption[];
+  right: string; // the id of the right option
+  statements: (QuestionOption & { truth: "true" | "false" | "" })[];
+  accepted: string[];
+  matchCase: boolean;
+  solution: ContentDocument;
+};
+
+/** The id only ties an answer to its option: the server gives new ones at each saving. */
+export const blankOption = (): QuestionOption => ({
+  id: crypto.randomUUID(),
+  content: blankDocument(),
+});
+const four = <T>(make: () => T) => Array.from({ length: 4 }, make);
+
+export const blankQuestion = (): TypedQuestion => ({
+  subject: "",
+  grade: "",
+  kind: "single_choice",
+  chapter: "",
+  difficulty: "know",
+  content: blankDocument(),
+  options: four(blankOption),
+  right: "",
+  statements: four(() => ({ ...blankOption(), truth: "" })),
+  accepted: [""],
+  matchCase: false,
+  solution: blankDocument(),
+});
+
+export function typedQuestion(question: Question): TypedQuestion {
+  const { kind, answer } = question;
+  const options = question.options.map((o) => ({ id: o.id, content: toDocument(o.content) }));
+  return {
+    ...blankQuestion(),
+    subject: String(question.subject),
+    grade: String(question.grade_number),
+    kind,
+    chapter: question.chapter,
+    difficulty: question.difficulty,
+    content: toDocument(question.content),
+    ...(kind === "single_choice" && { options, right: answer.option ?? "" }),
+    ...(kind === "true_false" && {
+      statements: options.map((o) => ({
+        ...o,
+        truth: answer.statements?.[o.id] ? ("true" as const) : ("false" as const),
+      })),
+    }),
+    ...(kind === "short_answer" && {
+      accepted: answer.accepted ?? [""],
+      matchCase: answer.match_case ?? false,
+    }),
+    solution: question.solution ? toDocument(question.solution) : blankDocument(),
+  };
+}
+
+function answerOf(typed: TypedQuestion): components["schemas"]["Answer"] {
+  switch (typed.kind) {
+    case "single_choice":
+      return { option: typed.right };
+    case "true_false":
+      // One not chosen is left out, which the server refuses as an answer that does not fit.
+      return {
+        statements: Object.fromEntries(
+          typed.statements.filter((s) => s.truth).map((s) => [s.id, s.truth === "true"]),
+        ),
+      };
+    case "short_answer":
+      return { accepted: typed.accepted.filter((a) => a.trim()), match_case: typed.matchCase };
+    case "written":
+      return {};
+  }
+}
+
+/** What a saving sends, without the subject and Grade, which only a new question names. */
+export const versionBody = (typed: TypedQuestion) => ({
+  kind: typed.kind,
+  chapter: typed.chapter.trim(),
+  difficulty: typed.difficulty,
+  content: typed.content,
+  options:
+    typed.kind === "single_choice"
+      ? typed.options
+      : typed.kind === "true_false"
+        ? typed.statements.map(({ id, content }) => ({ id, content }))
+        : [],
+  answer: answerOf(typed),
+  solution: isEmpty(typed.solution) ? null : typed.solution,
+});
