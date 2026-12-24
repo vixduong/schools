@@ -192,6 +192,7 @@ export const extensions = {
 
 const MATH = "math, .katex, mjx-container";
 const HEADINGS = "h1, h2, h3, h4, h5, h6";
+const CALLOUTS = "[data-callout]";
 const LEFT_OUT: [selector: string, name: string][] = [
   ["img, svg, video, audio, canvas, iframe, object", "hình"],
   [MATH, "công thức"],
@@ -201,6 +202,7 @@ const LEFT_OUT: [selector: string, name: string][] = [
     "ô gộp (kiểm tra lại các cột của bảng)",
   ],
   [HEADINGS, "cỡ chữ của đề mục"],
+  [CALLOUTS, "khung"],
   ["s, strike, del", "chữ gạch ngang"],
 ];
 
@@ -225,10 +227,12 @@ function splitMergedCells(table: HTMLTableElement) {
 }
 
 /** Pasted HTML as the editor may read it, and what of it the schema has no place for. Fonts and
- * colours are not named: every paste from Word has them. */
+ * colours are not named: every paste from Word has them. `inside`: it goes into a list, a table or a
+ * callout. */
 export function pasted(
   html: string,
   profile: Profile = "question",
+  inside = false,
 ): { html: string; leftOut: string[] } {
   const { body } = new DOMParser().parseFromString(html, "text/html");
   const math = [...body.querySelectorAll(MATH)];
@@ -237,21 +241,24 @@ export function pasted(
   const stays = (element: Element) =>
     OURS.test(element.getAttribute("src") ?? "") ||
     (profile === "lesson" &&
-      (element.matches(HEADINGS)
-        ? !element.closest("li, td, th, [data-callout]")
+      (element.matches(`${HEADINGS}, ${CALLOUTS}`)
+        ? !inside && !element.parentElement?.closest(`li, td, th, ${CALLOUTS}`)
         : !!linkHost(element.getAttribute("href"))));
   const leftOut = LEFT_OUT.filter(([selector]) =>
     [...body.querySelectorAll(selector)].some((element) => !stays(element)),
   ).map(([, name]) => name);
-  // As a heading it would break the table or list it is in apart.
-  const lines = [...body.querySelectorAll(HEADINGS)].filter((element) => !stays(element));
+  // As they are they would break the table, list or callout they are in apart.
+  const [lines = [], callouts = []] = [HEADINGS, CALLOUTS].map((selector) =>
+    [...body.querySelectorAll(selector)].filter((element) => !stays(element)),
+  );
   for (const heading of lines) {
     const line = document.createElement("p");
     line.append(...heading.childNodes);
     heading.replaceWith(line);
   }
+  for (const callout of callouts) callout.replaceWith(...callout.childNodes);
   const tables = body.querySelectorAll("table");
   tables.forEach(splitMergedCells);
-  const changed = math.length || tables.length || lines.length;
+  const changed = math.length || tables.length || lines.length || callouts.length;
   return { html: changed ? body.innerHTML : html, leftOut };
 }

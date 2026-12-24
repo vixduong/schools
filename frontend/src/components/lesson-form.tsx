@@ -15,7 +15,7 @@ import {
 } from "@/components/auth-page";
 import { ContentEditor } from "@/components/content/content-editor";
 import { ContentView } from "@/components/content/content-view";
-import { ConflictChoice, DraftBanner } from "@/components/draft-controls";
+import { ConflictChoice, DraftBanner, UnsureSaved } from "@/components/draft-controls";
 import { ChapterField } from "@/components/question-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,6 +85,12 @@ export function LessonForm({
       return { lesson: { text, expected: current ? current.expected : (lesson?.latest ?? null) } };
     });
 
+  // The editor keeps what is typed itself: another version opens it anew, but one's own saving is
+  // what it already holds, and leaves it the caret and the undo.
+  const [own, setOwn] = useState<Record<number, number>>({});
+  const version = draft?.expected ?? lesson?.latest ?? 0;
+  const opened = own[version] ?? version;
+
   const save = useMutation({
     mutationFn: async (sent: Record<string, DraftEdit>) => {
       const { title, chapter, content } = typed;
@@ -103,6 +109,7 @@ export function LessonForm({
     onSuccess: (data, sent) => {
       queryClient.setQueryData(lessonQuery(data.id).queryKey, data);
       confirmDraft(draftId, sent); // also when the page was left meanwhile
+      setOwn((current) => ({ ...current, [data.latest]: opened }));
     },
     // Saved or not, the lesson is the server's word. A failure is said without waiting for it.
     onSettled: () => {
@@ -114,9 +121,10 @@ export function LessonForm({
   const place = useRef<HTMLDivElement>(null);
 
   // After a refusal nothing was saved: the form is free at once. After a lost answer it waits for
-  // the reading.
+  // the reading, a new one for its author's word. One just saved waits for its page.
   const unknown = !!save.error && !(save.error instanceof FormFailure);
-  const held = save.isPending || (unknown && isFetching);
+  const lost = !lesson && unknown;
+  const held = save.isPending || lost || (unknown && isFetching) || (!lesson && save.isSuccess);
   const stale = !!lesson && !!draft && draft.expected !== lesson.latest;
   const unreadable = !isKnown(typed.content, "lesson");
   const stopped = held || (save.isError && isFetching) || stale || locked || unreadable;
@@ -235,8 +243,7 @@ export function LessonForm({
             <div className="grid min-w-0 gap-2">
               <p className="text-sm font-semibold">Nội dung</p>
               <ContentEditor
-                // It keeps what is typed itself: another version opens it anew.
-                key={draft?.expected ?? lesson?.latest ?? 0}
+                key={opened}
                 id="content"
                 label="Nội dung"
                 profile="lesson"
@@ -276,7 +283,17 @@ export function LessonForm({
               />
             </section>
           )}
-          {!stale && !locked && <FormError message={formMessage(save.error)} />}
+          {lost && (
+            <UnsureSaved
+              name="bài giảng"
+              to="/lessons"
+              onMissing={() => {
+                save.reset();
+                place.current?.focus();
+              }}
+            />
+          )}
+          {!stale && !locked && !lost && <FormError message={formMessage(save.error)} />}
           <div className="flex flex-wrap items-center gap-4">
             <Button type="submit" disabled={stopped || (!!lesson && !draft)}>
               Lưu bài giảng

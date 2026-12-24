@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { type ContentNode, linkHost, MAX_LATEX_LENGTH } from "@/lib/content";
+import { type ContentNode, linkHost, MAX_LATEX_LENGTH, MAX_LINK_LENGTH } from "@/lib/content";
 import { FILE_REFUSED, MAX_IMAGE_BYTES } from "@/lib/content-failures";
 import { FormFailure } from "@/lib/messages";
 
@@ -226,7 +226,9 @@ export function LinkDialog({
         const wrong: Record<string, string> = {};
         if (!linkHost(address.trim()))
           wrong["link-href"] =
-            "Địa chỉ phải bắt đầu bằng https:// và không có khoảng trắng. Chép cả địa chỉ từ trình duyệt.";
+            address.trim().length > MAX_LINK_LENGTH
+              ? "Địa chỉ tối đa 2.000 ký tự. Tìm địa chỉ ngắn hơn của trang này."
+              : "Địa chỉ phải bắt đầu bằng https:// và không có khoảng trắng. Chép cả địa chỉ từ trình duyệt.";
         if (!words && !text.trim()) wrong["link-text"] = "Cần nhập chữ hiện ra.";
         if (Object.keys(wrong).length) return setRefused(new FormFailure(undefined, wrong));
         onDone(address.trim(), text.trim());
@@ -240,7 +242,6 @@ export function LinkDialog({
             id="link-href"
             type="url"
             autoComplete="off"
-            maxLength={2000}
             value={address}
             onChange={(event) => setAddress(event.target.value)}
             {...invalidProps(refused, "link-href")}

@@ -10,6 +10,7 @@ export type ContentNode = {
 export type ContentDocument = ContentNode & { v: number };
 
 export const MAX_LATEX_LENGTH = 2000;
+export const MAX_LINK_LENGTH = 2000;
 
 /** What one use of rich content may hold, as the server's `PROFILES`. */
 export type Profile = "question" | "lesson";
@@ -47,7 +48,8 @@ const LINK =
 const HIDDEN = /[\\\p{C}\p{Z}\u{115f}\u{1160}\u{3164}\u{ffa0}]/u;
 /** The host of an address as it is written, or undefined when it is none to link to. */
 export function linkHost(href: unknown): string | undefined {
-  if (typeof href !== "string" || href.length > 2000 || HIDDEN.test(href)) return undefined;
+  if (typeof href !== "string" || href.length > MAX_LINK_LENGTH || HIDDEN.test(href))
+    return undefined;
   const [, host, port = "0"] = LINK.exec(href) ?? [];
   return Number(port) > 65535 ? undefined : host;
 }

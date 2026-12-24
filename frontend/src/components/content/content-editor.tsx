@@ -1,6 +1,13 @@
 import type { Node as EditorNode } from "@tiptap/pm/model";
 import { Selection } from "@tiptap/pm/state";
-import { type Editor, EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import type { EditorView } from "@tiptap/pm/view";
+import {
+  type CommandProps,
+  type Editor,
+  EditorContent,
+  useEditor,
+  useEditorState,
+} from "@tiptap/react";
 import {
   BoldIcon,
   Heading2Icon,
@@ -67,6 +74,10 @@ const FORMULAS = ["mathInline", "mathBlock"];
 const kindOf = (node: EditorNode) =>
   node.type.name === "image" ? "image" : FORMULAS.includes(node.type.name) ? "formula" : null;
 
+/** The caret after what is selected, which the next letter would replace. */
+const caretAfter = ({ tr }: CommandProps) =>
+  !!tr.setSelection(Selection.near(tr.selection.$to, -1));
+
 function Editing({
   id,
   label,
@@ -96,8 +107,8 @@ function Editing({
         ),
         ...(error && { "aria-invalid": "true", "aria-describedby": `${id}-error` }),
       },
-      transformPastedHTML(html: string) {
-        const kept = pasted(html, profile);
+      transformPastedHTML(html: string, view: EditorView) {
+        const kept = pasted(html, profile, view.state.selection.$from.depth > 1);
         setLeftOut(kept.leftOut);
         return kept.html;
       },
@@ -164,7 +175,8 @@ function Editing({
     if (text) {
       const node = { type: "text", text, marks: [mark] };
       editor.commands.insertContentAt(editor.state.selection.to, node);
-    } else editor.chain().extendMarkRange("link").setMark("link", mark.attrs).run();
+    } else
+      editor.chain().extendMarkRange("link").setMark("link", mark.attrs).command(caretAfter).run();
     setAsked(null);
   }
 
@@ -209,7 +221,7 @@ function Editing({
           words={asked.words}
           onDone={link}
           onRemove={() => {
-            editor.chain().extendMarkRange("link").unsetMark("link").run();
+            editor.chain().extendMarkRange("link").unsetMark("link").command(caretAfter).run();
             setAsked(null);
           }}
           onClose={() => setAsked(null)}

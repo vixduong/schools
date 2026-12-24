@@ -3,6 +3,8 @@ import { ContentView } from "@/components/content/content-view";
 import { formulaHtml } from "@/components/content/formula";
 import type { ContentNode } from "@/lib/content";
 
+afterEach(() => vi.restoreAllMocks());
+
 const show = (...content: ContentNode[]) =>
   render(<ContentView document={{ v: 1, type: "doc", content }} />).container;
 const text = (value: string, ...marks: string[]): ContentNode => ({
@@ -229,14 +231,35 @@ test.each([
   expect(showLesson(node)).toHaveTextContent(UNREADABLE);
 });
 
-test("a table stands in a box of its own, named for whom the keyboard brings there", () => {
-  show({
+const WIDE: ContentNode[] = [
+  paragraph(text("Chữ")),
+  paragraph(text("Tính "), math("x^2")),
+  math("x^2", "mathBlock"),
+  {
     type: "table",
     content: [
       { type: "tableRow", content: [{ type: "tableCell", content: [paragraph(text("Muối"))] }] },
     ],
-  });
-  const box = screen.getByRole("group", { name: "Bảng" });
-  expect(box).toHaveClass("tableWrapper"); // which scrolls (`content.css`)
-  expect(box).toContainElement(screen.getByRole("table"));
+  },
+];
+const wider = () => vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(900);
+
+test("what is wider than the page is on the keyboard's way, and nothing else", () => {
+  expect(show(...WIDE).querySelector("[tabindex]")).toBeNull();
+  wider();
+  const [words, formula, block, table] = show(...WIDE).firstElementChild?.children ?? [];
+  expect(words).not.toHaveAttribute("tabindex");
+  for (const box of [formula, block, table]) expect(box).toHaveAttribute("tabindex", "0");
+  expect(table).toHaveClass("tableWrapper"); // which scrolls (`content.css`)
+});
+
+test("an option's own content takes no press from its radio", () => {
+  wider();
+  const { container } = render(
+    <label>
+      <input type="radio" />
+      <ContentView document={{ v: 1, type: "doc", content: WIDE }} />
+    </label>,
+  );
+  expect(container.querySelector("[tabindex]")).toBeNull();
 });

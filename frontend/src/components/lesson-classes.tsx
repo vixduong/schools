@@ -81,6 +81,12 @@ export function LessonClasses({
       return error ? undefined : reading;
     },
   });
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Not to the button that opened it: after the last class is taken back that one is off.
+  const onClosed = (event: Event) => {
+    event.preventDefault();
+    heading.current?.focus();
+  };
   const rows = publications.data;
   const given = rows?.filter((row) => !row.withdrawn_at) ?? [];
   const held = step.isPending || (step.isError && publications.isFetching);
@@ -98,11 +104,17 @@ export function LessonClasses({
       step.reset();
       setAsking(null);
     },
+    onClosed,
   };
 
   return (
     <section aria-labelledby="lesson-classes" className="grid content-start gap-3">
-      <h2 id="lesson-classes" className="font-serif text-2xl font-bold">
+      <h2
+        id="lesson-classes"
+        ref={heading}
+        tabIndex={-1}
+        className="font-serif text-2xl font-bold outline-none"
+      >
         Các lớp
       </h2>
       {publications.isPending && <p className="italic text-ink-3">Đang tải các lớp…</p>}
@@ -153,7 +165,12 @@ export function LessonClasses({
       {asking === "publish" && <PublishDialog {...asked} rows={rows ?? []} />}
       {asking === "withdraw" && <WithdrawDialog {...asked} given={given} />}
       {shown !== null && (
-        <VersionDialog lesson={lesson} version={shown} onClose={() => setShown(null)} />
+        <VersionDialog
+          lesson={lesson}
+          version={shown}
+          onClose={() => setShown(null)}
+          onClosed={onClosed}
+        />
       )}
     </section>
   );
@@ -166,6 +183,7 @@ type Asked = {
   error?: string;
   onSend: (sent: Step) => void;
   onClose: () => void;
+  onClosed: (event: Event) => void; // where the focus goes then
 };
 
 function PublishDialog({ lesson, rows, ...asked }: Asked & { rows: LessonPublication[] }) {
@@ -293,6 +311,7 @@ function ClassesDialog({
   onPick,
   onConfirm,
   onClose,
+  onClosed,
   children,
 }: Omit<Asked, "lesson" | "onSend"> & {
   title: string;
@@ -314,6 +333,7 @@ function ClassesDialog({
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent
         showCloseButton={!pending}
+        onCloseAutoFocus={onClosed}
         className="max-h-[90dvh] overflow-y-auto [&>*]:min-w-0"
       >
         <form
@@ -394,15 +414,15 @@ function VersionDialog({
   lesson,
   version,
   onClose,
-}: {
-  lesson: Lesson;
-  version: number;
-  onClose: () => void;
-}) {
+  onClosed,
+}: Pick<Asked, "lesson" | "onClose" | "onClosed"> & { version: number }) {
   const { data, isPending } = useQuery(lessonQuery(lesson.id, version));
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl [&>*]:min-w-0">
+      <DialogContent
+        onCloseAutoFocus={onClosed}
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl [&>*]:min-w-0"
+      >
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{(data ?? lesson).title}</DialogTitle>
           <DialogDescription>Bản {version}, như học sinh đọc.</DialogDescription>

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Formula } from "@/components/content/formula";
 import {
   type ContentDocument,
@@ -29,6 +29,29 @@ const MARK_TAGS: Record<string, "strong" | "em" | "u" | "sub" | "sup"> = {
   superscript: "sup",
 };
 
+const SCROLLS = ".tableWrapper, .formula-block, p:has(.formula)"; // each alone (`content.css`)
+
+/** Chrome and Firefox let the keyboard into a box that scrolls, Safari only into one with a
+ * tabindex. It has one while it is too wide: else every formula would be a stop on the way. */
+function useScrollStops(document: ContentDocument) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const boxes = [...(root.current?.querySelectorAll<HTMLElement>(SCROLLS) ?? [])];
+    // In an option's label a press on such a box would no longer choose the option.
+    if (boxes.length === 0 || root.current?.closest("label")) return;
+    const mark = () => {
+      for (const box of boxes)
+        if (box.scrollWidth > box.clientWidth) box.tabIndex = 0;
+        else box.removeAttribute("tabindex");
+    };
+    mark();
+    const sizes = new ResizeObserver(mark);
+    for (const box of boxes) sizes.observe(box);
+    return () => sizes.disconnect();
+  }, [document]);
+  return root;
+}
+
 /** Rich content to read, as React elements of the allow-list (`isKnown`). What it does not know it
  * shows none of: a question with a part missing would ask something else. */
 export function ContentView({
@@ -40,13 +63,18 @@ export function ContentView({
   profile?: Profile;
   className?: string;
 }) {
+  const root = useScrollStops(document);
   if (!isKnown(document, profile))
     return (
       <p className="italic text-ink-3">
         Nội dung này không hiển thị được. Tải lại trang để thử lại.
       </p>
     );
-  return <div className={cn("content", className)}>{children(document)}</div>;
+  return (
+    <div ref={root} className={cn("content", className)}>
+      {children(document)}
+    </div>
+  );
 }
 
 const headingId = (place: number) => `section-${place}`;
@@ -134,8 +162,7 @@ function Unmarked({ node, place }: { node: ContentNode; place: number }) {
       );
     case "table":
       return (
-        // Wider than the page it scrolls alone; the browser lets the keyboard into it then.
-        <div className="tableWrapper" role="group" aria-label="Bảng">
+        <div className="tableWrapper">
           <table>
             <tbody>{children(node)}</tbody>
           </table>

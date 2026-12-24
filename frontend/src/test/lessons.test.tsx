@@ -348,6 +348,57 @@ test("a change is saved as the next version and the classes keep theirs", async 
   expect(countDrafts(ME.account.id)).toBe(0);
 });
 
+test("one's own saving leaves the editor as it is; a version from elsewhere opens anew", async () => {
+  const { become, queryClient } = await open();
+  const { editor } = await editorBox();
+  for (const [text, number] of [
+    ["Lần một", 6],
+    ["Lần hai", 7],
+  ] as const) {
+    await type(text);
+    await press("Lưu bài giảng");
+    await within(classes()).findByText("Bản đang soạn là " + number + ".");
+    expect((await editorBox()).editor).toBe(editor); // with its caret, scroll and undo
+  }
+  become({ number: 8, latest: 8, content: said("Từ máy khác") });
+  await act(() => queryClient.invalidateQueries());
+  await waitFor(async () => expect(await editorBox()).toHaveTextContent("Từ máy khác"));
+});
+
+test("a new lesson just saved takes no more typing while its page opens", async () => {
+  const { handler, sent } = api({ rows: [] });
+  const { history } = await renderApp("/lessons/new", handler);
+  await enter("Tên bài", "Phân số");
+  vi.spyOn(history, "replace").mockImplementation(() => {}); // the page to come is slow
+  await press("Lưu bài giảng");
+  expect(await screen.findByText("Đã lưu")).toBeInTheDocument();
+  expect(button("Lưu bài giảng")).toBeDisabled();
+  expect((await editorBox()).closest("[inert]")).not.toBeNull();
+  expect(sent).toHaveLength(1);
+});
+
+test("a new lesson whose answer is lost is not saved twice unseen", async () => {
+  let lost = true;
+  const { handler, sent } = api({ reply: () => (lost ? { status: 502 } : undefined) });
+  const { history } = await renderApp("/lessons/new", handler);
+  await enter("Tên bài", "Phân số");
+  await press("Lưu bài giảng");
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Không rõ bài giảng đã lưu chưa/);
+  expect(screen.getByRole("link", { name: "Xem danh sách ở thẻ mới" })).toHaveAttribute(
+    "href",
+    "/lessons",
+  );
+  expect(button("Lưu bài giảng")).toBeDisabled();
+  expect((await editorBox()).closest("[inert]")).not.toBeNull();
+  await press("Chưa có, viết tiếp");
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(screen.getByLabelText("Tên bài")).toHaveValue("Phân số");
+  lost = false;
+  await press("Lưu bài giảng");
+  await waitFor(() => expect(history.location.pathname).toBe("/lessons/7"));
+  expect(sent).toHaveLength(2);
+});
+
 test("what the server refuses is said under its field", async () => {
   await open({
     reply: () => ({ status: 400, body: { title: ["blank"], content: ["too_many_images"] } }),
@@ -437,6 +488,17 @@ test("the author puts a lesson away, told that its classes keep it, and takes it
   expect(await screen.findByText(/^Bài giảng đã cất.*Các lớp đã giao vẫn đọc được/)).toBeVisible();
   await press("Lấy lại");
   expect(await screen.findByRole("button", { name: "Cất đi" })).toBeInTheDocument();
+});
+
+test("put away with the answer lost: the button waits for what the server says", async () => {
+  const { become } = await open({ reply: () => ({ status: 502 }) });
+  become({ archived: true });
+  const release = stallReads();
+  await press("Cất đi");
+  expect(await screen.findByText(/^Không kết nối được máy chủ/)).toBeInTheDocument();
+  expect(button("Cất đi")).toBeDisabled();
+  act(() => release());
+  await waitFor(() => expect(button("Lấy lại")).toBeEnabled());
 });
 
 test("a lesson that is not there says so", async () => {
@@ -541,10 +603,36 @@ test("of several classes refused together none is given, and none is accused", a
 });
 
 test("unsaved work is saved before it is given", async () => {
-  await open();
+  const { sent } = await open();
   await type("Mới");
   expect(button("Giao cho lớp")).toBeDisabled();
   expect(classes()).toHaveTextContent("Lưu bài trước khi giao.");
+  await press("Lưu bài giảng");
+  await waitFor(() => expect(button("Giao cho lớp")).toBeEnabled());
+  await press("Giao cho lớp");
+  await check(/^7A/);
+  await press("Giao bài");
+  await waitFor(() => expect(sent.at(-1)?.body).toEqual({ classes: [1], version: 6 }));
+});
+
+test.each([
+  ["Giao cho lớp", "Huỷ"],
+  ["Thu hồi", "Huỷ"],
+  ["Xem bản 3", "Close"],
+])("%s closed gives the keyboard back to the classes", async (ask, close) => {
+  await open();
+  await press(ask);
+  await press(close);
+  await waitFor(() => expect(within(classes()).getByRole("heading")).toHaveFocus());
+});
+
+test("the last class taken back leaves the keyboard at the classes, its button being off", async () => {
+  await open();
+  await press("Thu hồi");
+  await check(/^7A/);
+  await press("Thu hồi bài");
+  await waitFor(() => expect(button("Thu hồi")).toBeDisabled());
+  await waitFor(() => expect(within(classes()).getByRole("heading")).toHaveFocus());
 });
 
 test("the lesson is taken back from the classes that have it", async () => {

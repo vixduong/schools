@@ -70,6 +70,16 @@ test("a student finds the lessons of the class in the menu, by subject", async (
   expect(screen.getByRole("link", { name: "Lực" })).toBeInTheDocument();
 });
 
+test("a subject chosen whose lessons are all gone hides none of the others", async () => {
+  let list = [ITEM, OTHER];
+  const { queryClient } = await renderApp("/my-lessons", (r) => answers({ list })(r));
+  fireEvent.change(await screen.findByLabelText("Môn"), { target: { value: "6" } });
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Phân số" })).toBeNull());
+  list = [ITEM];
+  await queryClient.invalidateQueries();
+  expect(await screen.findByRole("link", { name: "Phân số" })).toBeInTheDocument();
+});
+
 test.each(["/my-lessons", "/my-lessons/7"])(
   "%s says whom it is for to anyone else, not that the network failed",
   async (path) => {

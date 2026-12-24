@@ -388,6 +388,21 @@ describe("the list", () => {
   });
 });
 
+test("an option that is a table goes by the words in it", async () => {
+  const table = {
+    type: "table",
+    content: [
+      { type: "tableRow", content: [{ type: "tableCell", content: said("Muối ăn").content }] },
+    ],
+  };
+  const options = [
+    { id: "a", content: { v: 1, type: "doc", content: [table] } },
+    option("b", "Giấm"),
+  ];
+  await sit(school({ items: [item(31, "single_choice", "Chất nào chua?", options)] }));
+  expect(screen.getByRole("radio", { name: /^A\..*Muối ăn/ })).toBeInTheDocument();
+});
+
 describe("saving", () => {
   test("each kind is saved a second after its change, with the time the server says", async () => {
     const { server } = await sit();

@@ -31,6 +31,10 @@
 .content .tableWrapper {
   overflow-x: auto;
 }
+/* On the keyboard's way while it scrolls: the ring inside, where the text's own box cuts none of it. */
+.content [tabindex="0"]:focus-visible {
+  outline-offset: -2px;
+}
 .content table {
   border-collapse: collapse;
 }

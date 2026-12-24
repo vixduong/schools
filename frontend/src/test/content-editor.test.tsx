@@ -343,6 +343,10 @@ test("chosen words become a link with its address alone; it is changed and taken
       content: [{ type: "text", text: "Xem " }, linked("bài đọc", href)],
     });
   expect(last()).toEqual(withLink("https://a.vn/x"));
+  /** What is typed next goes after the link and replaces none of it. */
+  const caretAfter = () =>
+    expect(editor.state.selection).toMatchObject({ empty: true, from: 12, to: 12 });
+  caretAfter();
 
   // The caret alone in it is enough.
   act(() => void editor.commands.setTextSelection(7));
@@ -352,9 +356,22 @@ test("chosen words become a link with its address alone; it is changed and taken
   fireEvent.change(again, { target: { value: "https://b.vn" } });
   press("Sửa");
   await waitFor(() => expect(last()).toEqual(withLink("https://b.vn")));
+  caretAfter();
+  act(() => void editor.commands.setTextSelection(7));
   press("Liên kết");
   fireEvent.click(await screen.findByRole("button", { name: "Bỏ liên kết" }));
   await waitFor(() => expect(last()).toEqual(documentOf(paragraph("Xem bài đọc"))));
+  caretAfter();
+});
+
+test("an address too long is refused with the limit, not cut short", async () => {
+  open(undefined, LESSON);
+  press("Liên kết");
+  const field = await screen.findByLabelText("Địa chỉ (https://…)");
+  expect(field).not.toHaveAttribute("maxlength"); // the browser would cut a pasted one, unsaid
+  fireEvent.change(field, { target: { value: "https://a.vn/" + "x".repeat(2000) } });
+  press("Chèn");
+  expect(field).toHaveAccessibleDescription(/tối đa 2\.000 ký tự/);
 });
 
 test("a link where nothing is chosen asks for its words", async () => {
@@ -403,15 +420,48 @@ test("a heading pasted in a table or a list stays there, as a line", () => {
   expect(screen.getByRole("status")).toHaveTextContent("cỡ chữ của đề mục");
 });
 
-test("a question with a heading or a link is not opened to type in", () => {
-  open(documentOf(paragraph("Cũ")));
-  render(
-    <ContentEditor
-      id="other"
-      label="Khác"
-      initial={documentOf(heading(2, "Phần một"))}
-      onChange={() => {}}
-    />,
-  );
+const IN_A_BLOCK: [string, ContentNode][] = [
+  [
+    "table cell",
+    {
+      type: "table",
+      content: [
+        { type: "tableRow", content: [{ type: "tableCell", content: [paragraph("một")] }] },
+      ],
+    },
+  ],
+  ["list", { type: "bulletList", content: [{ type: "listItem", content: [paragraph("một")] }] }],
+  ["callout", { type: "callout", attrs: { tone: "note" }, content: [paragraph("một")] }],
+];
+const PASTES = [
+  '<h2>Đề</h2><p>chữ</p><div data-callout="example"><p>khung</p></div>',
+  // Copied in the editor itself, out of the middle of a callout.
+  '<p data-pm-slice="1 1 [&quot;callout&quot;,{&quot;tone&quot;:&quot;example&quot;}]">khung</p>',
+  '<h2 data-pm-slice="1 1 []">Đề</h2>',
+];
+test.each(
+  IN_A_BLOCK.flatMap(([name, block]) => PASTES.map((html) => [name, html, block] as const)),
+)("into a %s, %s goes as lines and the block stays whole", (_, html, block) => {
+  const { box, editor, last } = open(documentOf(block, paragraph("Sau")), LESSON);
+  let end = 0;
+  editor.state.doc.descendants((node, pos) => {
+    if (node.text === "một") end = pos + node.nodeSize;
+  });
+  act(() => void editor.commands.setTextSelection(end));
+  paste(box, html);
+  const [first, ...after] = last()?.content ?? [];
+  expect(after).toEqual([paragraph("Sau")]);
+  expect(first?.type).toBe(block.type);
+  for (const node of first?.content ?? [])
+    expect(JSON.stringify(node)).not.toMatch(/"(heading|callout)"/);
+  for (const words of ["một", "Đề", "chữ", "khung"].filter((w) => (html + "một").includes(w)))
+    expect(plainText(first as ContentNode)).toContain(words);
+});
+
+test.each([
+  ["heading", heading(2, "Phần một")],
+  ["link", { type: "paragraph", content: [linked("Chữ", "https://a.vn")] }],
+])("a question with a %s is not opened to type in", (_, node) => {
+  render(<ContentEditor id="other" label="Khác" initial={documentOf(node)} onChange={() => {}} />);
   expect(screen.queryByRole("textbox", { name: "Khác" })).not.toBeInTheDocument();
 });

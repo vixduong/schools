@@ -24,7 +24,7 @@ import {
   useFocusRefused,
 } from "@/components/auth-page";
 import { ContentEditor } from "@/components/content/content-editor";
-import { ConflictChoice, DraftBanner } from "@/components/draft-controls";
+import { ConflictChoice, DraftBanner, UnsureSaved } from "@/components/draft-controls";
 import { QuestionDetail } from "@/components/question-detail";
 import { LevelRadios } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import {
   questionDraftKey,
   useDraftedEdits,
 } from "@/lib/drafts";
+import { FormFailure } from "@/lib/messages";
 import {
   blankOption,
   blankQuestion,
@@ -151,6 +152,9 @@ export function QuestionForm({
   const place = useRef<HTMLDivElement>(null);
   const stale = !!question && !!draft && draft.expected !== question.latest;
   const unreadable = !isReadable(typed);
+  // A new one whose answer was lost waits for its author's word; one just saved, for its page.
+  const lost = !question && !!save.error && !(save.error instanceof FormFailure);
+  const held = save.isPending || lost || (!question && save.isSuccess);
   const refused = (field: string) => fieldError(save.error, field);
   // Editors keep what is typed themselves: another version opens them anew.
   const version = draft?.expected ?? question?.latest ?? 0;
@@ -204,7 +208,7 @@ export function QuestionForm({
           className="grid gap-6"
           onSubmit={(event) => {
             event.preventDefault();
-            if (save.isPending || stale || locked || unreadable) return;
+            if (held || stale || locked || unreadable) return;
             save.mutate(edits, {
               // Passed here: a page left meanwhile is not left again. Nothing is unsaved now.
               onSuccess: (data) => {
@@ -221,7 +225,7 @@ export function QuestionForm({
           }}
         >
           {/* Nothing is typed while it is being saved: it would be left out of what is saved. */}
-          <div inert={save.isPending} className="grid gap-6">
+          <div inert={held} className="grid gap-6">
             <div className="grid gap-4 sm:grid-cols-2">
               {!question && !fixed && (
                 <>
@@ -491,11 +495,21 @@ export function QuestionForm({
               />
             </section>
           )}
-          {!stale && !locked && <FormError message={formMessage(save.error)} />}
+          {lost && (
+            <UnsureSaved
+              name="câu hỏi"
+              to="/questions"
+              onMissing={() => {
+                save.reset();
+                place.current?.focus();
+              }}
+            />
+          )}
+          {!stale && !locked && !lost && <FormError message={formMessage(save.error)} />}
           <div className="flex flex-wrap items-center gap-4">
             <Button
               type="submit"
-              disabled={save.isPending || stale || locked || unreadable || (!!question && !draft)}
+              disabled={held || stale || locked || unreadable || (!!question && !draft)}
             >
               Lưu câu hỏi
             </Button>

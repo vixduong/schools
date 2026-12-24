@@ -48,7 +48,7 @@ function LessonPage({ lesson, isFetching }: { lesson: Lesson; isFetching: boolea
         lead={`${aboutLesson(lesson)} · ${lesson.author_name}`}
         art="subjects"
       >
-        <PutAway lesson={lesson} />
+        <PutAway lesson={lesson} isFetching={isFetching} />
       </PageHead>
       <div className="grid min-w-0 grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <LessonForm drafted={drafted} isFetching={isFetching} />
@@ -59,7 +59,13 @@ function LessonPage({ lesson, isFetching }: { lesson: Lesson; isFetching: boolea
 }
 
 /** For its author, putting the lesson away and taking it back. */
-function PutAway({ lesson: { id, archived, can } }: { lesson: Lesson }) {
+function PutAway({
+  lesson: { id, archived, can },
+  isFetching,
+}: {
+  lesson: Lesson;
+  isFetching: boolean;
+}) {
   const queryClient = useQueryClient();
   const putAway = useMutation({
     mutationFn: async () => {
@@ -72,6 +78,9 @@ function PutAway({ lesson: { id, archived, can } }: { lesson: Lesson }) {
     },
     onSuccess: (data) => {
       queryClient.setQueryData(lessonQuery(id).queryKey, data);
+    },
+    // Done or not, the lesson is the server's word. A failure is said without waiting for it.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: LESSONS_KEY });
     },
   });
@@ -86,7 +95,7 @@ function PutAway({ lesson: { id, archived, can } }: { lesson: Lesson }) {
         <Button
           variant="quiet"
           className="justify-self-start"
-          disabled={putAway.isPending}
+          disabled={putAway.isPending || (putAway.isError && isFetching)}
           onClick={() => putAway.mutate()}
         >
           {archived ? "Lấy lại" : "Cất đi"}

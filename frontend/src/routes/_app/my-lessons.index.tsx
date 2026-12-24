@@ -16,8 +16,10 @@ function Screen() {
   const { data: me } = useSuspenseQuery(meQuery);
   const canRead = readsLessons(me);
   const { data: lessons, isLoading, isError } = useQuery({ ...myLessonsQuery, enabled: canRead });
-  const [subject, setSubject] = useState(0);
+  const [chosen, setChosen] = useState(0);
   const subjects = [...new Map(lessons?.map((l) => [l.subject, l.subject_name]))];
+  // One whose lessons are gone is no choice any more.
+  const subject = subjects.some(([id]) => id === chosen) ? chosen : 0;
   const shown = lessons?.filter((l) => !subject || l.subject === subject);
   return (
     <section className="grid gap-6">
@@ -48,7 +50,7 @@ function Screen() {
             <NativeSelect
               id="my-lessons-subject"
               value={subject}
-              onChange={(event) => setSubject(Number(event.target.value))}
+              onChange={(event) => setChosen(Number(event.target.value))}
             >
               <option value={0}>Tất cả</option>
               {subjects.map(([id, name]) => (
