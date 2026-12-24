@@ -46,6 +46,10 @@ export const testDraftKey = (account: number, test: number) => `${prefixOf(accou
 export const attemptDraftKey = (account: number, attempt: number) =>
   `${prefixOf(account)}attempt-${attempt}`;
 
+/** The unsaved marks of a class's papers at a test, a part per attempt and question. */
+export const markDraftKey = (account: number, test: number, schoolClass: number) =>
+  `${prefixOf(account)}marks-${test}-${schoolClass}`;
+
 /** An unsaved lesson, whole, as the one part `lesson`; a new one as a new question. */
 export const lessonDraftKey = (account: number, lesson: number | `new-${string}`) =>
   `${prefixOf(account)}lesson-${lesson}`;
@@ -309,6 +313,10 @@ export function countTestDrafts(account: number) {
 export const countAttemptDrafts = (account: number) =>
   countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}attempt-`)));
 
+/** The unsaved marks among them. */
+export const countMarkDrafts = (account: number) =>
+  countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}marks-`)));
+
 /** The conduct, quality and competency drafts, which the sign-out warning counts by student: how
  * many parts they hold, and of how many students. */
 export function countRatingDrafts(account: number) {
@@ -330,6 +338,7 @@ export const unsavedText = (
   answers = 0,
   lessons = 0,
   children = 0,
+  marks = 0,
 ) =>
   new Intl.ListFormat("vi").format(
     [
@@ -341,6 +350,7 @@ export const unsavedText = (
       answers && `${answers} câu trả lời bài kiểm tra`,
       lessons && `${lessons} bài giảng`,
       children && `điểm danh của ${children} trẻ`,
+      marks && `${marks} điểm chấm bài`,
     ].filter((named) => typeof named === "string"),
   );
 

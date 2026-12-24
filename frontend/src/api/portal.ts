@@ -88,3 +88,14 @@ export const childActivitiesQuery = (id: number) =>
         "child activities",
       ),
   });
+
+/** The child's released results of online tests, the latest first. */
+export const childTestResultsQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "test-results", id],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/test-results/", { params: { path: { id } } }),
+        "child test results",
+      ),
+  });

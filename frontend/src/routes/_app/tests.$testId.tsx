@@ -15,6 +15,7 @@ import { TestFields } from "@/components/online-test-fields";
 import { PartForm, type TestPart, useTestPart } from "@/components/online-test-part";
 import { EditQuestions, TestQuestions } from "@/components/online-test-questions";
 import { PageHead } from "@/components/page-head";
+import { Button } from "@/components/ui/button";
 import { gradeInText } from "@/lib/age-groups";
 import { isEmpty } from "@/lib/content";
 import { testDraftKey, useDraftedEdits } from "@/lib/drafts";
@@ -225,6 +226,11 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
 
       {test.status === "published" && (
         <Part id="attempts" title="Học sinh làm bài">
+          <Button asChild variant="secondary" className="justify-self-start">
+            <Link to="/tests/$testId/results" params={{ testId: String(test.id) }}>
+              Kết quả và chấm bài
+            </Link>
+          </Button>
           <div className="grid max-w-3xl gap-6">
             <TestAttempts test={test.id} />
           </div>

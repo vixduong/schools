@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { api } from "@/api/client";
 import { MY_TESTS_KEY, type MyTest, myTestsQuery } from "@/api/my-tests";
@@ -78,6 +78,17 @@ function Screen() {
                         Bắt đầu làm
                       </Button>
                     ))}
+                  {test.released && (
+                    <Button asChild variant="secondary" className="justify-self-start">
+                      <Link
+                        to="/my-tests/$testId"
+                        params={{ testId: String(test.id) }}
+                        aria-label={`Xem kết quả, ${test.title}`}
+                      >
+                        Xem kết quả
+                      </Link>
+                    </Button>
+                  )}
                 </Row>
               ))}
             </ul>

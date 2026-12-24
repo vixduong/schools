@@ -45,3 +45,28 @@ export const attemptQuery = (account: number, id: number) =>
     gcTime: 0,
     refetchInterval: ({ state }) => (state.data?.status === "running" ? 60_000 : false),
   });
+
+type ResultItem = components["schemas"]["MyResultItem"];
+export type MyResult = Omit<components["schemas"]["MyResult"], "items"> & {
+  items: (Omit<ResultItem, "content" | "options" | "solution"> & {
+    content: ContentDocument | null;
+    options: TakeItem["options"] | null;
+    solution: ContentDocument | null;
+  })[];
+};
+
+/** The student's result of a test; null: none is released, or no more. Not kept once its page is
+ * left, for the teacher may withdraw it. */
+export const myResultQuery = (account: number, test: number) =>
+  queryOptions({
+    queryKey: [...MY_TESTS_KEY, account, "results", test],
+    queryFn: async () => {
+      const { data, response } = await api.GET("/api/online-tests/my-tests/{id}/result/", {
+        params: { path: { id: test } },
+      });
+      if (response.status === 404) return null;
+      if (!data) throw new Error("my result");
+      return data as MyResult;
+    },
+    gcTime: 0,
+  });

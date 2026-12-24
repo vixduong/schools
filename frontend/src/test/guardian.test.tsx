@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { schoolClock } from "@/lib/timetable";
+import { later } from "./grading-fixtures";
 import { ME, renderApp } from "./render-app";
 
 afterEach(() => {
@@ -835,3 +836,45 @@ test("the School's clock is Asia/Ho_Chi_Minh, whatever the browser's zone", () =
     time: "08:05",
   });
 });
+
+test("a released test is a line with its day and result, of the chosen child only", async () => {
+  const slow = later();
+  const portal = portalApi({ scores: { 11: { ...(SCORES[11] as object), gradebooks: [] } } });
+  await renderApp("/guardian", (r) => {
+    const { pathname } = new URL(r.url);
+    if (pathname === "/api/portal/children/11/test-results/")
+      return {
+        status: 200,
+        body: [{ title: "Kiểm tra axit", date: "2026-12-23", result: 8 }],
+      };
+    if (pathname === "/api/portal/children/12/test-results/") return slow.reply;
+    return portal(r);
+  });
+  const scores = await screen.findByRole("region", { name: "Điểm mới" });
+  const line = await within(scores).findByRole("listitem");
+  expect(line).toHaveTextContent("Kiểm tra axit");
+  expect(line).toHaveTextContent("23/12/2026");
+  expect(line).toHaveTextContent("8,0");
+  expect(within(scores).queryByText(/^Chưa có điểm nào/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await waitFor(() => expect(screen.queryByText("Kiểm tra axit")).not.toBeInTheDocument());
+  slow.answer({ status: 200, body: [{ title: "Bài của Bình", date: "2026-12-24", result: 6.5 }] });
+  expect(await screen.findByText("Bài của Bình")).toBeInTheDocument();
+  expect(screen.queryByText("Kiểm tra axit")).not.toBeInTheDocument();
+});
+
+test("a result withdrawn since leaves the page", async () => {
+  let status = 200;
+  const { queryClient } = await renderApp("/guardian", (r) => {
+    if (new URL(r.url).pathname === "/api/portal/children/11/test-results/")
+      return { status, body: [{ title: "Kiểm tra axit", date: "2026-12-23", result: 8 }] };
+    return portalApi({ children: [AN] })(r);
+  });
+  await screen.findByText("Kiểm tra axit");
+  status = 403;
+  void queryClient.invalidateQueries();
+  expect(
+    await screen.findByText(/^Không tải được kết quả bài kiểm tra/, {}, { timeout: 9000 }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Kiểm tra axit")).not.toBeInTheDocument();
+}, 12000);
