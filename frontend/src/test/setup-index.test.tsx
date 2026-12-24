@@ -23,6 +23,7 @@ const PAGES = [
   ["Môn học", "/setup/subjects"],
   ["Số tiết các môn", "/setup/subject-loads"],
   ["Xếp loại nội bộ", "/setup/rating-schemes"],
+  ["Phụ huynh đón trẻ", "/setup/guardians"],
 ];
 
 test.each(["write", "read"] as const)(

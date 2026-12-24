@@ -70,7 +70,7 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 ### For the owner to confirm
 
 - **A bar in words stops nobody, and the screen says so** ("Máy không tự chặn người này"): on the card and again beside the button that records the hand-over. It has only its words (`who`), a document and perhaps a Guardian: no field for the reason and no photo of the person, so the board writes the reason into the words.
-- **No screen sets `GuardianLink.may_collect`**: the app has no form for a Guardian link. It is set through the API; a bar that names the Guardian does the same from the child's card.
+- **`GuardianLink.may_collect` is set on a page of its own**, "Phụ huynh đón trẻ" under "Thiết lập" (`/setup/guardians`): the app had no screen with a student's Guardians. It lists the children of a Preschool class of this year with their Guardians of today; the School admin changes it, the board reads it. It does not show the bars of the board, and says so.
 - **Typed names and phones are kept in no draft**: they are of people who do not know the app, and the phone may be shared. Closing asks first; a session that ends loses them.
 
 ### Choices
