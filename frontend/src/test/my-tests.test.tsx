@@ -757,6 +757,38 @@ describe("another device", () => {
   });
 });
 
+test("the late reply to a saving given up confirms only what that one carried", async () => {
+  const server = school();
+  const take = server.take();
+  const out: { rows: Row[]; reply: () => void }[] = [];
+  const answers = openAnswers(
+    1,
+    { ...take, clock: clockOf(take) } as unknown as Take,
+    (rows) =>
+      new Promise((resolve) => {
+        const reply = server.save(rows as Row[]) as unknown as SavedAnswers;
+        out.push({ rows: rows as Row[], reply: () => resolve(reply) });
+      }),
+  );
+  onTestFinished(answers.start());
+  answers.change(33, "một");
+  await later(1100);
+  answers.change(33, "hai");
+  await later(12_000);
+  expect(out.map(({ rows }) => rows[0]?.answer)).toEqual(["một", "một"]);
+  out[0]?.reply();
+  await later(1100);
+  expect(out.map(({ rows }) => rows[0]?.answer)).toEqual(["một", "một", "hai"]);
+  out[1]?.reply();
+  await later(100);
+  expect(answers.get().of[33]).toMatchObject({ counted: "một", sent: { answer: "hai" } });
+  out[2]?.reply();
+  await later(100);
+  expect(answers.get().of[33]).toMatchObject({ counted: "hai", base: 2 });
+  expect(answers.get().of[33]?.sent).toBeUndefined();
+  expect(JSON.stringify(localStorage)).not.toContain("attempt-9");
+});
+
 describe("two tabs of one browser", () => {
   /** The attempt open in a tab; its own way to the server can be down. */
   const tab = (server: Server) => {
@@ -938,6 +970,41 @@ describe("the deadline", () => {
     expect(screen.getByText(/Bài đã nộp lúc/)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  // The first is sent a second later: 600 or 200 ms before the deadline, so that its reply comes
+  // just before the retry goes out, or just after.
+  test.each([
+    [1600, "there"],
+    [1600, "back"],
+    [1200, "there"],
+    [1200, "back"],
+  ])(
+    "typed over an answer %i ms before the end, with 4 s on the way %s, still counts",
+    async (before, way) => {
+      const server = school({ minutes: 2 });
+      let slow = false;
+      const wait = async (r: Request, where: string) => {
+        if (slow && r.method === "PUT" && way === where)
+          await new Promise((resolve) => setTimeout(resolve, 4000));
+      };
+      await renderApp("/my-tests/attempts/9", async (r) => {
+        await wait(r, "there");
+        const reply = await server.handler(r);
+        await wait(r, "back");
+        return reply;
+      });
+      await screen.findByRole("timer");
+      await later(server.attempt.deadline - server.now() - before);
+      slow = true;
+      type(3, "1");
+      await later(1050);
+      type(3, "2");
+      await later(20_000);
+      expect(server.stored.get(33)?.answer).toBe("2");
+      expect(screen.getByText(/Bài đã nộp lúc/)).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
 
   test("what does not arrive is not said to be handed in, now or after coming back late", async () => {
     const { server } = await sit(school({ minutes: 2 }));
