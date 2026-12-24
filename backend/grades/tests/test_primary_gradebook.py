@@ -1025,7 +1025,7 @@ def test_the_database_refuses_a_secondary_report_card_of_a_primary_class(schools
     )
 
 
-def test_a_guardian_sees_nothing_of_a_primary_book_yet(
+def test_a_guardian_sees_the_released_columns_of_a_primary_book_and_never_the_book(
     schools, p, approved, open_book, save, call, client_of, guardian_of_an
 ):
     a = schools[0]
@@ -1056,7 +1056,7 @@ def test_a_guardian_sees_nothing_of_a_primary_book_yet(
         return [book["subject_name"] for book in response.json()["gradebooks"]]
 
     assert scores("an") == ["MATH"]
-    assert scores("hoa") == []
+    assert scores("hoa") == ["vietnamese"]
     assert call(client, "get", f"gradebooks/{approved['id']}/").status_code == 403
 
 

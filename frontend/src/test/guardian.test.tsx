@@ -319,6 +319,15 @@ test("a last term without its year, or a locked term without results, says so", 
   expect(await within(await results()).findByText(`${COMPLETING}.`)).toBeInTheDocument();
 });
 
+test("the results of a Primary child, which have no view yet, read as being completed", async () => {
+  const semester = { comments: [], traits: { mid_term: null, end_term: null } };
+  await renderApp(
+    "/guardian",
+    portalApi({ children: [AN], results: { 11: RESULTS({ form: "primary", semester }) } }),
+  );
+  expect(await within(await results()).findByText(`${COMPLETING}.`)).toBeInTheDocument();
+});
+
 test("a year without terms says so", async () => {
   const none = RESULTS({ term: null, term_name: null, terms: [], locked: false, semester: null });
   await renderApp("/guardian", portalApi({ children: [AN], results: { 11: none } }));

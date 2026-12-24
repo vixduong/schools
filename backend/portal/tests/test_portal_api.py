@@ -219,6 +219,7 @@ def test_an_unreleased_column_is_absent_until_it_is_released(
     assert call(client_of("t1@example.com"), "post", release).status_code == 200
     assert ok(portal(g, scores))["gradebooks"] == [
         {
+            "form": "secondary",
             "subject_name": "MATH",
             "class_name": "7A",
             "columns": [

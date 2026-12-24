@@ -41,3 +41,17 @@ An unlock hides the locked ones again. "Chưa đủ dữ liệu" shows as "Nhà 
 ## Not in this slice
 
 Telling families when something appears; a mid-term slip; replies to a comment; Preschool (phase 6).
+
+## Deviations (Part A)
+
+- **Which class decides.** As `1b-slice-10`: a term is shown in the form of the class the child ended it in, and `locked` is that class's. A year needs every term of it locked, in the class the child was in then, not the last term alone.
+- **`results/`**: a Primary term adds `form` and has `semester` `{comments, traits}` and `year` `{rating, completion, award, absent_sessions}`. A secondary one is unchanged and has no `form`, as in the class results; nor has a term the child ended in no class. `form` is said before the lock too.
+- **`scores/`**: every gradebook says its `form`, `secondary` too. That key is the only change to a secondary answer.
+- **`comments`** holds the subjects that have one, of the approved gradebooks of the class the term ended in: a later term's lock also closes a term with a draft that has comments but no score, and that draft is not shown. A subject without a comment is left out: naming it would show a teacher's unfinished work. Gradebook comments are not in `scores/`.
+- **`traits`**: `mid_term` and `end_term`, each `{levels, qualities_comment, competencies_comment}` or null when nothing was rated or the rating was cleared. `levels` has the code, group, name and level of each trait rated; one that is not rated is left out, for the same reason.
+- **`rating` and `completion`** are null while the year is not final, whatever the cause. `completion` and `award` keep the class results' `unavailable`. An award nobody has decided reads as none.
+- **Carried cells** count in the year's rating, unmarked. In `scores/` such a cell is blank, as in a secondary gradebook: a Guardian first reads it on the report card.
+- **A student's own account.** The database gives none to a child in Primary, and refuses Primary to a student who has one (`student_membership_needs_secondary_level`, `enrollment_fits_student_membership`). One who reached Lower Secondary inside the year has one: for the term spent in Primary it is answered `locked` with both parts null, as `traits.rate` has no Student cell. The released levels in `scores/` they do see (`scores.view`).
+- **A Primary class with no Assessment Profile Version** has nothing to show, as before.
+- **Queries**: 52 for 13 subjects (the secondary form takes 153), whatever the size of the class; one more for each subject. Pinned in a test.
+- **Frontend**: only what the new answer breaks. `guardian.tsx` goes on saying "Nhà trường đang hoàn tất kết quả" for a locked Primary term until Part B. **Điểm mới** lists the released Primary columns from now on, with the labels the gradebook has.

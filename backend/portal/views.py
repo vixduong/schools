@@ -9,7 +9,7 @@ from django.db.models import Exists, OuterRef, Subquery
 from django.db.models.functions import Now
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.fields import IntegerField
@@ -23,10 +23,14 @@ from grades.models import (
     COLUMN_ORDER,
     Gradebook,
     GradebookColumn,
+    GradebookComment,
     ScoreEntry,
+    SemesterSubjectState,
     semester_is_locked,
 )
+from grades.primary_results import primary_results
 from grades.results_data import class_results
+from grades.results_views import is_primary
 from grades.views import SECONDARY, latest_per_cell
 from permissions.actor import Actor
 from permissions.engine import can
@@ -205,8 +209,7 @@ def term_param(request):
 class ChildScoresView(GenericAPIView):
     """The child's released scores in `?term=`: one gradebook per class they were enrolled in
     during the term (a class change or a leave included) that has a released column, with the
-    child's current entry of each released column. Unreleased columns are absent, and so are Primary
-    gradebooks for now."""
+    child's current entry of each released column. Unreleased columns are absent."""
 
     permission_classes = [HasMembership]
     serializer_class = serializers.ChildScoresSerializer
@@ -225,14 +228,10 @@ class ChildScoresView(GenericAPIView):
             student=child,
             valid_from__lte=term.ends_on,
         ).values("school_class_id")
-        books = Gradebook.objects.filter(
-            term=term,
-            school_class_id__in=classes,
-            school_class__grade__level__kind__in=SECONDARY,  # Primary: docs/phase-2.md, slice 5
-        )
+        books = Gradebook.objects.filter(term=term, school_class_id__in=classes)
         columns = (
             GradebookColumn.objects.filter(gradebook__in=books, released_at__isnull=False)
-            .select_related("gradebook__subject", "gradebook__school_class")
+            .select_related("gradebook__subject", "gradebook__school_class__grade__level")
             .order_by("gradebook__school_class__name", "gradebook__subject__name", *COLUMN_ORDER)
         )
         # Narrowed by column and student only (never by value), so a cleared cell stays blank.
@@ -251,6 +250,9 @@ class ChildScoresView(GenericAPIView):
             gradebooks.setdefault(
                 book.pk,
                 {
+                    "form": "primary"
+                    if book.school_class.grade.level.kind == Level.Kind.PRIMARY
+                    else "secondary",
                     "subject_name": book.subject.name,
                     "class_name": book.school_class.name,
                     "columns": [],
@@ -331,15 +333,65 @@ def semester_and_year(request, term, klass, child):
     return semester, year
 
 
+def subject_comments(subjects, child):
+    """The child's current comment in the approved gradebook of each of `subjects`, but the blank
+    ones: an empty one is a cleared one, or one its teacher has not written. A later term's lock
+    closes this one over a draft without scores: its comment is a teacher's unfinished work."""
+    approved = [s["gradebook"] for s in subjects if s["state"] == SemesterSubjectState.APPROVED]
+    current = (  # narrowed by gradebook and student only, so a cleared comment stays cleared
+        GradebookComment.objects.filter(gradebook__in=approved, student=child)
+        .order_by("gradebook_id", "-id")
+        .distinct("gradebook_id")
+    )
+    texts = dict(current.values_list("gradebook_id", "text"))
+    return [
+        {"subject_name": s["subject_name"], "comment": texts[s["gradebook"]]}
+        for s in subjects
+        if texts.get(s["gradebook"])
+    ]
+
+
+def primary_semester_and_year(request, term, klass, child):
+    """As `semester_and_year`, of a Primary class: what is missing and why is not said."""
+    results = primary_results(request, term, klass, child.pk)
+    [row] = results["students"]
+    traits = {}
+    for checkpoint, rating in row["ratings"].items():
+        shown = rating and {
+            "levels": [
+                {**trait, "level": rating.levels[trait["code"]]}
+                for trait in results["traits"]
+                if trait["code"] in rating.levels
+            ],
+            "qualities_comment": rating.qualities_comment,
+            "competencies_comment": rating.competencies_comment,
+        }
+        # a cleared rating is one not given
+        traits[checkpoint] = shown if shown and any(shown.values()) else None
+    semester = {"comments": subject_comments(results["subjects"], child), "traits": traits}
+    year = row["year"] if row["year"] and year_is_locked(child, term.school_year_id) else None
+    return semester, year
+
+
 class ChildResultsView(GenericAPIView):
     """The child's results of `?term=`, a term of their latest school year here, in the class they
-    ended it in (today's while it runs): nothing until that class's semester is locked, read each
-    time, and nothing yet for a Primary class."""
+    ended it in (today's while it runs) and in that class's form: nothing until its semester is
+    locked, read each time."""
 
     permission_classes = [HasMembership]
     serializer_class = serializers.ChildResultsSerializer
 
-    @extend_schema(parameters=[RESULTS_TERM], responses=serializers.ChildResultsSerializer)
+    @extend_schema(
+        parameters=[RESULTS_TERM],
+        responses=PolymorphicProxySerializer(
+            component_name="AnyChildResults",
+            serializers=[
+                serializers.ChildResultsSerializer,
+                serializers.PrimaryChildResultsSerializer,
+            ],
+            resource_type_field_name=None,
+        ),
+    )
     def get(self, request, pk):
         child = get_child(request, pk)
         terms = latest_terms(child)
@@ -363,11 +415,19 @@ class ChildResultsView(GenericAPIView):
             "year": None,
         }
         klass = term and classes[term.pk]
-        # Primary: docs/phase-2.md, slice 5. Released is locked: the engine refuses else.
+        # Released is locked: the engine refuses else.
+        actor, released = Actor.of(request), body["locked"]
+        if klass and is_primary(klass):
+            body["form"] = "primary"
+            if may_read(actor, "traits.rate", child, released=released):
+                body["semester"], body["year"] = primary_semester_and_year(
+                    request, term, klass, child
+                )
+            return Response(serializers.PrimaryChildResultsSerializer(body).data)
         if (
             klass
             and klass.grade.level.kind in SECONDARY
-            and may_read(Actor.of(request), "conduct.rate", child, released=locked[term.pk])
+            and may_read(actor, "conduct.rate", child, released=released)
         ):
             body["semester"], body["year"] = semester_and_year(request, term, klass, child)
         return Response(serializers.ChildResultsSerializer(body).data)

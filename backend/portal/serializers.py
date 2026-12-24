@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from grades.models import ConductLevel, GradebookColumn, ScoreEntry
-from grades.serializers import AWARDS, PROMOTION_RESULTS
+from grades.serializers import AWARDS, FORMS, PROMOTION_RESULTS, TraitSerializer
 from preschool.models import DayAttendance
 from report_cards.models import TransferConsent
 from timetable.models import AttendanceMark, BellPeriod
@@ -58,6 +58,9 @@ class ReleasedCellSerializer(serializers.Serializer):
 
 
 class ChildGradebookSerializer(serializers.Serializer):
+    """In a `primary` one a level column carries `result` and a test column `value`."""
+
+    form = serializers.ChoiceField(choices=FORMS)
     subject_name = serializers.CharField()
     class_name = serializers.CharField()
     columns = ReleasedCellSerializer(many=True)
@@ -120,6 +123,61 @@ class ChildResultsSerializer(serializers.Serializer):
     locked = serializers.BooleanField()
     semester = ChildSemesterResultSerializer(allow_null=True)
     year = ChildYearResultSerializer(allow_null=True)
+
+
+class ChildSubjectCommentSerializer(serializers.Serializer):
+    subject_name = serializers.CharField()
+    comment = serializers.CharField()
+
+
+class ChildTraitSerializer(TraitSerializer):
+    level = serializers.CharField()
+
+
+class ChildCheckpointSerializer(serializers.Serializer):
+    """The qualities and competencies rated at a Checkpoint, in the profile's order. One that is
+    not rated is left out."""
+
+    levels = ChildTraitSerializer(many=True)
+    qualities_comment = serializers.CharField(allow_blank=True)
+    competencies_comment = serializers.CharField(allow_blank=True)
+
+
+class ChildTraitsSerializer(serializers.Serializer):
+    """By Checkpoint of the term; null when nothing was rated."""
+
+    mid_term = ChildCheckpointSerializer(allow_null=True)
+    end_term = ChildCheckpointSerializer(allow_null=True)
+
+
+class PrimaryChildSemesterSerializer(serializers.Serializer):
+    """`comments`: the subjects that have one."""
+
+    comments = ChildSubjectCommentSerializer(many=True)
+    traits = ChildTraitsSerializer()
+
+
+class PrimaryChildYearSerializer(serializers.Serializer):
+    """`rating` and `completion` are null while the School is still completing them; why is not
+    said. `award` is null for none too. `absent_sessions` counts this School's marks only."""
+
+    rating = serializers.ChoiceField(
+        choices=["excellent", "well_done", "done", "not_done"], allow_null=True
+    )
+    completion = serializers.ChoiceField(choices=PROMOTION_RESULTS, allow_null=True)
+    award = serializers.ChoiceField(
+        choices=["excellent", "outstanding", "unavailable"], allow_null=True
+    )
+    absent_sessions = serializers.IntegerField()
+
+
+class PrimaryChildResultsSerializer(ChildResultsSerializer):
+    """The results of a term the child ended in a Primary class, told from a secondary one's by
+    `form`. The rest is as `ChildResultsSerializer` says."""
+
+    form = serializers.ChoiceField(choices=["primary"])
+    semester = PrimaryChildSemesterSerializer(allow_null=True)
+    year = PrimaryChildYearSerializer(allow_null=True)
 
 
 class ChildReportCardSerializer(serializers.Serializer):

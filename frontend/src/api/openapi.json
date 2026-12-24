@@ -2060,7 +2060,7 @@
         "/api/portal/children/{id}/results/": {
             "get": {
                 "operationId": "portal_children_results_retrieve",
-                "description": "The child's results of `?term=`, a term of their latest school year here, in the class they\nended it in (today's while it runs): nothing until that class's semester is locked, read each\ntime, and nothing yet for a Primary class.",
+                "description": "The child's results of `?term=`, a term of their latest school year here, in the class they\nended it in (today's while it runs) and in that class's form: nothing until its semester is\nlocked, read each time.",
                 "parameters": [
                     {
                         "in": "path",
@@ -2092,7 +2092,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ChildResults"
+                                    "$ref": "#/components/schemas/AnyChildResults"
                                 }
                             }
                         },
@@ -2104,7 +2104,7 @@
         "/api/portal/children/{id}/scores/": {
             "get": {
                 "operationId": "portal_children_scores_retrieve",
-                "description": "The child's released scores in `?term=`: one gradebook per class they were enrolled in\nduring the term (a class change or a leave included) that has a released column, with the\nchild's current entry of each released column. Unreleased columns are absent, and so are Primary\ngradebooks for now.",
+                "description": "The child's released scores in `?term=`: one gradebook per class they were enrolled in\nduring the term (a class change or a leave included) that has a released column, with the\nchild's current entry of each released column. Unreleased columns are absent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10755,6 +10755,16 @@
                     }
                 }
             },
+            "AnyChildResults": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/ChildResults"
+                    },
+                    {
+                        "$ref": "#/components/schemas/PrimaryChildResults"
+                    }
+                ]
+            },
             "AnyClassResults": {
                 "oneOf": [
                     {
@@ -12022,6 +12032,29 @@
                     "value"
                 ]
             },
+            "ChildCheckpoint": {
+                "type": "object",
+                "description": "The qualities and competencies rated at a Checkpoint, in the profile's order. One that is\nnot rated is left out.",
+                "properties": {
+                    "levels": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildTrait"
+                        }
+                    },
+                    "qualities_comment": {
+                        "type": "string"
+                    },
+                    "competencies_comment": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "competencies_comment",
+                    "levels",
+                    "qualities_comment"
+                ]
+            },
             "ChildDay": {
                 "type": "object",
                 "properties": {
@@ -12078,7 +12111,11 @@
             },
             "ChildGradebook": {
                 "type": "object",
+                "description": "In a `primary` one a level column carries `result` and a test column `value`.",
                 "properties": {
+                    "form": {
+                        "$ref": "#/components/schemas/FormEnum"
+                    },
                     "subject_name": {
                         "type": "string"
                     },
@@ -12095,6 +12132,7 @@
                 "required": [
                     "class_name",
                     "columns",
+                    "form",
                     "subject_name"
                 ]
             },
@@ -12328,6 +12366,21 @@
                     "learning"
                 ]
             },
+            "ChildSubjectComment": {
+                "type": "object",
+                "properties": {
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "comment": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "comment",
+                    "subject_name"
+                ]
+            },
             "ChildTerm": {
                 "type": "object",
                 "description": "`locked`: in the class the child ended the term in.",
@@ -12346,6 +12399,55 @@
                     "id",
                     "locked",
                     "name"
+                ]
+            },
+            "ChildTrait": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "group": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "group",
+                    "level",
+                    "name"
+                ]
+            },
+            "ChildTraits": {
+                "type": "object",
+                "description": "By Checkpoint of the term; null when nothing was rated.",
+                "properties": {
+                    "mid_term": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChildCheckpoint"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "end_term": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChildCheckpoint"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "end_term",
+                    "mid_term"
                 ]
             },
             "ChildTransferConsent": {
@@ -16931,6 +17033,124 @@
                 ],
                 "type": "string",
                 "description": "* `not_approved` - not_approved\n* `not_opened` - not_opened\n* `no_load` - no_load\n* `no_level` - no_level\n* `no_test` - no_test"
+            },
+            "PrimaryChildResults": {
+                "type": "object",
+                "description": "The results of a term the child ended in a Primary class, told from a secondary one's by\n`form`. The rest is as `ChildResultsSerializer` says.",
+                "properties": {
+                    "term": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "term_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "terms": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildTerm"
+                        }
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "semester": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PrimaryChildSemester"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "year": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PrimaryChildYear"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "form": {
+                        "$ref": "#/components/schemas/PrimaryClassResultsFormEnum"
+                    }
+                },
+                "required": [
+                    "form",
+                    "locked",
+                    "semester",
+                    "term",
+                    "term_name",
+                    "terms",
+                    "year"
+                ]
+            },
+            "PrimaryChildSemester": {
+                "type": "object",
+                "description": "`comments`: the subjects that have one.",
+                "properties": {
+                    "comments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildSubjectComment"
+                        }
+                    },
+                    "traits": {
+                        "$ref": "#/components/schemas/ChildTraits"
+                    }
+                },
+                "required": [
+                    "comments",
+                    "traits"
+                ]
+            },
+            "PrimaryChildYear": {
+                "type": "object",
+                "description": "`rating` and `completion` are null while the School is still completing them; why is not\nsaid. `award` is null for none too. `absent_sessions` counts this School's marks only.",
+                "properties": {
+                    "rating": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/RatingEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "completion": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PromotionResultEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "award": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PrimaryYearAwardEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "absent_sessions": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "absent_sessions",
+                    "award",
+                    "completion",
+                    "rating"
+                ]
             },
             "PrimaryClassResults": {
                 "type": "object",

@@ -208,12 +208,12 @@ MATRIX: dict[str, Row] = {
         student=R(S.SELF, "self, once released", released=True),
         guardian=R(S.LINKED, "linked, once released", released=True),
     ),
+    # No Student cell: a student in Primary has no account.
     "traits_rate": row(
         "Rate qualities and competencies",
         principal_board=R(S.SCHOOL),
         homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
-        student=R(S.SELF, "self"),
-        guardian=R(S.LINKED, "linked"),
+        guardian=R(S.LINKED, "linked, once released", released=True),
     ),
     "internal_ratings_view": row(
         "See internal scheme results",

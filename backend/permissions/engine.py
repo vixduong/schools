@@ -28,6 +28,7 @@ POST_LEAVE_STUDENT_ACTIONS = frozenset(
         "student_profile.view",
         "scores.view",
         "conduct.rate",
+        "traits.rate",
         "report_card.download",
         "transfer_consent.give",
     }
