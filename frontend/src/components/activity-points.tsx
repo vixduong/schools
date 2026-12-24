@@ -22,7 +22,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { PointsChanged, pointsFailure } from "@/lib/activities";
 
-/** "Hoạt động: 3, 12 điểm" of one student in a term, which opens to the list. For reading alone. */
+/** "3 hoạt động, 12 điểm" of one student in a term, which opens to the list. For reading alone. */
 export function StudentActivities({
   name,
   points,
@@ -45,7 +45,7 @@ export function StudentActivities({
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
       >
-        Hoạt động: {activities.length}, {points} điểm
+        {activities.length} hoạt động, {points} điểm
       </Button>
       {open && (
         <ul id={id} aria-label={`Hoạt động của ${name}`} className="grid gap-1 py-1">

@@ -999,7 +999,7 @@ async function openWithPoints(
 test("a student's activities of the term open to a list, and fill nothing in", async () => {
   const { writes } = await openWithPoints();
   const line = await within(await row("An")).findByRole("button", {
-    name: "Hoạt động: 3, 12 điểm",
+    name: "3 hoạt động, 12 điểm",
   });
   expect(line).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByText(/Hội trại xuân/)).not.toBeInTheDocument();
@@ -1036,12 +1036,12 @@ test("another term shows its own activities, never those of the term before", as
     if (term === 1) await held;
     return { status: 200, body: { school_class: 5, term, students: POINTS[term] } };
   });
-  await within(await row("An")).findByRole("button", { name: "Hoạt động: 3, 12 điểm" });
+  await within(await row("An")).findByRole("button", { name: "3 hoạt động, 12 điểm" });
   fireEvent.change(screen.getByRole("combobox", { name: "Học kỳ" }), { target: { value: "1" } });
   await waitFor(async () => expect(await row("An")).not.toHaveTextContent("Hoạt động"));
   release();
   expect(
-    await within(await row("An")).findByRole("button", { name: "Hoạt động: 1, 4 điểm" }),
+    await within(await row("An")).findByRole("button", { name: "1 hoạt động, 4 điểm" }),
   ).toBeInTheDocument();
 });
 

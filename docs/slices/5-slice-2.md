@@ -24,7 +24,7 @@ Done when the homeroom teacher sees a student's activities and points when ratin
 ## Screen (Part B)
 
 - `/activities/$activityId/sessions/$sessionId`: the phone screen of attendance, reused.
-- On the conduct sheet, per student, a line "Hoạt động: 3, 12 điểm" that opens to the list. It fills nothing in.
+- On the conduct sheet, per student, a line "3 hoạt động, 12 điểm" that opens to the list. It fills nothing in.
 - Student and Guardian: under **Hoạt động**.
 
 ## Deviations (Part A)
