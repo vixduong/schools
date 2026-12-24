@@ -6,7 +6,7 @@ import { meQuery } from "@/api/queries";
 import { type Question, QUESTIONS_KEY, questionQuery, useAuthoredSubjects } from "@/api/questions";
 import { Field, FormError, formMessage } from "@/components/auth-page";
 import { PageHead } from "@/components/page-head";
-import { aboutQuestion, QuestionDetail } from "@/components/question-detail";
+import { aboutQuestion } from "@/components/question-detail";
 import { QuestionForm } from "@/components/question-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,12 +47,7 @@ function Screen() {
           mạng rồi tải lại trang.
         </p>
       )}
-      {question &&
-        (question.can.edit ? (
-          <QuestionForm key={question.id} question={question} />
-        ) : (
-          <QuestionDetail question={question} />
-        ))}
+      {question && <QuestionForm key={question.id} question={question} />}
     </section>
   );
 }

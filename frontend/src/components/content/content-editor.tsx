@@ -130,9 +130,10 @@ function Editing({ id, label, initial, onChange, compact = false, error }: Props
         )}
       >
         {!compact && <Tools editor={editor} label={label} onAsk={ask} />}
+        {/* Before the text: Tab moves between cells, so only Shift+Tab leaves a table. */}
+        {!compact && <TableTools editor={editor} label={label} />}
         <EditorContent editor={editor} className={cn("min-w-0", compact && "flex-[1_1_12rem]")} />
         {compact && <Tools editor={editor} label={label} compact onAsk={ask} />}
-        {!compact && <TableTools editor={editor} label={label} />}
       </div>
       <p role="status" className="text-sm text-ink-2 empty:hidden">
         {leftOut.length > 0 &&
@@ -293,7 +294,7 @@ function TableTools({ editor, label }: { editor: Editor; label: string }) {
   return (
     <Toolbar.Root
       aria-label={`Bảng: ${label}`}
-      className="flex flex-wrap border-t border-border px-1"
+      className="flex flex-wrap border-b border-border px-1"
     >
       {(
         [

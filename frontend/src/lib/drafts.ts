@@ -29,9 +29,27 @@ export const traitDraftKey = (
 export const commentDraftKey = (account: number, gradebook: number) =>
   `${prefixOf(account)}comments-${gradebook}`;
 
-/** An unsaved question, whole, as the one part `question`; without an id, a new one. */
-export const questionDraftKey = (account: number, question?: number) =>
-  `${prefixOf(account)}question-${question ?? "new"}`;
+/** An unsaved question, whole, as the one part `question`. A new one is `new-<random id>`, a draft
+ * of its own, so that two tabs writing new questions do not erase each other. */
+export const questionDraftKey = (account: number, question: number | `new-${string}`) =>
+  `${prefixOf(account)}question-${question}`;
+
+/** Moves the newest new question left unsaved, if there is one, under `key`, to be offered there.
+ * Calling it again does nothing. */
+export function adoptNewQuestionDraft(account: number, key: string) {
+  if (readDraft(key)) return;
+  const [newest] = draftKeysOf(account)
+    .filter((k) => k.startsWith(`${prefixOf(account)}question-new`))
+    .flatMap((k) => {
+      const edits = readDraft(k);
+      return edits ? [{ k, edits, at: JSON.parse(localStorage.getItem(k)!).at as number }] : [];
+    })
+    .sort((a, b) => b.at - a.at);
+  if (!newest) return;
+  writeDraft(key, newest.edits);
+  // Not when the storage is full: the old one is then the only copy.
+  if (readDraft(key)) localStorage.removeItem(newest.k);
+}
 
 /** The saved edits, or null when there is none, it is older than a week, or it is unreadable. */
 export function readDraft(key: string): Record<string, DraftEdit> | null {
@@ -107,6 +125,27 @@ export function useConfirmedDraft(
   }, [key, setEdits, setPending]);
 }
 
+/** When this browser last signed somebody out. */
+const signedOutKey = () => `drafts-cleared:${location.host}`;
+
+/** Leaving says the draft is kept, and another tab on the same draft writes only its own over it:
+ * the typed parts are written again, beside what is stored. Returns that write, for the screen's
+ * router blocker; a tab closed or reloaded is listened for here. */
+export function useKeptOnLeave(key: string, edits: Draft, pending: Draft | null) {
+  const [openedAt] = useState(Date.now);
+  function keep() {
+    // Signed out since, from another tab: what that removed stays removed.
+    if (!Object.keys(edits).length || Number(localStorage.getItem(signedOutKey())) >= openedAt)
+      return;
+    writeDraft(key, { ...readDraft(key), ...pending, ...edits });
+  }
+  useEffect(() => {
+    window.addEventListener("beforeunload", keep);
+    return () => window.removeEventListener("beforeunload", keep);
+  });
+  return keep;
+}
+
 /** What is typed on one screen and not yet saved, kept as draft `draftId`. The stored draft is
  * offered (`pending`), never applied, and only the parts in `openParts`, those that can still be
  * changed. A screen that is not `editable` holds nothing typed; its stored draft stays. Leaving
@@ -153,13 +192,17 @@ export function useDraftedEdits({
     couldWrite.current = editable;
   }, [edits, pending, editable, draftId]);
 
-  const asks = !!leaveMessage && Object.keys(edits).length > 0;
+  const keep = useKeptOnLeave(draftId, edits, pending);
+  const typed = Object.keys(edits).length > 0;
   useBlocker({
     // A session that ends goes to /login and keeps the draft; leaving otherwise asks first.
-    shouldBlockFn: ({ next }) =>
-      next.pathname !== "/login" && !window.confirm(leaveMessage?.(edits)),
-    enableBeforeUnload: asks,
-    disabled: !asks,
+    shouldBlockFn: ({ next }) => {
+      if (next.pathname === "/login") return false;
+      keep();
+      return !!leaveMessage && !window.confirm(leaveMessage(edits));
+    },
+    enableBeforeUnload: !!leaveMessage && typed,
+    disabled: !typed,
   });
 
   return { edits, setEdits, pending, setPending };
@@ -247,4 +290,5 @@ export const unsavedText = (cells: number, comments: number, students = 0, quest
 /** Every draft of the member on this browser (an explicit sign-out). */
 export function clearDrafts(account: number) {
   for (const key of draftKeysOf(account)) localStorage.removeItem(key);
+  localStorage.setItem(signedOutKey(), String(Date.now()));
 }

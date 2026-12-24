@@ -112,3 +112,25 @@ test("a formula says Vietnamese and chemistry, and its sizes are capped", () => 
   expect(formulaHtml("\\rule{900em}{900em}", false)).toContain("width:20em");
   expect(formulaHtml("\\rule{900em}{900em}", false)).not.toContain("width:900em");
 });
+
+test.each([
+  "\\raisebox{-9999em}{x}",
+  "\\rule[-9999em]{1em}{1em}",
+  "\\smash{\\raisebox{-9999em}{x}}", // the strut says nothing of it
+  "a\\\\[-9999em]b", // nor of the space between lines
+  "\\raisebox{-9999999999999999999999999em}{x}", // written as 1e+25em
+  "a\\\\[20em]".repeat(10) + "a", // each within the cap, piled up
+])("%s would draw a box pages high and is not drawn", (latex) => {
+  const root = show(paragraph(math(latex)));
+  expect(root).toHaveTextContent(BAD_FORMULA);
+  expect(formulaHtml(latex, true)).toBeNull();
+});
+
+test.each([
+  "\\begin{pmatrix}" + Array(30).fill("1&2").join("\\\\") + "\\end{pmatrix}",
+  "\\sqrt{\\frac{a}{b}} \\xrightarrow{t^\\circ} c",
+  Array(200).fill("a").join("+"),
+])("a tall or long formula is still drawn: %#", (latex) => {
+  expect(formulaHtml(latex, false)).not.toBeNull();
+  expect(formulaHtml(latex, true)).not.toBeNull();
+});

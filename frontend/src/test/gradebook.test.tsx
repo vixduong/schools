@@ -1209,3 +1209,15 @@ test("a session that ends keeps the drafts and does not stop at the leave prompt
     [AN_TX1]: { text: "7", expected: null },
   });
 });
+
+test("leaving writes the typed cells again, after another tab of the book erased them", async () => {
+  vi.stubGlobal("confirm", () => true);
+  const key = draftKey(ME.account.id, 7);
+  const { history } = await renderApp("/gradebook/7", gradebookApi([]));
+  fireEvent.change(await cell("An, TX1"), { target: { value: "7" } });
+  await waitFor(() => expect(readDraft(key)).not.toBeNull());
+  localStorage.clear(); // the other tab
+  history.push("/gradebook");
+  await waitFor(() => expect(history.location.pathname).toBe("/gradebook"));
+  expect(readDraft(key)).toEqual({ "1:11": { text: "7", expected: null } });
+});

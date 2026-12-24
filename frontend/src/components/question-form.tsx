@@ -32,12 +32,19 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { type ContentDocument, isEmpty } from "@/lib/content";
 import { CHANGED, questionFailure } from "@/lib/content-failures";
-import { confirmDraft, type DraftEdit, questionDraftKey, useDraftedEdits } from "@/lib/drafts";
+import {
+  adoptNewQuestionDraft,
+  confirmDraft,
+  type DraftEdit,
+  questionDraftKey,
+  useDraftedEdits,
+} from "@/lib/drafts";
 import {
   blankOption,
   blankQuestion,
   DIFFICULTIES,
   GRADES,
+  isReadable,
   KINDS,
   letterOf,
   MAX_ACCEPTED,
@@ -49,24 +56,31 @@ import {
 
 const LEAVE =
   "Câu hỏi chưa lưu. Những gì đã nhập còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?";
+const LEAVE_LOCKED =
+  "Câu hỏi chưa lưu và bạn không còn quyền sửa. Chép lại phần cần giữ trước khi đi. Rời trang?";
 const TRUTHS = [
   { value: "true", label: "Đúng" },
   { value: "false", label: "Sai" },
 ];
 
 /** A question being written: a new one, or the next version of `question`. What is typed is one
- * draft, with the number of the version it was typed over, until the server confirms it. */
+ * draft, with the number of the version it was typed over, until the server confirms it. Somebody
+ * who may not edit `question` reads it, unless the right went while they were typing. */
 export function QuestionForm({ question }: { question?: Question }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { data: me } = useSuspenseQuery(meQuery);
   const { subjects, isError: noSubjects } = useAuthoredSubjects(me);
-  const draftId = questionDraftKey(me.account.id, question?.id);
+  const [newId] = useState(() => `new-${crypto.randomUUID()}` as const);
+  const draftId = questionDraftKey(me.account.id, question?.id ?? newId);
+  // Before the draft is read below.
+  useState(() => !question && adoptNewQuestionDraft(me.account.id, draftId));
+  const locked = !!question && !question.can.edit;
   const { edits, setEdits, pending, setPending } = useDraftedEdits({
     draftId,
-    editable: true,
+    editable: true, // also when locked: what is typed must not vanish
     openParts: () => new Set(["question"]),
-    leaveMessage: () => LEAVE,
+    leaveMessage: () => (locked ? LEAVE_LOCKED : LEAVE),
   });
   const [blank] = useState(blankQuestion);
   const saved = useMemo(() => (question ? typedQuestion(question) : blank), [question, blank]);
@@ -123,6 +137,7 @@ export function QuestionForm({ question }: { question?: Question }) {
 
   const place = useRef<HTMLDivElement>(null);
   const stale = !!question && !!draft && draft.expected !== question.latest;
+  const unreadable = !isReadable(typed);
   const refused = (field: string) => fieldError(save.error, field);
   // Editors keep what is typed themselves: another version opens them anew.
   const version = draft?.expected ?? question?.latest ?? 0;
@@ -145,6 +160,8 @@ export function QuestionForm({ question }: { question?: Question }) {
       onChange={(content) => setOption(list, option.id, { content })}
     />
   );
+
+  if (locked && !draft) return <QuestionDetail question={question} />;
 
   return (
     <div ref={place} tabIndex={-1} className="max-w-3xl outline-none">
@@ -174,7 +191,7 @@ export function QuestionForm({ question }: { question?: Question }) {
           className="grid gap-6"
           onSubmit={(event) => {
             event.preventDefault();
-            if (save.isPending || stale) return;
+            if (save.isPending || stale || locked || unreadable) return;
             save.mutate(edits, {
               // Passed here: a page left meanwhile is not left again. Nothing is unsaved now.
               onSuccess: ({ id }) =>
@@ -430,7 +447,14 @@ export function QuestionForm({ question }: { question?: Question }) {
             </Solution>
           </div>
 
-          {stale && (
+          {(locked || unreadable) && (
+            <p role="alert" className="text-sm text-destructive">
+              {locked
+                ? "Bạn không còn quyền sửa câu hỏi này nên chưa lưu được. Chép lại phần cần giữ trước khi rời trang."
+                : "Câu hỏi này có phần trang chưa đọc được, lưu sẽ làm mất phần đó. Tải lại trang rồi sửa."}
+            </p>
+          )}
+          {stale && !locked && (
             <section aria-label="Câu hỏi đã đổi" className="grid gap-1 text-sm">
               <p role="alert" className="text-destructive">
                 {CHANGED} Giữ nội dung đang viết để lưu đè lên, hoặc lấy bản mới.
@@ -452,9 +476,12 @@ export function QuestionForm({ question }: { question?: Question }) {
               />
             </section>
           )}
-          {!stale && <FormError message={formMessage(save.error)} />}
+          {!stale && !locked && <FormError message={formMessage(save.error)} />}
           <div className="flex flex-wrap items-center gap-4">
-            <Button type="submit" disabled={save.isPending || stale || (!!question && !draft)}>
+            <Button
+              type="submit"
+              disabled={save.isPending || stale || locked || unreadable || (!!question && !draft)}
+            >
               Lưu câu hỏi
             </Button>
             <p role="status" className="text-sm text-ink-3">

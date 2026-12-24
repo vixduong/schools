@@ -232,3 +232,13 @@ test("a document it cannot show whole is not opened to type in", () => {
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.getByText(/^Nội dung này không hiển thị được/)).toBeInTheDocument();
 });
+
+test("a table's own buttons come before the text, where Shift+Tab reaches them", async () => {
+  const cell = { type: "tableCell", content: [paragraph("A")] };
+  const { box, editor } = open(
+    documentOf({ type: "table", content: [{ type: "tableRow", content: [cell] }] }),
+  );
+  act(() => void editor.commands.setTextSelection(4));
+  const tools = await screen.findByRole("toolbar", { name: "Bảng: Nội dung" });
+  expect(tools.compareDocumentPosition(box)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});

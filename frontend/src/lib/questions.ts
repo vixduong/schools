@@ -1,6 +1,6 @@
 import type { Difficulty, Question, QuestionKind, QuestionOption } from "@/api/questions";
 import type { components } from "@/api/schema";
-import { blankDocument, type ContentDocument, isEmpty, toDocument } from "@/lib/content";
+import { blankDocument, type ContentDocument, isEmpty, isKnown, toDocument } from "@/lib/content";
 
 export const KINDS: Record<QuestionKind, string> = {
   single_choice: "Chọn một phương án",
@@ -9,8 +9,8 @@ export const KINDS: Record<QuestionKind, string> = {
   written: "Tự luận",
 };
 export const DIFFICULTIES: Record<Difficulty, string> = {
-  know: "Nhận biết",
-  understand: "Thông hiểu",
+  know: "Biết",
+  understand: "Hiểu",
   apply: "Vận dụng",
 };
 export const GRADES = [6, 7, 8, 9, 10, 11, 12];
@@ -59,6 +59,11 @@ export const blankQuestion = (): TypedQuestion => ({
   matchCase: false,
   solution: blankDocument(),
 });
+
+/** Every document of it is one this page knows all of. What it does not know is stripped on the way
+ * into the editor, and an unknown solution reads as none: saving would lose it. */
+export const isReadable = ({ content, solution, options, statements }: TypedQuestion) =>
+  [content, solution, ...[...options, ...statements].map((o) => o.content)].every(isKnown);
 
 export function typedQuestion(question: Question): TypedQuestion {
   const { kind, answer } = question;

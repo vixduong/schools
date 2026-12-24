@@ -39,6 +39,7 @@ import {
   readDraft,
   unsavedText,
   useConfirmedDraft,
+  useKeptOnLeave,
   writeDraft,
 } from "@/lib/drafts";
 import {
@@ -224,17 +225,20 @@ export function GradebookGrid({ book }: { book: GradebookDetail }) {
     couldWrite.current = editable;
   }, [edits, pending, editable, draftId]);
 
+  const keep = useKeptOnLeave(draftId, edits, pending);
   // The one prompt of the page: the comments below leave theirs to it.
   const unsaved = dirty > 0 || unsavedComments > 0;
   useBlocker({
     // A session that ends goes to /login and keeps the draft; leaving otherwise asks first.
-    shouldBlockFn: ({ next }) =>
-      next.pathname !== "/login" &&
-      !window.confirm(
+    shouldBlockFn: ({ next }) => {
+      if (next.pathname === "/login") return false;
+      keep();
+      return !window.confirm(
         unsavedComments
           ? `Còn ${unsavedText(dirty, unsavedComments)} chưa lưu. Những gì đã nhập còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?`
           : `Còn ${dirty} ô chưa lưu vào sổ điểm. Các ô này còn trong bản nháp trên máy này, nhưng chưa được lưu. Rời trang?`,
-      ),
+      );
+    },
     enableBeforeUnload: unsaved,
     disabled: !unsaved,
   });

@@ -101,3 +101,13 @@ Tests, attempts and grading (slices 2 to 4); drag to resize, merged table cells,
 - **Editor**: typing "1. " or "**" formats nothing. Tables get buttons to add and delete rows and columns. A paste is reduced to the schema and says what was left out: pictures, drawn formulas, links and headings; a merged cell is split, its text in the first cell and blank ones after it. A list from Word stays as lines with their bullets, since Word writes no list.
 - **A draft on the device** is restored or dropped before writing goes on.
 - **Formulas**: the box clips with `contain: paint`, since `overflow` would move an inline formula off its line. jsdom draws nothing, so this was checked in Chrome and has no test in the suite.
+
+## Review fixes (Part B)
+
+- **A formula more than 100 em high is not drawn** (our words for an unreadable one): `maxSize` caps no negative size. Every vertical length KaTeX writes counts, added up line by line, not the struts alone: `\smash` and `\\[-9999em]` leave those small.
+- **A table's buttons** are before the text, where Shift+Tab reaches them; Tab moves between cells.
+- **Drafts**, on every screen: leaving the page or closing the tab writes the typed parts again, beside what another tab stored, unless someone signed out on this browser since the screen opened. A new question has a draft id of its own (`question-new-<id>`); the newest one left unsaved, the old `question-new` too, moves under the next new screen's id. If its tab is still open, that leaves a second copy, offered until dropped.
+- **A right to edit lost while typing** keeps the form, with a message and no saving; with nothing typed the question is shown to read.
+- **A question with a node or mark the page does not know** is not saved from it.
+- **Difficulty** reads Biết, Hiểu, Vận dụng (`docs/phase-3.md` Q3).
+- **First page** (before Part B → after it): entry JS gzip 87.95 → 88.33 kB, all preloaded JS 122,636 → 123,246 B, CSS 23,229 → 23,510 B.

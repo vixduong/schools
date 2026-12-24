@@ -4,7 +4,7 @@ import { ContentView } from "@/components/content/content-view";
 import { DIFFICULTIES, KINDS, letterOf } from "@/lib/questions";
 import { cn } from "@/lib/utils";
 
-/** "Hóa học · khối 8 · Axit · Nhận biết · Chọn một phương án". */
+/** "Hóa học · khối 8 · Axit · Biết · Chọn một phương án". */
 export const aboutQuestion = (question: QuestionItem) =>
   [
     question.subject_name,

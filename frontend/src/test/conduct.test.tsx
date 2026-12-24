@@ -932,3 +932,17 @@ test("a year reason this build does not know is said to be unknown", async () =>
   });
   expect(await row("An")).toHaveTextContent("Cả năm: chưa có (Không rõ)");
 });
+
+test("leaving writes the typed ratings again, beside what another tab of the sheet kept", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const { history } = await openConduct();
+  const key = conductDraftKey(1, 5, 2);
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  await waitFor(() => expect(readDraft(key)).not.toBeNull());
+  const [typed] = Object.keys(readDraft(key) ?? {});
+  const theirs = { "99:level": { text: "good", expected: null } };
+  localStorage.setItem(key, JSON.stringify({ at: Date.now(), edits: theirs }));
+  history.push("/notices");
+  await waitFor(() => expect(history.location.pathname).toBe("/notices"));
+  expect(Object.keys(readDraft(key) ?? {}).sort()).toEqual([typed, "99:level"].sort());
+});

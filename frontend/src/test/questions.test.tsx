@@ -1,7 +1,15 @@
 import type { Editor } from "@tiptap/core";
-import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import "@/components/content/content-editor"; // loaded here, not inside the first test's wait
-import { countDrafts, countQuestionDrafts, unsavedText } from "@/lib/drafts";
+import { clearDrafts, countDrafts, countQuestionDrafts, unsavedText } from "@/lib/drafts";
 import { ME, type Reply, renderApp } from "./render-app";
 
 beforeEach(() => localStorage.clear());
@@ -135,7 +143,13 @@ test("the list shows the question rendered, its options and what it is", async (
   await renderApp("/questions", bank().handler);
   const item = (await screen.findByText("Chất nào là axit?")).closest("li") as HTMLElement;
   expect(item.querySelector(".katex-display")).toBeInTheDocument();
-  expect(item).toHaveTextContent("Hóa học · khối 8 · Axit · Nhận biết · Chọn một phương án");
+  expect(item).toHaveTextContent("Hóa học · khối 8 · Axit · Biết · Chọn một phương án");
+  const difficulty = screen.getByLabelText("Mức độ");
+  expect(
+    within(difficulty)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["Tất cả", "Biết", "Hiểu", "Vận dụng"]);
   expect(within(item).getByText("Giấm")).toBeInTheDocument();
   expect(item).toHaveTextContent("Cô Lan");
   expect(
@@ -179,10 +193,21 @@ test("more questions are asked for by the page's cursor", async () => {
   expect(screen.queryByRole("button", { name: "Xem thêm" })).not.toBeInTheDocument();
 });
 
-test("an empty bank and one that cannot be read are said", async () => {
+test("an empty bank is said", async () => {
   await renderApp("/questions", bank({ pages: [[]] }).handler);
   expect(await screen.findByText("Chưa có câu hỏi nào.")).toBeInTheDocument();
 });
+
+test("a bank that cannot be read is said, not shown as empty", async () => {
+  const { handler } = bank();
+  await renderApp("/questions", (r) =>
+    new URL(r.url).pathname === "/api/online-tests/questions/" ? { status: 500 } : handler(r),
+  );
+  expect(await screen.findByRole("alert", {}, { timeout: 9000 })).toHaveTextContent(
+    /^Không tải được câu hỏi/,
+  );
+  expect(screen.queryByText("Chưa có câu hỏi nào.")).not.toBeInTheDocument();
+}, 12000);
 
 test("a new question of four options is sent and opens as saved, without a leave prompt", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -338,6 +363,134 @@ test("what is typed stays on the device, leaving asks, and the draft is offered 
   await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
   expect(confirm.mock.calls[0]?.[0]).toMatch(/^Câu hỏi chưa lưu\./);
   expect(history.location.pathname).toBe("/questions/new");
+
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("link", { name: "Thông báo" }));
+  await waitFor(() => expect(screen.queryByRole("textbox")).not.toBeInTheDocument());
+  history.push("/questions/new");
+  await press("Khôi phục");
+  expect((await editorOf("Nội dung")).getText()).toBe("Chưa xong");
+});
+
+const draftKeys = () => Object.keys(localStorage).filter((key) => key.includes(":question-"));
+
+test.each([
+  ["leaving the page", "leave"],
+  ["closing the tab", "close"],
+])("%s writes the draft again, after another tab erased it", async (_, way) => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const { history } = await renderApp("/questions/new", bank().handler);
+  await type("Nội dung", "Chưa xong");
+  await waitFor(() => expect(countQuestionDrafts(ME.account.id)).toBe(1));
+  localStorage.clear(); // the other tab
+  if (way === "close") fireEvent(window, new Event("beforeunload", { cancelable: true }));
+  else {
+    history.push("/notices");
+    await waitFor(() => expect(history.location.pathname).toBe("/notices"));
+  }
+  expect(countQuestionDrafts(ME.account.id)).toBe(1);
+});
+
+test("a tab closed after a sign-out elsewhere writes no draft back", async () => {
+  await renderApp("/questions/new", bank().handler);
+  await type("Nội dung", "Chưa xong");
+  await waitFor(() => expect(countQuestionDrafts(ME.account.id)).toBe(1));
+  clearDrafts(ME.account.id); // the sign-out, in another tab
+  fireEvent(window, new Event("beforeunload", { cancelable: true }));
+  expect(countQuestionDrafts(ME.account.id)).toBe(0);
+});
+
+test("each new question is kept under a draft id of its own", async () => {
+  const written = async () => {
+    await renderApp("/questions/new", bank().handler);
+    await type("Nội dung", "Chưa xong");
+    await waitFor(() => expect(draftKeys()).toHaveLength(1));
+    const [key] = draftKeys();
+    cleanup();
+    localStorage.clear();
+    return key;
+  };
+  expect(await written()).not.toBe(await written());
+});
+
+test("a new question left unsaved moves to the next one's draft id, and can be dropped", async () => {
+  configure({ reactStrictMode: true }); // the id is taken up once, however often React asks
+  try {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await renderApp("/questions/new", bank().handler);
+    await type("Nội dung", "Của tab kia");
+    await waitFor(() => expect(draftKeys()).toHaveLength(1));
+    const [first] = draftKeys();
+    cleanup();
+    await renderApp("/questions/new", bank().handler);
+    await screen.findByRole("button", { name: "Khôi phục" });
+    expect(draftKeys()).toHaveLength(1);
+    expect(draftKeys()[0]).not.toBe(first);
+    await press("Bỏ");
+    await waitFor(() => expect(draftKeys()).toHaveLength(0));
+  } finally {
+    configure({ reactStrictMode: false });
+  }
+});
+
+test("removing an option keeps the right answer with its own option", async () => {
+  const { handler, posts } = bank();
+  await renderApp("/questions/12", handler);
+  await press("Bỏ phương án A");
+  await press("Lưu câu hỏi");
+  await waitFor(() => expect(posts).toHaveLength(1));
+  const { options, answer } = (posts[0] as Posted).body as {
+    options: { id: string; content: unknown }[];
+    answer: { option: string };
+  };
+  expect(options.find((o) => o.id === answer.option)?.content).toEqual(said("Giấm"));
+  expect(options.map((o) => o.content)).toEqual(["Giấm", "Đường", "Nước"].map(said));
+});
+
+test("typed work stays, and says why, when the right to edit is taken away meanwhile", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const api = bank();
+  const { queryClient, history } = await renderApp("/questions/12", api.handler);
+  await type("Nội dung", "Của tôi");
+  api.become({ ...FULL, can: { edit: false, copy: true } });
+  await act(() => queryClient.invalidateQueries());
+  expect(await screen.findByText(/^Bạn không còn quyền sửa câu hỏi này/)).toHaveAttribute(
+    "role",
+    "alert",
+  );
+  expect((await editorOf("Nội dung")).getText()).toBe("Của tôi");
+  expect(screen.getByRole("button", { name: "Lưu câu hỏi" })).toBeDisabled();
+  history.push("/notices");
+  await waitFor(() => expect(confirm).toHaveBeenCalled());
+  expect(confirm.mock.calls[0]?.[0]).toMatch(/không còn quyền sửa/);
+});
+
+test("with nothing typed, a right taken away leaves the question to read", async () => {
+  const api = bank();
+  const { queryClient } = await renderApp("/questions/12", api.handler);
+  await screen.findByRole("button", { name: "Lưu câu hỏi" });
+  api.become({ ...FULL, can: { edit: false, copy: true } });
+  await act(() => queryClient.invalidateQueries());
+  expect(await screen.findByText("Đáp án đúng")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+});
+
+const unknown = { v: 1, type: "doc", content: [{ type: "audio", attrs: { id: 4 } }] };
+
+test.each([
+  ["the content", { content: unknown }],
+  ["an option", { options: [{ id: "opt0", content: unknown }, ...FULL.options.slice(1)] }],
+  ["the solution", { solution: unknown }],
+])("a question with a node this page does not know in %s is not saved", async (_, part) => {
+  const { handler, posts } = bank({ question: { ...FULL, ...part } });
+  await renderApp("/questions/12", handler);
+  await pick("Mức độ", "apply");
+  expect(await screen.findByText(/^Câu hỏi này có phần trang chưa đọc được/)).toBeInTheDocument();
+  const save = screen.getByRole("button", { name: "Lưu câu hỏi" });
+  expect(save).toBeDisabled();
+  fireEvent.submit(save.closest("form") as HTMLFormElement);
+  await act(() => new Promise((done) => setTimeout(done, 20)));
+  expect(posts).toHaveLength(0);
 });
 
 test("a kept draft is offered before anything is typed over it", async () => {
@@ -364,7 +517,7 @@ test("a kept draft is offered before anything is typed over it", async () => {
   await press("Khôi phục");
   expect((await editorOf("Nội dung")).getText()).toBe("Từ hôm qua");
   expect(await screen.findByLabelText("Khối")).toHaveValue("8");
-  expect(localStorage.getItem(key)).not.toBeNull();
+  expect(countQuestionDrafts(ME.account.id)).toBe(1);
 });
 
 test("saved elsewhere meanwhile: what was typed stays, and goes over the newer one when told", async () => {
@@ -399,7 +552,11 @@ test("the newer version can be taken instead", async () => {
 });
 
 test("a colleague reads the question with its answer and copies it into a subject of theirs", async () => {
-  const { handler, posts } = bank({ question: { ...FULL, can: { edit: false, copy: true } } });
+  const colleague = { ...FULL, can: { edit: false, copy: true } };
+  const { handler, posts } = bank({
+    question: colleague,
+    reply: () => ({ status: 201, body: { ...colleague, id: 13 } }),
+  });
   const { history } = await renderApp("/questions/12", handler);
   const right = (await screen.findByText("Giấm")).closest("li");
   expect(right).toHaveTextContent("Đáp án đúng");
@@ -417,7 +574,8 @@ test("a colleague reads the question with its answer and copies it into a subjec
     path: "/api/online-tests/questions/12/copy/",
     body: { subject: 6, grade_number: 9 },
   });
-  expect(history.location.pathname).toBe("/questions/12");
+  await waitFor(() => expect(history.location.pathname).toBe("/questions/13"));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 test("the author puts a question away and takes it back, only once the server says so", async () => {

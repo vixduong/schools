@@ -624,3 +624,14 @@ test("opening a book of a subject with no Primary code says who can set it", asy
     "Môn học chưa được gắn với môn tiểu học nên chưa mở được sổ. Nhờ quản trị trường chọn trong Môn học.",
   );
 });
+
+test("leaving writes a typed comment again, after another tab of the book erased it", async () => {
+  const app = await renderApp("/gradebook/7", primary().handler);
+  fireEvent.change(await comment("An"), { target: { value: "Nháp" } });
+  await waitFor(() => expect(countDrafts(ME.account.id)).toBe(1));
+  localStorage.clear(); // the other tab
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.click(screen.getByRole("link", { name: "Các sổ điểm" }));
+  await waitFor(() => expect(app.history.location.pathname).toBe("/gradebook"));
+  expect(countDrafts(ME.account.id)).toBe(1);
+});
