@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import file_views, signing_views, views
+from . import file_views, signing_views, transfer_views, views
 
 urlpatterns = [
     path("report-cards/", views.ReportCardsView.as_view(), name="report-cards"),
@@ -38,5 +38,20 @@ urlpatterns = [
         "signer-credential/school/",
         signing_views.SchoolSignerCredentialView.as_view(),
         name="signer-credential-school",
+    ),
+    path(
+        "transfer-consents/",
+        transfer_views.TransferConsentsView.as_view(),
+        name="transfer-consents",
+    ),
+    path(
+        "transfer-packages/",
+        transfer_views.TransferPackagesView.as_view(),
+        name="transfer-packages",
+    ),
+    path(
+        "transfer-packages/<int:pk>/file/",
+        transfer_views.TransferPackageFileView.as_view(),
+        name="transfer-package-file",
     ),
 ]

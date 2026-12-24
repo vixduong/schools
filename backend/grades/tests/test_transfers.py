@@ -291,6 +291,20 @@ def test_a_document_is_refused_by_its_content_its_size_and_a_missing_field(
         assert upload(HOMEROOM, book, w["eve"], content=content, name=name).status_code == 201
 
 
+def test_a_zip_is_kept_unopened_and_served_as_a_download(w, book, upload, call, client_of):
+    """A report card's transfer package; this one is broken, and nobody looks inside."""
+    content = b"PK\x03\x04 broken"
+    assert upload(HOMEROOM, book, w["eve"], content=content, name="hoc-ba.zip").status_code == 201
+    path = f"gradebooks/{book['id']}/students/{w['eve'].pk}/transfer/document/"
+    response = call(client_of(HOMEROOM), "get", path)
+    assert b"".join(response.streaming_content) == content
+    assert response["Content-Type"] == "application/zip"
+    assert response["Content-Disposition"].startswith("attachment")
+    assert response["Content-Disposition"].endswith('.zip"')
+    empty = upload(HOMEROOM, book, w["eve"], content=b"PK\x05\x06" + bytes(18), name="a.zip")
+    assert empty.json() == {"document": ["unsupported_type"]}
+
+
 def test_an_oversized_request_is_refused_before_it_is_read(w, book, client_of):
     response = client_of(HOMEROOM).post(
         f"/api/setup/gradebooks/{book['id']}/students/{w['eve'].pk}/transfer/",

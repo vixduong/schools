@@ -1025,6 +1025,7 @@ DOCUMENT_TYPES = (  # (first bytes, extension, content type): a file is judged b
     (b"%PDF-", "pdf", "application/pdf"),
     (b"\xff\xd8\xff", "jpg", "image/jpeg"),
     (b"\x89PNG\r\n\x1a\n", "png", "image/png"),
+    (b"PK\x03\x04", "zip", "application/zip"),  # a report card's transfer package, never opened
 )
 
 

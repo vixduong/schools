@@ -712,6 +712,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portal/children/{id}/transfer-consents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The consents to hand the child's report cards to another School, newest first, whoever gave
+         *     them: every Guardian of the child may withdraw one.
+         */
+        get: operations["portal_children_transfer_consents_list"];
+        put?: never;
+        /**
+         * @description The consents to hand the child's report cards to another School, newest first, whoever gave
+         *     them: every Guardian of the child may withdraw one.
+         */
+        post: operations["portal_children_transfer_consents_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/transfer-consents/{consent}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description No package and no download from then on; a file already handed over is not called back. A
+         *     consent already withdrawn is returned as it is.
+         */
+        post: operations["portal_children_transfer_consents_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/activities/": {
         parameters: {
             query?: never;
@@ -3299,6 +3343,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/transfer-consents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The consents in force, oldest first, each with the student's issued cards. */
+        get: operations["setup_transfer_consents_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/transfer-packages/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Pack an issued card for the School the consent names; one `copy_issued` event. */
+        post: operations["setup_transfer_packages_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/transfer-packages/{id}/file/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The ZIP, while its consent is in force and its card is not revoked; each download is an
+         *     event in the card's log.
+         */
+        get: operations["setup_transfer_packages_file_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3886,6 +3984,20 @@ export interface components {
             locked: boolean;
         };
         /**
+         * @description A consent for the child, without who gave it. `in_force`: not withdrawn, and its giver might
+         *     still give it today. Until it is withdrawn no other is given for the same School.
+         */
+        ChildTransferConsent: {
+            readonly id: number;
+            to_school: string;
+            readonly given_as: components["schemas"]["GivenAsEnum"];
+            /** Format: date-time */
+            readonly given_at: string;
+            /** Format: date-time */
+            readonly withdrawn_at: string | null;
+            readonly in_force: boolean;
+        };
+        /**
          * @description As the semester's. `promotion` is null until both ratings are known; `award` is null for
          *     none too. `absent_sessions` counts this School's marks only.
          */
@@ -4167,6 +4279,14 @@ export interface components {
             given: boolean;
             text_sha256?: string;
         };
+        /**
+         * @description The 400 of consenting: `to_school`, or `constraint` (`transferconsent_one_in_force`: one
+         *     for this School is not withdrawn).
+         */
+        ConsentRefused: {
+            to_school?: string[];
+            constraint?: string[];
+        };
         /** @description Where a question goes: `POST questions/{id}/copy/`. */
         Copy: {
             subject: number;
@@ -4372,6 +4492,12 @@ export interface components {
          * @enum {string}
          */
         GenderEnum: "male" | "female";
+        /**
+         * @description * `guardian` - Guardian
+         *     * `self` - Self
+         * @enum {string}
+         */
+        GivenAsEnum: "guardian" | "self";
         /**
          * @description `IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs
          *     from the stored one answers 400 `{"<field>": ["immutable"]}` (the same value is accepted, so a
@@ -5003,6 +5129,16 @@ export interface components {
             id: number;
             name: string;
             marks: components["schemas"]["Absence"][];
+        };
+        /**
+         * @description The 400 of `POST transfer-packages/`: `consent` (`not_in_force`: withdrawn, or its giver may
+         *     no longer give it), `card` (`other_student`, `not_issued`, `no_files`: build them first), a
+         *     field error of the body, or `constraint`.
+         */
+        PackageRefused: {
+            card?: string[];
+            consent?: string[];
+            constraint?: string[];
         };
         PaginatedAuditEventList: {
             /**
@@ -6599,6 +6735,29 @@ export interface components {
             constraint?: string[];
         };
         /**
+         * @description An issued card of the student. `has_files`: both are built, so it can be packed; `package`:
+         *     the latest one made of it under this consent.
+         */
+        TransferCard: {
+            id: number;
+            school_year: string;
+            class_name: string;
+            has_files: boolean;
+            package: number | null;
+        };
+        /** @description A consent in force, for the principal board. */
+        TransferConsent: {
+            id: number;
+            student: number;
+            student_name: string;
+            to_school: string;
+            given_as: components["schemas"]["GivenAsEnum"];
+            given_by_name: string;
+            /** Format: date-time */
+            given_at: string;
+            cards: components["schemas"]["TransferCard"][];
+        };
+        /**
          * @description `POST gradebooks/{id}/students/{student}/transfer/` (multipart). The file's type is judged by
          *     its first bytes in the view, its size by the request's length before it is read.
          */
@@ -6606,6 +6765,13 @@ export interface components {
             source_school: string;
             /** Format: uri */
             document: string;
+        };
+        TransferPackage: {
+            readonly id: number;
+            card: number;
+            consent: number;
+            /** Format: date-time */
+            readonly issued_at: string;
         };
         /**
          * @description The 400 of `transfer/` and `carried/`: `student` (`not_arrived`), `source_school`,
@@ -7747,6 +7913,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChildDay"];
+                };
+            };
+        };
+    };
+    portal_children_transfer_consents_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildTransferConsent"][];
+                };
+            };
+        };
+    };
+    portal_children_transfer_consents_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChildTransferConsent"];
+                "application/x-www-form-urlencoded": components["schemas"]["ChildTransferConsent"];
+                "multipart/form-data": components["schemas"]["ChildTransferConsent"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildTransferConsent"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentRefused"];
+                };
+            };
+        };
+    };
+    portal_children_transfer_consents_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consent: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildTransferConsent"];
                 };
             };
         };
@@ -12088,6 +12332,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TraitRating"][];
+                };
+            };
+        };
+    };
+    setup_transfer_consents_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferConsent"][];
+                };
+            };
+        };
+    };
+    setup_transfer_packages_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferPackage"];
+                "application/x-www-form-urlencoded": components["schemas"]["TransferPackage"];
+                "multipart/form-data": components["schemas"]["TransferPackage"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferPackage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageRefused"];
+                };
+            };
+        };
+    };
+    setup_transfer_packages_file_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
         };

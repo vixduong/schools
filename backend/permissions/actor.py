@@ -180,6 +180,20 @@ class Actor:
         return frozenset(students.values_list("pk", flat=True))
 
     @cached_property
+    def is_adult(self) -> bool:
+        """Has the student this Membership signs in as turned 18 by the date? One born on
+        29 February does on 1 March (as `transfer_giver_may`, report_cards migration 0009)."""
+        born = (
+            Student.objects.filter(pk__in=self.own_student_ids)
+            .values_list("date_of_birth", flat=True)
+            .first()
+        )
+        if born is None:
+            return False
+        before = (self.on.month, self.on.day) < (born.month, born.day)
+        return self.on.year - born.year - before >= 18
+
+    @cached_property
     def linked_student_ids(self) -> frozenset[int]:
         if not self._is_active:
             return frozenset()

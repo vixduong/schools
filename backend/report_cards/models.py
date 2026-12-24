@@ -128,8 +128,8 @@ class CardEvent(TenantModel):
     reason = models.CharField(max_length=500, blank=True, default="")
     purpose = models.CharField(max_length=200, blank=True, default="")
     recipient = models.CharField(max_length=200, blank=True, default="")
-    # Which file a `downloaded` event is of. A database default: the triggers of 0001 and 0003
-    # insert events without it.
+    # Which file a `downloaded` event is of; `zip`: a transfer package, both files at once. A
+    # database default: the triggers of 0001 and 0003 insert events without it.
     file_kind = models.CharField(max_length=3, blank=True, default="", db_default="")
 
     class Meta:
@@ -147,7 +147,7 @@ class CardEvent(TenantModel):
                 name="cardevent_kind_is_known",
             ),
             models.CheckConstraint(
-                condition=Q(kind="downloaded", file_kind__in=["xml", "pdf"])
+                condition=Q(kind="downloaded", file_kind__in=["xml", "pdf", "zip"])
                 | (~Q(kind="downloaded") & Q(file_kind="")),
                 name="cardevent_file_when_downloaded",
             ),
@@ -410,3 +410,82 @@ class CardFile(TenantModel):
 
     def __str__(self):
         return f"{self.kind} of card {self.card_id}"
+
+
+class TransferConsent(TenantModel):
+    """A Guardian's agreement, or the student's own from the day they turn 18, that the School
+    hands the student's report cards to one named School (Circular 70/2026 Art. 13 and 15). Given
+    by a Guardian linked that day or by the student (trigger `transferconsent_giver_may`), and
+    withdrawn once, by the only change there is (column grant, trigger
+    `transferconsent_withdrawn_once`). One in force per student and School name. The School's name
+    is hidden from the audit log: it says where a child goes."""
+
+    class GivenAs(models.TextChoices):
+        GUARDIAN = "guardian"
+        SELF = "self"
+
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    to_school = models.CharField(max_length=200)  # as `CardEvent.recipient`
+    given_by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    given_as = models.CharField(max_length=10, choices=GivenAs)
+    given_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="transferconsent_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "student", "to_school"],
+                condition=Q(withdrawn_at__isnull=True),
+                name="transferconsent_one_in_force",
+            ),
+            models.CheckConstraint(
+                condition=~Q(to_school__regex=r"^\s*$"), name="transferconsent_to_school_not_blank"
+            ),
+            models.CheckConstraint(
+                condition=Q(given_as__in=["guardian", "self"]),
+                name="transferconsent_given_as_is_known",
+            ),
+        ]
+
+    def __str__(self):
+        return f"consent {self.pk} of student {self.student_id}"
+
+
+def package_path(instance, filename):
+    return f"{instance.school_id}/transfer-packages/{filename}"
+
+
+class TransferPackage(TenantModel):
+    """The XML and the PDF of an issued card in one ZIP, made to be handed to the School its
+    consent names: a file in the storage backend, never served by URL, and its hash. Append-only:
+    INSERT and SELECT only. Made only while the consent, for the card's student, is in force and its
+    giver may still give it, and the card is issued (trigger `transferpackage_consented`). The path
+    and the hash are hidden from the audit log."""
+
+    card = models.ForeignKey(ReportCard, on_delete=models.PROTECT, db_constraint=False)
+    consent = models.ForeignKey(TransferConsent, on_delete=models.PROTECT, db_constraint=False)
+    file = models.FileField(upload_to=package_path, max_length=255)
+    sha256 = models.CharField(max_length=64)
+    issued_by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    issued_at = models.DateTimeField(
+        db_default=Func(function="now", output_field=models.DateTimeField())
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="transferpackage_school_id_key"),
+            models.CheckConstraint(
+                condition=Q(sha256__regex=r"^[0-9a-f]{64}$"), name="transferpackage_sha256_is_hex"
+            ),
+        ]
+        indexes = [models.Index(fields=["school", "consent"], name="transferpackage_consent")]
+
+    def __str__(self):
+        return f"package {self.pk} of card {self.card_id}"

@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from grades.models import ConductLevel, GradebookColumn, ScoreEntry
 from grades.serializers import AWARDS, PROMOTION_RESULTS
+from report_cards.models import TransferConsent
 from timetable.models import AttendanceMark, BellPeriod
 
 # Names only: no serializer here reaches an Account (no RLS on it), so no email or phone can leak.
@@ -119,3 +120,23 @@ class ChildReportCardSerializer(serializers.Serializer):
     class_name = serializers.CharField()
     issued_on = serializers.DateField()
     has_file = serializers.BooleanField()
+
+
+class ChildTransferConsentSerializer(serializers.ModelSerializer):
+    """A consent for the child, without who gave it. `in_force`: not withdrawn, and its giver might
+    still give it today. Until it is withdrawn no other is given for the same School."""
+
+    in_force = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = TransferConsent
+        fields = ["id", "to_school", "given_as", "given_at", "withdrawn_at", "in_force"]
+        read_only_fields = ["given_as", "given_at", "withdrawn_at"]
+
+
+class ConsentRefusedSerializer(serializers.Serializer):
+    """The 400 of consenting: `to_school`, or `constraint` (`transferconsent_one_in_force`: one
+    for this School is not withdrawn)."""
+
+    to_school = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)

@@ -19,4 +19,14 @@ urlpatterns = [
         views.ChildReportCardFileView.as_view(),
         name="portal-child-report-card-pdf",
     ),
+    path(
+        "children/<int:pk>/transfer-consents/",
+        views.ChildTransferConsentsView.as_view(),
+        name="portal-child-transfer-consents",
+    ),
+    path(
+        "children/<int:pk>/transfer-consents/<int:consent>/withdraw/",
+        views.WithdrawTransferConsentView.as_view(),
+        name="portal-child-transfer-consent-withdraw",
+    ),
 ]

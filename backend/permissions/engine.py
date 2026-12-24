@@ -20,11 +20,17 @@ from .actor import Actor, TeachingPair
 from .matrix import ACTIONS, MATRIX, Access, Cell, Role, Scope
 
 # A student who left (transfer out, drop-out, graduation) and their Guardians keep these on the
-# student, read only, until the leaving period's school year ends (docs/roles.md "After leaving
-# the School"). A student still at the School, or a continuing one between years, has every
-# student-scoped cell of the matrix.
+# student, read only but for the consent to a transfer, until the leaving period's school year ends
+# (docs/roles.md "After leaving the School"). A student still at the School, or a continuing one
+# between years, has every student-scoped cell of the matrix.
 POST_LEAVE_STUDENT_ACTIONS = frozenset(
-    {"student_profile.view", "scores.view", "conduct.rate", "report_card.download"}
+    {
+        "student_profile.view",
+        "scores.view",
+        "conduct.rate",
+        "report_card.download",
+        "transfer_consent.give",
+    }
 )
 
 # Class-level reads. They have no matrix row: staff reach them through their class scopes
@@ -72,6 +78,8 @@ def _cells(actor: Actor, action: str, *, released: bool, read: bool, scope: Scop
         if cell.released and not released:
             continue
         if cell.duty is not None and cell.duty not in actor.duties:
+            continue
+        if cell.adult and not actor.is_adult:
             continue
         yield cell
 

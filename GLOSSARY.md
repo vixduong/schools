@@ -118,6 +118,14 @@ _Avoid_: Transcript, học bạ (in English text), report file (the PDF or XML m
 The XML or the PDF of an issued Report card, built once from its Snapshot and signatures and kept when the card is revoked. The XML follows our unverified reading of the Ministry's format; the PDF is a printable view. Neither is the signed record.
 _Avoid_: Export, attachment, report file
 
+**Transfer consent**:
+A Guardian's agreement, or the student's own from 18, that the School hands the student's Report cards to one named School. It can be withdrawn, and lapses when its giver may no longer give it.
+_Avoid_: Transfer request, authorization, a bare "consent"
+
+**Transfer package**:
+The XML and the PDF of one issued Report card in one ZIP, made by the principal board under a Transfer consent in force. At the receiving School it is the arriving student's transfer document, never imported.
+_Avoid_: Export, bundle, transferred record
+
 **Snapshot**:
 What a Report card says, copied once when the card is made. The only stored copy of an average or rating. Never an internal rating.
 _Avoid_: Export, draft

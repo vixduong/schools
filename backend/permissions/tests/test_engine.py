@@ -1,6 +1,6 @@
 """Dates, post-transfer reads, queryset helpers, capabilities and query counts of the engine."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from django.db import connection
@@ -107,6 +107,27 @@ def test_conduct_and_a_card_are_not_read_before_release(world):
             assert can(actor, action, s1, released=True, read=True), (role, action)
 
 
+@pytest.mark.parametrize(
+    "born, first_day",
+    [
+        (date(2008, 6, 15), date(2026, 6, 15)),
+        (date(2008, 2, 29), date(2026, 3, 1)),  # no 29 February that year: not a day too early
+    ],
+)
+def test_the_student_consents_to_a_transfer_from_the_day_they_turn_18(world, born, first_day):
+    s1, action = world.targets["student_s1"], "transfer_consent.give"
+    # Always in the class, whatever the date.
+    SchoolYear.objects.update(starts_on=date(2020, 1, 1), ends_on=date(2030, 1, 1))
+    Enrollment.objects.filter(student=s1).update(valid_from=date(2020, 1, 1))
+    Student.objects.filter(pk=s1.pk).update(date_of_birth=born)
+    for on, may in ((first_day - DAY, False), (first_day, True), (first_day + DAY, True)):
+        actor = at(world, "student_s1", on)
+        assert can(actor, action, s1) is may, on
+        assert list(visible_students(actor, action)) == ([s1] if may else []), on
+        assert (action in {c["action"] for c in capabilities(actor)}) is may, on
+        assert not can(actor, action, world.targets["student_s2"])
+
+
 class TestAfterLeaving:
     """S3 left 7A five days ago; the school year runs on."""
 
@@ -122,6 +143,12 @@ class TestAfterLeaving:
             for action in ("attendance.view", "tests.take", "leave_request.send"):
                 assert not can(actor, action, s3, read=True, released=True), (member, action)
             assert not can(actor, "conduct.rate", s3, released=True)
+
+    def test_a_guardian_still_consents_to_a_transfer_until_the_year_ends(self, world):
+        s3, action = world.targets["student_s3"], "transfer_consent.give"
+        assert can(Actor(world.members["guardian_s3"]), action, s3)
+        assert can(at(world, "guardian_s3", world.year.ends_on), action, s3)
+        assert not can(at(world, "guardian_s3", world.year.ends_on + DAY), action, s3)
 
     def test_they_keep_three_class_reads_but_never_the_class_records(self, world):
         c7a = world.targets["class_7a"]

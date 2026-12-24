@@ -1862,6 +1862,153 @@
                 }
             }
         },
+        "/api/portal/children/{id}/transfer-consents/": {
+            "get": {
+                "operationId": "portal_children_transfer_consents_list",
+                "description": "The consents to hand the child's report cards to another School, newest first, whoever gave\nthem: every Guardian of the child may withdraw one.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildTransferConsent"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "portal_children_transfer_consents_create",
+                "description": "The consents to hand the child's report cards to another School, newest first, whoever gave\nthem: every Guardian of the child may withdraw one.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChildTransferConsent"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChildTransferConsent"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChildTransferConsent"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildTransferConsent"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConsentRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/transfer-consents/{consent}/withdraw/": {
+            "post": {
+                "operationId": "portal_children_transfer_consents_withdraw_create",
+                "description": "No package and no download from then on; a file already handed over is not called back. A\nconsent already withdrawn is returned as it is.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "consent",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildTransferConsent"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/activities/": {
             "get": {
                 "operationId": "setup_activities_list",
@@ -9701,6 +9848,128 @@
                     }
                 }
             }
+        },
+        "/api/setup/transfer-consents/": {
+            "get": {
+                "operationId": "setup_transfer_consents_list",
+                "description": "The consents in force, oldest first, each with the student's issued cards.",
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/TransferConsent"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/transfer-packages/": {
+            "post": {
+                "operationId": "setup_transfer_packages_create",
+                "description": "Pack an issued card for the School the consent names; one `copy_issued` event.",
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TransferPackage"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TransferPackage"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TransferPackage"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransferPackage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PackageRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/transfer-packages/{id}/file/": {
+            "get": {
+                "operationId": "setup_transfer_packages_file_retrieve",
+                "description": "The ZIP, while its consent is in force and its card is not revoked; each download is an\nevent in the card's log.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -11536,6 +11805,51 @@
                     "name"
                 ]
             },
+            "ChildTransferConsent": {
+                "type": "object",
+                "description": "A consent for the child, without who gave it. `in_force`: not withdrawn, and its giver might\nstill give it today. Until it is withdrawn no other is given for the same School.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "to_school": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "given_as": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GivenAsEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "given_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "withdrawn_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "in_force": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "given_as",
+                    "given_at",
+                    "id",
+                    "in_force",
+                    "to_school",
+                    "withdrawn_at"
+                ]
+            },
             "ChildYearResult": {
                 "type": "object",
                 "description": "As the semester's. `promotion` is null until both ratings are known; `award` is null for\nnone too. `absent_sessions` counts this School's marks only.",
@@ -12363,6 +12677,24 @@
                     "given"
                 ]
             },
+            "ConsentRefused": {
+                "type": "object",
+                "description": "The 400 of consenting: `to_school`, or `constraint` (`transferconsent_one_in_force`: one\nfor this School is not withdrawn).",
+                "properties": {
+                    "to_school": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "Copy": {
                 "type": "object",
                 "description": "Where a question goes: `POST questions/{id}/copy/`.",
@@ -13022,6 +13354,14 @@
                 ],
                 "type": "string",
                 "description": "* `male` - Male\n* `female` - Female"
+            },
+            "GivenAsEnum": {
+                "enum": [
+                    "guardian",
+                    "self"
+                ],
+                "type": "string",
+                "description": "* `guardian` - Guardian\n* `self` - Self"
             },
             "Grade": {
                 "type": "object",
@@ -14861,6 +15201,30 @@
                     "marks",
                     "name"
                 ]
+            },
+            "PackageRefused": {
+                "type": "object",
+                "description": "The 400 of `POST transfer-packages/`: `consent` (`not_in_force`: withdrawn, or its giver may\nno longer give it), `card` (`other_student`, `not_issued`, `no_files`: build them first), a\nfield error of the body, or `constraint`.",
+                "properties": {
+                    "card": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "consent": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
             },
             "PaginatedAuditEventList": {
                 "type": "object",
@@ -19191,6 +19555,79 @@
                     }
                 }
             },
+            "TransferCard": {
+                "type": "object",
+                "description": "An issued card of the student. `has_files`: both are built, so it can be packed; `package`:\nthe latest one made of it under this consent.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "school_year": {
+                        "type": "string"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "has_files": {
+                        "type": "boolean"
+                    },
+                    "package": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "class_name",
+                    "has_files",
+                    "id",
+                    "package",
+                    "school_year"
+                ]
+            },
+            "TransferConsent": {
+                "type": "object",
+                "description": "A consent in force, for the principal board.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "student": {
+                        "type": "integer"
+                    },
+                    "student_name": {
+                        "type": "string"
+                    },
+                    "to_school": {
+                        "type": "string"
+                    },
+                    "given_as": {
+                        "$ref": "#/components/schemas/GivenAsEnum"
+                    },
+                    "given_by_name": {
+                        "type": "string"
+                    },
+                    "given_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "cards": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TransferCard"
+                        }
+                    }
+                },
+                "required": [
+                    "cards",
+                    "given_as",
+                    "given_at",
+                    "given_by_name",
+                    "id",
+                    "student",
+                    "student_name",
+                    "to_school"
+                ]
+            },
             "TransferInput": {
                 "type": "object",
                 "description": "`POST gradebooks/{id}/students/{student}/transfer/` (multipart). The file's type is judged by\nits first bytes in the view, its size by the request's length before it is read.",
@@ -19207,6 +19644,32 @@
                 "required": [
                     "document",
                     "source_school"
+                ]
+            },
+            "TransferPackage": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "card": {
+                        "type": "integer"
+                    },
+                    "consent": {
+                        "type": "integer"
+                    },
+                    "issued_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "card",
+                    "consent",
+                    "id",
+                    "issued_at"
                 ]
             },
             "TransferRefused": {

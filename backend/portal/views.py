@@ -1,13 +1,17 @@
 """The Guardian and student views (slice 8): a member's children, a child's day and their released
-scores. Read only. A child is a student in `own_student_ids | linked_student_ids` that the engine
-still opens for `scores.view` through the SELF or LINKED cell (so a child who left stays one for
-scores until the leaving year ends); anyone else's student is a 404, never a 403."""
+scores. Read only, but for the consent to a transfer. A child is a student in
+`own_student_ids | linked_student_ids` that the engine still opens for `scores.view` through the
+SELF or LINKED cell (so a child who left stays one for scores until the leaving year ends); anyone
+else's student is a 404, never a 403."""
 
 from django.db import connection, models
 from django.db.models import Exists, OuterRef, Subquery
+from django.db.models.functions import Now
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework import status
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.fields import IntegerField
 from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
@@ -28,8 +32,10 @@ from permissions.actor import Actor
 from permissions.engine import can
 from permissions.matrix import Scope
 from report_cards.file_views import BINARY, CONTENT_TYPES, attachment, downloaded
-from report_cards.models import CardEvent, CardFile, FileKind, ReportCard
+from report_cards.models import CardEvent, CardFile, FileKind, ReportCard, TransferConsent
+from report_cards.transfer_views import in_force as consent_in_force
 from schools.models import Enrollment, Student, Term
+from schools.views import database_rules
 from timetable.models import AttendanceMark, TimetableEntry
 from timetable.views import MORNING_FIRST, ON, date_param, in_force
 
@@ -413,3 +419,75 @@ class ChildReportCardFileView(GenericAPIView):
         content = record.file.open("rb")
         downloaded(request, record)
         return attachment(content, f"{record.card.number}.pdf", CONTENT_TYPES[record.kind])
+
+
+def consenting_child(request, pk) -> Student:
+    """The child, for whom the member may consent to a transfer: a Guardian, or the student from
+    18 (403 before)."""
+    child = get_child(request, pk)
+    if not can(Actor.of(request), "transfer_consent.give", child):
+        raise PermissionDenied
+    return child
+
+
+def shown_consent(consent):
+    consent.in_force = consent_in_force(consent)
+    return consent
+
+
+class ChildTransferConsentsView(GenericAPIView):
+    """The consents to hand the child's report cards to another School, newest first, whoever gave
+    them: every Guardian of the child may withdraw one."""
+
+    permission_classes = [HasMembership]
+    serializer_class = serializers.ChildTransferConsentSerializer
+
+    @extend_schema(responses=serializers.ChildTransferConsentSerializer(many=True))
+    def get(self, request, pk):
+        child = consenting_child(request, pk)
+        consents = TransferConsent.objects.filter(student=child).select_related(
+            "student", "given_by"
+        )
+        body = [shown_consent(consent) for consent in consents.order_by("-id")]
+        return Response(self.get_serializer(body, many=True).data)
+
+    @extend_schema(
+        responses={
+            201: serializers.ChildTransferConsentSerializer,
+            400: serializers.ConsentRefusedSerializer,
+        }
+    )
+    def post(self, request, pk):
+        child = consenting_child(request, pk)
+        body = self.get_serializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        own = child.pk in Actor.of(request).own_student_ids
+        with database_rules():
+            consent = TransferConsent.objects.create(
+                school=request.school,
+                student=child,
+                to_school=body.validated_data["to_school"],
+                given_by=request.membership,
+                given_as=TransferConsent.GivenAs.SELF if own else TransferConsent.GivenAs.GUARDIAN,
+            )
+        return Response(
+            self.get_serializer(shown_consent(consent)).data, status=status.HTTP_201_CREATED
+        )
+
+
+class WithdrawTransferConsentView(GenericAPIView):
+    """No package and no download from then on; a file already handed over is not called back. A
+    consent already withdrawn is returned as it is."""
+
+    permission_classes = [HasMembership]
+    serializer_class = serializers.ChildTransferConsentSerializer
+
+    @extend_schema(request=None, responses=serializers.ChildTransferConsentSerializer)
+    def post(self, request, pk, consent):
+        child = consenting_child(request, pk)
+        consents = TransferConsent.objects.filter(student=child, pk=consent)
+        found = get_object_or_404(consents.select_for_update(no_key=True))
+        if found.withdrawn_at is None:
+            consents.update(withdrawn_at=Now())
+            found.refresh_from_db()
+        return Response(self.get_serializer(shown_consent(found)).data)

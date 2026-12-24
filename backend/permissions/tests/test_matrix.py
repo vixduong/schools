@@ -22,6 +22,7 @@ tests.author tests.publish_regular tests.approve_periodic tests.take tests.grade
 activity.manage activity.view_participants activity.register activity.consent
 report_card.sign_subject report_card.sign_class report_card.sign_principal
 report_card.manage report_card.view report_card.download report_card.build
+transfer_consent.give transfer_package.issue
 ministry_reports.export support_access.grant audit.read""".split()
 
 
@@ -65,6 +66,7 @@ def test_cell_flags_follow_the_document_words():
     for key, row in MATRIX.items():
         for role, cell in row.cells.items():
             assert cell.released == ("once released" in cell.qualifier), (key, role)
+            assert cell.adult == ("from 18" in cell.qualifier), (key, role)
             assert (cell.access is Access.NO) == (cell.scope is None), (key, role)
     assert {k for k, r in MATRIX.items() for c in r.cells.values() if c.duty} == {
         "gradebook_reopen",
@@ -107,6 +109,7 @@ DOC_SCOPES = {
     ("School admin", "✔ whole School"): S.SCHOOL,
     ("School admin", "👁"): S.SCHOOL,
     ("Student", "✔ own class, in its window"): S.ENROLLED_CLASS,
+    ("Student", "✔ own, from 18"): S.SELF,
     ("Student", "👁 published to own class"): S.ENROLLED_CLASS,
     ("Student", "✔ self"): S.SELF,
     ("Student", "👁 self"): S.SELF,
@@ -169,7 +172,8 @@ CELLS = [(key, role) for key in MATRIX for role in Role]
 def test_matrix_cell(world, row_key, role):
     """One cell of docs/roles.md: allowed exactly on the in-scope targets, at the strength the
     cell gives (✔ write, 👁 read only), refused on every other class, subject, group, student and
-    School, and the "once released" cells need `released=True`."""
+    School, the "once released" cells need `released=True`, and a "from 18" cell gives nothing here:
+    S1 is a child (test_engine.py has the birthday)."""
     cell = MATRIX[row_key].cells[role]
     actor = world.actors[role.value]
     targets = {**world.targets, **world.other_school_targets}
@@ -177,7 +181,11 @@ def test_matrix_cell(world, row_key, role):
         for read in (False, True):
             for released in (False, True):
                 needs = Access.READ if read else ACTIONS[action].needs
-                granted = cell.access >= max(needs, Access.READ) and (released or not cell.released)
+                granted = (
+                    cell.access >= max(needs, Access.READ)
+                    and (released or not cell.released)
+                    and not cell.adult
+                )
                 allowed = {
                     name
                     for name, target in targets.items()

@@ -79,6 +79,7 @@ class Cell:
     qualifier: str = ""  # the document's words after the symbol
     released: bool = False  # the caller must say the thing was released ("once released")
     duty: Duty | None = None
+    adult: bool = False  # the student themself, from the day they turn 18 ("from 18")
 
     @property
     def doc_text(self) -> str:
@@ -316,6 +317,15 @@ MATRIX: dict[str, Row] = {
         student=R(S.SELF, "self, once released", released=True),
         guardian=R(S.LINKED, "linked, once released", released=True),
     ),
+    "transfer_consent_give": row(
+        "Consent to a report card transfer",
+        student=W(S.SELF, "own, from 18", adult=True),
+        guardian=W(S.LINKED, "linked"),
+    ),
+    "transfer_package_issue": row(
+        "Issue a report card transfer package",
+        principal_board=W(S.SCHOOL),
+    ),
     "ministry_reports_export": row(
         "Export Ministry reports (Excel)",
         school_admin=W(S.SCHOOL),
@@ -392,6 +402,8 @@ ACTIONS: dict[str, ActionDef] = {
     "report_card.view": _read("report_card_view"),
     "report_card.download": _read("report_card_download"),
     "report_card.build": _write("report_card_build"),
+    "transfer_consent.give": _write("transfer_consent_give"),
+    "transfer_package.issue": _write("transfer_package_issue"),
     "ministry_reports.export": _write("ministry_reports_export"),
     "support_access.grant": _write("support_access_grant"),
     "audit.read": _read("audit_read"),

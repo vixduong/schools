@@ -42,3 +42,17 @@ New rows: **Consent to a report card transfer** (`transfer_consent.give`): ✔ s
 ## Not in this slice
 
 A card for a year still running (a student who leaves mid-year has no card for it; the 1a paper route stays); transfer through the national database; sending by email or link; reading the ZIP; correction requests.
+
+## Deviations (Part A)
+
+- **`given_as`**, not `as_`: Django refuses a field name that ends with an underscore. The server sets it.
+- **A consent is in force** while it is not withdrawn *and its giver could still give it today*: an ended Guardian link, an inactive Membership or access closed after leaving ends its effect, for new packages, downloads and the board's list. The database asks for the link (or the age) and the Membership again when a package is made; that access has closed is the API's rule only, because the engine alone knows it. So a card is packed before the leaving year ends, and, for a leave recorded in the summer break, before it is recorded: access closes then at once.
+- **Withdrawing** is open to everyone who may consent for the child, also for a consent another Guardian gave; without that, the consent of a Guardian who is no longer linked would block the same School's name for good. The portal shows them all, without who gave them, with `in_force`.
+- **18 on 29 February**: from 1 March of a year without that day.
+- **A minor student** gets 403 on their own `transfer-consents/`, for reading too.
+- **A package needs both files built** (400 `no_files`); nothing is built in the request. The board's list says `has_files` and the latest `package` of each card, so a screen can offer the download after a reload. A card may be packed again under the same consent.
+- **A revoked card's package** is not downloaded again (404), like a withdrawn consent's.
+- **`CardEvent.file_kind`** takes `zip`: one `downloaded` event for the package, not one for each file in it.
+- **The audit log** hides the package's `sha256` too, as slice 7 does.
+- **Any ZIP** passes School B's check of the first bytes, an Office file too: nothing opens it.
+- **Who opens the ZIP at School B**: the transfer document goes to everyone who reads the gradebook, subject teachers included, so there the XML with the signers' certificates reaches more people than at School A, where only who makes and revokes cards downloads it. Unchanged here, as the plan reuses the document as it is; to decide before real packages are handed over.

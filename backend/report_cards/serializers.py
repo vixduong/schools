@@ -22,6 +22,8 @@ from .models import (
     SignatureStep,
     SignerCredential,
     SigningRequest,
+    TransferConsent,
+    TransferPackage,
 )
 
 CARD_ACTIONS = ["make", "revoke", "download_xml"]
@@ -428,4 +430,51 @@ class SigningRefusedSerializer(serializers.Serializer):
     subject = serializers.ListField(child=serializers.CharField(), required=False)
     cards = serializers.ListField(child=serializers.CharField(), required=False)
     credential_id = serializers.ListField(child=serializers.CharField(), required=False)
+    constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+# --- transfer ---------------------------------------------------------------------------------
+
+
+class TransferCardSerializer(serializers.Serializer):
+    """An issued card of the student. `has_files`: both are built, so it can be packed; `package`:
+    the latest one made of it under this consent."""
+
+    id = serializers.IntegerField()
+    school_year = serializers.CharField()
+    class_name = serializers.CharField()
+    has_files = serializers.BooleanField()
+    package = serializers.IntegerField(allow_null=True)
+
+
+class TransferConsentSerializer(serializers.Serializer):
+    """A consent in force, for the principal board."""
+
+    id = serializers.IntegerField()
+    student = serializers.IntegerField()
+    student_name = serializers.CharField()
+    to_school = serializers.CharField()
+    given_as = serializers.ChoiceField(choices=TransferConsent.GivenAs.choices)
+    given_by_name = serializers.CharField()
+    given_at = serializers.DateTimeField()
+    cards = TransferCardSerializer(many=True)
+
+
+class TransferPackageSerializer(serializers.ModelSerializer):
+    card = serializers.PrimaryKeyRelatedField(queryset=ReportCard.objects.all())
+    consent = serializers.PrimaryKeyRelatedField(queryset=TransferConsent.objects.all())
+
+    class Meta:
+        model = TransferPackage
+        fields = ["id", "card", "consent", "issued_at"]
+        read_only_fields = ["issued_at"]
+
+
+class PackageRefusedSerializer(serializers.Serializer):
+    """The 400 of `POST transfer-packages/`: `consent` (`not_in_force`: withdrawn, or its giver may
+    no longer give it), `card` (`other_student`, `not_issued`, `no_files`: build them first), a
+    field error of the body, or `constraint`."""
+
+    card = serializers.ListField(child=serializers.CharField(), required=False)
+    consent = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
