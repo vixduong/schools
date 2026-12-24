@@ -18,11 +18,13 @@ from tenancy.models import School
 from .actor import Actor, TeachingPair
 from .matrix import ACTIONS, MATRIX, Access, Cell, Role, Scope
 
-# A student who left (transfer out, drop-out, graduation) and their Guardians keep these two on the
+# A student who left (transfer out, drop-out, graduation) and their Guardians keep these on the
 # student, read only, until the leaving period's school year ends (docs/roles.md "After leaving
 # the School"). A student still at the School, or a continuing one between years, has every
 # student-scoped cell of the matrix.
-POST_LEAVE_STUDENT_ACTIONS = frozenset({"student_profile.view", "scores.view"})
+POST_LEAVE_STUDENT_ACTIONS = frozenset(
+    {"student_profile.view", "scores.view", "conduct.rate", "report_card.download"}
+)
 
 # Class-level reads. They have no matrix row: staff reach them through their class scopes
 # (STAFF_CLASS_READS), a student and their Guardians through the classes the student has been in.

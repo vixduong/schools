@@ -170,6 +170,134 @@
                 }
             }
         },
+        "/api/portal/children/{id}/report-cards/": {
+            "get": {
+                "operationId": "portal_children_report_cards_list",
+                "description": "The child's issued report cards, of every year, newest first: a revoked card is gone, and\nits successor shows once issued.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildReportCard"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/report-cards/{card}/pdf/": {
+            "get": {
+                "operationId": "portal_children_report_cards_pdf_retrieve",
+                "description": "The PDF of the child's issued card, an event in the card's log like a staff download.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "card",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/results/": {
+            "get": {
+                "operationId": "portal_children_results_retrieve",
+                "description": "The child's results of `?term=`, in the class they ended it in (today's while it runs):\nnothing until that class's semester is locked, read each time, and nothing yet for a Primary\nclass.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "term",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "A term of this school year; default today's"
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildResults"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/portal/children/{id}/scores/": {
             "get": {
                 "operationId": "portal_children_scores_retrieve",
@@ -8763,6 +8891,40 @@
                     "name"
                 ]
             },
+            "ChildAverage": {
+                "type": "object",
+                "description": "A final average: `value` for a scored subject, `result` for a comment-only one.",
+                "properties": {
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 100,
+                        "minimum": -100,
+                        "exclusiveMaximum": true,
+                        "exclusiveMinimum": true,
+                        "nullable": true
+                    },
+                    "result": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ResultEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "result",
+                    "subject_name",
+                    "value"
+                ]
+            },
             "ChildDay": {
                 "type": "object",
                 "properties": {
@@ -8856,6 +9018,75 @@
                     "teacher_name"
                 ]
             },
+            "ChildReportCard": {
+                "type": "object",
+                "description": "An issued card; `has_file`: its PDF is built.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "school_year": {
+                        "type": "string"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "issued_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "has_file": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "class_name",
+                    "has_file",
+                    "id",
+                    "issued_on",
+                    "school_year"
+                ]
+            },
+            "ChildResults": {
+                "type": "object",
+                "description": "`semester` and `year` are null while not locked; `year` also outside the last term.",
+                "properties": {
+                    "term": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "term_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "locked": {
+                        "type": "boolean"
+                    },
+                    "semester": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChildSemesterResult"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "year": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChildYearResult"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "locked",
+                    "semester",
+                    "term",
+                    "term_name",
+                    "year"
+                ]
+            },
             "ChildScores": {
                 "type": "object",
                 "properties": {
@@ -8878,6 +9109,117 @@
                     "gradebooks",
                     "term",
                     "term_name"
+                ]
+            },
+            "ChildSemesterResult": {
+                "type": "object",
+                "description": "A null level is one the School is still completing; why is not said. `averages` has the\nfinal ones only.",
+                "properties": {
+                    "learning": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "conduct": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "conduct_comment": {
+                        "type": "string"
+                    },
+                    "averages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildAverage"
+                        }
+                    }
+                },
+                "required": [
+                    "averages",
+                    "conduct",
+                    "conduct_comment",
+                    "learning"
+                ]
+            },
+            "ChildYearResult": {
+                "type": "object",
+                "description": "As the semester's. `promotion` is null until both ratings are known; `award` is null for\nnone too. `absent_sessions` counts this School's marks only.",
+                "properties": {
+                    "learning": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "conduct": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ConductLevelEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "absent_sessions": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "promotion": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PromotionResultEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "award": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AwardEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "averages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildAverage"
+                        }
+                    }
+                },
+                "required": [
+                    "absent_sessions",
+                    "averages",
+                    "award",
+                    "conduct",
+                    "learning",
+                    "promotion"
                 ]
             },
             "ClassCards": {

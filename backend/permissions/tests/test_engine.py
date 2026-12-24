@@ -97,18 +97,30 @@ def test_the_student_may_not_read_scores_before_release(world):
     assert can(student, "scores.view", s1, released=True) is True
 
 
+def test_conduct_and_a_card_are_not_read_before_release(world):
+    s1 = world.targets["student_s1"]
+    for role in ("student", "guardian"):
+        actor = world.actors[role]
+        for action in ("conduct.rate", "report_card.download"):
+            assert not can(actor, action, s1, read=True), (role, action)
+            assert can(actor, action, s1, released=True, read=True), (role, action)
+
+
 class TestAfterLeaving:
     """S3 left 7A five days ago; the school year runs on."""
 
-    def test_the_student_and_guardian_keep_two_reads_on_the_student(self, world):
+    def test_the_student_and_guardian_keep_four_reads_on_the_student(self, world):
         s3 = world.targets["student_s3"]
         for member in ("student_s3", "guardian_s3"):
             actor = Actor(world.members[member])
             assert can(actor, "student_profile.view", s3)
             assert can(actor, "scores.view", s3, released=True)
+            assert can(actor, "conduct.rate", s3, released=True, read=True)
+            assert can(actor, "report_card.download", s3, released=True)
             # Nothing else on the student, and nothing that writes.
-            for action in ("attendance.view", "conduct.rate", "tests.take", "leave_request.send"):
+            for action in ("attendance.view", "tests.take", "leave_request.send"):
                 assert not can(actor, action, s3, read=True, released=True), (member, action)
+            assert not can(actor, "conduct.rate", s3, released=True)
 
     def test_they_keep_three_class_reads_but_never_the_class_records(self, world):
         c7a = world.targets["class_7a"]
@@ -141,6 +153,8 @@ class TestAfterLeaving:
             actor = at(world, member, after)
             assert not can(actor, "student_profile.view", s3)
             assert not can(actor, "scores.view", s3, released=True)
+            assert not can(actor, "conduct.rate", s3, released=True, read=True)
+            assert not can(actor, "report_card.download", s3, released=True)
             assert not any(can(actor, action, c7a) for action in LEFT_CLASS_READS)
 
     def test_a_guardian_of_another_student_in_the_class_keeps_the_class_records(self, world):

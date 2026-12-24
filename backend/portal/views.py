@@ -4,6 +4,7 @@ still opens for `scores.view` through the SELF or LINKED cell (so a child who le
 scores until the leaving year ends); anyone else's student is a 404, never a 403."""
 
 from django.db import models
+from django.db.models import Exists, OuterRef, Subquery
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.exceptions import NotFound, ValidationError
@@ -12,11 +13,22 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
-from grades.models import COLUMN_ORDER, Gradebook, GradebookColumn, ScoreEntry
+from grades.average_data import at_the_end
+from grades.conduct_views import current_ratings
+from grades.models import (
+    COLUMN_ORDER,
+    Gradebook,
+    GradebookColumn,
+    ScoreEntry,
+    semester_is_locked,
+)
+from grades.results_data import class_results
 from grades.views import SECONDARY, latest_per_cell
 from permissions.actor import Actor
 from permissions.engine import can
 from permissions.matrix import Scope
+from report_cards.file_views import BINARY, CONTENT_TYPES, attachment, downloaded
+from report_cards.models import CardEvent, CardFile, FileKind, ReportCard
 from schools.models import Enrollment, Student, Term
 from timetable.models import AttendanceMark, TimetableEntry
 from timetable.views import MORNING_FIRST, ON, date_param, in_force
@@ -30,14 +42,18 @@ def own_or_linked(actor: Actor):
     return Student.objects.filter(pk__in=actor.own_student_ids | actor.linked_student_ids)
 
 
-def is_child(actor: Actor, student: Student) -> bool:
-    """May the member read the student's released scores as themself or as their Guardian (a
-    post-leave read)? Only the SELF and LINKED cells: a teacher who is also a Guardian must not
-    reach their class's students through their teaching cell."""
+def may_read(actor: Actor, action: str, student: Student, *, released: bool) -> bool:
+    """As themself or as their Guardian: only the SELF and LINKED cells, so that a teacher who is
+    also a Guardian does not reach their class's students through their teaching cell."""
     return any(
-        can(actor, "scores.view", student, released=True, scope=scope)
+        can(actor, action, student, released=released, read=True, scope=scope)
         for scope in (Scope.SELF, Scope.LINKED)
     )
+
+
+def is_child(actor: Actor, student: Student) -> bool:
+    """May the member read the student's released scores (a post-leave read)?"""
+    return may_read(actor, "scores.view", student, released=True)
 
 
 def get_child(request, pk) -> Student:
@@ -219,3 +235,136 @@ class ChildScoresView(GenericAPIView):
             )
         body = {"term": term.pk, "term_name": term.name, "gradebooks": list(gradebooks.values())}
         return Response(serializers.ChildScoresSerializer(body).data)
+
+
+def finals(subjects, averages, part):
+    """The `part` averages that are final, by subject name. The others are left out: an empty one
+    would name a subject the School is still completing."""
+    names = {subject["subject"]: subject["subject_name"] for subject in subjects}
+    return [
+        {
+            "subject_name": names[row["subject"]],
+            "value": found["value"],
+            "result": found["result"],
+        }
+        for row in averages
+        if (found := row[part]) and found["state"] == "final"
+    ]
+
+
+def semester_and_year(request, term, klass, child):
+    """What the family sees of the class results of a locked term; `year` is null outside the
+    year's last term. Nothing is named that is not listed here."""
+    # shortcut: works out the whole class and keeps one row; narrow `class_results` to one
+    # student when this page is slow
+    results = class_results(request, term, klass)
+    row = next(student for student in results["students"] if student["id"] == child.pk)
+    rating = current_ratings([term], [child.pk]).get((child.pk, term.pk))
+    semester = {
+        "learning": row["semester"]["learning"]["level"],
+        "conduct": row["semester"]["conduct"],
+        "conduct_comment": rating.comment if rating else "",
+        "averages": finals(results["subjects"], row["averages"], "semester"),
+    }
+    year = row["year"] and {
+        "learning": row["year"]["learning"]["level"],
+        "conduct": row["year"]["conduct"]["level"],
+        "absent_sessions": row["year"]["absent_sessions"],
+        "promotion": row["year"]["promotion"]["result"],
+        "award": row["year"]["award"],
+        "averages": finals(results["subjects"], row["averages"], "year"),
+    }
+    return semester, year
+
+
+class ChildResultsView(GenericAPIView):
+    """The child's results of `?term=`, in the class they ended it in (today's while it runs):
+    nothing until that class's semester is locked, read each time, and nothing yet for a Primary
+    class."""
+
+    permission_classes = [HasMembership]
+    serializer_class = serializers.ChildResultsSerializer
+
+    @extend_schema(parameters=[TERM], responses=serializers.ChildResultsSerializer)
+    def get(self, request, pk):
+        child = get_child(request, pk)
+        term = term_param(request)
+        body = {"term": None, "term_name": None, "locked": False, "semester": None, "year": None}
+        if term is not None:
+            body.update(term=term.pk, term_name=term.name)
+            enrollment = (
+                at_the_end(term)
+                .filter(student=child)
+                .select_related("school_class__grade__level")
+                .first()
+            )
+            if enrollment:
+                klass = enrollment.school_class
+                locked = semester_is_locked(klass.school_id, klass.pk, term.pk)
+                body["locked"] = locked
+                # Primary: docs/phase-2.md, slice 5. Released is locked: the engine refuses else.
+                if klass.grade.level.kind in SECONDARY and may_read(
+                    Actor.of(request), "conduct.rate", child, released=locked
+                ):
+                    body["semester"], body["year"] = semester_and_year(request, term, klass, child)
+        return Response(serializers.ChildResultsSerializer(body).data)
+
+
+class ChildReportCardsView(GenericAPIView):
+    """The child's issued report cards, of every year, newest first: a revoked card is gone, and
+    its successor shows once issued."""
+
+    permission_classes = [HasMembership]
+    serializer_class = serializers.ChildReportCardSerializer
+
+    @extend_schema(responses=serializers.ChildReportCardSerializer(many=True))
+    def get(self, request, pk):
+        child = get_child(request, pk)
+        # released is issued: the query below lists no other card
+        if not may_read(Actor.of(request), "report_card.download", child, released=True):
+            raise NotFound
+        issued = CardEvent.objects.filter(card=OuterRef("pk"), kind=CardEvent.Kind.ISSUED)
+        pdfs = CardFile.objects.filter(card=OuterRef("pk"), kind=FileKind.PDF)
+        cards = (
+            ReportCard.objects.filter(student=child, status=ReportCard.Status.ISSUED)
+            .annotate(issued_at=Subquery(issued.values("at")), has_file=Exists(pdfs))
+            .order_by("-school_year__starts_on", "-id")
+            .values("id", "school_year__name", "school_class__name", "issued_at", "has_file")
+        )
+        body = [
+            {
+                "id": card["id"],
+                "school_year": card["school_year__name"],
+                "class_name": card["school_class__name"],
+                "issued_on": timezone.localdate(card["issued_at"]),
+                "has_file": card["has_file"],
+            }
+            for card in cards
+        ]
+        return Response(serializers.ChildReportCardSerializer(body, many=True).data)
+
+
+class ChildReportCardFileView(GenericAPIView):
+    """The PDF of the child's issued card, an event in the card's log like a staff download."""
+
+    permission_classes = [HasMembership]
+    serializer_class = None
+
+    @extend_schema(responses=BINARY)
+    def get(self, request, pk, card):
+        child = get_child(request, pk)
+        record = (
+            CardFile.objects.select_related("card")
+            .filter(card=card, card__student=child, kind=FileKind.PDF)
+            .first()
+        )
+        if record is None or not may_read(
+            Actor.of(request),
+            "report_card.download",
+            child,
+            released=record.card.status == ReportCard.Status.ISSUED,
+        ):
+            raise NotFound
+        content = record.file.open("rb")
+        downloaded(request, record)
+        return attachment(content, f"{record.card.number}.pdf", CONTENT_TYPES[record.kind])

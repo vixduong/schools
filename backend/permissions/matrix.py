@@ -198,8 +198,8 @@ MATRIX: dict[str, Row] = {
         "Rate conduct (end of term)",
         principal_board=R(S.SCHOOL),
         homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
-        student=R(S.SELF, "self"),
-        guardian=R(S.LINKED, "linked"),
+        student=R(S.SELF, "self, once released", released=True),
+        guardian=R(S.LINKED, "linked, once released", released=True),
     ),
     "traits_rate": row(
         "Rate qualities and competencies",
@@ -277,6 +277,12 @@ MATRIX: dict[str, Row] = {
         principal_board=R(S.SCHOOL, "all"),
         homeroom_teacher=R(S.HOMEROOM_CLASS, "own class"),
     ),
+    # Staff use "See report cards".
+    "report_card_download": row(
+        "Download an issued report card",
+        student=R(S.SELF, "self, once released", released=True),
+        guardian=R(S.LINKED, "linked, once released", released=True),
+    ),
     "ministry_reports_export": row(
         "Export Ministry reports (Excel)",
         school_admin=W(S.SCHOOL),
@@ -345,6 +351,7 @@ ACTIONS: dict[str, ActionDef] = {
     "report_card.sign_principal": _write("report_card_sign_principal"),
     "report_card.manage": _write("report_card_manage"),
     "report_card.view": _read("report_card_view"),
+    "report_card.download": _read("report_card_download"),
     "report_card.build": _write("report_card_build"),
     "ministry_reports.export": _write("ministry_reports_export"),
     "support_access.grant": _write("support_access_grant"),

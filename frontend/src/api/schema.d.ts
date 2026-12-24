@@ -129,6 +129,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portal/children/{id}/report-cards/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The child's issued report cards, of every year, newest first: a revoked card is gone, and
+         *     its successor shows once issued.
+         */
+        get: operations["portal_children_report_cards_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/report-cards/{card}/pdf/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The PDF of the child's issued card, an event in the card's log like a staff download. */
+        get: operations["portal_children_report_cards_pdf_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/results/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The child's results of `?term=`, in the class they ended it in (today's while it runs):
+         *     nothing until that class's semester is locked, read each time, and nothing yet for a Primary
+         *     class.
+         */
+        get: operations["portal_children_results_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/children/{id}/scores/": {
         parameters: {
             query?: never;
@@ -3029,6 +3087,13 @@ export interface components {
             class_name: string | null;
             left: boolean;
         };
+        /** @description A final average: `value` for a scored subject, `result` for a comment-only one. */
+        ChildAverage: {
+            subject_name: string;
+            /** Format: double */
+            value: number | null;
+            result: (components["schemas"]["ResultEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
         ChildDay: {
             /** Format: date */
             on: string;
@@ -3055,10 +3120,49 @@ export interface components {
             room_name: string | null;
             status: (components["schemas"]["AttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
         };
+        /** @description An issued card; `has_file`: its PDF is built. */
+        ChildReportCard: {
+            id: number;
+            school_year: string;
+            class_name: string;
+            /** Format: date */
+            issued_on: string;
+            has_file: boolean;
+        };
+        /** @description `semester` and `year` are null while not locked; `year` also outside the last term. */
+        ChildResults: {
+            term: number | null;
+            term_name: string | null;
+            locked: boolean;
+            semester: components["schemas"]["ChildSemesterResult"] | null;
+            year: components["schemas"]["ChildYearResult"] | null;
+        };
         ChildScores: {
             term: number | null;
             term_name: string | null;
             gradebooks: components["schemas"]["ChildGradebook"][];
+        };
+        /**
+         * @description A null level is one the School is still completing; why is not said. `averages` has the
+         *     final ones only.
+         */
+        ChildSemesterResult: {
+            learning: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            conduct: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            conduct_comment: string;
+            averages: components["schemas"]["ChildAverage"][];
+        };
+        /**
+         * @description As the semester's. `promotion` is null until both ratings are known; `award` is null for
+         *     none too. `absent_sessions` counts this School's marks only.
+         */
+        ChildYearResult: {
+            learning: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            conduct: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            absent_sessions: number | null;
+            promotion: (components["schemas"]["PromotionResultEnum"] | components["schemas"]["NullEnum"]) | null;
+            award: (components["schemas"]["AwardEnum"] | components["schemas"]["NullEnum"]) | null;
+            averages: components["schemas"]["ChildAverage"][];
         };
         /**
          * @description A class's cards, revoked ones included, by the student's name. `locked`: the year's last
@@ -5398,6 +5502,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Child"][];
+                };
+            };
+        };
+    };
+    portal_children_report_cards_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildReportCard"][];
+                };
+            };
+        };
+    };
+    portal_children_report_cards_pdf_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    portal_children_results_retrieve: {
+        parameters: {
+            query?: {
+                /** @description A term of this school year; default today's */
+                term?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildResults"];
                 };
             };
         };

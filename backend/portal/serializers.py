@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
-from grades.models import GradebookColumn, ScoreEntry
+from grades.models import ConductLevel, GradebookColumn, ScoreEntry
+from grades.serializers import AWARDS, PROMOTION_RESULTS
 from timetable.models import AttendanceMark, BellPeriod
 
 # Names only: no serializer here reaches an Account (no RLS on it), so no email or phone can leak.
@@ -55,3 +56,55 @@ class ChildScoresSerializer(serializers.Serializer):
     term = serializers.IntegerField(allow_null=True)  # null: no term in force today
     term_name = serializers.CharField(allow_null=True)
     gradebooks = ChildGradebookSerializer(many=True)
+
+
+class ChildAverageSerializer(serializers.Serializer):
+    """A final average: `value` for a scored subject, `result` for a comment-only one."""
+
+    subject_name = serializers.CharField()
+    value = serializers.DecimalField(
+        max_digits=3, decimal_places=1, allow_null=True, coerce_to_string=False
+    )
+    result = serializers.ChoiceField(choices=ScoreEntry.Result.choices, allow_null=True)
+
+
+class ChildSemesterResultSerializer(serializers.Serializer):
+    """A null level is one the School is still completing; why is not said. `averages` has the
+    final ones only."""
+
+    learning = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+    conduct = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+    conduct_comment = serializers.CharField(allow_blank=True)
+    averages = ChildAverageSerializer(many=True)
+
+
+class ChildYearResultSerializer(serializers.Serializer):
+    """As the semester's. `promotion` is null until both ratings are known; `award` is null for
+    none too. `absent_sessions` counts this School's marks only."""
+
+    learning = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+    conduct = serializers.ChoiceField(choices=ConductLevel.choices, allow_null=True)
+    absent_sessions = serializers.IntegerField(allow_null=True)
+    promotion = serializers.ChoiceField(choices=PROMOTION_RESULTS, allow_null=True)
+    award = serializers.ChoiceField(choices=AWARDS, allow_null=True)
+    averages = ChildAverageSerializer(many=True)
+
+
+class ChildResultsSerializer(serializers.Serializer):
+    """`semester` and `year` are null while not locked; `year` also outside the last term."""
+
+    term = serializers.IntegerField(allow_null=True)  # null: no term in force today
+    term_name = serializers.CharField(allow_null=True)
+    locked = serializers.BooleanField()
+    semester = ChildSemesterResultSerializer(allow_null=True)
+    year = ChildYearResultSerializer(allow_null=True)
+
+
+class ChildReportCardSerializer(serializers.Serializer):
+    """An issued card; `has_file`: its PDF is built."""
+
+    id = serializers.IntegerField()
+    school_year = serializers.CharField()
+    class_name = serializers.CharField()
+    issued_on = serializers.DateField()
+    has_file = serializers.BooleanField()

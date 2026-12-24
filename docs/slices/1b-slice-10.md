@@ -41,3 +41,14 @@ Done when a Guardian sees the averages, ratings and conduct of a locked semester
 ## Not in this slice
 
 Notifying families when results appear; re-assessment; asking for a correction (Art. 22.8); earlier years' results other than through report cards.
+
+## Deviations (Part A)
+
+- `results/` for a Primary class: `locked` as it is, `semester` and `year` null, nothing calculated. Phase 2 slice 5 adds `form` beside these keys and puts the Primary `semester` and `year` under it.
+- "The class the student ended it in" is the one they are in on the term's last day, or today while it runs. With none (they arrived later, or left inside the term) the answer is `locked: false` with both parts null.
+- `semester`: `{learning, conduct, conduct_comment, averages}`; `year`: `{learning, conduct, absent_sessions, promotion, award, averages}`. A null level or promotion is the "Chưa đủ dữ liệu" case (also a rating the profile's rules cannot give): no state or cause is sent. `promotion` and `award` keep the class results' `unavailable`.
+- `averages` lists final ones only, semester and year apart: an empty one would name an unfinished subject.
+- Not sent: the promotion's failing reasons, that a conduct exception gave the year's conduct, and the arrival date.
+- `report_card.download` joins the post-leave reads with `conduct.rate`, for "keeps results and cards".
+- A card the member may not have, not issued, revoked or without a PDF is a 404.
+- `results/` calculates the whole class with `class_results` and keeps the child's row ("for this one student"): no second calculation, and the queries do not grow with classmates.
