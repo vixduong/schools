@@ -44,6 +44,7 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 - **An ended link's Collectors** still count, and the family's list says `former_guardian`. An ended link's permissions do not.
 - **A hand-over is recorded on the day itself**, with the database's clock, corrections too: the plan's POST has no time. No mark of attendance is as good as absent.
 - **A correction** (`corrects` in the POST) names the hand-over in force of that child and day; one row corrects another once, so exactly one is in force. A permission is used once, also when its hand-over was corrected since. Both rows stay on show, to the family too.
+- **A hand-over recorded by mistake is taken back** (`was_handed_over` false in the POST, with `corrects` and nobody named), as a medicine giving is: today, by any homeroom teacher of the class, also when the child was marked absent since. The child is to be collected again: the sheet's `hand_over` is empty and `taken_back` holds the row, with who and when; the family's list shows it too. The real hand-over names that row in `corrects` and is asked all that a first one is. A permission the mistake had used counts again, and can be withdrawn.
 - **Every "this one may not"** is one answer, `handover_may_collect`: the screen reads the list again.
 - **Endpoints the plan leaves out**: for the teachers `POST preschool/students/<id>/collectors/`, `collectors/<id>/end/`, `GET collectors/<id>/photo/`; for the board `POST students/<id>/pickup-bars/`, `pickup-bars/<id>/end/`, `GET pickup-bars/<id>/document/` (homeroom teachers too, each read logged); in the portal the photo and `GET day-permissions/`. The lists themselves are in the class's sheet, on the day itself only: another day shows who collected and no phone.
 - **How far the portal looks**: `handovers/` the last 30 days, `day-permissions/` today and later, without those withdrawn.
@@ -59,8 +60,7 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 
 ### Known limits
 
-- **A hand-over recorded for the wrong child** cannot be taken back, only corrected to another person: that child counts as gone until then. When they leave, the teacher records it as a correction.
 - **A barred Guardian whose account has only an email** is not recognised by phone when somebody else names them: the sheet still marks the same name, and refuses nothing.
 - **Another account of the same person**: a barred Guardian who is linked again with a new phone is a new member, whom nothing ties to the bar. A homeroom teacher's printed code can do that; the bar has to name the new one.
 - **A child marked absent after the hand-over** keeps the record: attendance does not look at it.
-- **Yesterday's hand-over** cannot be added or corrected.
+- **Yesterday's hand-over** cannot be added, corrected or taken back.

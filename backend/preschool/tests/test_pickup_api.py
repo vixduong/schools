@@ -93,6 +93,7 @@ def test_the_sheet_shows_who_may_collect_each_child_today(schools, door, rows, p
         "name": "Bông",
         "status": "present",
         "hand_over": None,
+        "taken_back": None,
         "bars": [
             {
                 "id": bar.pk,
@@ -191,6 +192,7 @@ def test_a_child_is_handed_over_and_the_record_corrected(schools, door, rows, pi
         "kind": "guardian",
         "name": "Mẹ của Bông",
         "by_name": CO1,
+        "was_handed_over": True,
         "corrects": None,
     }
     assert child(pickup(co2))["hand_over"] == first
@@ -208,6 +210,42 @@ def test_a_child_is_handed_over_and_the_record_corrected(schools, door, rows, pi
         {"constraint": ["handover_corrected_once"]},
     )
     assert stored(schools[0]) == 2
+
+
+def test_a_hand_over_recorded_by_mistake_is_taken_back_and_a_real_one_follows(
+    schools, door, rows, pickup
+):
+    co1, co2 = sign_in(A, CO1), sign_in(A, CO2)
+    with school_scope(schools[0].pk):
+        permission = rows.permission().pk
+    first = ok(pickup(co1, permission=permission), 201)
+    assert child(pickup(co1))["permissions"] == []
+    back = ok(pickup(co2, was_handed_over=False, corrects=first["id"]), 201)
+    assert back == {
+        "id": back["id"],
+        "on": str(TODAY),
+        "time": back["time"],
+        "kind": None,
+        "name": None,
+        "by_name": CO2,
+        "was_handed_over": False,
+        "corrects": first["id"],
+    }
+    sheet = child(pickup(co1))
+    assert (sheet["hand_over"], sheet["taken_back"]) == (None, back)  # still to be collected
+    assert [p["id"] for p in sheet["permissions"]] == [permission]  # nobody came with it
+    # A real one names the row that took the first back; what a first one is asked, it is asked.
+    refusal(pickup(co1, guardian=door["neighbour"].pk, corrects=back["id"]), MAY_NOT)
+    refusal(
+        pickup(co1, was_handed_over=False, corrects=back["id"]),
+        {"constraint": ["handover_takes_one_back"]},
+    )
+    real = ok(pickup(co1, permission=permission, corrects=back["id"]), 201)
+    sheet = child(pickup(co2))
+    assert (sheet["hand_over"], sheet["taken_back"]) == (real, None)
+    # The family sees all three.
+    told = sign_in(A, MOTHER).get(f"/api/portal/children/{door['bong'].pk}/handovers/", HTTP_HOST=A)
+    assert ok(told) == [real, back, first]
 
 
 def test_nobody_else_is_recorded_as_the_collector(schools, door, rows, pickup):
@@ -381,8 +419,34 @@ def test_who_is_named_and_was_barred_a_moment_before_is_refused(
 
 
 HAND_OVER_SQL = """INSERT INTO preschool_handover
-  (school_id, student_id, "on", "time", guardian_id, permission_id, by_id, corrects_id)
-  VALUES (%s, %s, %s, '00:00', %s, %s, %s, %s)"""
+  (school_id, student_id, "on", "time", was_handed_over, guardian_id, permission_id, by_id,
+   corrects_id)
+  VALUES (%s, %s, %s, '00:00', true, %s, %s, %s, %s)"""
+TAKE_BACK_SQL = """INSERT INTO preschool_handover
+  (school_id, student_id, "on", "time", was_handed_over, by_id, corrects_id)
+  VALUES (%s, %s, %s, '00:00', false, %s, %s)"""
+
+
+@pytest.mark.parametrize("second", ["takes it back too", "corrects it", "hands over after it"])
+def test_of_two_teachers_at_once_one_puts_a_mistake_right(
+    schools, door, rows, pickup, app_conn, lock_wait, second
+):
+    a, mother = schools[0], door["mother"]
+    ours = [a.pk, door["bong"].pk, TODAY]
+    with school_scope(a.pk):
+        named = rows.hand_over(guardian=mother)
+        if second == "hands over after it":
+            named = rows.hand_over(was_handed_over=False, corrects=named)
+    if second == "hands over after it":
+        sql, row = HAND_OVER_SQL, [*ours, door["father"].pk, None, door["co1"].pk, named.pk]
+    else:
+        sql, row = TAKE_BACK_SQL, [*ours, door["co1"].pk, named.pk]
+    who = {"was_handed_over": False} if second == "takes it back too" else {"guardian": mother.pk}
+    co2 = sign_in(A, CO2)
+    answer = behind(app_conn, lock_wait, a, sql, row, lambda: pickup(co2, corrects=named.pk, **who))
+    refusal(answer, {"constraint": ["handover_corrected_once"]})
+    with school_scope(a.pk):
+        assert HandOver.objects.filter(corrects=named).count() == 1
 
 
 @pytest.mark.parametrize("corrects", [False, True])

@@ -1687,13 +1687,15 @@ export interface paths {
         };
         /**
          * @description A Preschool class going home: GET each child in the class that day with their hand-over and,
-         *     today, everyone who may collect them; POST a hand-over, today, of a child who is present.
+         *     today, everyone who may collect them; POST a hand-over, today, of a child who is present, or
+         *     takes back one recorded by mistake.
          */
         get: operations["preschool_classes_days_pickup_retrieve"];
         put?: never;
         /**
          * @description A Preschool class going home: GET each child in the class that day with their hand-over and,
-         *     today, everyone who may collect them; POST a hand-over, today, of a child who is present.
+         *     today, everyone who may collect them; POST a hand-over, today, of a child who is present, or
+         *     takes back one recorded by mistake.
          */
         post: operations["preschool_classes_days_pickup_create"];
         delete?: never;
@@ -6273,7 +6275,8 @@ export interface components {
         };
         /**
          * @description To whom the child was handed, when and by whom. One that `corrects` another takes its
-         *     place.
+         *     place. With `was_handed_over` false it says that the other was recorded by mistake, and names
+         *     nobody.
          */
         HandOver: {
             readonly id: number;
@@ -6282,14 +6285,16 @@ export interface components {
             /** Format: time */
             readonly time: string;
             /** @description `guardian`, `collector` or `permission`. */
-            readonly kind: string;
-            readonly name: string;
+            readonly kind: string | null;
+            readonly name: string | null;
             readonly by_name: string;
+            readonly was_handed_over: boolean;
             readonly corrects: number | null;
         };
         /**
          * @description `POST classes/{id}/days/{on}/pickup/`: the child and exactly one of who collects them.
-         *     `corrects` is the hand-over in force of that day, when that was wrong.
+         *     `corrects` is the hand-over in force of that day, when that was wrong. One recorded by mistake
+         *     is taken back with `was_handed_over` false and nobody named; the real one `corrects` that.
          */
         HandOverInput: {
             /** Format: int64 */
@@ -6302,6 +6307,8 @@ export interface components {
             permission?: number | null;
             /** Format: int64 */
             corrects?: number | null;
+            /** @default true */
+            was_handed_over: boolean;
         };
         /**
          * @description Nothing was recorded: `student` (`not_in_class`), or `constraint`, of which
@@ -7769,12 +7776,17 @@ export interface components {
             /** Format: uri */
             document?: string | null;
         };
-        /** @description A child and, today only, everyone who may collect them; `bars` go above the list. */
+        /**
+         * @description A child and, today only, everyone who may collect them; `bars` go above the list. Without a
+         *     `hand_over` the child is still to be collected; `taken_back` is then the row that took back one
+         *     recorded by mistake, which the next hand-over `corrects`.
+         */
         PickupChild: {
             id: number;
             name: string;
             status: (components["schemas"]["DayAttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             hand_over: components["schemas"]["HandOver"] | null;
+            taken_back: components["schemas"]["HandOver"] | null;
             bars: components["schemas"]["PickupBar"][];
             guardians: components["schemas"]["PickupGuardian"][];
             collectors: components["schemas"]["PickupCollector"][];

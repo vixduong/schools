@@ -81,7 +81,9 @@ def permissions_given():
         .annotate(
             ask_the_school=~Q(says("pickup_guardian_may", "given_by_id"))
             | Q(says("pickup_names_barred", "phone")),
-            used=Exists(HandOver.objects.filter(permission=OuterRef("pk"))),
+            used=Func(
+                "school_id", "id", function="pickup_permission_used", output_field=BooleanField()
+            ),
         )
         .select_related("given_by__account")
         .order_by("on", "id")
@@ -147,7 +149,8 @@ def end_collector(request, rows, pk):
 
 class PickupView(ClassDayView):
     """A Preschool class going home: GET each child in the class that day with their hand-over and,
-    today, everyone who may collect them; POST a hand-over, today, of a child who is present."""
+    today, everyone who may collect them; POST a hand-over, today, of a child who is present, or
+    takes back one recorded by mistake."""
 
     permission_classes = [HasMembership, Can("pickup.record", class_in_url, read=True)]
     serializer_class = serializers.HandOverInputSerializer
@@ -169,6 +172,7 @@ class PickupView(ClassDayView):
                 "name": name,
                 "status": None,
                 "hand_over": None,
+                "taken_back": None,
                 "bars": [],
                 "guardians": [],
                 "collectors": [],
@@ -180,7 +184,9 @@ class PickupView(ClassDayView):
         for mark in DayAttendance.objects.filter(on=on, **of_them):
             children[mark.student_id]["status"] = mark.status
         for row in hand_overs().filter(on=on, **of_them).order_by("id"):
-            children[row.student_id]["hand_over"] = row  # the last corrects the others
+            # The last corrects the others.
+            last = (row, None) if row.was_handed_over else (None, row)
+            children[row.student_id]["hand_over"], children[row.student_id]["taken_back"] = last
         if is_today:
             lists = {
                 "bars": PickupBar.objects.filter(ended_on=None).order_by("from_on", "id"),
@@ -234,14 +240,16 @@ class PickupView(ClassDayView):
         in_class = Enrollment.objects.in_force().filter(school_class=klass, student=student)
         if not in_class.exists():
             raise ValidationError({"student": ["not_in_class"]})
+        handed_over = given.pop("was_handed_over")
         named = [given[key] for key in ("guardian", "collector", "permission", "corrects")]
         with database_rules():
-            ask_first("handover_refusal", request.school.pk, student, on, *named)
+            ask_first("handover_refusal", request.school.pk, student, on, *named, handed_over)
             row = HandOver.objects.create(
                 school=request.school,
                 on=on,
                 time=timezone.localtime().time(),  # the trigger's clock takes its place
                 by=request.membership,
+                was_handed_over=handed_over,
                 **{f"{key}_id": value for key, value in given.items()},
             )
         created = hand_overs().get(pk=row.pk)

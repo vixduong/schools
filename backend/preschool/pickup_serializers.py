@@ -32,7 +32,8 @@ class PhoneField(serializers.CharField):
 
 class HandOverSerializer(serializers.ModelSerializer):
     """To whom the child was handed, when and by whom. One that `corrects` another takes its
-    place."""
+    place. With `was_handed_over` false it says that the other was recorded by mistake, and names
+    nobody."""
 
     kind = serializers.SerializerMethodField()
     name = serializers.SerializerMethodField()
@@ -40,28 +41,31 @@ class HandOverSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = HandOver
-        fields = ["id", "on", "time", "kind", "name", "by_name", "corrects"]
+        fields = ["id", "on", "time", "kind", "name", "by_name", "was_handed_over", "corrects"]
         read_only_fields = fields
 
-    def get_kind(self, row) -> str:
+    def get_kind(self, row) -> str | None:
         """`guardian`, `collector` or `permission`."""
-        return next(k for k in ("guardian", "collector", "permission") if getattr(row, f"{k}_id"))
+        kinds = ("guardian", "collector", "permission")
+        return next((k for k in kinds if getattr(row, f"{k}_id")), None)
 
-    def get_name(self, row) -> str:
+    def get_name(self, row) -> str | None:
         if row.guardian_id:
             return row.guardian.account.display_name
-        return (row.collector or row.permission).name
+        return getattr(row.collector or row.permission, "name", None)
 
 
 class HandOverInputSerializer(serializers.Serializer):
     """`POST classes/{id}/days/{on}/pickup/`: the child and exactly one of who collects them.
-    `corrects` is the hand-over in force of that day, when that was wrong."""
+    `corrects` is the hand-over in force of that day, when that was wrong. One recorded by mistake
+    is taken back with `was_handed_over` false and nobody named; the real one `corrects` that."""
 
     student = serializers.IntegerField(**ROW_ID)
     guardian = serializers.IntegerField(allow_null=True, default=None, **ROW_ID)
     collector = serializers.IntegerField(allow_null=True, default=None, **ROW_ID)
     permission = serializers.IntegerField(allow_null=True, default=None, **ROW_ID)
     corrects = serializers.IntegerField(allow_null=True, default=None, **ROW_ID)
+    was_handed_over = serializers.BooleanField(default=True)
 
 
 class HandOverRefusedSerializer(serializers.Serializer):
@@ -136,12 +140,15 @@ class PickupPermissionSerializer(serializers.Serializer):
 
 
 class PickupChildSerializer(serializers.Serializer):
-    """A child and, today only, everyone who may collect them; `bars` go above the list."""
+    """A child and, today only, everyone who may collect them; `bars` go above the list. Without a
+    `hand_over` the child is still to be collected; `taken_back` is then the row that took back one
+    recorded by mistake, which the next hand-over `corrects`."""
 
     id = serializers.IntegerField()
     name = serializers.CharField()
     status = serializers.ChoiceField(DayAttendance.Status.choices, allow_null=True)
     hand_over = HandOverSerializer(allow_null=True)
+    taken_back = HandOverSerializer(allow_null=True)
     bars = PickupBarSerializer(many=True)
     guardians = PickupGuardianSerializer(many=True)
     collectors = PickupCollectorSerializer(many=True)
