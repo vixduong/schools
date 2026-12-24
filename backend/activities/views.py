@@ -141,6 +141,13 @@ class ActivityBase(GenericAPIView):
     def found(self):
         return get_object_or_404(self.readable(), pk=self.kwargs["pk"])
 
+    def has(self, activity, student):
+        """(sessions present, points)"""
+        for done in activities_done(self.request.school, [student]):
+            if done.pk == activity.pk:
+                return done.sessions_present, done.has_points
+        return 0, 0
+
     def check_manages(self, school_class):
         if not can(self.actor, "activity.manage", school_class or self.request.school):
             raise PermissionDenied
@@ -460,13 +467,6 @@ class AdjustPointsView(ActivityBase):
 
     serializer_class = serializers.AdjustmentSerializer
 
-    def has(self, activity, student):
-        """(sessions present, points)"""
-        for done in activities_done(self.request.school, [student]):
-            if done.pk == activity.pk:
-                return done.sessions_present, done.has_points
-        return 0, 0
-
     @extend_schema(
         responses={
             201: serializers.AdjustedSerializer,
@@ -490,6 +490,24 @@ class AdjustPointsView(ActivityBase):
         present, points = self.has(activity, student)
         data = {"student": student, "sessions_present": present, "points": points}
         return Response(serializers.AdjustedSerializer(data).data, status=status.HTTP_201_CREATED)
+
+
+class ParticipantPointsView(ActivityBase):
+    """What one participant has of the activity, for whoever may adjust it."""
+
+    serializer_class = serializers.ParticipantPointsSerializer
+
+    def get(self, request, pk, registration):
+        activity = self.managed()
+        student = get_object_or_404(Registration, pk=registration, activity=activity).student_id
+        present, points = self.has(activity, student)
+        data = {
+            "student": student,
+            "sessions_present": present,
+            "sessions_needed": activity.sessions_needed,
+            "points": points,
+        }
+        return Response(self.get_serializer(data).data)
 
 
 class ClassPointsView(AskedMixin, GenericAPIView):

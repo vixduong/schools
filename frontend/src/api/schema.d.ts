@@ -1600,6 +1600,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/activities/{id}/registrations/{registration}/points/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What one participant has of the activity, for whoever may adjust it. */
+        get: operations["setup_activities_registrations_points_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/activities/{id}/registrations/{registration}/remove/": {
         parameters: {
             query?: never;
@@ -6718,6 +6735,13 @@ export interface components {
             }) | null;
             mark: components["schemas"]["ItemMark"] | null;
         };
+        /** @description `sessions_needed`: how many give the activity's points; null for all of them. */
+        ParticipantPoints: {
+            student: number;
+            sessions_present: number;
+            points: number;
+            sessions_needed: number | null;
+        };
         /**
          * @description `IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs
          *     from the stored one answers 400 `{"<field>": ["immutable"]}` (the same value is accepted, so a
@@ -11382,6 +11406,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Registration"][];
+                };
+            };
+        };
+    };
+    setup_activities_registrations_points_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                registration: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantPoints"];
                 };
             };
         };

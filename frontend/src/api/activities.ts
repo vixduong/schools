@@ -1,13 +1,13 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./client";
-import { conductQuery, termsQuery } from "./grades";
 import type { components } from "./schema";
-import { classesQuery, ok } from "./timetable";
+import { ok } from "./timetable";
 
 export type Activity = components["schemas"]["Activity"];
 export type Registration = components["schemas"]["Registration"];
 export type Session = components["schemas"]["Session"];
 export type ActivityPoints = components["schemas"]["ActivityPoints"];
+export type ParticipantPoints = components["schemas"]["ParticipantPoints"];
 export type StudentPoints = components["schemas"]["StudentPoints"];
 export type SessionSheet = components["schemas"]["SessionSheet"];
 export type SessionStudent = components["schemas"]["SessionStudent"];
@@ -71,36 +71,17 @@ export const classPointsQuery = (schoolClass: number, term: number) =>
     retry: retryLost,
   });
 
-/** What one participant has of an activity now; null without a session they were present at. The
- * API gives points by class and term alone, so it is looked for in the terms of the year:
- * `readsSetup` for the principal board, who may list classes and terms; a homeroom teacher has the
- * terms of the own class with its conduct sheet. */
-export const participantPointsQuery = (
-  { id, school_class, school_year }: Activity,
-  { student, class_name }: Registration,
-  readsSetup: boolean,
-) =>
+/** What one participant has of an activity now, for whoever may adjust it. */
+export const participantPointsQuery = (activity: number, registration: number) =>
   queryOptions({
-    queryKey: [...ACTIVITIES_KEY, "participant-points", id, student],
-    queryFn: async ({ client }): Promise<ActivityPoints | null> => {
-      const schoolClass =
-        school_class ??
-        (await client.fetchQuery(classesQuery)).find(
-          (c) => c.school_year === school_year && c.name === class_name,
-        )?.id;
-      if (!schoolClass) throw new Error("class of the participant");
-      const terms = readsSetup
-        ? (await client.fetchQuery(termsQuery)).filter((t) => t.school_year === school_year)
-        : (await client.fetchQuery(conductQuery(schoolClass))).terms;
-      const points = await Promise.all(
-        terms.map((term) => client.fetchQuery(classPointsQuery(schoolClass, term.id))),
-      );
-      const activities = points
-        .flatMap((p) => p.students)
-        .filter((s) => s.id === student)
-        .flatMap((s) => s.activities);
-      return activities.find((a) => a.id === id) ?? null;
-    },
+    queryKey: [...ACTIVITIES_KEY, "participant-points", activity, registration],
+    queryFn: () =>
+      ok(
+        api.GET("/api/setup/activities/{id}/registrations/{registration}/points/", {
+          params: { path: { id: activity, registration } },
+        }),
+        "participant points",
+      ),
     retry: retryLost,
     gcTime: 0, // each dialog starts from what the server says now
   });

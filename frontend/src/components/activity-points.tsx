@@ -1,19 +1,13 @@
-import {
-  useIsFetching,
-  useMutation,
-  useQuery,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import {
   type Activity,
   type ActivityPoints,
+  type ParticipantPoints,
   participantPointsQuery,
   type Registration,
 } from "@/api/activities";
 import { api } from "@/api/client";
-import { meQuery } from "@/api/queries";
 import { Field, FormError, formMessage } from "@/components/auth-page";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +21,6 @@ import {
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { PointsChanged, pointsFailure } from "@/lib/activities";
-import { reach } from "@/lib/capabilities";
 
 /** "Hoạt động: 3, 12 điểm" of one student in a term, which opens to the list. For reading alone. */
 export function StudentActivities({
@@ -87,11 +80,10 @@ export function AdjustPointsDialog({
   onClosed: () => void;
 }) {
   const queryClient = useQueryClient();
-  const { data: me } = useSuspenseQuery(meQuery);
-  const query = participantPointsQuery(activity, row, !!reach(me, "school.configure"));
+  const query = participantPointsQuery(activity.id, row.id);
   const { data: now, isError } = useQuery(query);
-  const [had, setHad] = useState<ActivityPoints | null>();
-  if (had === undefined && now !== undefined) setHad(now);
+  const [had, setHad] = useState<ParticipantPoints>();
+  if (!had && now) setHad(now);
   const [points, setPoints] = useState("");
   const [reason, setReason] = useState("");
   const [missing, setMissing] = useState<"points" | "reason">();
@@ -116,8 +108,9 @@ export function AdjustPointsDialog({
   const reading = useIsFetching({ queryKey: query.queryKey, exact: true }) > 0;
   const busy = save.isPending || (save.isError && reading);
   const changed =
-    save.error instanceof PointsChanged ||
-    (!!had && now !== undefined && now?.points !== had.points);
+    save.error instanceof PointsChanged || (!!had && !!now && now.points !== had.points);
+
+  const adjustable = !!had && had.sessions_present > 0; // as the database asks
 
   function send() {
     // `isMutating`: two presses may come before the first is drawn.
@@ -148,28 +141,25 @@ export function AdjustPointsDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle className="wrap-anywhere">Sửa điểm của {row.student_name}</DialogTitle>
+          <DialogTitle className="wrap-anywhere sm:pr-6">
+            Sửa điểm của {row.student_name}
+          </DialogTitle>
           <DialogDescription className="wrap-anywhere">
             Điểm của hoạt động “{activity.title}”. Lý do được lưu lại.
           </DialogDescription>
         </DialogHeader>
-        {isError && had === undefined && (
+        {isError && !had && (
           <p role="alert" className="text-destructive">
-            Không đọc được điểm đang có nên chưa sửa được. Kiểm tra mạng rồi mở lại. Với lớp tiểu
-            học hoặc mầm non, nhờ ban giám hiệu sửa.
+            Không đọc được điểm đang có nên chưa sửa được. Kiểm tra mạng rồi mở lại.
           </p>
         )}
-        {!isError && had === undefined && <p className="italic text-ink-3">Đang tải điểm…</p>}
-        {had === null && (
-          <p>
-            Chưa có điểm để sửa: học sinh chưa có mặt ở buổi nào, hoặc buổi cuối của hoạt động không
-            nằm trong học kỳ nào của lớp.
-          </p>
-        )}
-        {had && (
+        {!isError && !had && <p className="italic text-ink-3">Đang tải điểm…</p>}
+        {had && !adjustable && <p>Chưa có điểm để sửa: học sinh chưa có mặt ở buổi nào.</p>}
+        {had && adjustable && (
           <>
             <p className="font-semibold tabular-nums">
-              Đang có {had.points} điểm, có mặt {had.sessions_present} buổi.
+              Đang có {had.points} điểm: có mặt {had.sessions_present} buổi, cần{" "}
+              {had.sessions_needed ? `ít nhất ${had.sessions_needed} buổi` : "đủ các buổi"}.
             </p>
             <Field
               id="points"
@@ -226,7 +216,7 @@ export function AdjustPointsDialog({
           <Button variant="secondary" disabled={busy} onClick={onClose}>
             Đóng
           </Button>
-          {had && (
+          {adjustable && (
             <Button disabled={busy || changed} onClick={send}>
               Lưu điểm
             </Button>

@@ -639,52 +639,34 @@ test("a homeroom teacher who does not run the activity is not sent to its attend
 
 // --- adjusting points ----------------------------------------------------------------------------
 
-/** What the School keeps of An (11) in activity 1: a test changes `has.points` as a colleague
- * would. Bình (12) has other points of it, and An of another activity. */
+/** What the School keeps of An (11) in activity 1: a test changes `has` as a colleague would.
+ * Bình (12) has other points of it. No list of a class has either: the term has not begun, say. */
 function adjusting({
-  me = { ...BOARD, capabilities: [...BOARD.capabilities, can("school.configure", {})] } as unknown,
+  me = BOARD as unknown,
   activity = ACTIVITY({ sessions: PAST }),
   answer = (() => ({ status: 404 })) as (write: Write) => { status: number; body?: unknown },
 } = {}) {
-  const has = { points: 5 as number | null };
+  const has = { points: 5, sessions_present: 2, sessions_needed: null as number | null };
   const { handler, writes } = staff([activity], {
     me,
     rows: [ROW(), ROW({ id: 22, student: 12, student_name: "Trần Bình" })],
     answer: (write) => answer(write),
   });
-  const done = (id: number, points: number) => ({ id, title: "x", sessions_present: 2, points });
   const reads: string[] = [];
   return {
     has,
     writes,
     reads,
     handler: async (r: Request) => {
-      const { pathname, searchParams } = new URL(r.url);
-      if (pathname === "/api/setup/terms/")
-        return {
-          status: 200,
-          body: [
-            { id: 30, school_year: 2, name: "HK I" },
-            { id: 31, school_year: 3, name: "HK I" },
-            { id: 32, school_year: 3, name: "HK II" },
-          ],
-        };
-      if (pathname === "/api/setup/conduct/")
-        return { status: 200, body: { term: 32, terms: [{ id: 31 }, { id: 32 }], students: [] } };
-      if (pathname === "/api/setup/activities/points/") {
-        const term = Number(searchParams.get("term"));
-        reads.push(`${searchParams.get("school_class")}-${term}`);
-        const an = has.points === null ? [] : [done(1, has.points)];
-        const students = [
-          { id: 11, name: "Nguyễn An", points: 9, activities: [done(2, 9), ...an] },
-          { id: 12, name: "Trần Bình", points: 3, activities: [done(1, 3)] },
-        ];
-        return {
-          status: 200,
-          body: { school_class: 5, term, students: term === 32 ? students : [] },
-        };
-      }
-      return handler(r);
+      const { pathname } = new URL(r.url);
+      const row = pathname.match(/activities\/1\/registrations\/(\d+)\/points\/$/)?.[1];
+      if (pathname.endsWith("/points/")) reads.push(pathname.replace("/api/setup/", ""));
+      if (!row) return handler(r);
+      const body =
+        row === "22"
+          ? { student: 12, sessions_present: 1, sessions_needed: null, points: 3 }
+          : { student: 11, ...has };
+      return { status: 200, body };
     },
   };
 }
@@ -719,7 +701,7 @@ test.each([
     await renderApp("/activities/1", handler);
     const dialog = await openAdjust();
     expect(await within(dialog).findByText(/Đang có 5 điểm/)).toBeInTheDocument();
-    expect(reads).toEqual(["5-31", "5-32"]);
+    expect(reads).toEqual(["activities/1/registrations/21/points/"]); // not a class's, by term
     expect(within(dialog).queryByRole("option", { name: "Trừ 6 điểm" })).not.toBeInTheDocument();
     fireEvent.click(sendAdjust(dialog));
     expect(await within(dialog).findByText("Cần chọn số điểm.")).toBeInTheDocument();
@@ -739,6 +721,26 @@ test.each([
       },
     ]);
     expect(screen.getByText("Đã lưu: Nguyễn An có 8 điểm của hoạt động này.")).toBeInTheDocument();
+  },
+);
+
+test.each([
+  ["Primary", null, /có mặt 2 buổi, cần đủ các buổi/],
+  ["Preschool", 3, /có mặt 2 buổi, cần ít nhất 3 buổi/],
+])(
+  "a homeroom teacher of %s adjusts too, and points of 0 say how many sessions are needed",
+  async (_, needed, words) => {
+    const { handler, has } = adjusting({
+      me: HOMEROOM,
+      activity: ACTIVITY({ sessions: PAST, school_class: 5, class_name: "1A" }),
+    });
+    Object.assign(has, { points: 0, sessions_needed: needed });
+    await renderApp("/activities/1", (r) =>
+      r.url.includes("/api/setup/conduct/") ? { status: 404 } : handler(r),
+    );
+    const dialog = await openAdjust();
+    expect(await within(dialog).findByText(words)).toHaveTextContent("Đang có 0 điểm");
+    expect(sendAdjust(dialog)).toBeEnabled();
   },
 );
 
@@ -845,7 +847,7 @@ test.each([
 
 test("without points, or when they cannot be read, nothing is adjusted", async () => {
   const none = adjusting();
-  none.has.points = null;
+  Object.assign(none.has, { points: 0, sessions_present: 0 });
   await renderApp("/activities/1", none.handler);
   const dialog = await openAdjust();
   expect(await within(dialog).findByText(/chưa có mặt ở buổi nào/)).toBeInTheDocument();
@@ -853,7 +855,7 @@ test("without points, or when they cannot be read, nothing is adjusted", async (
   cleanup();
   const { handler } = adjusting();
   await renderApp("/activities/1", (r) =>
-    r.url.includes("/activities/points/") ? { status: 403 } : handler(r),
+    r.url.includes("/points/") ? { status: 403 } : handler(r),
   );
   const broken = await openAdjust();
   expect(await within(broken).findByRole("alert")).toHaveTextContent(/Không đọc được điểm/);
