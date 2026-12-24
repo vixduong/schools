@@ -185,6 +185,7 @@ test("another teacher's mark, read before the save, is not saved over without a 
   expect(within(await row("Cún")).getByRole("radio", { name: "Vắng có phép" })).toBeChecked();
   expect(await screen.findByText(/Người khác đã lưu: Có mặt, đến lúc 07:10/)).toBeInTheDocument();
   save();
+  await new Promise((resolve) => setTimeout(resolve, 50)); // long enough for a save to go out
   expect(saves).toHaveLength(0);
   expect(screen.getByRole("status")).toHaveTextContent("1 trẻ cần xem lại.");
   fireEvent.click(screen.getByRole("button", { name: "Giữ của tôi, Bông" }));
@@ -196,6 +197,24 @@ test("another teacher's mark, read before the save, is not saved over without a 
     arrived_at: null,
     expected: mark().at,
   });
+  expect(saves).toHaveLength(1);
+});
+
+test("typing again does not move the mark a change is against: the conflict stays", async () => {
+  const first = `${TODAY}T07:01:00.000001+07:00`;
+  const { handler, saves, day } = dayApi([child(11, "Bông", mark("present", null, first))]);
+  const { queryClient } = await renderApp(PAGE, handler);
+  await pick("Bông", "Vắng không phép");
+  day.students = [child(11, "Bông", mark("absent_excused"))];
+  await queryClient.invalidateQueries();
+  await screen.findByText(/Người khác đã lưu: Vắng có phép/);
+  // Changed again, it is still typed against the first mark: the conflict stays.
+  await pick("Bông", "Có mặt");
+  expect(screen.getByText(/Người khác đã lưu: Vắng có phép/)).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("1 trẻ cần xem lại.");
+  save();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(saves).toHaveLength(0);
 });
 
 test("a save another teacher was ahead of is refused, names the child and offers theirs", async () => {
@@ -425,5 +444,6 @@ test("a failed look at the class takes nothing away from the teacher", async () 
     new URL(r.url).pathname === URL_OF() ? { status: 500 } : handler(r),
   );
   expect(await screen.findByRole("link", { name: "Chuyên cần lớp chủ nhiệm" })).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("Không tải được điểm danh lớp chủ nhiệm.");
   expect(within(menu()).getByRole("link", { name: "Sổ điểm" })).toBeInTheDocument();
 });

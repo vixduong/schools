@@ -160,7 +160,14 @@ function Sheet({ sheet, today }: { sheet: DaySheet; today: string }) {
           body: {
             marks: students.map((s) => {
               const { status, arrived_at } = entryOf(s);
-              return { student: s.id, status, arrived_at, expected: seenNow(s) };
+              // What was typed goes against the mark it was typed over: the server has the last word.
+              const typed = typedIn(edits, s);
+              return {
+                student: s.id,
+                status,
+                arrived_at,
+                expected: typed ? typed.seen : seenNow(s),
+              };
             }),
           },
         },

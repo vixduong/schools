@@ -108,6 +108,11 @@ function HomeroomClass({ classId, today }: { classId: number; today: string }) {
           Chuyên cần lớp chủ nhiệm
         </Link>
         <RatingLinks classId={classId} />
+        {day.isError && (
+          <span role="alert" className="basis-full text-destructive">
+            Không tải được điểm danh lớp chủ nhiệm. Kiểm tra mạng rồi tải lại trang.
+          </span>
+        )}
       </p>
     );
   const { sheet } = day.data;
