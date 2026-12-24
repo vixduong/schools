@@ -16,8 +16,10 @@ from activities.models import (
 )
 from audit.models import AuditEvent
 from grades.models import ConductRating
-from schools.models import Enrollment
+from schools.models import Enrollment, Student
+from schools.tests.test_imports import commit, upload, xlsx
 from tenancy.rls import school_scope
+from testing import A, sign_in
 
 from .conftest import DAY, TODAY, behind, move
 
@@ -686,3 +688,38 @@ def test_a_removal_beside_closing_the_year_does_not_deadlock(a, p, played, app_c
         ),
     )
     assert found == "written"
+
+
+@pytest.mark.parametrize("kind", ["students", "guardians"])
+def test_a_sheet_beside_an_import_of_its_students_does_not_deadlock(
+    a, p, admin_a, make_activity, join, session_of, app_conn, lock_wait, kind
+):
+    """The file lists them the other way round than the sheet, which takes its students in the
+    order of their ids."""
+    activity = make_activity(session_on=TODAY - DAY)
+    join(activity, "an", "bao")
+    session = session_of(activity)
+    first, last = sorted((p["an"], p["bao"]), key=lambda student: student.pk)
+    rows = []
+    for number, student in ((2, last), (1, first)):
+        with school_scope(a.pk):
+            Student.objects.filter(pk=student.pk).update(ministry_student_id=f"HS{number}")
+        rows.append(
+            [f"HS{number}", None, student.full_name, "01/02/2013", "Nam", "7A", None]
+            if kind == "students"
+            else [f"HS{number}", None, student.full_name, "Trần Thị Bình", "Mẹ", None]
+        )
+    client = sign_in(A, "admin-a@example.com")
+    year = p["year"] if kind == "students" else None
+    batch = upload(client, kind, xlsx(kind, rows), year).json()
+    assert batch["errors"] == []
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        MARK_SQL,
+        [a.pk, session.pk, first.pk, p["t1"].pk],
+        lambda: commit(client, batch["id"]),
+        then=(MARK_SQL, [a.pk, session.pk, last.pk, p["t1"].pk]),
+    )
+    assert response.status_code == 200, response.json()
