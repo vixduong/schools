@@ -1,6 +1,9 @@
 """Fixtures shared by every app's tests; helpers are in `testing.py`. An app's own conftest may
 override one (tenancy's `schools` adds probes)."""
 
+import os
+import sys
+
 import psycopg
 import pytest
 from django.conf import settings
@@ -17,6 +20,9 @@ from schools.tests.factories import (
 from tenancy.models import School
 from tenancy.rls import school_scope
 from testing import A, db_role, enroll, make_account, member, sign_in
+
+if sys.platform == "darwin":  # where Homebrew puts Pango: uv's Python does not look there
+    os.environ.setdefault("DYLD_FALLBACK_LIBRARY_PATH", "/opt/homebrew/lib")
 
 
 @pytest.fixture
