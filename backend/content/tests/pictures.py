@@ -35,6 +35,25 @@ def phone_photo(kind="JPEG"):
     return encoded(sideways, kind, **options) + b"MARKER-TAIL<script>alert(1)</script>"
 
 
+def webp_claiming(width, height, form="animated"):
+    """A WebP of a few bytes whose header says its canvas is this large, in each of the three forms
+    a header takes."""
+    first, second = (Image.new("RGB", (16, 16), colour) for colour in ("red", "blue"))
+    if form == "animated":
+        data = bytearray(encoded(first, "WEBP", save_all=True, append_images=[second]))
+        assert data[12:16] == b"VP8X"
+        data[24:30] = (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little")
+    elif form == "lossless":
+        data = bytearray(encoded(first, "WEBP", lossless=True))
+        assert data[12:16] == b"VP8L"
+        data[21:25] = ((width - 1) | (height - 1) << 14).to_bytes(4, "little")
+    else:
+        data = bytearray(encoded(first, "WEBP"))
+        assert data[12:16] == b"VP8 "
+        data[26:30] = struct.pack("<HH", width, height)
+    return bytes(data)
+
+
 def png_claiming(width, height, rows=b""):
     """A PNG of a few bytes whose header says it is this large."""
 

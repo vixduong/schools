@@ -7,10 +7,10 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
-from rest_framework.pagination import CursorPagination
 from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
+from config.pagination import NewestFirst
 from content.parsers import ContentJSONParser
 from permissions.actor import Actor
 from permissions.engine import can, visible_subjects
@@ -30,7 +30,7 @@ FILTERS = {
 SAVED = {201: serializers.QuestionSerializer, 400: serializers.QuestionRefusedSerializer}
 
 
-class NewestFirst(CursorPagination):
+class QuestionPages(NewestFirst):
     ordering = "-question_id"
     page_size = 50
 
@@ -107,7 +107,7 @@ class QuestionsView(BankView):
     """GET: the questions the member may read, newest first, 50 a page, without their answers.
     POST: write one."""
 
-    pagination_class = NewestFirst
+    pagination_class = QuestionPages
 
     @extend_schema(
         operation_id="online_tests_questions_list",
@@ -126,6 +126,7 @@ class QuestionsView(BankView):
         if given.get("mine"):
             versions = versions.filter(question__author=request.membership)
         versions = versions.select_related("question__subject", "question__author__account")
+        versions = versions.defer("answer", "solution", "search_text")
         page = self.paginate_queryset(versions)
         data = serializers.QuestionItemSerializer(page, many=True).data
         return self.get_paginated_response(data)

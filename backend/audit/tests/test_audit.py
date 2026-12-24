@@ -234,6 +234,11 @@ def test_a_bulk_update_is_logged(admin, alice, schools):
     assert events(schools[0], target_table="accounts_roleassignment", action="update")
 
 
+def test_a_position_that_is_no_number_is_a_bad_cursor(admin):
+    response = admin.get("/api/setup/audit-events/?cursor=cD14", HTTP_HOST=A)  # p=x
+    assert (response.status_code, response.json()) == (404, {"detail": "Invalid cursor"})
+
+
 def test_the_log_filters(admin, admin_a, alice, schools):
     with school_scope(schools[0].pk):
         me = Membership.objects.get(account=admin_a)

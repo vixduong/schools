@@ -35,13 +35,32 @@ def _sniff(head: bytes) -> tuple[str, str] | None:
     return None
 
 
+def _webp_pixels(head: bytes) -> int:
+    """The canvas a WebP's first 30 bytes claim, in whichever of its three headers."""
+    form, data = head[12:16], head[20:30]
+    if form == b"VP8X":
+        width, height = (int.from_bytes(data[at : at + 3], "little") + 1 for at in (4, 7))
+    elif form == b"VP8L":
+        size = int.from_bytes(data[1:5], "little")
+        width, height = (size & 0x3FFF) + 1, (size >> 14 & 0x3FFF) + 1
+    elif form == b"VP8 ":
+        width, height = (int.from_bytes(data[at : at + 2], "little") & 0x3FFF for at in (6, 8))
+    else:
+        raise RefusedImage("unsupported_type")
+    return width * height
+
+
 def re_encode(file) -> EncodedImage:
     """The picture, upright, in the same format; `RefusedImage` for anything else."""
     file.seek(0)
-    kind = _sniff(file.read(12))
+    head = file.read(30)
+    kind = _sniff(head)
     if kind is None:
         raise RefusedImage("unsupported_type")
     image_format, content_type = kind
+    # Pillow makes a WebP's canvas when it opens the file; its own limit is far above ours.
+    if image_format == "WEBP" and _webp_pixels(head) > MAX_PIXELS:
+        raise RefusedImage("too_many_pixels")
     try:
         # Only that format's reader runs, and it reads the header alone.
         image = Image.open(file, formats=[image_format])

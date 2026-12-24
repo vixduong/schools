@@ -2,6 +2,7 @@
 
 import json
 import re
+from base64 import b64encode
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -565,6 +566,18 @@ def test_words_are_found_without_accents_and_never_in_the_answer(made, call, q, 
     assert bool(call("chem2", "get", "questions/", q=q).json()["results"]) is found
 
 
+def test_an_accepted_answer_is_not_searched(made, call):
+    made(kind="short_answer", options=[], answer={"accepted": ["BIMAT"], "match_case": False})
+    assert call("chem2", "get", "questions/", q="chat nao").json()["results"]
+    assert call("chem2", "get", "questions/", q="bimat").json()["results"] == []
+
+
+def test_a_sign_that_stands_for_letters_is_found_by_them(made, call):
+    made(content=text_document("Đun ở 25 ℃"))
+    for q in ("25 °c", "25 °C", "25 ℃"):
+        assert call("chem2", "get", "questions/", q=q).json()["results"], q
+
+
 @pytest.mark.parametrize(
     "query",
     [
@@ -626,6 +639,24 @@ def test_a_page_is_fifty_and_the_next_follows(world, call, raw_question, raw_ver
     assert (len(second["results"]), second["next"]) == (2, None)
     ids = [q["id"] for q in first["results"] + second["results"]]
     assert ids == sorted(ids, reverse=True) and len(set(ids)) == 52
+
+
+@pytest.mark.parametrize("position", ["x", "-1", "1.5", "1" * 5000], ids=lambda p: p[:5])
+def test_a_position_that_is_no_number_is_a_bad_cursor(call, made, position):
+    made()
+    cursor = b64encode(f"p={position}".encode()).decode()
+    response = call("chem", "get", "questions/", cursor=cursor)
+    assert (response.status_code, response.json()) == (404, {"detail": "Invalid cursor"})
+
+
+def test_the_list_does_not_load_what_it_does_not_show(made, call):
+    made()
+    with CaptureQueriesContext(connection) as queries:
+        assert call("chem", "get", "questions/").json()["results"]
+    sql = " ".join(q["sql"] for q in queries)
+    assert '"online_tests_questionversion"."content"' in sql
+    for column in ("answer", "solution", "search_text"):
+        assert f'"online_tests_questionversion"."{column}"' not in sql, column
 
 
 def test_the_list_takes_a_fixed_number_of_queries(world, call, raw_question, raw_version):

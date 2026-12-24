@@ -4,17 +4,17 @@ from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.fields import DateTimeField, IntegerField
-from rest_framework.pagination import CursorPagination
 from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
+from config.pagination import NewestFirst
 from permissions.drf import Can
 
 from . import serializers
 from .models import AuditEvent, SupportGrant
 
 
-class NewestFirst(CursorPagination):
+class AuditEventPages(NewestFirst):
     ordering = "-id"
     page_size = 100
 
@@ -37,7 +37,7 @@ class AuditEventViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     permission_classes = [HasMembership, Can("audit.read", read=True)]
     queryset = AuditEvent.objects.all()
     serializer_class = serializers.AuditEventSerializer
-    pagination_class = NewestFirst
+    pagination_class = AuditEventPages
 
     def filter_queryset(self, queryset):
         params = self.request.query_params

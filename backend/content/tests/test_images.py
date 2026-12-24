@@ -7,7 +7,7 @@ from PIL import Image
 
 from content.images import EXTENSIONS, RefusedImage, re_encode
 
-from .pictures import MARKERS, encoded, phone_photo, picture, png_claiming
+from .pictures import MARKERS, encoded, phone_photo, picture, png_claiming, webp_claiming
 
 
 def stored(data):
@@ -93,6 +93,19 @@ def test_a_decompression_bomb_is_refused_by_its_header(size, monkeypatch):
     monkeypatch.setattr(Image.Image, "load", None)
     monkeypatch.setattr("PIL.ImageFile.ImageFile.load", None)
     assert code_of(png_claiming(*size)) == "too_many_pixels"
+
+
+@pytest.mark.parametrize("form", ["animated", "lossless", "lossy"])
+@pytest.mark.parametrize("size", [(16_000, 16_000), (5001, 4000)], ids=str)
+def test_a_webp_bomb_is_refused_before_its_canvas_is_made(size, form, monkeypatch):
+    """Pillow makes the canvas when it opens a WebP, not when it reads the pixels."""
+    monkeypatch.setattr("PIL._webp.WebPAnimDecoder", lambda _: pytest.fail("canvas made"))
+    assert code_of(webp_claiming(*size, form)) == "too_many_pixels"
+
+
+def test_a_lossless_webp_is_kept():
+    found, _ = stored(encoded(Image.new("RGB", (30, 20)), "WEBP", lossless=True))
+    assert (found.width, found.height) == (30, 20)
 
 
 def test_twenty_megapixels_are_accepted():

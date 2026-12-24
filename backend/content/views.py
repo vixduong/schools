@@ -8,10 +8,10 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
-from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
+from config.uploads import BoundedUploadMixin
 from online_tests.bank import readable_images
 from permissions.actor import Actor
 from permissions.engine import visible_subjects
@@ -21,29 +21,14 @@ from . import serializers
 from .images import EXTENSIONS, MAX_IMAGE_BYTES, RefusedImage, re_encode
 from .models import ContentImage
 
-# The multipart envelope adds a little to the file.
-ENVELOPE_BYTES = 64 * 1024
 
-
-class LengthRequired(ValidationError):
-    status_code = status.HTTP_411_LENGTH_REQUIRED
-
-
-class ImagesView(GenericAPIView):
+class ImagesView(BoundedUploadMixin, GenericAPIView):
     """Upload a picture for rich content: whoever writes questions (`question.author`) may."""
 
     permission_classes = [HasMembership]
     serializer_class = serializers.ImageUploadSerializer
-    parser_classes = [MultiPartParser]
-
-    def initial(self, request, *args, **kwargs):
-        # Before the sign-in: its CSRF check parses the form, which spools the whole upload to disk.
-        length = request.META.get("CONTENT_LENGTH", "")
-        if not length.isdigit():  # no length (chunked): nothing to bound the spool
-            raise LengthRequired({"file": ["required"]})
-        if int(length) > MAX_IMAGE_BYTES + ENVELOPE_BYTES:
-            raise ValidationError({"file": ["too_large"]})
-        super().initial(request, *args, **kwargs)
+    upload_field = "file"
+    max_upload_bytes = MAX_IMAGE_BYTES
 
     @extend_schema(
         request={"multipart/form-data": serializers.ImageUploadSerializer},

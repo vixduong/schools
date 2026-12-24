@@ -83,3 +83,12 @@ Tests, attempts and grading (slices 2 to 4); drag to resize, merged table cells,
 - **Copy** goes into any subject the copier writes for, also another one of the group; `can.copy` says there is one. `copied_from` is stored and not shown.
 - A body of more than 1 MB is refused before it is parsed, and one nested past Python's limit is a 400. An upload's length is checked before the sign-in, whose CSRF check would otherwise read the whole form; without a length it is a 411.
 - **For slices 2 and 3**: `QuestionVersionImage` does not say whether an image is the solution's. A student's right to an image is to be taken from the content and the options, not from that table.
+
+## Review fixes (Part A)
+
+- **Cursor**: a position that is no number is a 404 "Invalid cursor", as DRF answers one it cannot read, in this list and in the audit log (`config.pagination.NewestFirst`).
+- **Uploads**: the length check before the sign-in is `config.uploads.BoundedUploadMixin`, for the images and for the transfer document of phase 1a, whose own check came after the CSRF check had read the form. A request that is too long is now refused before the member's right is asked.
+- **WebP**: the canvas is read from the header before Pillow opens the file: Pillow makes the canvas on opening, and refuses by itself only above 179 megapixels.
+- **Search**: compatibility signs are taken apart before case is dropped ("℃" is found by "°c"). `search_text` written before this fix keeps the old form until its question is saved again.
+- **The list** does not load `answer`, `solution` and `search_text`.
+- **Combining marks are not capped**: folding a letter with 50,000 of them takes 2 ms on Python 3.13.15.

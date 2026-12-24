@@ -11,12 +11,12 @@ from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.fields import IntegerField
 from rest_framework.generics import GenericAPIView
-from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
 from audit import log as audit
+from config.uploads import BoundedUploadMixin
 from permissions.actor import Actor, TeachingPair
 from permissions.drf import Can, CanPermission
 from permissions.engine import can, visible_pairs
@@ -1026,8 +1026,6 @@ DOCUMENT_TYPES = (  # (first bytes, extension, content type): a file is judged b
     (b"\xff\xd8\xff", "jpg", "image/jpeg"),
     (b"\x89PNG\r\n\x1a\n", "png", "image/png"),
 )
-# The multipart envelope adds a little to the file.
-ENVELOPE_BYTES = 64 * 1024
 
 
 def document_type(file):
@@ -1060,13 +1058,14 @@ def student_target(request, view):
     return view.get_student()
 
 
-class TransferView(TransferMixin, GenericAPIView):
+class TransferView(BoundedUploadMixin, TransferMixin, GenericAPIView):
     """Record the source School and the transfer document of an arriving student (a new row
     corrects the one before)."""
 
     permission_classes = [HasMembership, Can("carried_results.enter", student_target)]
     serializer_class = serializers.TransferInputSerializer
-    parser_classes = [MultiPartParser]
+    upload_field = "document"
+    max_upload_bytes = MAX_DOCUMENT_BYTES
 
     @extend_schema(
         request={"multipart/form-data": serializers.TransferInputSerializer},
@@ -1077,12 +1076,6 @@ class TransferView(TransferMixin, GenericAPIView):
     )
     def post(self, request, pk, student):
         gradebook = self.get_gradebook()
-        # Before the body is parsed: the parser spools the whole upload to disk.
-        length = request.META.get("CONTENT_LENGTH", "")
-        if not length.isdigit():  # no length (chunked) or not a number: nothing to bound the spool
-            return Response({"document": ["required"]}, status=status.HTTP_411_LENGTH_REQUIRED)
-        if int(length) > MAX_DOCUMENT_BYTES + ENVELOPE_BYTES:
-            raise ValidationError({"document": ["too_large"]})
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         enrollment = self.arrival()

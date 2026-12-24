@@ -5,12 +5,15 @@ School's columns; a left student's row is read only. The database rules under it
 from datetime import timedelta
 
 import pytest
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import ProgrammingError
+from django.http import HttpRequest
 from django.utils import timezone
 
 from accounts.models import RoleAssignment
 from audit.models import AuditEvent
+from config.uploads import ENVELOPE_BYTES
 from grades import views
 from grades.models import CarriedResult, TransferIn
 from grades.tests.conftest import TODAY, staff
@@ -293,7 +296,7 @@ def test_an_oversized_request_is_refused_before_it_is_read(w, book, client_of):
         f"/api/setup/gradebooks/{book['id']}/students/{w['eve'].pk}/transfer/",
         {"source_school": "x", "document": SimpleUploadedFile("a.pdf", PDF)},
         HTTP_HOST=A,
-        CONTENT_LENGTH=str(views.MAX_DOCUMENT_BYTES + views.ENVELOPE_BYTES + 1),
+        CONTENT_LENGTH=str(views.MAX_DOCUMENT_BYTES + ENVELOPE_BYTES + 1),
     )
     assert (response.status_code, response.json()) == (400, {"document": ["too_large"]})
 
@@ -307,6 +310,25 @@ def test_a_request_without_a_usable_length_is_refused_before_it_is_read(w, book,
             CONTENT_LENGTH=length,
         )
         assert response.status_code == 411, length
+
+
+@pytest.mark.parametrize(("length", "status"), [(str(20 * 1024 * 1024), 400), ("", 411)])
+def test_an_upload_past_the_limit_is_not_read_by_the_sign_in(
+    w, book, client_of, monkeypatch, length, status
+):
+    """In a browser the CSRF check of the sign-in reads a form's body, before the view runs."""
+    client = client_of(HOMEROOM)
+    client.handler.enforce_csrf_checks = True
+    client.cookies[settings.CSRF_COOKIE_NAME] = "a" * 32
+    monkeypatch.setattr(HttpRequest, "_load_post_and_files", lambda _: pytest.fail("body read"))
+    response = client.post(
+        f"/api/setup/gradebooks/{book['id']}/students/{w['eve'].pk}/transfer/",
+        {},
+        HTTP_HOST=A,
+        HTTP_X_CSRFTOKEN="a" * 32,
+        CONTENT_LENGTH=length,
+    )
+    assert response.status_code == status
 
 
 def test_the_audit_log_shows_a_transfer_record_without_the_file(schools, w, book, upload):

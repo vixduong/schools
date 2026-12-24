@@ -47,7 +47,8 @@ def readable_images(actor: Actor) -> QuerySet[ContentImage]:
 
 def folded(text: str) -> str:
     """As it is searched: no case, no accents ("Điện phân" and "dien phan"), single spaces."""
-    letters = unicodedata.normalize("NFKD", text.casefold()).replace("đ", "d")
+    # Taken apart first: "℃" has no case of its own, the "°C" inside it has.
+    letters = unicodedata.normalize("NFKD", text).casefold().replace("đ", "d")
     kept = "".join(c for c in letters if not unicodedata.combining(c))
     return " ".join(kept.split())
 
