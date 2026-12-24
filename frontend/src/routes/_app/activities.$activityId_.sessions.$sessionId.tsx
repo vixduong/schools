@@ -12,6 +12,7 @@ import {
   type SessionMark,
   type SessionSheet,
   type SessionStudent,
+  activityQuery,
   sessionQuery,
 } from "@/api/activities";
 import { api } from "@/api/client";
@@ -94,6 +95,14 @@ function Sheet({ sheet }: { sheet: SessionSheet }) {
   const list = useRef<HTMLOListElement>(null);
   const [savedAt, setSavedAt] = useState<string>();
   const { day: today } = schoolClock(useNow());
+  // What the sheet takes changes with the day: a page left open reads it again.
+  const readOn = useRef(today);
+  useEffect(() => {
+    if (readOn.current === today) return;
+    readOn.current = today;
+    void queryClient.invalidateQueries({ queryKey: sessionQuery(activity, session).queryKey });
+  }, [today, queryClient, activity, session]);
+  const { data: about } = useQuery({ ...activityQuery(activity), enabled: !sheet.can_take });
 
   /** Whether the server already says what is chosen: a lost answer may have been saved. */
   const settled = (student: SessionStudent, edits: Edits) =>
@@ -129,7 +138,9 @@ function Sheet({ sheet }: { sheet: SessionSheet }) {
     setEdits((current) => ({ ...current, [keyOf(student.id, PART)]: { text, expected } }));
   const conflicts = students.filter((s) => seenBy(s) !== seenNow(s) && !settled(s, edits));
 
+  const mutationKey = ["session-marks", activity, session];
   const save = useMutation({
+    mutationKey,
     mutationFn: async (_sent: Edits) => {
       const { data, response, error } = await api.PUT(
         "/api/setup/activities/{id}/sessions/{session}/marks/",
@@ -179,8 +190,9 @@ function Sheet({ sheet }: { sheet: SessionSheet }) {
   else if (conflicts.length) status = `${conflicts.length} học sinh cần xem lại.`;
   else if (unsaved) status = `Chưa lưu ${unsaved} học sinh.`;
 
-  let readOnly = "Hoạt động đã hủy nên chỉ xem được.";
+  let readOnly = "Buổi này chỉ xem được.";
   if (sheet.can_take) readOnly = "Học kỳ đã khóa nên chỉ xem được.";
+  else if (about?.status === "cancelled") readOnly = "Hoạt động đã hủy nên chỉ xem được.";
   else if (on > today) readOnly = "Buổi này chưa đến ngày nên chưa điểm danh được.";
   else if (on < shiftDay(today, -14)) readOnly = "Đã quá 14 ngày nên chỉ xem được.";
 
@@ -193,7 +205,7 @@ function Sheet({ sheet }: { sheet: SessionSheet }) {
       onSubmit={(event) => {
         event.preventDefault();
         // `isMutating`: two presses may come before the first is drawn.
-        if (busy || pending || queryClient.isMutating()) return;
+        if (busy || pending || queryClient.isMutating({ mutationKey })) return;
         if (conflicts.length) showFirstConflict();
         else save.mutate(edits);
       }}
@@ -321,7 +333,7 @@ function Row({
       >
         <legend className="sr-only">{name}</legend>
         <Name student={student} />
-        <div className="text-sm max-sm:[&_[role=radiogroup]]:w-full max-sm:[&_label]:flex-auto max-sm:[&_label]:py-3 max-sm:[&_label]:text-center">
+        <div className="text-sm max-sm:[&_[role=radiogroup]]:w-full max-sm:[&_label]:flex-auto max-sm:[&_label]:px-2 max-sm:[&_label]:whitespace-normal max-sm:[&_label]:py-3 max-sm:[&_label]:text-center">
           <LevelRadios
             label={`Điểm danh, ${name}`}
             name={`mark-${id}`}

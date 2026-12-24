@@ -389,7 +389,7 @@ const FAMILIES_READ = "Học sinh và phụ huynh đọc được lý do.";
 
 function about(
   asked: Step,
-  { status, title, capacity }: Activity,
+  { status, title, capacity, sessions }: Activity,
 ): [title: string, description: string] {
   switch (asked.kind) {
     case "open":
@@ -409,11 +409,22 @@ function about(
           ? "Bản nháp này sẽ không mở đăng ký được nữa."
           : `Hoạt động sẽ không diễn ra và không mở lại được. ${FAMILIES_READ}`,
       ];
-    case "remove":
+    case "remove": {
+      const placed = asked.row.status === "accepted";
       return [
         `Rút tên ${asked.row.student_name}?`,
-        `${asked.row.status === "accepted" && capacity != null ? "Chỗ này dành cho học sinh tiếp theo trong hàng chờ. " : ""}Học sinh không tự đăng ký lại được. ${FAMILIES_READ}`,
+        [
+          placed &&
+            sessions?.some(hasCome) &&
+            "Điểm danh và điểm hoạt động của học sinh ở hoạt động này sẽ không còn được tính.",
+          placed && capacity != null && "Chỗ này dành cho học sinh tiếp theo trong hàng chờ.",
+          "Học sinh không tự đăng ký lại được.",
+          FAMILIES_READ,
+        ]
+          .filter(Boolean)
+          .join(" "),
       ];
+    }
   }
 }
 

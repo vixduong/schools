@@ -90,7 +90,9 @@ export function AdjustPointsDialog({
   const pointsField = useRef<HTMLSelectElement>(null);
   const reasonField = useRef<HTMLTextAreaElement>(null);
 
+  const mutationKey = ["adjust-points", activity.id, row.student];
   const save = useMutation({
+    mutationKey,
     mutationFn: async (body: { points: number; reason: string; expected: number }) => {
       const { data, response, error } = await api.POST("/api/setup/activities/{id}/adjustments/", {
         params: { path: { id: activity.id } },
@@ -114,7 +116,7 @@ export function AdjustPointsDialog({
 
   function send() {
     // `isMutating`: two presses may come before the first is drawn.
-    if (!had || busy || queryClient.isMutating()) return;
+    if (!had || busy || queryClient.isMutating({ mutationKey })) return;
     if (!points || !reason.trim()) {
       setMissing(points ? "reason" : "points");
       (points ? reasonField : pointsField).current?.focus();

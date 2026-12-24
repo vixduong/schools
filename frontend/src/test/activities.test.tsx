@@ -637,6 +637,20 @@ test("a homeroom teacher who does not run the activity is not sent to its attend
   expect(screen.queryByRole("link", { name: /^Điểm danh/ })).not.toBeInTheDocument();
 });
 
+test.each([
+  ["a place, once a session's day has come", {}, PAST, true],
+  ["a place, before the first session", {}, PAST.slice(2), false],
+  ["no place yet", { status: "waiting" as const }, PAST, false],
+])("taking a student off says what stops counting: %s", async (_, row, sessions, says) => {
+  const { handler } = staff([ACTIVITY({ sessions })], { rows: [ROW(row)] });
+  await renderApp("/activities/1", handler);
+  fireEvent.click(await screen.findByRole("button", { name: "Rút tên Nguyễn An" }));
+  const dialog = await screen.findByRole("dialog");
+  const words = "Điểm danh và điểm hoạt động của học sinh ở hoạt động này sẽ không còn được tính.";
+  if (says) expect(dialog).toHaveTextContent(words);
+  else expect(dialog).not.toHaveTextContent(words);
+});
+
 // --- adjusting points ----------------------------------------------------------------------------
 
 /** What the School keeps of An (11) in activity 1: a test changes `has` as a colleague would.
@@ -743,6 +757,17 @@ test.each([
     expect(sendAdjust(dialog)).toBeEnabled();
   },
 );
+
+test("another request on its way does not swallow an adjustment", async () => {
+  const { handler, writes } = adjusting();
+  const { queryClient } = await renderApp("/activities/1", handler);
+  const other = { mutationFn: () => new Promise(() => {}) }; // the save of a sheet that was left
+  void queryClient.getMutationCache().build(queryClient, other).execute(undefined);
+  const dialog = await openAdjust();
+  await fillAdjust(dialog);
+  fireEvent.click(sendAdjust(dialog));
+  await waitFor(() => expect(writes).toHaveLength(1));
+});
 
 test("points a colleague changed meanwhile are not adjusted unasked", async () => {
   const api = adjusting({

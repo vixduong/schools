@@ -5,6 +5,7 @@ import { schoolClock } from "@/lib/timetable";
 import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -33,7 +34,12 @@ const student = (id: number, name: string, mark: Mark | null = null, over = {}):
 /** Session 4 of activity 1, held as the server would: a test changes `session.students` behind the
  * page. Session 5 and activity 2 are others, with a student of their own. */
 function sessionApi(students: Student[], over: Record<string, unknown> = {}) {
-  const session = { students, over, answer: undefined as (() => Reply) | undefined };
+  const session = {
+    students,
+    over,
+    status: "open",
+    answer: undefined as (() => Reply) | undefined,
+  };
   const saves: { path: string; marks: { student: number; status: string; expected: unknown }[] }[] =
     [];
   let next = 100;
@@ -51,6 +57,8 @@ function sessionApi(students: Student[], over: Record<string, unknown> = {}) {
   const handler = async (r: Request): Promise<Reply | undefined> => {
     const { pathname } = new URL(r.url);
     if (pathname === "/api/auth/me/") return { status: 200, body: LEAD };
+    if (pathname === "/api/setup/activities/1/")
+      return { status: 200, body: { id: 1, title: "Hội trại xuân", status: session.status } };
     const found = pathname.match(/activities\/(\d+)\/sessions\/(\d+)\/marks\/$/);
     if (!found) return;
     const [activity, id] = [Number(found[1]), Number(found[2])];
@@ -128,6 +136,26 @@ test("two presses of Lưu at once send one save", async () => {
   save();
   await screen.findByText(/^Đã lưu lúc/);
   expect(saves).toHaveLength(1);
+});
+
+test("a session is saved while the save of another is still on its way", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const { handler, saves } = sessionApi([student(11, "An")]);
+  const tried: string[] = [];
+  const { history } = await renderApp(PAGE, (r) => {
+    const { pathname } = new URL(r.url);
+    if (r.method === "PUT") tried.push(pathname);
+    return r.method === "PUT" && pathname === MARKS ? new Promise(() => {}) : handler(r);
+  });
+  await row("An");
+  save();
+  await screen.findByText("Đang lưu…");
+  history.push("/activities/1/sessions/5");
+  await row("Người khác");
+  save();
+  await waitFor(() => expect(tried).toHaveLength(2));
+  expect(tried[1]).toBe("/api/setup/activities/1/sessions/5/marks/");
+  expect(saves[0]?.marks).toEqual([{ student: 99, status: "present", expected: null }]);
 });
 
 test("another session starts from its own students: nothing chosen here goes there", async () => {
@@ -380,11 +408,14 @@ test.each([
   ["a day to come", shiftDay(TODAY, 1), "Buổi này chưa đến ngày nên chưa điểm danh được."],
   ["past 14 days", shiftDay(TODAY, -15), "Đã quá 14 ngày nên chỉ xem được."],
   ["a cancelled activity", TODAY, "Hoạt động đã hủy nên chỉ xem được."],
-])("a sheet that takes no marks says why: %s", async (_, on, words) => {
-  const { handler } = sessionApi(
+  ["a cancelled one to come", shiftDay(TODAY, 1), "Hoạt động đã hủy nên chỉ xem được."],
+  ["for what the page does not know", TODAY, "Buổi này chỉ xem được."],
+])("a sheet that takes no marks says why: %s", async (name, on, words) => {
+  const { handler, session } = sessionApi(
     [student(11, "An", { id: 7, status: "excused" }), student(12, "Bình")],
     { can_take: false, on },
   );
+  if (name.includes("cancelled")) session.status = "cancelled";
   await renderApp(PAGE, handler);
   expect(await screen.findByText(words)).toBeInTheDocument();
   const [an, binh] = within(screen.getByRole("list", { name: "Học sinh của buổi" })).getAllByRole(
@@ -394,6 +425,25 @@ test.each([
   expect(binh).toHaveTextContent("Chưa điểm danh");
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
+});
+
+test("a page open before the day reads the sheet again once it comes, and calls nothing cancelled", async () => {
+  vi.useFakeTimers({ now: new Date("2027-01-11T16:50:00Z"), toFake: ["Date"] }); // 23:50 in Vietnam
+  const { handler, session } = sessionApi([student(11, "An")], {
+    can_take: false,
+    on: "2027-01-12",
+  });
+  await renderApp(PAGE, handler);
+  await screen.findByText("Buổi này chưa đến ngày nên chưa điểm danh được.");
+  session.over = { can_take: true, on: "2027-01-12" };
+  const release = stallReads();
+  vi.setSystemTime(new Date("2027-01-11T17:01:00Z")); // 00:01 the next day
+  fireEvent(document, new Event("visibilitychange"));
+  expect(await screen.findByText("Buổi này chỉ xem được.")).toBeInTheDocument();
+  expect(screen.queryByText(/đã hủy/)).not.toBeInTheDocument();
+  release();
+  expect(await radio("An", "Có mặt")).toBeChecked();
+  expect(screen.getByRole("button", { name: "Lưu" })).toBeEnabled();
 });
 
 test("a session nobody had a place in, and one that is not the member's, say so", async () => {
