@@ -67,6 +67,7 @@ class ImagesView(UploadView):
     """Upload a picture for rich content: whoever writes questions and lessons (`question.author`)
     may."""
 
+    serializer_class = serializers.ImageUploadSerializer
     max_upload_bytes = MAX_IMAGE_BYTES
 
     def made(self, file):
@@ -77,7 +78,7 @@ class ImagesView(UploadView):
         return row, picture.content, EXTENSIONS[picture.content_type]
 
     @extend_schema(
-        request={"multipart/form-data": serializers.UploadSerializer},
+        request={"multipart/form-data": serializers.ImageUploadSerializer},
         responses={201: serializers.ImageSerializer, 400: serializers.ImageRefusedSerializer},
     )
     def post(self, request):

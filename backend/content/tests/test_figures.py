@@ -124,6 +124,13 @@ def test_an_element_that_is_not_listed_is_gone_with_all_in_it(inside):
     assert PATH.replace("/>", " />") in output
 
 
+def test_each_clip_path_has_an_id_of_its_own():
+    clips = "".join(f'<clipPath id="{name}">{PATH}</clipPath>' for name in ("a", "a", "b"))
+    output = reduced(clips + '<g clip-path="url(#b)">' + PATH + "</g>")
+    assert [f'id="c{n}"' in output for n in (1, 2, 3)] == [True] * 3
+    assert 'clip-path="url(#c3)"' in output
+
+
 def test_a_listed_name_of_another_namespace_is_not_listed():
     output = reduced(
         PATH + '<path xmlns="http://www.w3.org/1999/xhtml" d="M7 7"/><path xmlns="" d="M8 8"/>'

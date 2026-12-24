@@ -70,6 +70,7 @@ class _Reducer:
         self.depth = self.count = 0
         self.left_out = 0  # how many elements deep we are in one that is not listed
         self.pieces: list[str] = []
+        self.clip_paths = 0
         self.clips: dict[str, str] = {}  # the id a clipPath came with -> ours
         self.clipped: list[tuple[Element, str]] = []
 
@@ -96,7 +97,8 @@ class _Reducer:
             if form and form.fullmatch(value):
                 element.set(attribute, value)
         if name == "clipPath":
-            ours = f"c{len(self.clips) + 1}"
+            self.clip_paths += 1
+            ours = f"c{self.clip_paths}"
             element.set("id", ours)
             self.clips.setdefault(attributes.get("id", ours), ours)
         # A clip drawn through others multiplies them for whoever looks at it.

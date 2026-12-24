@@ -317,7 +317,7 @@
                     "content": {
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/Upload"
+                                "$ref": "#/components/schemas/ImageUpload"
                             }
                         }
                     },
@@ -18717,6 +18717,19 @@
                     "file"
                 ]
             },
+            "ImageUpload": {
+                "type": "object",
+                "description": "`POST images/` (multipart). The type is judged by the first bytes, the size by the request's\nlength before it is read.",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "uri"
+                    }
+                },
+                "required": [
+                    "file"
+                ]
+            },
             "ImportBatch": {
                 "type": "object",
                 "description": "A previewed (or committed) upload: `counts` of rows by result, every error as\n`{row, column, code}` (`column` is the template's header, null for a whole-row rule), and\neach row's result.",
@@ -27845,7 +27858,7 @@
             },
             "Upload": {
                 "type": "object",
-                "description": "`POST images/`, `figures/` and `files/` (multipart). The type is judged by what the file\nholds, the size by the request's length before it is read.",
+                "description": "`POST figures/` and `files/` (multipart). The type is judged by what the file holds, the size\nby the request's length before it is read.",
                 "properties": {
                     "file": {
                         "type": "string",

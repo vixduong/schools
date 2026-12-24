@@ -807,6 +807,7 @@ OPEN = {
     "QuestionCanSerializer": {"edit", "copy"},
     "ImageSerializer": {"id", "width", "height"},
     "UploadSerializer": {"file"},
+    "ImageUploadSerializer": {"file"},
     "ImageRefusedSerializer": {"file"},
     "FigureSerializer": {"id"},
     "FigureRefusedSerializer": {"file"},

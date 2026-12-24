@@ -6260,6 +6260,14 @@ export interface components {
             file: string[];
         };
         /**
+         * @description `POST images/` (multipart). The type is judged by the first bytes, the size by the request's
+         *     length before it is read.
+         */
+        ImageUpload: {
+            /** Format: uri */
+            file: string;
+        };
+        /**
          * @description A previewed (or committed) upload: `counts` of rows by result, every error as
          *     `{row, column, code}` (`column` is the template's header, null for a whole-row rule), and
          *     each row's result.
@@ -9413,8 +9421,8 @@ export interface components {
             reason: string;
         };
         /**
-         * @description `POST images/`, `figures/` and `files/` (multipart). The type is judged by what the file
-         *     holds, the size by the request's length before it is read.
+         * @description `POST figures/` and `files/` (multipart). The type is judged by what the file holds, the size
+         *     by the request's length before it is read.
          */
         Upload: {
             /** Format: uri */
@@ -9688,7 +9696,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Upload"];
+                "multipart/form-data": components["schemas"]["ImageUpload"];
             };
         };
         responses: {

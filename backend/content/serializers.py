@@ -26,8 +26,8 @@ class DocumentField(serializers.JSONField):
 
 
 class UploadSerializer(serializers.Serializer):
-    """`POST images/`, `figures/` and `files/` (multipart). The type is judged by what the file
-    holds, the size by the request's length before it is read."""
+    """`POST figures/` and `files/` (multipart). The type is judged by what the file holds, the size
+    by the request's length before it is read."""
 
     file = serializers.FileField(
         error_messages={
@@ -37,6 +37,11 @@ class UploadSerializer(serializers.Serializer):
             "empty": "unsupported_type",
         }
     )
+
+
+class ImageUploadSerializer(UploadSerializer):
+    """`POST images/` (multipart). The type is judged by the first bytes, the size by the request's
+    length before it is read."""
 
 
 class ImageSerializer(serializers.Serializer):
