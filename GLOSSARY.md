@@ -115,7 +115,7 @@ One student's record for one school year at this School: a frozen Snapshot, its 
 _Avoid_: Transcript, học bạ (in English text), report file (the PDF or XML made from it)
 
 **Card file**:
-The XML or the PDF of an issued Report card, built once from its Snapshot and signatures (the PDF also takes each signer's name from their account) and kept when the card is revoked. The XML follows our unverified reading of the Ministry's format; the PDF is a printable view. Neither is the signed record.
+The XML or the PDF of an issued Report card, built once from its Snapshot and signatures and kept when the card is revoked. The XML follows our unverified reading of the Ministry's format; the PDF is a printable view. Neither is the signed record.
 _Avoid_: Export, attachment, report file
 
 **Snapshot**:

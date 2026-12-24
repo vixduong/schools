@@ -2,12 +2,13 @@
 a direct write as the app role."""
 
 from datetime import timedelta
+from importlib import import_module
 
 import pytest
 from django.db import DatabaseError, ProgrammingError, connection, transaction
 from django.utils import timezone
 
-from accounts.models import RoleAssignment
+from accounts.models import Account, RoleAssignment
 from grades.tests.conftest import DAY, TODAY, behind
 from permissions.actor import Actor, TeachingPair
 from permissions.engine import can
@@ -21,6 +22,7 @@ from report_cards.models import (
     SigningRequestCard,
 )
 from tenancy.rls import school_scope
+from testing import owner_role
 
 ACTION_OF = {
     "subject": "report_card.sign_subject",
@@ -279,6 +281,36 @@ def test_a_subject_is_signed_once(schools, cards, sign, raw_request, raw_signatu
         raw_signature(raw_request("subject", "t3", cards[0], subject="math"), cards[0])
 
     refused("cardsignature_once_per_step", schools[0], again)
+
+
+def names(school):
+    with school_scope(school.pk):
+        return list(CardSignature.objects.values_list("signer_name", flat=True))
+
+
+def test_the_signers_name_is_the_accounts_when_the_signature_is_recorded(
+    schools, cards, raw_request, raw_signature
+):
+    with owner_role():
+        Account.objects.filter(email="t1@example.com").update(display_name="Lan")
+    with school_scope(schools[0].pk):
+        request = raw_request("subject", "t1", cards[0], subject="math")
+        raw_signature(request, cards[0], signer_name="Forged")
+    with owner_role():
+        Account.objects.all().update(display_name="Renamed")
+    assert names(schools[0]) == ["Lan"]
+
+
+def test_the_migration_names_the_signatures_made_before_it(schools, cards, sign):
+    """Run as the owner, whom row-level security binds as well."""
+    sign(cards[0], MATH)
+    with owner_role():
+        Account.objects.filter(email="t1@example.com").update(display_name="Lan")
+        with school_scope(schools[0].pk):
+            CardSignature.objects.update(signer_name="")
+        with connection.cursor() as cursor:
+            cursor.execute(import_module("report_cards.migrations.0007_signer_name").BACKFILL)
+    assert names(schools[0]) == ["Lan"]
 
 
 def test_the_time_of_a_signature_is_the_databases(schools, cards, raw_request, raw_signature):

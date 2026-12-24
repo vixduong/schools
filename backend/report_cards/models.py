@@ -325,8 +325,9 @@ class CardSignature(TenantModel):
     the card's hash, on a card in that step, by someone who may sign it today (trigger
     `cardsignature_rules`, which also sets `signed_at`: when it was recorded). The last missing one
     of a step moves the card's status, and the School's writes the `issued` event
-    (`cardsignature_applies`). `value`, `certificate` and the hash are hidden from the audit
-    log."""
+    (`cardsignature_applies`). `signer_name` is the signer's account name when it was recorded,
+    whatever the insert said (`cardsignature_signer_name`); the audit log has it, as it has other
+    names. `value`, `certificate` and the hash are hidden from the audit log."""
 
     card = models.ForeignKey(ReportCard, on_delete=models.PROTECT, db_constraint=False)
     step = models.CharField(max_length=20, choices=SignatureStep)
@@ -336,6 +337,7 @@ class CardSignature(TenantModel):
     signer = models.ForeignKey(
         "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
     )
+    signer_name = models.CharField(max_length=200, blank=True, default="", db_default="")
     request = models.ForeignKey(SigningRequest, on_delete=models.PROTECT, db_constraint=False)
     payload_sha256 = models.CharField(max_length=64)
     payload_format = models.CharField(max_length=30)

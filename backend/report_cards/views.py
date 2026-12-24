@@ -49,7 +49,9 @@ def class_cards(request, klass, terms):
     return {
         "class_name": klass.name,
         "locked": locked,
-        "can": [*(["make"] if locked and term_over(terms) else []), "revoke"] if manages else [],
+        "can": [*(["make"] if locked and term_over(terms) else []), "revoke", "download_xml"]
+        if manages
+        else [],
         "cards": cards_shown()
         .filter(school_class=klass)
         .order_by("student__full_name", "student_id", "id"),
@@ -181,9 +183,7 @@ class ReportCardView(CardMixin, GenericAPIView):
             school=request.school, card=card, kind=CardEvent.Kind.VIEWED, by=request.membership
         )
         card.signatures = (
-            CardSignature.objects.filter(card=card)
-            .select_related("subject", "signer__account")
-            .order_by("id")
+            CardSignature.objects.filter(card=card).select_related("subject").order_by("id")
         )
         if can(Actor.of(request), "report_card.manage", card.school_class):
             card.events = (

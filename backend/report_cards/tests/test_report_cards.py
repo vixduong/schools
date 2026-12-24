@@ -282,7 +282,7 @@ def test_no_card_before_the_last_day_of_the_years_last_term(schools, ready, make
     response = make()
     assert (response.status_code, response.json()) == (400, {"status": ["term_running"]})
     path = f"report-cards/?school_class={ready['7A'].pk}"
-    assert call(client_of(BOARD), "get", path).json()["can"] == ["revoke"]
+    assert call(client_of(BOARD), "get", path).json()["can"] == ["revoke", "download_xml"]
 
 
 def test_a_card_of_the_class_a_student_was_moved_out_of_is_named(
@@ -456,7 +456,10 @@ def test_the_list_says_what_this_member_may_do(ready, made, lock, revoke, call, 
         ("An", "revoked"),
         ("Bao", "revoked"),
     ]
-    assert (empty["can"], board["can"]) == (["make", "revoke"], ["revoke"])
+    assert (empty["can"], board["can"]) == (
+        ["make", "revoke", "download_xml"],
+        ["revoke", "download_xml"],
+    )
     assert board["locked"] is False
     assert call(client_of(HOMEROOM), "get", path).json()["can"] == []
 

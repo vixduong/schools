@@ -4,20 +4,25 @@ task, the counts, who may do what, the events, and the database's own rules."""
 import hashlib
 import io
 import logging
+import threading
 import zipfile
+from contextlib import contextmanager
 
 import pytest
+from django.core.files.storage import FileSystemStorage
 from django.core.management import call_command
-from django.db import transaction
+from django.db import OperationalError, connections, transaction
 from django.db.models.fields.files import FieldFile
+from django_tasks_db.models import DBTaskResult
 
+from accounts.models import Membership
 from audit.models import AuditEvent
-from report_cards import pdf, xml
+from report_cards import pdf, tasks, xml
 from report_cards.models import CardEvent, CardFile
-from report_cards.tasks import build_class_files
+from report_cards.tasks import build_class_files, poll_signing_request
 from report_cards.tests.conftest import BOARD, HOMEROOM
 from tenancy.rls import school_scope
-from testing import B, sign_in
+from testing import B, make_account, member, sign_in
 
 ADMIN = "admin-a@example.com"
 
@@ -32,7 +37,9 @@ def pdfs(monkeypatch):
 @pytest.fixture
 def build(schools, r):
     """`build()`: one run of the task over 7A; what it returns."""
-    return lambda: build_class_files.func(school_id=schools[0].pk, class_id=r["7A"].pk)
+    return lambda: build_class_files.func(
+        school_id=schools[0].pk, class_id=r["7A"].pk, member_id=r["t1"].pk
+    )
 
 
 @pytest.fixture
@@ -165,6 +172,109 @@ def test_a_file_that_cannot_be_removed_stops_no_other_card(
     assert not any("SECRET" in line for line in ours)
 
 
+def lost_answers(monkeypatch, look_fails=False):
+    """Every commit that wrote a file row happens, and then its answer is lost; with
+    `look_fails` the next transaction cannot be opened either."""
+    scope, save, state = tasks.school_scope, CardFile.save, {}
+
+    def saved(self, *args, **kwargs):
+        save(self, *args, **kwargs)
+        state["wrote"] = True
+
+    @contextmanager
+    def lossy(school_id):
+        if state.pop("down", False):
+            raise OperationalError("SECRET")
+        with scope(school_id):
+            yield
+        if state.pop("wrote", False):
+            state["down"] = look_fails
+            raise OperationalError("SECRET")
+
+    monkeypatch.setattr(CardFile, "save", saved)
+    monkeypatch.setattr(tasks, "school_scope", lossy)
+
+
+@pytest.mark.parametrize(
+    "look_fails, counted",
+    [(False, {"built": 2, "failed": 0}), (True, {"built": 0, "failed": 2})],
+)
+def test_a_lost_commit_answer_leaves_every_row_its_file(
+    issued, pdfs, build, files, files_root, monkeypatch, caplog, look_fails, counted
+):
+    with monkeypatch.context() as lost:
+        lost_answers(lost, look_fails)
+        assert build() == counted
+    assert sorted(f.file.name for f in files().values()) == stored(files_root)
+    assert len(stored(files_root)) == 4
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("report_cards")]
+    left = [line for line in ours if "left in storage (OperationalError)" in line]
+    assert len(left) == (4 if look_fails else 0)
+    assert not any("SECRET" in line for line in ours)
+
+
+def test_a_write_that_fails_midway_is_logged(issued, pdfs, build, files_root, monkeypatch, caplog):
+    def half(self, name, content):
+        path = files_root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.read()[:5])
+        raise OSError("SECRET")
+
+    monkeypatch.setattr(FileSystemStorage, "_save", half)
+    assert build() == {"built": 0, "failed": 2}
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("report_cards")]
+    for card in issued.values():
+        for kind in ("xml", "pdf"):
+            assert f"report card {card}: part of a {kind} file may be left in storage" in ours
+    assert not any("SECRET" in line for line in ours)
+
+
+def test_two_builds_at_once_take_turns_on_a_card(issued, pdfs, build, files_root, monkeypatch):
+    make, inside, release, results = xml.build, threading.Event(), threading.Event(), []
+
+    def held(card, signatures):
+        if not inside.is_set():  # the first build stops here, holding its card
+            inside.set()
+            release.wait(10)
+        return make(card, signatures)
+
+    def run():
+        try:
+            results.append(build())
+        finally:
+            connections.close_all()
+
+    monkeypatch.setattr(xml, "build", held)
+    first, second = threading.Thread(target=run), threading.Thread(target=run)
+    first.start()
+    assert inside.wait(10)
+    second.start()
+    second.join(2)  # waits for the card; without its lock it would build past the first
+    release.set()
+    first.join(10)
+    second.join(10)
+    assert results == [{"built": 2, "failed": 0}] * 2
+    assert len(stored(files_root)) == 4
+
+
+def test_a_queued_build_does_not_hold_back_a_signing_poll(schools, r):
+    build_class_files.enqueue(school_id=schools[0].pk, class_id=r["7A"].pk, member_id=r["t1"].pk)
+    poll_signing_request.enqueue(school_id=schools[0].pk, request_id=0)
+    work()
+    taken = DBTaskResult.objects.order_by("started_at").values_list("task_path", flat=True)
+    assert list(taken) == [poll_signing_request.module_path, build_class_files.module_path]
+
+
+def test_the_audit_log_names_who_asked_for_the_build(schools, r, issued, pdfs, call, client_of):
+    body = {"school_class": r["7A"].pk}
+    call(client_of(BOARD), "post", "report-cards/build-files/", body)
+    work()
+    with school_scope(schools[0].pk):
+        asked = Membership.objects.get(account__email=BOARD)
+        events = AuditEvent.objects.filter(target_table="report_cards_cardfile")
+        assert [(e.actor, e.actor_membership_id) for e in events] == [("member", asked.pk)] * 4
+
+
 def test_a_revoked_cards_files_stay_readable_and_the_new_card_gets_its_own(
     issued, pdfs, build, files, made, revoke, sign_all, get
 ):
@@ -213,16 +323,29 @@ def test_the_counts_say_what_the_last_build_could_not_build(
 
 
 @pytest.mark.parametrize(
-    "who, may_build, may_download",
+    "who, may_build, may_pdf, may_xml",
     [
-        (ADMIN, True, False),
-        (BOARD, True, True),
-        (HOMEROOM, False, True),
-        ("t1@example.com", False, False),
+        (ADMIN, True, False, False),
+        (BOARD, True, True, True),
+        (HOMEROOM, False, True, False),
+        ("t1@example.com", False, False, False),
+        ("t3@example.com", False, False, False),  # the homeroom teacher of 7B
     ],
 )
 def test_who_builds_and_who_downloads(
-    r, admin_a, issued, pdfs, build, call, client_of, get, who, may_build, may_download
+    r,
+    admin_a,
+    homeroom_7b,
+    issued,
+    pdfs,
+    build,
+    call,
+    client_of,
+    get,
+    who,
+    may_build,
+    may_pdf,
+    may_xml,
 ):
     build()
     klass = r["7A"].pk
@@ -232,17 +355,18 @@ def test_who_builds_and_who_downloads(
         get(who, f"build-files/?school_class={klass}"),
     ]
     assert [x.status_code for x in asked] == ([202, 200] if may_build else [403, 403])
-    downloads = [
-        get(who, f"{issued['An']}/files/xml/"),
-        get(who, f"files/?school_class={klass}&kind=pdf"),
-    ]
-    assert [x.status_code for x in downloads] == ([200, 200] if may_download else [403, 403])
+    for kind, may in (("pdf", may_pdf), ("xml", may_xml)):
+        downloads = [
+            get(who, f"{issued['An']}/files/{kind}/"),
+            get(who, f"files/?school_class={klass}&kind={kind}"),
+        ]
+        assert [x.status_code for x in downloads] == ([200, 200] if may else [403, 403]), kind
 
 
 def test_a_download_is_an_attachment_and_one_event(schools, issued, pdfs, build, get, frozen):
     build()
     card, signatures = frozen(issued["An"])
-    response = get(HOMEROOM, f"{card.pk}/files/xml/")
+    response = get(BOARD, f"{card.pk}/files/xml/")
     assert b"".join(response.streaming_content) == xml.build(card, signatures)
     assert response["Content-Type"] == "application/xml"
     assert response["Content-Disposition"] == f'attachment; filename="{card.number}.xml"'
@@ -251,7 +375,7 @@ def test_a_download_is_an_attachment_and_one_event(schools, issued, pdfs, build,
     assert response["Cache-Control"] == "no-store"
     events = get(BOARD, f"{card.pk}/").json()["events"]
     downloaded = [e for e in events if e["kind"] == "downloaded"]
-    assert [(e["file_kind"], e["by_name"]) for e in downloaded] == [("xml", "Alice")]
+    assert [(e["file_kind"], e["by_name"]) for e in downloaded] == [("xml", "Board")]
 
 
 def test_a_class_zip_holds_the_issued_cards_files_with_an_event_each(
@@ -274,6 +398,9 @@ def test_a_class_zip_holds_the_issued_cards_files_with_an_event_each(
 
 
 def test_nothing_to_download_is_404_and_leaves_no_event(schools, r, issued, get):
+    # Refused before any file is looked for: nothing tells a homeroom teacher there is none.
+    assert get(HOMEROOM, f"{issued['An']}/files/xml/").status_code == 403
+    assert get(HOMEROOM, f"files/?school_class={r['7A'].pk}&kind=xml").status_code == 403
     assert get(BOARD, f"{issued['An']}/files/pdf/").status_code == 404
     assert get(BOARD, f"{issued['An']}/files/doc/").status_code == 404
     assert get(BOARD, f"files/?school_class={r['7A'].pk}&kind=pdf").status_code == 404
@@ -282,20 +409,21 @@ def test_nothing_to_download_is_404_and_leaves_no_event(schools, r, issued, get)
         assert not CardEvent.objects.filter(kind="downloaded").exists()
 
 
-def test_another_school_finds_no_file_and_builds_nothing(
-    schools, r, issued, pdfs, build, files, admin_b
-):
+def test_another_school_finds_no_file_and_builds_nothing(schools, r, issued, pdfs, build, files):
     build()
-    client = sign_in(B, "admin-b@example.com")
+    account = make_account("board-b@example.com")
+    board = member(schools[1], account, "principal_board")
+    client = sign_in(B, "board-b@example.com")
     klass = r["7A"].pk
-    for path in (
-        f"{issued['An']}/files/pdf/",
-        f"files/?school_class={klass}&kind=pdf",
-        f"build-files/?school_class={klass}",
+    for path, code in (
+        (f"{issued['An']}/files/pdf/", 404),
+        (f"{issued['An']}/files/xml/", 404),
+        (f"files/?school_class={klass}&kind=pdf", 400),
+        (f"build-files/?school_class={klass}", 400),
     ):
         response = client.get(f"/api/setup/report-cards/{path}", HTTP_HOST=B)
-        assert response.status_code in (400, 403, 404), (path, response.status_code)
-    assert build_class_files.func(school_id=schools[1].pk, class_id=klass) == {
+        assert response.status_code == code, (path, response.status_code)
+    assert build_class_files.func(school_id=schools[1].pk, class_id=klass, member_id=board.pk) == {
         "built": 0,
         "failed": 0,
     }

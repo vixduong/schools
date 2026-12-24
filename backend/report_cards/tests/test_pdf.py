@@ -2,6 +2,7 @@
 renderer reaches the bundled fonts and nothing else, and the file has its font and text. What
 needs Pango or poppler is skipped without them, unless REPORT_CARD_PDF_REQUIRED is set (CI)."""
 
+import io
 import logging
 import os
 import re
@@ -9,8 +10,13 @@ import shutil
 import subprocess
 
 import pytest
+from fontTools.ttLib import TTFont
 
+from accounts.models import Account
 from report_cards import pdf
+from report_cards.tests.conftest import BOARD
+from report_cards.tests.test_xml import cases, with_snapshot
+from testing import owner_role
 
 HOSTILE = (
     '<script>alert(1)</script> <img src="file:///etc/passwd">'
@@ -40,9 +46,15 @@ def poppler(renderer):
 
 
 @pytest.fixture
+def card_as_read(call, client_of):
+    """`card_as_read(id)`: the card's JSON as the board reads it (`card` here is another)."""
+    return lambda pk: call(client_of(BOARD), "get", f"report-cards/{pk}/").json()
+
+
+@pytest.fixture
 def card(issued, frozen):
     card, signatures = frozen(issued["An"])
-    card.snapshot["student"]["full_name"] = "Nguyễn Thị Ánh Tuyết " + HOSTILE
+    card.snapshot["student"]["full_name"] = "Nguyễn Thị Ánh Tuyết Čač " + HOSTILE
     card.snapshot["semester_2"]["conduct"]["comment"] = (
         "Ngoan, chăm học. ĂÂĐÊÔƠƯ ăâđêôơư ỳỵỷỹ " + HOSTILE
     )
@@ -76,8 +88,37 @@ def test_the_rules_are_named_as_the_screens_name_them(card, source, said):
     assert said in html and "Circular" not in html
 
 
+def test_a_renamed_account_changes_no_signers_name(issued, frozen, card_as_read):
+    with owner_role():
+        Account.objects.all().update(display_name="Renamed")
+    said = card_as_read(issued["An"])["signatures"]
+    assert {line["signer_name"] for line in said} >= {"Alice", "Principal"}
+    assert "Renamed" not in str(said) + pdf.html(*frozen(issued["An"]))
+
+
+def test_every_case_of_a_snapshot_is_worded(issued, frozen):
+    card, signatures = frozen(issued["An"])
+    html = pdf.html(with_snapshot(card, cases), signatures)
+    for said in (
+        "từ trường cũ",
+        "đã điều chỉnh lên một mức (Điều 9.3)",
+        "(sau rèn luyện hè)",
+        "Chờ xét lại",
+        "Kết quả học tập chưa đạt",
+        "Nghỉ học quá số buổi cho phép",
+        "Học sinh Xuất sắc",
+    ):
+        assert said in html, said
+
+
+@pytest.mark.parametrize("weight", [400, 700])
+def test_the_font_has_the_letter_of_minority_names_the_family_has(weight):
+    letters = TTFont(io.BytesIO(pdf.font(weight))).getBestCmap()
+    assert {ord("č"), ord("Č")} <= set(letters)
+
+
 def test_names_and_comments_are_text_in_the_template(card):
-    card[1][0].signer.account.display_name = HOSTILE
+    card[1][0].signer_name = HOSTILE
     html = pdf.html(*card)
     assert "<script" not in html and "<img" not in html and "<a " not in html
     assert "&lt;script&gt;" in html
@@ -132,7 +173,7 @@ def test_the_pdf_has_the_bundled_font_alone_and_says_the_text(poppler, card, tmp
     text = " ".join(run("pdftotext", str(path), "-").split())
     for said in (
         "HỌC BẠ",
-        "Nguyễn Thị Ánh Tuyết",
+        "Nguyễn Thị Ánh Tuyết Čač",
         "ĂÂĐÊÔƠƯ ăâđêôơư ỳỵỷỹ",
         "<script>alert(1)</script>",
         "MATH",

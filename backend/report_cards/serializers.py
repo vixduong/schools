@@ -20,7 +20,7 @@ from .models import (
     SigningRequest,
 )
 
-CARD_ACTIONS = ["make", "revoke"]
+CARD_ACTIONS = ["make", "revoke", "download_xml"]
 
 # --- the snapshot: the shape it is frozen in --------------------------------------------------
 
@@ -159,7 +159,6 @@ class CardSignatureSerializer(serializers.ModelSerializer):
     """Who signed which step, and when it was recorded; never the signature itself."""
 
     subject_name = serializers.CharField(source="subject.name", allow_null=True)
-    signer_name = serializers.CharField(source="signer.account.display_name")
 
     class Meta:
         model = CardSignature
@@ -191,7 +190,7 @@ class CardDetailSerializer(CardSerializer):
 class ClassCardsSerializer(serializers.Serializer):
     """A class's cards, revoked ones included, by the student's name. `locked`: the year's last
     term is locked for the class. `can`: what this member may do now; `revoke` is for the cards
-    not revoked."""
+    not revoked, `download_xml` for the XML files, which others who see the cards are refused."""
 
     class_name = serializers.CharField()
     locked = serializers.BooleanField()

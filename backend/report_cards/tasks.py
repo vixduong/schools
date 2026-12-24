@@ -35,12 +35,14 @@ def _as_signer(request):
         yield
 
 
-@task()
-def build_class_files(school_id: int, class_id: int) -> dict:
+# Below the signing polls in the same queue: a request expires after ten minutes, a file can wait.
+@task(priority=-10)
+def build_class_files(school_id: int, class_id: int, member_id: int) -> dict:
     """Build the missing files of the class's issued cards, and return how many of those cards have
-    all their files now and how many do not. Each file has a School scope of its own, so one that
-    fails takes no other with it. Nothing raised leaves this function, and the log says card ids,
-    counts and types of exceptions: the worker's table and the log are no places for names."""
+    all their files now and how many do not. `member_id`, who asked, is the audit log's actor.
+    Each file has a School scope of its own, so one that fails takes no other with it. Nothing
+    raised leaves this function, and the log says card ids, counts and types of exceptions: the
+    worker's table and the log are no places for names."""
     with school_scope(school_id):
         cards = list(
             ReportCard.objects.filter(school_class_id=class_id, status=ReportCard.Status.ISSUED)
@@ -51,25 +53,25 @@ def build_class_files(school_id: int, class_id: int) -> dict:
         logger.warning("report card PDFs cannot be built: WeasyPrint needs Pango (README.md)")
     built = failed = 0
     for card in cards:
-        done = [_build_file(school_id, card, kind) for kind in FileKind]
+        done = [_build_file(school_id, card, kind, member_id) for kind in FileKind]
         built += all(done)
         failed += not all(done)
     logger.info("report card files of class %s: %s built, %s failed", class_id, built, failed)
     return {"built": built, "failed": failed}
 
 
-def _build_file(school_id, card_id, kind) -> bool:
+def _build_file(school_id, card_id, kind, member_id) -> bool:
     """Whether the card has its file of this kind, built now if it was missing. The file is written
-    before its row, and removed if the row or the commit fails."""
-    saved = None
+    before its row, and removed if no row came to name it."""
+    saved, writing = None, False
     try:
         with school_scope(school_id):
+            set_actor("member", member_id)
             # Locked: two builds of one card take turns, and a revocation waits.
             card = ReportCard.objects.select_for_update(no_key=True).get(pk=card_id)
             if CardFile.objects.filter(card=card, kind=kind).exists():
                 return True
-            signed = CardSignature.objects.filter(card=card).select_related("signer__account")
-            signatures = list(signed.order_by("id"))
+            signatures = list(CardSignature.objects.filter(card=card).order_by("id"))
             builder = xml.build if kind == FileKind.XML else pdf.build
             content = builder(card, signatures)
             record = CardFile(
@@ -78,24 +80,37 @@ def _build_file(school_id, card_id, kind) -> bool:
                 kind=kind,
                 sha256=hashlib.sha256(content).hexdigest(),
             )
+            writing = True
             record.file.save(f"{card.number}.{kind}", ContentFile(content), save=False)
             saved = record.file
             record.save()
     except Exception as error:
+        if saved and _discard(school_id, card_id, kind, saved):
+            return True
+        if writing and not saved:  # the storage gave no name: nothing to remove by
+            logger.warning(
+                "report card %s: part of a %s file may be left in storage", card_id, kind
+            )
         logger.warning("report card %s: no %s file (%s)", card_id, kind, type(error).__name__)
-        if saved:
-            _remove(saved, card_id, kind)
         return False
     return True
 
 
-def _remove(stored, card_id, kind):
-    """A file without a row; if the storage refuses, it stays and the other cards go on."""
+def _discard(school_id, card_id, kind, stored) -> bool:
+    """Remove a written file whose row did not come, unless it did after all (a commit whose answer
+    was lost): True then. If that cannot be read, or the storage refuses, the file stays, is logged
+    and the other cards go on."""
     try:
+        with school_scope(school_id):
+            # The card's lock first, so that a commit still on its way ends before the look.
+            ReportCard.objects.select_for_update(no_key=True).get(pk=card_id)
+            if CardFile.objects.filter(card=card_id, kind=kind, file=stored.name).exists():
+                return True
         stored.delete(save=False)
     except Exception as error:
         name = type(error).__name__
         logger.warning("report card %s: %s file left in storage (%s)", card_id, kind, name)
+    return False
 
 
 @task()

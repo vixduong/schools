@@ -1,7 +1,7 @@
 """The PDF of a report card (docs/slices/1b-slice-7.md): a printable view of the digital record,
-from the snapshot and its signatures, never the signed record itself. The one live value is each
-signer's account name, read when the file is built. Names and comments are untrusted text: the
-template escapes them, and the renderer reaches the bundled fonts and nothing else.
+from the snapshot and its signatures alone, never the signed record itself. Names and comments are
+untrusted text: the template escapes them, and the renderer reaches the bundled fonts and nothing
+else.
 
 WeasyPrint needs Pango (README.md) and is imported only here, when a PDF is made, so the app runs
 without it."""
@@ -65,13 +65,13 @@ def available() -> bool:
 
 @functools.cache
 def font(weight) -> bytes:
-    """The bundled Latin and Vietnamese subsets of a weight as one font. As two, the PDF shows the
-    text right but its characters can be neither searched nor copied."""
+    """The bundled Latin, Latin Extended and Vietnamese subsets of a weight as one font. As several,
+    the PDF shows the text right but its characters can be neither searched nor copied."""
     from fontTools.merge import Merger  # weasyprint's own dependency
 
     parts = [
         str(HERE / "fonts" / f"be-vietnam-pro-{subset}-{weight}-normal.woff")
-        for subset in ("latin", "vietnamese")
+        for subset in ("latin", "latin-ext", "vietnamese")
     ]
     merged = Merger().merge(parts)
     merged.flavor = None
@@ -114,15 +114,15 @@ def semester(part):
 
 
 def signature_lines(card, signatures):
-    """One line a signature: the step, who signed and when it was recorded. The signature holds
-    the member, not a name: the name is their account's when the file is built."""
+    """One line a signature: the step, who signed (their name of that time) and when it was
+    recorded."""
     subjects = {s["subject"]: s["subject_name"] for s in card.snapshot["subjects"]}
     order = list(STEPS)
     for signature in sorted(signatures, key=lambda s: (order.index(s.step), s.pk or 0)):
         yield {
             "step": STEPS[signature.step],
             "subject": subjects.get(signature.subject_id),
-            "signer": signature.signer.account.display_name,
+            "signer": signature.signer_name,
             "at": timezone.localtime(signature.signed_at).strftime("%H:%M %d/%m/%Y"),
         }
 

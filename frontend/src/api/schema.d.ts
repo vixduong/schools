@@ -1631,7 +1631,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description A card's file, also after the card is revoked. */
+        /** @description A card's file, also after the card is revoked. The XML: `report_card.manage` only. */
         get: operations["setup_report_cards_files_retrieve"];
         put?: never;
         post?: never;
@@ -1685,7 +1685,7 @@ export interface paths {
         };
         /**
          * @description A ZIP of the files of the class's issued cards; a revoked card's are downloaded one by
-         *     one, so that no old card goes out with the class's.
+         *     one, so that no old card goes out with the class's. The XML: `report_card.manage` only.
          */
         get: operations["setup_report_cards_files_zip"];
         put?: never;
@@ -2896,7 +2896,7 @@ export interface components {
             readonly step: components["schemas"]["SignatureStepEnum"];
             readonly subject: number | null;
             subject_name: string | null;
-            signer_name: string;
+            readonly signer_name: string;
             /** Format: date-time */
             readonly signed_at: string;
         };
@@ -3063,7 +3063,7 @@ export interface components {
         /**
          * @description A class's cards, revoked ones included, by the student's name. `locked`: the year's last
          *     term is locked for the class. `can`: what this member may do now; `revoke` is for the cards
-         *     not revoked.
+         *     not revoked, `download_xml` for the XML files, which others who see the cards are refused.
          */
         ClassCards: {
             class_name: string;
@@ -3733,7 +3733,7 @@ export interface components {
         /**
          * @description A class's cards, revoked ones included, by the student's name. `locked`: the year's last
          *     term is locked for the class. `can`: what this member may do now; `revoke` is for the cards
-         *     not revoked.
+         *     not revoked, `download_xml` for the XML files, which others who see the cards are refused.
          */
         MadeCards: {
             class_name: string;
@@ -4380,9 +4380,10 @@ export interface components {
         /**
          * @description * `make` - make
          *     * `revoke` - revoke
+         *     * `download_xml` - download_xml
          * @enum {string}
          */
-        ReportCardActionEnum: "make" | "revoke";
+        ReportCardActionEnum: "make" | "revoke" | "download_xml";
         /**
          * @description * `signing_subjects` - Signing Subjects
          *     * `signing_homeroom` - Signing Homeroom

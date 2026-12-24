@@ -385,8 +385,9 @@ def frozen(schools):
 
     def load(pk):
         with school_scope(schools[0].pk):
-            signatures = CardSignature.objects.filter(card=pk).select_related("signer__account")
-            return ReportCard.objects.get(pk=pk), list(signatures.order_by("id"))
+            return ReportCard.objects.get(pk=pk), list(
+                CardSignature.objects.filter(card=pk).order_by("id")
+            )
 
     return load
 

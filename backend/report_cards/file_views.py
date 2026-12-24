@@ -12,12 +12,15 @@ from django_tasks_db.models import DBTaskResult
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
 from grades.conduct_views import AskedMixin, asked_class, check_class
+from permissions.actor import Actor
 from permissions.drf import Can
+from permissions.engine import can
 
 from . import serializers
 from .models import CardEvent, CardFile, FileKind, ReportCard
@@ -49,6 +52,13 @@ def build_counts(school_id, klass):
     elif run and run.status == TaskResultStatus.FAILED:  # it stopped before it could count
         failed = total - built
     return {"issued": total, "built": built, "failed": failed}
+
+
+def check_kind(request, klass, kind):
+    """The XML carries the signers' certificates, and a personal one may hold an identity number:
+    only who manages report cards takes it."""
+    if kind == FileKind.XML and not can(Actor.of(request), "report_card.manage", klass):
+        raise PermissionDenied
 
 
 def attachment(content, filename, content_type):
@@ -104,18 +114,21 @@ class BuildFilesView(AskedMixin, GenericAPIView):
         klass = self.asked(request)["school_class"]
         check_class(klass)
         # Queued with the request's transaction, so the worker cannot run it before that commits.
-        build_class_files.enqueue(school_id=request.school.pk, class_id=klass.pk)
+        build_class_files.enqueue(
+            school_id=request.school.pk, class_id=klass.pk, member_id=request.membership.pk
+        )
         return self.answer(request, klass, status.HTTP_202_ACCEPTED)
 
 
 class CardFileView(CardMixin, GenericAPIView):
-    """A card's file, also after the card is revoked."""
+    """A card's file, also after the card is revoked. The XML: `report_card.manage` only."""
 
     permission_classes = [HasMembership, Can("report_card.view", card_class)]
     serializer_class = None
 
     @extend_schema(responses=BINARY)
     def get(self, request, pk, kind):
+        check_kind(request, self.card().school_class, kind)
         record = get_object_or_404(CardFile, card=self.card(), kind=kind)
         content = record.file.open("rb")
         downloaded(request, record)
@@ -124,7 +137,7 @@ class CardFileView(CardMixin, GenericAPIView):
 
 class ClassFilesView(AskedMixin, GenericAPIView):
     """A ZIP of the files of the class's issued cards; a revoked card's are downloaded one by
-    one, so that no old card goes out with the class's."""
+    one, so that no old card goes out with the class's. The XML: `report_card.manage` only."""
 
     permission_classes = [HasMembership, Can("report_card.view", asked_class)]
     serializer_class = None
@@ -142,6 +155,7 @@ class ClassFilesView(AskedMixin, GenericAPIView):
         asked = self.asked(request)
         klass, kind = asked["school_class"], asked["kind"]
         check_class(klass)
+        check_kind(request, klass, kind)
         records = list(
             CardFile.objects.select_related("card")
             .filter(card__school_class=klass, card__status=ReportCard.Status.ISSUED, kind=kind)
