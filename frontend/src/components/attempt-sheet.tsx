@@ -435,7 +435,10 @@ function SaveState({
 }) {
   const waiting = unsaved - held;
   let said = "";
-  if (over)
+  if (waiting && state.signedOut)
+    said =
+      "Chưa lưu: bạn đã đăng xuất ở tab khác nên trang này không gửi được nữa. Chép lại câu chưa lưu rồi tải lại trang.";
+  else if (over)
     said = !waiting
       ? "Đã hết giờ. Đang chờ máy chủ thu bài…"
       : state.failed

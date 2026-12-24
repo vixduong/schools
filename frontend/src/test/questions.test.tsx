@@ -442,9 +442,10 @@ test("a sign-out goes through where the storage is off", async () => {
     new URL(r.url).pathname === "/api/auth/logout/" ? { status: 204 } : handler(r),
   );
   await screen.findByText("Chất nào là axit?");
-  vi.spyOn(Storage.prototype, "length", "get").mockImplementation(() => {
+  const storage = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
     throw new DOMException("off", "SecurityError");
   });
+  onTestFinished(() => storage.mockRestore());
   await press("Đăng xuất");
   await waitFor(() => expect(history.location.pathname).toBe("/login"));
 });

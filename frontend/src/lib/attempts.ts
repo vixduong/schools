@@ -28,6 +28,7 @@ export type Answers = {
   of: Record<number, Answer>; // by question
   failed: boolean; // the last saving
   stored: boolean; // this browser keeps what is not saved
+  signedOut: boolean; // since the page was opened: it sends and stores nothing any more
   savedAt?: string; // the server's time
   clock: Clock;
   status: Take["status"];
@@ -88,16 +89,20 @@ export function openAnswers(
   const mark = signOutMark();
   const kept: Record<string, string> = {}; // as this page stored them: another tab's stay
   const unkept = new Set<number>(); // unsaved, and not in the storage as they are on the screen
-  // Counted once where the storage still has an older one.
   const sheet = {
     account,
-    unkept: () => [...unkept].filter((item) => !readDraft(key)?.[item]).length,
+    unkept: () =>
+      signedOut()
+        ? Object.values(state.of).filter(isUnsaved).length
+        : // Counted once where the storage still has an older one.
+          [...unkept].filter((item) => !readDraft(key)?.[item]).length,
   };
   const listeners = new Set<() => void>();
   let state: Answers = {
     of: {},
     failed: false,
     stored: true,
+    signedOut: false,
     clock: take.clock,
     status: take.status,
   };
@@ -113,16 +118,21 @@ export function openAnswers(
   const one = (item: number) => state.of[item] as Answer;
   const setOne = (item: number, answer: Answer) => set({ of: { ...state.of, [item]: answer } });
 
+  function signedOut() {
+    if (!state.signedOut && signedOutSince(mark)) set({ signedOut: true, stored: false });
+    return state.signedOut;
+  }
+
   /** What can go out now. After a sign-out nothing does: the session may be somebody else's. */
   const sendable = () =>
-    signedOutSince(mark)
+    signedOut()
       ? []
       : Object.entries(state.of)
           .filter(([, a]) => isUnsaved(a) && !a.elsewhere && !a.refused && !a.late)
           .map(([item]) => Number(item));
 
   function store(items: number[]) {
-    if (signedOutSince(mark)) return;
+    if (signedOut()) return;
     const draft = readDraft(key) ?? {};
     const texts: Record<string, string> = {};
     for (const item of items) {

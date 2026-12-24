@@ -1140,6 +1140,29 @@ describe("a shared device", () => {
     expect(JSON.stringify(localStorage)).not.toContain("của An");
   });
 
+  test.each(["before", "after"])(
+    "what was typed %s a sign-out in another tab is not said to be kept",
+    async (when) => {
+      const { server, history } = await sit();
+      server.net.down = true;
+      if (when === "before") type(4, "của An");
+      await later(1100);
+      clearDrafts(AN.account.id);
+      if (when === "after") type(4, "của An");
+      await later(3100); // the next retry finds out
+      expect(screen.getByRole("status", { name: "Lưu bài" })).toHaveTextContent(
+        /^Chưa lưu: .* không gửi được nữa/,
+      );
+      const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+      fireEvent.click(button("Đăng xuất"));
+      expect(asked.mock.lastCall?.[0]).toContain("Còn 1 câu trả lời bài kiểm tra chưa lưu");
+      act(() => history.push("/my-tests"));
+      await later(100);
+      expect(asked.mock.lastCall?.[0]).not.toContain("được giữ trên máy này");
+      expect(asked.mock.lastCall?.[0]).toContain("sẽ mất");
+    },
+  );
+
   test("signing out names also what only the open page holds", async () => {
     const { server } = await sit();
     refuseSavings(server);
