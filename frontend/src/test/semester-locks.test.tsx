@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { ME, type Reply, renderApp } from "./render-app";
+import { ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -220,6 +220,15 @@ test.each([
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "Khóa học kỳ" }));
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(words);
+});
+
+test("a failed lock is said before the list is read again", async () => {
+  await openLocks({ reply: () => ({ status: 500 }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Khóa lớp 7A" }));
+  const dialog = await screen.findByRole("dialog");
+  stallReads();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Khóa học kỳ" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ");
 });
 
 test("Mở khóa needs a reason, and sends it", async () => {

@@ -171,7 +171,11 @@ function SentTicket({ leave }: { leave: LeaveRequest }) {
         throw leaveActionFailure(response.status, error, "Không huỷ được đơn: đơn đã được xử lý.");
       return data;
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: LEAVE_KEY }),
+    // Done or not, the list is the server's word. A failure is said without waiting for it.
+    onSettled: (_, error) => {
+      const read = queryClient.invalidateQueries({ queryKey: LEAVE_KEY });
+      return error ? undefined : read;
+    },
   });
   return (
     <Ticket pin={state.pin} state={state.label} reference={leave.student_name}>

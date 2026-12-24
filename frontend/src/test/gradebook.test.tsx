@@ -254,6 +254,22 @@ test("a failed save never clears what was typed", async () => {
   await waitFor(() => expect(screen.getByRole("button", { name: "Lưu" })).toBeEnabled());
 });
 
+test("a save whose answer is lost is said at once, and the cells stay locked until read again", async () => {
+  await renderApp(
+    "/gradebook/7",
+    gradebookApi([], () => ({ status: 504 })),
+  );
+  const an = await cell("An, TX1");
+  fireEvent.change(an, { target: { value: "8" } });
+  const release = stallReads();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ");
+  expect(an).toHaveAttribute("readonly");
+  expect(screen.getByRole("button", { name: "Lưu" })).toBeDisabled();
+  release();
+  await waitFor(() => expect(an).not.toHaveAttribute("readonly"));
+});
+
 test("a database refusal of the whole save says the class may have changed and keeps the cells", async () => {
   const puts: Request[] = [];
   await renderApp(

@@ -339,13 +339,22 @@ test("a refused comment save that names the draft is not followed by a second me
   expect(screen.getAllByText(/bản nháp trên máy này/)).toHaveLength(1);
 });
 
-test("a comment save that fails is said before the gradebook is read again", async () => {
-  const { handler } = primary({}, (r) => (r.method === "PUT" ? { status: 500 } : undefined));
+test("a comment save whose answer is lost is said at once, and holds the comments until read again", async () => {
+  const { handler } = primary({}, (r) => (r.method === "PUT" ? { status: 504 } : undefined));
   await renderApp("/gradebook/7", handler);
-  fireEvent.change(await comment("An"), { target: { value: "Viết cẩn thận" } });
-  stallReads();
+  const an = await comment("An");
+  fireEvent.change(an, { target: { value: "Viết cẩn thận" } });
+  const release = stallReads();
   fireEvent.click(saveComments());
   expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  const discard = screen.getByRole("button", { name: "Bỏ thay đổi nhận xét, An" });
+  expect(an).toBeDisabled();
+  expect(discard).toBeDisabled();
+  expect(saveComments()).toBeDisabled();
+  release();
+  await waitFor(() => expect(an).toBeEnabled());
+  expect(discard).toBeEnabled();
+  expect(saveComments()).toBeEnabled();
 });
 
 test("a read-only level cell names its level", async () => {

@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { ME, type Reply, renderApp, stallReads } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -436,13 +436,51 @@ test("a refused student's name takes the focus however slowly the sheet is read"
   expect(document.activeElement).not.toBe(document.body);
 });
 
-test("a save that fails is said before the sheet is read again", async () => {
-  await openTraits({ reply: () => ({ status: 500 }) });
-  const chi = await open("Chi");
-  fireEvent.click(radio(chi, "Yêu nước", "Chi", "Tốt"));
-  stallReads();
+test("a save whose answer is lost is said at once, and holds the sheet until it is read again", async () => {
+  const committed = SHEET({
+    students: [STUDENT(1, "An", { rating: RATING(21, { ...ALL_GOOD, patriotism: "met" }) })],
+  });
+  const { writes } = await openTraits({
+    reply: (server) => {
+      server.sheet = committed;
+      return { status: 504 };
+    },
+  });
+  const an = await open("An");
+  fireEvent.click(radio(an, "Yêu nước", "An", "Đạt"));
+  const release = stallReads();
   fireEvent.click(save());
   expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  const discard = within(an).getByRole("button", { name: "Bỏ thay đổi, An" });
+  expect(radio(an, "Yêu nước", "An", "Tốt")).toBeDisabled();
+  expect(discard).toBeDisabled();
+  expect(save()).toBeDisabled();
+
+  release();
+  // Read again: the committed rating is newer than the one typed against, and the old value typed
+  // back is a change.
+  const take = await within(an).findByRole("button", { name: /^Dùng đánh giá đang có/ });
+  await waitFor(() => expect(take).toBeEnabled());
+  fireEvent.click(take);
+  fireEvent.click(radio(an, "Yêu nước", "An", "Tốt"));
+  expect(screen.getByText("Chưa lưu 1 học sinh")).toBeInTheDocument();
+  fireEvent.click(save());
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect((await writes[1]!.json()).ratings[0]).toMatchObject({
+    expected: 21,
+    levels: { patriotism: "good" },
+  });
+});
+
+test("a save pressed offline does not hold the sheet for the paused read", async () => {
+  await openTraits();
+  const chi = await open("Chi");
+  fireEvent.click(radio(chi, "Yêu nước", "Chi", "Tốt"));
+  goOffline();
+  fireEvent.click(save());
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  expect(radio(chi, "Yêu nước", "Chi", "Tốt")).toBeEnabled();
+  expect(save()).toBeEnabled();
 });
 
 test("a lock that lands before the save is said, and nothing stays editable", async () => {

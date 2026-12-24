@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { LeaveRequest } from "@/api/leave";
-import { ME, renderApp } from "./render-app";
+import { ME, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -159,6 +159,17 @@ test("a cancel refused with 403 says the right is gone", async () => {
   );
   fireEvent.click(await screen.findByRole("button", { name: "Huỷ đơn" }));
   expect(await screen.findByText(/Bạn không còn quyền với đơn này/)).toBeInTheDocument();
+});
+
+test.each([
+  ["a decision", "/", "Duyệt"],
+  ["a cancel", "/guardian", "Huỷ đơn"],
+])("%s that fails is said before the list is read again", async (_, path, button) => {
+  await renderApp(path, (r) => (r.method === "POST" ? { status: 500 } : leaveApi([LEAVE()])(r)));
+  const press = await screen.findByRole("button", { name: button });
+  stallReads();
+  fireEvent.click(press);
+  expect(await screen.findByText(/Không kết nối được máy chủ/)).toBeInTheDocument();
 });
 
 test("declining a request needs a reason, and says nothing to the server without one", async () => {

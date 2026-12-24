@@ -205,8 +205,12 @@ function ClassRows({
       );
       close();
     },
-    // Done or not, the lists and the gradebooks are the server's word.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY }),
+    // Done or not, the lists and the gradebooks are the server's word. A failure is said without
+    // waiting for them.
+    onSettled: (_, error) => {
+      const read = queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY });
+      return error ? undefined : read;
+    },
   });
 
   function close() {

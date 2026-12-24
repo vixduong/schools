@@ -1,5 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useIsFetching, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "@/api/client";
 import {
   GRADEBOOK_KEY,
@@ -59,10 +59,7 @@ export function TransferDialog({
   const [texts, setTexts] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((c) => [keyOf(c), textOf(current.get(keyOf(c)), c.kind)])),
   );
-  // A record the dialog itself made counts at once: a retry after the results were refused must
-  // not send the file again.
-  const recorded = useRef(false);
-  const hasRecord = student.arrival?.document_name != null || recorded.current;
+  const hasRecord = student.arrival?.document_name != null;
   const locked = book.semester_locked || book.status !== "draft";
 
   const save = useMutation({
@@ -77,6 +74,7 @@ export function TransferDialog({
           document: "Đổi trường cũ thì cần tải lại hồ sơ chuyển.",
         });
       const path = { id: book.id, student: student.id };
+      let recorded: GradebookDetail | undefined;
       if (file) {
         const sent = await api.POST("/api/setup/gradebooks/{id}/students/{student}/transfer/", {
           params: { path },
@@ -90,7 +88,10 @@ export function TransferDialog({
           },
         });
         if (!sent.data) throw carriedFailure(sent.response.status, sent.error);
-        recorded.current = true;
+        // The answer is the whole gradebook: a retry after the results are refused must know the
+        // record, and not ask for the file again.
+        recorded = sent.data;
+        queryClient.setQueryData(gradebookQuery(book.id).queryKey, recorded);
         setFile(null);
       }
       const results = [];
@@ -126,15 +127,7 @@ export function TransferDialog({
           })
         : undefined;
       if (put && !put.data) throw carriedFailure(put.response.status, put.error);
-      // Part of the write: offline it fails as a write does, rather than pause.
-      return (
-        put?.data ??
-        (await queryClient.fetchQuery({
-          ...gradebookQuery(book.id),
-          staleTime: 0,
-          networkMode: "always",
-        }))
-      );
+      return put?.data ?? recorded ?? book;
     },
     onSuccess: (data) => {
       queryClient.setQueryData(gradebookQuery(book.id).queryKey, data);
@@ -145,6 +138,13 @@ export function TransferDialog({
       queryClient.invalidateQueries({ queryKey: GRADEBOOK_KEY });
     },
   });
+
+  // A save whose answer was lost may be on the server: until the book is read again, the old
+  // value typed back would pass for no change. A refusal (`FormFailure`: the server's, or the
+  // dialog's own before sending) loses no answer, and a paused read (offline) does not hold.
+  const reading = useIsFetching({ queryKey: gradebookQuery(book.id).queryKey, exact: true }) > 0;
+  const lost = save.isError && !(save.error instanceof FormFailure);
+  const busy = save.isPending || (lost && reading);
 
   const fieldError = (name: string) =>
     save.error instanceof FormFailure ? save.error.fields[name] : undefined;
@@ -176,6 +176,7 @@ export function TransferDialog({
               id="source"
               value={source}
               maxLength={200}
+              readOnly={busy}
               onChange={(event) => setSource(event.target.value)}
               aria-invalid={!!fieldError("source_school") || undefined}
             />
@@ -185,6 +186,7 @@ export function TransferDialog({
               id="document"
               type="file"
               accept="application/pdf,image/jpeg,image/png"
+              disabled={busy}
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               aria-invalid={!!fieldError("document") || undefined}
             />
@@ -212,6 +214,7 @@ export function TransferDialog({
                         id={id}
                         className="h-8 w-24 rounded-md border border-input bg-transparent px-1"
                         value={texts[key] ?? ""}
+                        disabled={busy}
                         onChange={(event) => setTexts({ ...texts, [key]: event.target.value })}
                       >
                         <option value="" />
@@ -227,6 +230,7 @@ export function TransferDialog({
                         className="h-8 w-16 text-center tabular-nums"
                         inputMode="decimal"
                         autoComplete="off"
+                        readOnly={busy}
                         value={texts[key] ?? ""}
                         aria-invalid={!!fieldError(key) || undefined}
                         onChange={(event) => setTexts({ ...texts, [key]: event.target.value })}
@@ -245,7 +249,7 @@ export function TransferDialog({
             <Button type="button" variant="secondary" onClick={onClose}>
               Đóng
             </Button>
-            <Button type="submit" disabled={save.isPending || locked}>
+            <Button type="submit" disabled={busy || locked}>
               Lưu
             </Button>
           </DialogFooter>

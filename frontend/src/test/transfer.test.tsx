@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { File as NodeFile } from "node:buffer";
 import { goOffline, ME, type Reply, renderApp, stallReads, withAverages } from "./render-app";
@@ -172,11 +173,11 @@ test("the homeroom teacher records the document and the results: the file first,
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
-test("a connection lost once the document is sent is said, not waited out", async () => {
+test("a document saved before the connection is lost is shown saved, from the 201 body", async () => {
   await openBook({ arrival: ARRIVAL, can_carry: true }, ({ path }) => {
     if (!path.endsWith("/transfer/")) return;
     goOffline();
-    return { status: 201, body: DETAIL() };
+    return { status: 201, body: DETAIL({ arrival: RECORDED, can_carry: true }) };
   });
   fireEvent.click(await screen.findByRole("button", { name: "Nhập kết quả mang sang, Eve" }));
   const dialog = await screen.findByRole("dialog", { name: /Kết quả mang sang: Eve/ });
@@ -187,11 +188,35 @@ test("a connection lost once the document is sent is said, not waited out", asyn
     target: { files: [pdf("%PDF-1.7")] },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
-  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("rowheader", { name: /Eve/ })).toHaveTextContent("THCS Lê Lợi");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-test("a failed document is said before the gradebook is read again", async () => {
-  await openBook({ arrival: ARRIVAL, can_carry: true }, () => ({ status: 500 }));
+test("a retry after a saved document and a refused score does not send the document again", async () => {
+  const sent = await openBook({ arrival: RECORDED, can_carry: true }, ({ path }) => {
+    if (path.endsWith("/carried/")) return { status: 200, body: DETAIL() };
+    onlineManager.setOnline(false); // the gradebook cannot be read again
+    const arrival = { ...RECORDED, source_school: "THCS Khác" };
+    return { status: 201, body: DETAIL({ arrival, can_carry: true }) };
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Nhập kết quả mang sang, Eve" }));
+  const dialog = await screen.findByRole("dialog", { name: /Kết quả mang sang: Eve/ });
+  fireEvent.change(within(dialog).getByLabelText("Trường cũ"), { target: { value: "THCS Khác" } });
+  fireEvent.change(within(dialog).getByLabelText("Hồ sơ chuyển"), {
+    target: { files: [pdf("%PDF-1.7")] },
+  });
+  fireEvent.change(within(dialog).getByLabelText("TX1"), { target: { value: "abc" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
+  expect(await within(dialog).findByText("Chưa phải số điểm.")).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText("TX1"), { target: { value: "8" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(sent.map((s) => s.method)).toEqual(["POST", "PUT"]);
+});
+
+test("a save whose answer is lost is said at once, and holds the dialog until it is read again", async () => {
+  await openBook({ arrival: ARRIVAL, can_carry: true }, () => ({ status: 504 }));
   fireEvent.click(await screen.findByRole("button", { name: "Nhập kết quả mang sang, Eve" }));
   const dialog = await screen.findByRole("dialog", { name: /Kết quả mang sang: Eve/ });
   fireEvent.change(within(dialog).getByLabelText("Trường cũ"), {
@@ -200,9 +225,23 @@ test("a failed document is said before the gradebook is read again", async () =>
   fireEvent.change(within(dialog).getByLabelText("Hồ sơ chuyển"), {
     target: { files: [pdf("%PDF-1.7")] },
   });
-  stallReads();
+  const release = stallReads();
   fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  const school = within(dialog).getByLabelText("Trường cũ");
+  const score = within(dialog).getByLabelText("TX1");
+  const file = within(dialog).getByLabelText("Hồ sơ chuyển");
+  const submit = within(dialog).getByRole("button", { name: "Lưu" });
+  expect(school).toHaveAttribute("readonly");
+  expect(score).toHaveAttribute("readonly");
+  expect(file).toBeDisabled();
+  expect(submit).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Đóng" })).toBeEnabled();
+  release();
+  await waitFor(() => expect(submit).toBeEnabled());
+  expect(school).not.toHaveAttribute("readonly");
+  expect(score).not.toHaveAttribute("readonly");
+  expect(file).toBeEnabled();
 });
 
 test("a first record needs the document, and a refused file or score is worded on its field", async () => {
@@ -214,9 +253,13 @@ test("a first record needs the document, and a refused file or score is worded o
   fireEvent.click(await screen.findByRole("button", { name: "Nhập kết quả mang sang, Eve" }));
   const dialog = await screen.findByRole("dialog", { name: /Kết quả mang sang: Eve/ });
   fireEvent.change(within(dialog).getByLabelText("Trường cũ"), { target: { value: "THCS X" } });
+  const release = stallReads();
   fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));
   expect(await within(dialog).findByText("Cần tải hồ sơ chuyển.")).toBeInTheDocument();
   expect(sent).toHaveLength(0); // refused here, nothing sent
+  // Nothing whose answer could be lost: the dialog is not held while the book is read again.
+  expect(within(dialog).getByRole("button", { name: "Lưu" })).toBeEnabled();
+  release();
   const file = pdf("hello");
   fireEvent.change(within(dialog).getByLabelText("Hồ sơ chuyển"), { target: { files: [file] } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Lưu" }));

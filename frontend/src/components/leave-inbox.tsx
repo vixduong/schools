@@ -53,8 +53,11 @@ function InboxTicket({ leave }: { leave: LeaveRequest }) {
       if (!data) throw leaveActionFailure(response.status, error, GENERIC);
       return data;
     },
-    // Decided or not, the list is the server's word.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: LEAVE_KEY }),
+    // Decided or not, the list is the server's word. A failure is said without waiting for it.
+    onSettled: (_, error) => {
+      const read = queryClient.invalidateQueries({ queryKey: LEAVE_KEY });
+      return error ? undefined : read;
+    },
   });
 
   function submitDecline() {

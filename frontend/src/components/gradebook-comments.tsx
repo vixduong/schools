@@ -1,4 +1,9 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useIsFetching,
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import {
@@ -166,6 +171,11 @@ export function GradebookComments({
     },
   });
 
+  // A save whose answer was lost may be on the server: until the book is read again, the old
+  // comment typed back would pass for no change. A paused read (offline) does not hold.
+  const reading = useIsFetching({ queryKey: gradebookQuery(book.id).queryKey, exact: true }) > 0;
+  const busy = save.isPending || (save.isError && reading);
+
   // After a refusal the first refused row takes focus, once its field takes input again; when
   // that student is no longer listed, the message naming them.
   useEffect(() => {
@@ -188,7 +198,7 @@ export function GradebookComments({
   const failed = book.students.filter((s) => stale(s) || left(s) || unseen(s)).length;
 
   function submit() {
-    if (!editable || save.isPending || dirty === 0) return;
+    if (!editable || busy || dirty === 0) return;
     setGone([]);
     // A row that cannot be saved as it stands holds the save: the others would be refused with it.
     const held = book.students.find((s) => stale(s) || left(s));
@@ -217,7 +227,7 @@ export function GradebookComments({
       {editable && pending && (
         <DraftBanner
           label="Bản nháp nhận xét chưa lưu"
-          disabled={save.isPending}
+          disabled={busy}
           onRestore={() => {
             setEdits((current) => ({ ...pending, ...current }));
             setPending(null);
@@ -279,7 +289,7 @@ export function GradebookComments({
                       rows={1}
                       maxLength={1000}
                       className="field-sizing-content min-h-9 py-1.5"
-                      disabled={save.isPending}
+                      disabled={busy}
                       value={typed?.text ?? saved}
                       onChange={(event) => change(student, event.target.value)}
                     />
@@ -312,7 +322,7 @@ export function GradebookComments({
                         <ConflictChoice
                           name={student.name}
                           takeLabel="Dùng nhận xét đang có"
-                          disabled={save.isPending}
+                          disabled={busy}
                           onKeep={() => {
                             forget(student.id);
                             setEdits((current) => ({
@@ -333,7 +343,7 @@ export function GradebookComments({
                     <Button
                       type="button"
                       variant="quiet"
-                      disabled={save.isPending}
+                      disabled={busy}
                       aria-label={`Bỏ thay đổi nhận xét, ${student.name}`}
                       className="justify-self-start"
                       onClick={() => discard(student.id)}
@@ -350,7 +360,7 @@ export function GradebookComments({
         <GoneNote ref={goneNote} names={gone} />
         {editable && book.students.length > 0 && (
           <div className="flex items-center gap-4">
-            <Button type="submit" disabled={save.isPending || dirty === 0}>
+            <Button type="submit" disabled={busy || dirty === 0}>
               Lưu nhận xét
             </Button>
             <p

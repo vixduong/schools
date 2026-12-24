@@ -51,14 +51,17 @@ export function goOffline() {
   return tried;
 }
 
-/** From here on a read never answers: what a screen says of a write must not wait for one. */
+/** From here on a read waits until the returned function is called: what a screen says of a write
+ * must not wait for one. */
 export function stallReads() {
   const answer = globalThis.fetch;
-  vi.stubGlobal("fetch", (input: RequestInfo, init?: RequestInit) =>
-    input instanceof Request && input.method === "GET"
-      ? new Promise(() => {})
-      : answer(input, init),
-  );
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  vi.stubGlobal("fetch", async (input: RequestInfo, init?: RequestInit) => {
+    if (input instanceof Request && input.method === "GET") await released;
+    return answer(input, init);
+  });
+  return release;
 }
 
 /** The app at `path` with the API answered by `handler` (school and csrf answered for it). */

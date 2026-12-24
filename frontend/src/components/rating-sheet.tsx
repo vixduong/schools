@@ -1,6 +1,7 @@
 import {
   keepPreviousData,
   type QueryKey,
+  useIsFetching,
   useMutation,
   useQuery,
   useQueryClient,
@@ -337,6 +338,11 @@ export function useRatingSheet<
     },
   });
 
+  // A save whose answer was lost may be on the server: until the sheet is read again, the old
+  // value typed back would pass for no change. A paused read (offline) does not hold.
+  const reading = useIsFetching({ queryKey: sheetKey, exact: true }) > 0;
+  const busy = save.isPending || (save.isError && reading);
+
   // A sheet that turns writable again (unlocked) drops the refusal that said it was locked.
   const { reset } = save;
   useEffect(() => {
@@ -349,7 +355,7 @@ export function useRatingSheet<
   }
 
   function submit() {
-    if (!editable || save.isPending || dirty === 0) return;
+    if (!editable || busy || dirty === 0) return;
     setGone([]);
     // One row that cannot be saved as it stands holds the save: a stale comment would otherwise
     // go with a level picked since, and overwrite what the row shows as newer.
@@ -402,7 +408,7 @@ export function useRatingSheet<
     edits,
     dirty,
     gone,
-    busy: save.isPending,
+    busy,
     failed,
     status,
     failure: save.error instanceof RowsRefused ? undefined : formMessage(save.error),
