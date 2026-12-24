@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "online_tests",
     "lessons",
     "activities",
+    "channels",
     "preschool",
     "django_tasks",
     "django_tasks_db",
@@ -197,6 +198,7 @@ SPECTACULAR_SETTINGS = {
         "ActivityMarkStatusEnum": "activities.models.ActivityMark.Status",
         "ActivityStatusEnum": "activities.models.Activity.Status",
         "RegistrationStatusEnum": "activities.models.Registration.Status",
+        "ChannelSendStatusEnum": "channels.models.ChannelSend.Status",
     },
 }
 
@@ -209,6 +211,14 @@ TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}}
 SIGNING_PROVIDER = os.environ.get("SIGNING_PROVIDER", "")
 # Where that class may live. Never from the environment: only test_settings adds the tests' fake.
 SIGNING_PROVIDER_PACKAGES = ("report_cards.providers.",)
+
+# Paid channels (channels/providers.py): per channel the dotted path of its provider's class. Unset,
+# nothing is sent on it. The packages are as SIGNING_PROVIDER_PACKAGES.
+CHANNEL_PROVIDERS = {
+    "zalo": os.environ.get("CHANNEL_PROVIDER_ZALO", ""),
+    "sms": os.environ.get("CHANNEL_PROVIDER_SMS", ""),
+}
+CHANNEL_PROVIDER_PACKAGES = ("channels.adapters.",)
 
 # Email (notices): the provider is a deploy setting. Development prints to the console; Django's
 # test runner forces the in-memory backend whatever EMAIL_BACKEND says.

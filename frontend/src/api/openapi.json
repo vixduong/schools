@@ -2916,6 +2916,101 @@
                 }
             }
         },
+        "/api/portal/channels/": {
+            "get": {
+                "operationId": "portal_channels_list",
+                "description": "Whether this member agreed to messages on each paid channel. Nobody did until they say so.",
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChannelConsent"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/channels/{channel}/": {
+            "put": {
+                "operationId": "portal_channels_update",
+                "description": "Agree to a channel (a linked Guardian, for themself alone), or take it back (anyone).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "channel",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GiveChannelConsent"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GiveChannelConsent"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GiveChannelConsent"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChannelConsent"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChannelRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/portal/children/": {
             "get": {
                 "operationId": "portal_children_list",
@@ -6273,6 +6368,149 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/BellPeriod"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/channels/": {
+            "get": {
+                "operationId": "setup_channels_list",
+                "description": "Both paid channels with their settings and what is used of this month's limit.",
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChannelSetting"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/channels/{channel}/": {
+            "patch": {
+                "operationId": "setup_channels_partial_update",
+                "description": "Turn a channel on or off and set its monthly limit. The price, the template and the\nsender's name are the platform operator's (`manage.py set_channel`).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "channel",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedChangeChannel"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedChangeChannel"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedChangeChannel"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChannelSetting"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChannelRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChannelRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/channels/usage/": {
+            "get": {
+                "operationId": "setup_channels_usage_list",
+                "description": "The sends asked for in a month, newest first, each with its cost and results.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "month",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "YYYY-MM; default this month"
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChannelSend"
+                                    }
                                 }
                             }
                         },
@@ -9663,6 +9901,129 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/SendRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/notices/{id}/channels/": {
+            "get": {
+                "operationId": "setup_notices_channels_list",
+                "description": "What sending this notice on each paid channel would take now, and what became of it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/NoticeChannel"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/setup/notices/{id}/channels/{channel}/": {
+            "post": {
+                "operationId": "setup_notices_channels_create",
+                "description": "Send the notice on a paid channel, once. The channel's row is locked first, so the price,\nthe people and the month's use are those the messages are written with. A send that would pass\nthe monthly limit is kept as `refused_limit` and sends nothing. The provider hears of the\nmessages after the commit, from the task.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "channel",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SendOnChannel"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SendOnChannel"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SendOnChannel"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChannelSend"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChannelRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChannelRefused"
                                 }
                             }
                         },
@@ -14806,6 +15167,198 @@
                     "student"
                 ]
             },
+            "ChannelConsent": {
+                "type": "object",
+                "description": "Whether this member agreed to messages on a channel.",
+                "properties": {
+                    "channel": {
+                        "$ref": "#/components/schemas/ChannelEnum"
+                    },
+                    "connected": {
+                        "type": "boolean"
+                    },
+                    "given": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "channel",
+                    "connected",
+                    "given"
+                ]
+            },
+            "ChannelEnum": {
+                "enum": [
+                    "zalo",
+                    "sms"
+                ],
+                "type": "string",
+                "description": "* `zalo` - Zalo\n* `sms` - Sms"
+            },
+            "ChannelRefused": {
+                "type": "object",
+                "description": "400 or 409. `status`: `no_provider` (409), `off`, `already_sent`; `estimated_cost`:\n`changed` since it was shown; `recipients`: `none`; `constraint`: a rule of the database.",
+                "properties": {
+                    "status": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "estimated_cost": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "recipients": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ChannelSend": {
+                "type": "object",
+                "description": "A send as `channel_sends()` reads it: how many and what they cost, never to whom, nor what\nthe notice says. `cost` is what is to be paid as far as is known.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "notice": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "audience": {
+                        "$ref": "#/components/schemas/AudienceEnum"
+                    },
+                    "class_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "channel": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChannelEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "asked_by_name": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChannelSendStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "recipients": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "estimated_cost": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "cost": {
+                        "type": "integer"
+                    },
+                    "messages": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MessageCounts"
+                            }
+                        ],
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "asked_by_name",
+                    "audience",
+                    "channel",
+                    "class_name",
+                    "cost",
+                    "created_at",
+                    "estimated_cost",
+                    "id",
+                    "messages",
+                    "notice",
+                    "recipients",
+                    "status"
+                ]
+            },
+            "ChannelSendStatusEnum": {
+                "enum": [
+                    "queued",
+                    "sending",
+                    "done",
+                    "refused_limit"
+                ],
+                "type": "string",
+                "description": "* `queued` - Queued\n* `sending` - Sending\n* `done` - Done\n* `refused_limit` - Refused Limit"
+            },
+            "ChannelSetting": {
+                "type": "object",
+                "description": "A channel of the School. `connected`: the platform has a provider for it and the operator\nhas entered the School's price; without that nothing can be sent. Amounts are in đồng, `used`\nand `remaining` of this month's limit.",
+                "properties": {
+                    "channel": {
+                        "$ref": "#/components/schemas/ChannelEnum"
+                    },
+                    "connected": {
+                        "type": "boolean"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "price": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "monthly_limit": {
+                        "type": "integer"
+                    },
+                    "template_id": {
+                        "type": "string"
+                    },
+                    "sender_name": {
+                        "type": "string"
+                    },
+                    "used": {
+                        "type": "integer"
+                    },
+                    "remaining": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "channel",
+                    "connected",
+                    "enabled",
+                    "monthly_limit",
+                    "price",
+                    "remaining",
+                    "sender_name",
+                    "template_id",
+                    "used"
+                ]
+            },
             "Chapters": {
                 "type": "object",
                 "properties": {
@@ -17668,6 +18221,17 @@
                 "type": "string",
                 "description": "* `male` - Male\n* `female` - Female"
             },
+            "GiveChannelConsent": {
+                "type": "object",
+                "properties": {
+                    "given": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "given"
+                ]
+            },
             "GiveMark": {
                 "type": "object",
                 "properties": {
@@ -19742,6 +20306,38 @@
                 "type": "string",
                 "description": "* `active` - Active\n* `inactive` - Inactive"
             },
+            "MessageCounts": {
+                "type": "object",
+                "description": "A send's messages by what became of them.",
+                "properties": {
+                    "queued": {
+                        "type": "integer"
+                    },
+                    "sending": {
+                        "type": "integer"
+                    },
+                    "sent": {
+                        "type": "integer"
+                    },
+                    "delivered": {
+                        "type": "integer"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "skipped": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "delivered",
+                    "failed",
+                    "queued",
+                    "sending",
+                    "sent",
+                    "skipped"
+                ]
+            },
             "MissingColumn": {
                 "type": "object",
                 "properties": {
@@ -20421,6 +21017,60 @@
                 ],
                 "type": "string",
                 "description": "* `learning` - learning\n* `conduct` - conduct\n* `rules` - rules\n* `first_semester_open` - first_semester_open\n* `card_in_other_class` - card_in_other_class"
+            },
+            "NoticeChannel": {
+                "type": "object",
+                "description": "What sending a notice on one channel would take now. Of the Guardians it reached:\n`recipients` will get it, `without_number` have no phone number, `not_agreed` have one and have\nnot agreed to the channel. `send` is the latest send of the notice there.",
+                "properties": {
+                    "channel": {
+                        "$ref": "#/components/schemas/ChannelEnum"
+                    },
+                    "connected": {
+                        "type": "boolean"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "price": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "recipients": {
+                        "type": "integer"
+                    },
+                    "without_number": {
+                        "type": "integer"
+                    },
+                    "not_agreed": {
+                        "type": "integer"
+                    },
+                    "estimated_cost": {
+                        "type": "integer"
+                    },
+                    "remaining": {
+                        "type": "integer"
+                    },
+                    "send": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChannelSend"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "channel",
+                    "connected",
+                    "enabled",
+                    "estimated_cost",
+                    "not_agreed",
+                    "price",
+                    "recipients",
+                    "remaining",
+                    "send",
+                    "without_number"
+                ]
             },
             "NoticeList": {
                 "oneOf": [
@@ -21203,6 +21853,20 @@
                     "ends_at": {
                         "type": "string",
                         "format": "time"
+                    }
+                }
+            },
+            "PatchedChangeChannel": {
+                "type": "object",
+                "description": "`PATCH channels/<channel>/`: what is given changes.",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "monthly_limit": {
+                        "type": "integer",
+                        "maximum": 1000000000,
+                        "minimum": 0
                     }
                 }
             },
@@ -24947,6 +25611,19 @@
                     "audience",
                     "body",
                     "title"
+                ]
+            },
+            "SendOnChannel": {
+                "type": "object",
+                "description": "`POST notices/<id>/channels/<channel>/`: the estimate the sender was shown.",
+                "properties": {
+                    "estimated_cost": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "estimated_cost"
                 ]
             },
             "SendRefused": {

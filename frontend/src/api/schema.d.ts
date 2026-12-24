@@ -1026,6 +1026,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portal/channels/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whether this member agreed to messages on each paid channel. Nobody did until they say so. */
+        get: operations["portal_channels_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/channels/{channel}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Agree to a channel (a linked Guardian, for themself alone), or take it back (anyone). */
+        put: operations["portal_channels_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/children/": {
         parameters: {
             query?: never;
@@ -2091,6 +2125,60 @@ export interface paths {
          *     period's times can change; its year, session and number cannot, and none is deleted.
          */
         patch: operations["setup_bell_periods_partial_update"];
+        trace?: never;
+    };
+    "/api/setup/channels/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Both paid channels with their settings and what is used of this month's limit. */
+        get: operations["setup_channels_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/channels/{channel}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * @description Turn a channel on or off and set its monthly limit. The price, the template and the
+         *     sender's name are the platform operator's (`manage.py set_channel`).
+         */
+        patch: operations["setup_channels_partial_update"];
+        trace?: never;
+    };
+    "/api/setup/channels/usage/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The sends asked for in a month, newest first, each with its cost and results. */
+        get: operations["setup_channels_usage_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/setup/class-results/": {
@@ -3296,6 +3384,45 @@ export interface paths {
          *     are fixed now, and the email goes out after the commit.
          */
         post: operations["setup_notices_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/notices/{id}/channels/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What sending this notice on each paid channel would take now, and what became of it. */
+        get: operations["setup_notices_channels_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/notices/{id}/channels/{channel}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Send the notice on a paid channel, once. The channel's row is locked first, so the price,
+         *     the people and the month's use are those the messages are written with. A send that would pass
+         *     the monthly limit is kept as `refused_limit` and sends nothing. The provider hears of the
+         *     messages after the commit, from the task.
+         */
+        post: operations["setup_notices_channels_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4985,6 +5112,71 @@ export interface components {
             result?: (components["schemas"]["ResultEnum"] | components["schemas"]["NullEnum"]) | null;
             expected: number | null;
         };
+        /** @description Whether this member agreed to messages on a channel. */
+        ChannelConsent: {
+            channel: components["schemas"]["ChannelEnum"];
+            connected: boolean;
+            given: boolean;
+        };
+        /**
+         * @description * `zalo` - Zalo
+         *     * `sms` - Sms
+         * @enum {string}
+         */
+        ChannelEnum: "zalo" | "sms";
+        /**
+         * @description 400 or 409. `status`: `no_provider` (409), `off`, `already_sent`; `estimated_cost`:
+         *     `changed` since it was shown; `recipients`: `none`; `constraint`: a rule of the database.
+         */
+        ChannelRefused: {
+            status?: string[];
+            estimated_cost?: string[];
+            recipients?: string[];
+            constraint?: string[];
+        };
+        /**
+         * @description A send as `channel_sends()` reads it: how many and what they cost, never to whom, nor what
+         *     the notice says. `cost` is what is to be paid as far as is known.
+         */
+        ChannelSend: {
+            readonly id: number;
+            readonly notice: number;
+            audience: components["schemas"]["AudienceEnum"];
+            readonly class_name: string | null;
+            readonly channel: components["schemas"]["ChannelEnum"];
+            asked_by_name: string;
+            readonly status: components["schemas"]["ChannelSendStatusEnum"];
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly recipients: number;
+            readonly estimated_cost: number;
+            cost: number;
+            readonly messages: components["schemas"]["MessageCounts"];
+        };
+        /**
+         * @description * `queued` - Queued
+         *     * `sending` - Sending
+         *     * `done` - Done
+         *     * `refused_limit` - Refused Limit
+         * @enum {string}
+         */
+        ChannelSendStatusEnum: "queued" | "sending" | "done" | "refused_limit";
+        /**
+         * @description A channel of the School. `connected`: the platform has a provider for it and the operator
+         *     has entered the School's price; without that nothing can be sent. Amounts are in đồng, `used`
+         *     and `remaining` of this month's limit.
+         */
+        ChannelSetting: {
+            channel: components["schemas"]["ChannelEnum"];
+            connected: boolean;
+            enabled: boolean;
+            price: number | null;
+            monthly_limit: number;
+            template_id: string;
+            sender_name: string;
+            used: number;
+            remaining: number;
+        };
         Chapters: {
             chapters: string[];
         };
@@ -5878,6 +6070,9 @@ export interface components {
          * @enum {string}
          */
         GenderEnum: "male" | "female";
+        GiveChannelConsent: {
+            given: boolean;
+        };
         GiveMark: {
             /** Format: int64 */
             item: number;
@@ -6602,6 +6797,15 @@ export interface components {
          * @enum {string}
          */
         MembershipStatusEnum: "active" | "inactive";
+        /** @description A send's messages by what became of them. */
+        MessageCounts: {
+            queued: number;
+            sending: number;
+            sent: number;
+            delivered: number;
+            failed: number;
+            skipped: number;
+        };
         MissingColumn: {
             kind: components["schemas"]["ColumnKindEnum"];
             index: number;
@@ -6820,6 +7024,23 @@ export interface components {
          * @enum {string}
          */
         NotMadeReasonEnum: "learning" | "conduct" | "rules" | "first_semester_open" | "card_in_other_class";
+        /**
+         * @description What sending a notice on one channel would take now. Of the Guardians it reached:
+         *     `recipients` will get it, `without_number` have no phone number, `not_agreed` have one and have
+         *     not agreed to the channel. `send` is the latest send of the notice there.
+         */
+        NoticeChannel: {
+            channel: components["schemas"]["ChannelEnum"];
+            connected: boolean;
+            enabled: boolean;
+            price: number | null;
+            recipients: number;
+            without_number: number;
+            not_agreed: number;
+            estimated_cost: number;
+            remaining: number;
+            send: components["schemas"]["ChannelSend"] | null;
+        };
         NoticeList: components["schemas"]["ReceivedNotice"] | components["schemas"]["SentNotice"];
         /** @enum {unknown} */
         NullEnum: null;
@@ -7101,6 +7322,11 @@ export interface components {
             starts_at?: string;
             /** Format: time */
             ends_at?: string;
+        };
+        /** @description `PATCH channels/<channel>/`: what is given changes. */
+        PatchedChangeChannel: {
+            enabled?: boolean;
+            monthly_limit?: number;
         };
         /**
          * @description `PATCH`: what is left out stays. `expected` is the `revision` the editor was opened with.
@@ -8423,6 +8649,10 @@ export interface components {
             subject_group?: number | null;
             title: string;
             body: string;
+        };
+        /** @description `POST notices/<id>/channels/<channel>/`: the estimate the sender was shown. */
+        SendOnChannel: {
+            estimated_cost: number;
         };
         /** @description The 400 of sending: a field's codes, `recipients` (`none`), or `constraint`. */
         SendRefused: {
@@ -10869,6 +11099,60 @@ export interface operations {
             };
         };
     };
+    portal_channels_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelConsent"][];
+                };
+            };
+        };
+    };
+    portal_channels_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiveChannelConsent"];
+                "application/x-www-form-urlencoded": components["schemas"]["GiveChannelConsent"];
+                "multipart/form-data": components["schemas"]["GiveChannelConsent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelConsent"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRefused"];
+                };
+            };
+        };
+    };
     portal_children_list: {
         parameters: {
             query?: never;
@@ -12686,6 +12970,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BellPeriod"];
+                };
+            };
+        };
+    };
+    setup_channels_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSetting"][];
+                };
+            };
+        };
+    };
+    setup_channels_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedChangeChannel"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedChangeChannel"];
+                "multipart/form-data": components["schemas"]["PatchedChangeChannel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSetting"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRefused"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRefused"];
+                };
+            };
+        };
+    };
+    setup_channels_usage_list: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM; default this month */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSend"][];
                 };
             };
         };
@@ -14544,6 +14912,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SendRefused"];
+                };
+            };
+        };
+    };
+    setup_notices_channels_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeChannel"][];
+                };
+            };
+        };
+    };
+    setup_notices_channels_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendOnChannel"];
+                "application/x-www-form-urlencoded": components["schemas"]["SendOnChannel"];
+                "multipart/form-data": components["schemas"]["SendOnChannel"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSend"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRefused"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRefused"];
                 };
             };
         };

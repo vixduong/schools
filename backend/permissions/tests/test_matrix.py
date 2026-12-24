@@ -20,6 +20,7 @@ leave_request.send leave_request.approve scores.enter carried_results.enter
 gradebook.review gradebook.reopen semester.lock semester.unlock scores.view conduct.rate traits.rate
 internal_ratings.view conduct.exception lessons.author lessons.view question.author question.view
 tests.author tests.publish_regular tests.approve_periodic tests.take tests.grade notices.send
+channel.configure channel.send channel.consent
 activity.manage activity.take_attendance activity.view_participants
 activity.register activity.consent
 report_card.sign_subject report_card.sign_class report_card.sign_principal

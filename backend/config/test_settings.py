@@ -8,3 +8,6 @@ DATABASES["default"]["PASSWORD"] = OWNER_DB_PASSWORD  # noqa: F405
 # The tests' signing provider: no other settings module may load it (report_cards/signing.py).
 SIGNING_PROVIDER = ""
 SIGNING_PROVIDER_PACKAGES += ("report_cards.tests.",)  # noqa: F405
+# And the tests' provider of paid messages (channels/providers.py).
+CHANNEL_PROVIDERS = {"zalo": "", "sms": ""}
+CHANNEL_PROVIDER_PACKAGES += ("channels.tests.",)  # noqa: F405

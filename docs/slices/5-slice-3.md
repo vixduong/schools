@@ -44,6 +44,21 @@ Done when a notice that would pass the School's limit is not sent on the paid ch
 2. Backend: two sends at once at the limit; the month's edge; a price change; no provider; an exception, a timeout and an unknown answer from the provider: never twice; night; opt-out; an ended link; roles; School B; logs and audit without numbers or names; the fake not loadable; RLS; query counts.
 3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed.
 
+## Deviations (Part A)
+
+- **A Guardian agrees first.** `ChannelConsent` (append-only, the latest row counts) in place of `ChannelOptOut`: one who never agreed gets nothing, as one who took it back. So a new School's channels reach nobody until Guardians agree on their page, and the estimate has three numbers: `recipients`, `without_number`, `not_agreed`. Endpoints: `GET portal/channels/`, `PUT portal/channels/<channel>/` {given}; matrix row "Agree to messages on a paid channel" (`channel.consent`).
+- **No callback from outside.** Reports by webhook are not in this slice, so there is no such URL. The provider is asked (`check_messages`: 10 minutes, 1 hour, 6 hours, 1 day and 3 days after one another) for each message that is `sent` or without an answer. Whoever adds a webhook has to verify it, refuse a replay and find the School by the message, not by the request.
+- **`status(reference, ref)`** takes our own reference too: after a lost answer there is no other. It is a UUID on the message (`reference`), since an id comes back after a restore. `send` takes the sender's name.
+- **`Message.status` has `sending`** and there is no `reason`: `error_code` says why a message was skipped (`channel_off`, `no_provider`, `not_linked`, `no_number`, `not_agreed`, `text_changed`). A provider's code that is no short code, or has seven digits, is `other`.
+- **What counts as used this month**: what was handed over in it, and everything still queued, whenever it was asked for. So a send asked for on the last night holds the old month's limit and is paid for in the new one's. `channel_reserve` is asked by the send and again by a trigger on the messages (`message_within_limit`). A limit lowered later does not call back messages already queued; turning the channel off does. The ledger goes by the day a send was asked for.
+- **A refused send may be asked again**: one per notice and channel, but for `refused_limit` (201 with that status, so that the row stays).
+- **A worker that died**: a turn queues the next one (15 minutes on) before it calls the provider. A message handed over more than 10 minutes ago without an answer is `unknown`. **Left**: a worker that dies between taking the task and queueing the next one (its first transaction) leaves the send `queued`, holding its share of the limit, until an operator queues `send_messages` again with the same ids, which is safe.
+- **SMS parts** are counted from our own text (`TEXT` in `channels/sending.py`) as UCS-2: 70 letters, then 67 a part. The template registered with the provider must say the same. **Not verified** against a provider. A message whose text has grown since past the parts paid for is skipped.
+- **A Guardian of several students** gets one message, with the name of the one added first.
+- **Connected** is a provider configured and a price entered (`manage.py set_channel`, as the owner role). Reads answer without them, with `connected: false`; a send answers 409, and so does a `PATCH` before the price is there. The price is 1 to 10,000 đồng: one of 0 would pass any limit.
+- **Who sends**: the board any whole-School notice, also the School admin's; the homeroom teacher any notice to the own class's Guardians. That is the view's rule; that no other notice goes out is the database's too (`channelsend_audience`).
+- **Refusals**: 400 `{status: ["off" | "already_sent"]}`, `{estimated_cost: ["changed"]}`, `{recipients: ["none"]}`.
+
 ## Not in this slice
 
 A real adapter (the School names its provider; Zalo's and the SMS partner's terms and current API are read then); buying credit; delivery reports by webhook; replies; codes for sign-in by SMS.

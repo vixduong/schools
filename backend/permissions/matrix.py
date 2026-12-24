@@ -308,6 +308,20 @@ MATRIX: dict[str, Row] = {
         homeroom_teacher=W(S.HOMEROOM_CLASS, "own class's Guardians"),
         subject_teacher=W(S.TEACHING_CLASSES, "own classes"),
     ),
+    "channel_configure": row(
+        "Set up paid channels, see what they cost",
+        school_admin=R(S.SCHOOL),
+        principal_board=W(S.SCHOOL),
+    ),
+    "channel_send": row(
+        "Send a notice on a paid channel",
+        principal_board=W(S.SCHOOL, "whole School"),
+        homeroom_teacher=W(S.HOMEROOM_CLASS, "own class's Guardians"),
+    ),
+    "channel_consent": row(
+        "Agree to messages on a paid channel",
+        guardian=W(S.LINKED, "linked"),
+    ),
     # The lead of an activity takes its attendance and reads its participants too (docs/roles.md):
     # a person, not a role.
     "activity_manage": row(
@@ -448,6 +462,9 @@ ACTIONS: dict[str, ActionDef] = {
     "tests.take": _write("tests_take"),
     "tests.grade": _write("tests_grade"),
     "notices.send": _write("notices_send"),
+    "channel.configure": _write("channel_configure"),
+    "channel.send": _write("channel_send"),
+    "channel.consent": _write("channel_consent"),
     "activity.manage": _write("activity_manage"),
     "activity.take_attendance": _write("activity_attendance"),
     "activity.view_participants": _read("activity_participants"),
