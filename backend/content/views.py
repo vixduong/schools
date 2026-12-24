@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
 from config.uploads import BoundedUploadMixin
+from lessons.library import lesson_images
 from online_tests.attempts import taken_image
 from online_tests.bank import readable_images
 from permissions.actor import Actor
@@ -24,7 +25,8 @@ from .models import ContentImage
 
 
 class ImagesView(BoundedUploadMixin, GenericAPIView):
-    """Upload a picture for rich content: whoever writes questions (`question.author`) may."""
+    """Upload a picture for rich content: whoever writes questions and lessons (`question.author`)
+    may."""
 
     permission_classes = [HasMembership]
     serializer_class = serializers.ImageUploadSerializer
@@ -67,8 +69,9 @@ class ImagesView(BoundedUploadMixin, GenericAPIView):
 
 
 class ImageView(GenericAPIView):
-    """An image, to its uploader and to whoever may read content that uses it, a student while they
-    sit a test that shows it; for anyone else it does not exist."""
+    """An image, to its uploader and to whoever may read content that uses it: a student while they
+    sit a test that shows it, and in the version of a lesson their class is given. For anyone else
+    it does not exist."""
 
     permission_classes = [HasMembership]
     serializer_class = None
@@ -76,7 +79,8 @@ class ImageView(GenericAPIView):
     @extend_schema(responses={(200, "image/*"): OpenApiTypes.BINARY})
     def get(self, request, pk):
         actor = Actor.of(request)
-        image = readable_images(actor).filter(pk=pk).first() or taken_image(actor, pk)
+        images = readable_images(actor) | lesson_images(actor)
+        image = images.filter(pk=pk).first() or taken_image(actor, pk)
         if image is None:
             raise NotFound
         response = FileResponse(

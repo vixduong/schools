@@ -51,9 +51,22 @@ def lists_in_lists(count):
     return block
 
 
-def code_of(document):
+def heading(level=2, *inline):
+    return {"type": "heading", "attrs": {"level": level}, "content": list(inline or (text(),))}
+
+
+def callout(tone="note", *blocks):
+    return {"type": "callout", "attrs": {"tone": tone}, "content": list(blocks or (paragraph(),))}
+
+
+def linked(href="https://example.com/a?b=c#d", *marks):
+    link = {"type": "link", "attrs": {"href": href}}
+    return paragraph({"type": "text", "text": "xem", "marks": [link, *marks]})
+
+
+def code_of(document, profile="question"):
     with pytest.raises(InvalidDocument) as refused:
-        validate(document)
+        validate(document, profile)
     return refused.value.code
 
 
@@ -348,6 +361,177 @@ def test_a_latex_command_that_fetches_defines_or_attaches_is_refused(latex, kind
 )
 def test_ordinary_latex_is_accepted(latex):
     validate(doc(math(latex, "mathBlock")))
+
+
+# --- a lesson ---------------------------------------------------------------------------------
+
+ONLY_IN_A_LESSON = [
+    (heading(2), "unknown_node"),
+    (heading(3, math("x"), text("a", "bold")), "unknown_node"),
+    (callout("note"), "unknown_node"),
+    (callout("example", bullets(), image(), math("x", "mathBlock")), "unknown_node"),
+    (callout("remember", table(cell())), "unknown_node"),
+    (linked(), "unknown_mark"),
+    (linked("https://example.com", {"type": "bold"}), "unknown_mark"),
+]
+
+
+@pytest.mark.parametrize(("block", "code"), ONLY_IN_A_LESSON, ids=lambda v: str(v)[:60])
+def test_what_only_a_lesson_holds_is_accepted_there_and_refused_in_a_question(block, code):
+    document = doc(block)
+    before = json.dumps(document)
+    assert json.dumps(validate(document, "lesson")) == before
+    assert code_of(document) == code
+    assert code_of(document, "question") == code
+
+
+def test_a_lesson_holds_what_a_question_holds():
+    assert validate(EVERYTHING, "lesson") == EVERYTHING
+
+
+@pytest.mark.parametrize(
+    ("block", "code"),
+    [
+        *((heading(level), "malformed") for level in (0, 1, 4, 2.0, True, "2", None, [2])),
+        *((callout(tone), "malformed") for tone in ("danger", "", None, 1, ["note"], {"a": 1})),
+        ({"type": "heading", "content": [text()]}, "malformed"),
+        ({"type": "heading", "attrs": {"level": 2}}, "malformed"),
+        ({"type": "callout", "attrs": {"tone": "note"}, "content": []}, "malformed"),
+        ({**heading(), "attrs": {"level": 2, "id": "x"}}, "unknown_attribute"),
+        ({**callout(), "attrs": {"tone": "note", "class": "x"}}, "unknown_attribute"),
+        (heading(2, paragraph()), "misplaced_node"),
+        (heading(2, image()), "misplaced_node"),
+        (bullets(item(paragraph(), heading())), "misplaced_node"),
+        (table(cell(heading())), "misplaced_node"),
+        (callout("note", heading()), "misplaced_node"),
+        (callout("note", callout()), "misplaced_node"),
+        (callout("note", bullets(item(paragraph(), callout()))), "misplaced_node"),
+        (table(cell(callout())), "misplaced_node"),
+        (callout("note", text()), "misplaced_node"),
+        ({"type": "html"}, "unknown_node"),
+        (paragraph(text("a", "strike")), "unknown_mark"),
+    ],
+    ids=lambda v: str(v)[:70],
+)
+def test_a_heading_or_a_callout_out_of_shape_or_place_is_refused(block, code):
+    assert code_of(doc(block), "lesson") == code
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "https://example.com",
+        "https://example.com:8443/a/b?c=d&e=%20f#g",
+        "https://medium.com/@someone",
+        "https://vi.wikipedia.org/wiki/Axít",
+        "https://tiếng-việt.vn/bài",  # as it was sent
+        "https://1.1.1.1/",
+        "https://a.vn/" + "x" * 1987,
+    ],
+    ids=lambda v: v[:40],
+)
+def test_a_plain_https_link_is_kept_as_it_was_sent(href):
+    document = doc(linked(href))
+    assert validate(document, "lesson")["content"][0]["content"][0]["marks"][0]["attrs"] == {
+        "href": href
+    }
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "javascript:alert(1)",
+        "JaVaScRiPt:alert(1)",
+        " javascript:alert(1)",
+        "java\nscript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "vbscript:x",
+        "http://example.com",
+        "ftp://example.com",
+        "mailto:a@example.com",
+        "//example.com",
+        "/lessons",
+        "example.com",
+        "",
+        "https:",
+        "https://",
+        "https:///a",
+        "https:example.com",
+        "https:/example.com",
+        "https://?a",
+        "https://#a",
+        "https://:443/",
+        "https://.",
+        "https://user:pass@example.com",
+        "https://user@example.com",
+        "https://@example.com",
+        "https://example.com:443@evil.example",
+        "https://example.com\\@evil.example",
+        "https://evil.example\\.example.com",
+        "https:\\\\example.com",
+        "https://exam\nple.com",
+        "https://example.com\n",
+        "https://example.com/a\nb",
+        "https://example.com/a\tb",
+        "https://example.com/a b",
+        "https://example.com\r",
+        "https://example.com/\x7f",
+        "https://example.com/\x85",
+        "https://example.com/\N{RIGHT-TO-LEFT OVERRIDE}gnp.exe",  # the rest runs backwards
+        "https://example\N{ZERO WIDTH SPACE}.com",
+        "https://example.com\N{FULLWIDTH SOLIDUS}a",
+        # Letters to Unicode, and nothing to see.
+        "https://example\N{HANGUL FILLER}.com",
+        "https://example\N{HANGUL CHOSEONG FILLER}.com",
+        "https://example\N{HANGUL JUNGSEONG FILLER}.com",
+        "https://example\N{HALFWIDTH HANGUL FILLER}.com",
+        "https://example.com/\N{HANGUL FILLER}",
+        "https://exa%6dple.com",
+        "https://example.com:x",
+        "https://example.com:99999",
+        "https://[",
+        "https://[::1]",
+        "https://a.vn/" + "x" * 1988,
+    ],
+    ids=lambda v: ascii(v)[:50],
+)
+def test_a_link_that_is_not_plain_https_is_refused(href):
+    assert code_of(doc(linked(href)), "lesson") == "bad_link"
+
+
+@pytest.mark.parametrize(
+    ("mark", "code"),
+    [
+        ({"type": "link"}, "malformed"),
+        ({"type": "link", "attrs": {}}, "malformed"),
+        ({"type": "link", "attrs": "https://example.com"}, "malformed"),
+        ({"type": "link", "attrs": {"href": None}}, "malformed"),
+        ({"type": "link", "attrs": {"href": ["https://example.com"]}}, "malformed"),
+        ({"type": "link", "attrs": {"href": "https://a.vn", "rel": "x"}}, "unknown_attribute"),
+        ({"type": "link", "attrs": {"href": "https://a.vn"}, "title": "x"}, "unknown_mark"),
+        ({"type": "bold", "attrs": {"href": "https://a.vn"}}, "unknown_mark"),
+    ],
+    ids=str,
+)
+def test_a_link_holds_its_address_and_nothing_else(mark, code):
+    given = doc(paragraph({"type": "text", "text": "a", "marks": [mark]}))
+    assert code_of(given, "lesson") == code
+
+
+def test_a_text_has_one_link():
+    link = {"type": "link", "attrs": {"href": "https://a.vn"}}
+    assert code_of(doc(linked("https://b.vn", link)), "lesson") == "malformed"
+
+
+def test_the_limits_of_a_lesson():
+    validate(doc(*[{"type": "paragraph"}] * 4999), "lesson")
+    assert code_of(doc(*[{"type": "paragraph"}] * 5000), "lesson") == "too_many_nodes"
+    validate(doc(*[image(n + 1) for n in range(50)]), "lesson")
+    assert code_of(doc(*[image(n + 1) for n in range(51)]), "lesson") == "too_many_images"
+    empty = len(json.dumps(doc(paragraph(text("x"))), separators=(",", ":"))) - 1
+    validate(doc(paragraph(text("x" * (300_000 - empty)))), "lesson")
+    assert code_of(doc(paragraph(text("x" * (300_001 - empty)))), "lesson") == "too_large"
+    assert code_of(doc(lists_in_lists(5)), "lesson") == "too_deep"
 
 
 # --- reading ----------------------------------------------------------------------------------

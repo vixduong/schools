@@ -224,6 +224,20 @@ _Avoid_: Releasing (of scores or results), sending, assigning
 One sitting of an Online test by one student: its start, its deadline, the order they saw, their answers. It ends once, handed in by the student or by its time.
 _Avoid_: Submission, session, try, bài làm (in English text)
 
+### Lessons
+
+**Lesson**:
+Written teaching content of one subject and one Grade (6 to 12), by one teacher, with a history of Lesson versions. Its author alone changes it, by a new version or by archiving it.
+_Avoid_: Period (a slot of the timetable is never a Lesson), document, bài giảng (in English text)
+
+**Lesson version**:
+What a Lesson says at one saving: its title, chapter and content. Never changes; the latest one is the author's draft until it is published.
+_Avoid_: Revision, edit
+
+**Publication**:
+One Lesson version given to one class from a day on, by the Lesson's author. The newest one of a Lesson and class counts alone; once it is withdrawn the class sees nothing of the Lesson.
+_Avoid_: Publishing (that is an Online test's), sharing, assigning
+
 ### Activities
 
 **Activity**:

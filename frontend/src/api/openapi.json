@@ -144,7 +144,7 @@
         "/api/content/images/": {
             "post": {
                 "operationId": "content_images_create",
-                "description": "Upload a picture for rich content: whoever writes questions (`question.author`) may.",
+                "description": "Upload a picture for rich content: whoever writes questions and lessons (`question.author`)\nmay.",
                 "tags": [
                     "content"
                 ],
@@ -190,7 +190,7 @@
         "/api/content/images/{id}/": {
             "get": {
                 "operationId": "content_images_retrieve",
-                "description": "An image, to its uploader and to whoever may read content that uses it, a student while they\nsit a test that shows it; for anyone else it does not exist.",
+                "description": "An image, to its uploader and to whoever may read content that uses it: a student while they\nsit a test that shows it, and in the version of a lesson their class is given. For anyone else\nit does not exist.",
                 "parameters": [
                     {
                         "in": "path",
@@ -216,6 +216,528 @@
                                 "schema": {
                                     "type": "string",
                                     "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/": {
+            "get": {
+                "operationId": "lessons_list",
+                "description": "GET: the lessons the member may read, newest first, 50 a page, without their content. POST:\nwrite one.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "archived",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "1: the archived ones only"
+                    },
+                    {
+                        "in": "query",
+                        "name": "chapter",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "required": false,
+                        "in": "query",
+                        "description": "The pagination cursor value.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "grade",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "description": "Words of the title or the content, without accents or case"
+                    },
+                    {
+                        "in": "query",
+                        "name": "subject",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedLessonItemList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "lessons_create",
+                "description": "GET: the lessons the member may read, newest first, 50 a page, without their content. POST:\nwrite one.",
+                "tags": [
+                    "lessons"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewLesson"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Lesson"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LessonRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/{id}/": {
+            "get": {
+                "operationId": "lessons_retrieve",
+                "description": "A lesson: the latest version, or `?version=`.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "version",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Lesson"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/{id}/archive/": {
+            "post": {
+                "operationId": "lessons_archive_create",
+                "description": "The author takes a lesson out of the staff's list; the classes it is given to keep it until\nit is withdrawn.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Lesson"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/{id}/publications/": {
+            "get": {
+                "operationId": "lessons_publications_list",
+                "description": "What each class was given last.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/LessonPublication"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/{id}/publish/": {
+            "post": {
+                "operationId": "lessons_publish_create",
+                "description": "The author gives a version to classes, all or none, from a day on. That they fit and that the\nauthor teaches there is the database's to say (`lessonpublication_rules`).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PublishLesson"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/LessonPublication"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LessonPublicationRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/{id}/restore/": {
+            "post": {
+                "operationId": "lessons_restore_create",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Lesson"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/{id}/versions/": {
+            "post": {
+                "operationId": "lessons_versions_create",
+                "description": "The author saves a new version; no class reads it until it is published.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NewLessonVersion"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Lesson"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LessonRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/lessons/{id}/withdraw/": {
+            "post": {
+                "operationId": "lessons_withdraw_create",
+                "description": "Take a lesson back from classes that have it, all or none.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lessons"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LessonClasses"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/LessonPublication"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LessonPublicationRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/my-lessons/": {
+            "get": {
+                "operationId": "my_lessons_list",
+                "description": "The lessons the student's class is given, the latest day first, without their content.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "subject",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "my-lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/MyLessonItem"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/my-lessons/{id}/": {
+            "get": {
+                "operationId": "my_lessons_retrieve",
+                "description": "A lesson in the version the student's class is given.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "my-lessons"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyLesson"
                                 }
                             }
                         },
@@ -15097,6 +15619,251 @@
                 "type": "string",
                 "description": "* `waiting` - Waiting\n* `approved` - Approved\n* `declined` - Declined\n* `cancelled` - Cancelled"
             },
+            "Lesson": {
+                "type": "object",
+                "description": "A version of a lesson, for staff.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "chapter": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "grade_number": {
+                        "type": "integer"
+                    },
+                    "author": {
+                        "type": "integer"
+                    },
+                    "author_name": {
+                        "type": "string"
+                    },
+                    "archived": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "made_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "latest": {
+                        "type": "integer"
+                    },
+                    "can": {
+                        "$ref": "#/components/schemas/LessonCan"
+                    }
+                },
+                "required": [
+                    "archived",
+                    "author",
+                    "author_name",
+                    "can",
+                    "chapter",
+                    "content",
+                    "grade_number",
+                    "id",
+                    "latest",
+                    "made_at",
+                    "number",
+                    "subject",
+                    "subject_name",
+                    "title"
+                ]
+            },
+            "LessonCan": {
+                "type": "object",
+                "properties": {
+                    "edit": {
+                        "type": "boolean"
+                    },
+                    "withdraw": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "edit",
+                    "withdraw"
+                ]
+            },
+            "LessonClasses": {
+                "type": "object",
+                "description": "`POST lessons/{id}/withdraw/`.",
+                "properties": {
+                    "classes": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "maximum": 9223372036854775807,
+                            "minimum": 1,
+                            "format": "int64"
+                        }
+                    }
+                },
+                "required": [
+                    "classes"
+                ]
+            },
+            "LessonItem": {
+                "type": "object",
+                "description": "A lesson as the list shows it: one of its versions, without its content.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "chapter": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "grade_number": {
+                        "type": "integer"
+                    },
+                    "author": {
+                        "type": "integer"
+                    },
+                    "author_name": {
+                        "type": "string"
+                    },
+                    "archived": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "made_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "archived",
+                    "author",
+                    "author_name",
+                    "chapter",
+                    "grade_number",
+                    "id",
+                    "made_at",
+                    "number",
+                    "subject",
+                    "subject_name",
+                    "title"
+                ]
+            },
+            "LessonPublication": {
+                "type": "object",
+                "description": "What a class was given last. It reads that version from `visible_from` on, or nothing once\nit is withdrawn.",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "school_class_name": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer"
+                    },
+                    "visible_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "withdrawn_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "at",
+                    "school_class",
+                    "school_class_name",
+                    "version",
+                    "visible_from",
+                    "withdrawn_at"
+                ]
+            },
+            "LessonPublicationRefused": {
+                "type": "object",
+                "description": "The 400 of publishing and withdrawing, all classes or none: a field's own error; `version`\n`not_found`; `classes` `not_published`; or `constraint`: `lessonpublication_fits` (another\nGrade or School year), `lessonpublication_taught` (the author does not teach it there today).",
+                "properties": {
+                    "classes": {},
+                    "version": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "visible_from": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "LessonRefused": {
+                "type": "object",
+                "description": "The 400 of a save: a field's own error; `content` as a question's (`unknown_node` and so on),\n`bad_link` or `image_not_found`; `expected` `changed_meanwhile`; or `constraint`.",
+                "properties": {
+                    "title": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "content": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "expected": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "Level": {
                 "type": "object",
                 "description": "`IMMUTABLE` fields are read-only once the row exists: sending one with a value that differs\nfrom the stored one answers 400 `{\"<field>\": [\"immutable\"]}` (the same value is accepted, so a\nclient may PUT the whole row back).",
@@ -15334,6 +16101,75 @@
                     "kind"
                 ]
             },
+            "MyLesson": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "chapter": {
+                        "type": "string"
+                    },
+                    "visible_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                },
+                "required": [
+                    "chapter",
+                    "content",
+                    "id",
+                    "subject",
+                    "subject_name",
+                    "title",
+                    "visible_from"
+                ]
+            },
+            "MyLessonItem": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "subject_name": {
+                        "type": "string"
+                    },
+                    "chapter": {
+                        "type": "string"
+                    },
+                    "visible_from": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "chapter",
+                    "id",
+                    "subject",
+                    "subject_name",
+                    "title",
+                    "visible_from"
+                ]
+            },
             "MyPair": {
                 "type": "object",
                 "properties": {
@@ -15542,6 +16378,66 @@
                 "required": [
                     "id",
                     "name"
+                ]
+            },
+            "NewLesson": {
+                "type": "object",
+                "description": "`POST lessons/`.",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "chapter": {
+                        "type": "string",
+                        "default": "",
+                        "maxLength": 200
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "subject": {
+                        "type": "integer"
+                    },
+                    "grade_number": {
+                        "type": "integer",
+                        "maximum": 12,
+                        "minimum": 6
+                    }
+                },
+                "required": [
+                    "content",
+                    "grade_number",
+                    "subject",
+                    "title"
+                ]
+            },
+            "NewLessonVersion": {
+                "type": "object",
+                "description": "`POST lessons/{id}/versions/`. `expected` is the latest number the author saw.",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "chapter": {
+                        "type": "string",
+                        "default": "",
+                        "maxLength": 200
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "expected": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "content",
+                    "expected",
+                    "title"
                 ]
             },
             "NewOnlineTest": {
@@ -16248,6 +17144,32 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/AuditEvent"
+                        }
+                    }
+                }
+            },
+            "PaginatedLessonItemList": {
+                "type": "object",
+                "required": [
+                    "results"
+                ],
+                "properties": {
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cD00ODY%3D\""
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?cursor=cj0xJnA9NDg3"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LessonItem"
                         }
                     }
                 }
@@ -17612,6 +18534,33 @@
                 ],
                 "type": "string",
                 "description": "* `promoted` - promoted\n* `completed` - completed\n* `pending` - pending\n* `unavailable` - unavailable"
+            },
+            "PublishLesson": {
+                "type": "object",
+                "description": "`POST lessons/{id}/publish/`: the number of a version, for each of the classes.",
+                "properties": {
+                    "classes": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "maximum": 9223372036854775807,
+                            "minimum": 1,
+                            "format": "int64"
+                        }
+                    },
+                    "version": {
+                        "type": "integer"
+                    },
+                    "visible_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Left out: today"
+                    }
+                },
+                "required": [
+                    "classes",
+                    "version"
+                ]
             },
             "Question": {
                 "type": "object",

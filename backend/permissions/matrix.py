@@ -62,6 +62,7 @@ class Scope(StrEnum):
     SECONDARY_GROUPS = "secondary_groups"  # those, and every subject of their groups
     SELF = "self"  # the student themself
     ENROLLED_CLASS = "enrolled_class"  # the class a student is enrolled in (its content)
+    LATEST_CLASS = "latest_class"  # that class, or between school years the last one
     LINKED = "linked"  # students the Guardian is linked to
 
 
@@ -229,7 +230,7 @@ MATRIX: dict[str, Row] = {
         principal_board=R(S.SCHOOL),
         group_leader=R(S.GROUP_SUBJECTS, "group's"),
         subject_teacher=W(S.TEACHING_SUBJECT, "own subject"),
-        student=R(S.ENROLLED_CLASS, "published to own class"),
+        student=R(S.LATEST_CLASS, "published to own class"),
     ),
     # The question bank is secondary only (docs/phase-3.md); its scopes reach a Subject, no class.
     "questions_author": row(

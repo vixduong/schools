@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "portal",
     "content",
     "online_tests",
+    "lessons",
     "activities",
     "preschool",
     "django_tasks",

@@ -6,12 +6,16 @@ from .schema import InvalidDocument, image_ids, plain_text, validate
 
 @extend_schema_field({"type": "object", "additionalProperties": True})
 class DocumentField(serializers.JSONField):
-    """A document of `content.schema`, refused with the reason's code; an empty one is
-    `required`."""
+    """A document of `content.schema` in one of its profiles, refused with the reason's code; an
+    empty one is `required`."""
+
+    def __init__(self, profile="question", **kwargs):
+        self.profile = profile
+        super().__init__(**kwargs)
 
     def to_internal_value(self, data):
         try:
-            document = validate(data)
+            document = validate(data, self.profile)
         except InvalidDocument as error:
             raise serializers.ValidationError(error.code) from error
         if not plain_text(document) and not image_ids(document):

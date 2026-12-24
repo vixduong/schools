@@ -109,6 +109,8 @@ def _scope_classes(actor: Actor, scope: Scope) -> frozenset[int] | None:
             return actor.teaching_classes
         case Scope.ENROLLED_CLASS:
             return actor.own_classes
+        case Scope.LATEST_CLASS:
+            return actor.latest_classes
     return frozenset()
 
 
@@ -173,6 +175,10 @@ def _matches(actor: Actor, scope: Scope, action: str, target) -> bool:
             )
         case Scope.ENROLLED_CLASS:
             return _in_classes(actor.own_classes, target, students=False, pairs=True, actor=actor)
+        case Scope.LATEST_CLASS:
+            return _in_classes(
+                actor.latest_classes, target, students=False, pairs=True, actor=actor
+            )
         case Scope.TEACHING_PAIR:
             return (
                 isinstance(target, TeachingPair)
@@ -348,7 +354,12 @@ def visible_pairs(
                     reach |= pair(subject, klass)
             case Scope.TEACHING_SUBJECT:
                 reach |= Q(**{column("subject_id__in"): actor.teaching_subjects})
-            case Scope.HOMEROOM_CLASS | Scope.TEACHING_CLASSES | Scope.ENROLLED_CLASS:
+            case (
+                Scope.HOMEROOM_CLASS
+                | Scope.TEACHING_CLASSES
+                | Scope.ENROLLED_CLASS
+                | Scope.LATEST_CLASS
+            ):
                 reach |= Q(**{column("school_class_id__in"): _scope_classes(actor, cell.scope)})
     return Q(**{column("school_id"): actor.school_id}) & reach
 
@@ -379,6 +390,8 @@ def _describe(actor: Actor, cell: Cell, action: str) -> dict | None:
             ids = {"school_classes": sorted(actor.teaching_classes)}
         case Scope.ENROLLED_CLASS:
             ids = {"school_classes": sorted(actor.own_classes)}
+        case Scope.LATEST_CLASS:
+            ids = {"school_classes": sorted(actor.latest_classes)}
         case Scope.TEACHING_PAIR:
             ids = {
                 "pairs": [
