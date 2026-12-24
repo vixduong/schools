@@ -34,6 +34,16 @@ type Refused = {
   marks?: { student?: number }[];
 };
 
+/** The children these rows are of, in words; empty for none. */
+export function childrenOf(
+  rows: { student?: number }[] | undefined,
+  students: { id: number; name: string }[],
+): string {
+  const names = students.filter((s) => rows?.some((r) => r.student === s.id)).map((s) => s.name);
+  // A whole class of names would hide the list.
+  return names.length > 3 ? `${names.length} trẻ` : names.join(", ");
+}
+
 /** A refused day in Vietnamese: nothing of it was saved. */
 export function dayFailure(status: number, body: unknown, students: DayStudent[]): Error {
   const refused = (body ?? {}) as Refused;
@@ -47,11 +57,7 @@ export function dayFailure(status: number, body: unknown, students: DayStudent[]
       "Chưa lưu: danh sách lớp vừa thay đổi. Xem lại danh sách rồi lưu lại.",
       {},
     );
-  const names = students
-    .filter((s) => refused.marks?.some((m) => m.student === s.id))
-    .map((s) => s.name);
-  // A whole class of names would hide the list.
-  const who = names.length > 3 ? `${names.length} trẻ` : names.join(", ");
+  const who = childrenOf(refused.marks, students);
   if (who)
     return new FormFailure(
       `Chưa lưu: người khác vừa điểm danh ${who}. Xem lại danh sách, còn gì cần sửa thì lưu lại.`,

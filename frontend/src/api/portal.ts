@@ -13,6 +13,8 @@ export type ChildAverage = components["schemas"]["ChildAverage"];
 export type ChildTransferConsent = components["schemas"]["ChildTransferConsent"];
 export type ChildReportCard = components["schemas"]["ChildReportCard"];
 export type ChildActivity = components["schemas"]["ChildActivity"];
+export type ChildDayLog = components["schemas"]["ChildDayLog"];
+export type ChildMedicine = components["schemas"]["ChildMedicine"];
 
 /** Every portal key starts here, so one invalidation refreshes them all. */
 export const PORTAL_KEY = ["portal"] as const;
@@ -97,5 +99,29 @@ export const childTestResultsQuery = (id: number) =>
       ok(
         api.GET("/api/portal/children/{id}/test-results/", { params: { path: { id } } }),
         "child test results",
+      ),
+  });
+
+/** The days of a month (yyyy-mm) the School wrote something of a Preschool child, latest first. */
+export const childMonthQuery = (id: number, month: string) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "days", id, month],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/days/", {
+          params: { path: { id }, query: { month } },
+        }),
+        "child days",
+      ),
+  });
+
+/** The medicine asked for a Preschool child, newest first, and each time it was given. */
+export const childMedicineQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "medicine", id],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/medicine/", { params: { path: { id } } }),
+        "child medicine",
       ),
   });

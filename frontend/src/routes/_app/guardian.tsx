@@ -21,6 +21,8 @@ import {
 import { meQuery } from "@/api/queries";
 import { ActivitiesBlock } from "@/components/activities-block";
 import { Field } from "@/components/auth-page";
+import { ChildDaysBlock } from "@/components/child-days";
+import { ChildMedicineBlock } from "@/components/child-medicine";
 import { LeaveBlock } from "@/components/leave-block";
 import { MyTestTickets } from "@/components/my-test-tickets";
 import { PageHead } from "@/components/page-head";
@@ -118,6 +120,7 @@ function Screen() {
           <div className="grid gap-x-16 lg:grid-cols-2 [&_section]:mt-0 [&_section]:pt-8">
             <div>
               <Today child={child} />
+              {preschool && <ChildDaysBlock key={`days-${child.id}`} child={child} />}
               {!preschool && (
                 <>
                   <Scores child={child} />
@@ -127,6 +130,7 @@ function Screen() {
               )}
             </div>
             <div>
+              {preschool && <ChildMedicineBlock key={`medicine-${child.id}`} child={child} />}
               <ActivitiesBlock key={`activities-${child.id}`} child={child} />
               {!preschool && <ReportCards key={`cards-${child.id}`} child={child} />}
               <Leave child={child} />
