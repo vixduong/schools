@@ -1,4 +1,4 @@
-import type { Activity, Session } from "@/api/activities";
+import type { Activity, Session, SessionMark, SessionStudent } from "@/api/activities";
 import { gradeName } from "@/lib/age-groups";
 import { viDate } from "@/lib/attendance";
 import { DRF_DENIED } from "@/lib/grades";
@@ -63,6 +63,15 @@ const RULES: Record<string, [field: string, text: string]> = {
   activity_lead_is_staff: ["lead", "Người này không còn làm việc ở trường. Chọn người khác."],
   activity_consent_text_when_needed: ["consent_text", "Cần nhập nội dung để phụ huynh đồng ý."],
   activitysession_ends_after_start: ["sessions", "Giờ kết thúc phải sau giờ bắt đầu."],
+  activitysession_marked: ["sessions", "Buổi đã điểm danh thì không đổi được ngày giờ."],
+  activitysession_semester_open: ["sessions", "Học kỳ đã khóa nên không thêm hay đổi buổi được."],
+};
+// About the activity as a whole, not a field.
+const FORM_RULES: Record<string, string> = {
+  activity_has_session: "Cần có ít nhất một buổi trước khi mở đăng ký. Bấm Sửa để thêm.",
+  activity_sessions_needed_held:
+    "Số buổi cần có mặt nhiều hơn số buổi của hoạt động. Bấm Sửa để đổi.",
+  registration_semester_open: "Học kỳ đã khóa nên không rút tên học sinh đã điểm danh được.",
 };
 // Refused because its status changed after the page was read.
 const STATUS_RULES = [
@@ -79,6 +88,8 @@ const FIELDS: Record<string, string> = {
   consent_text: "Nội dung tối đa 5000 ký tự.",
   capacity: "Nhập số chỗ từ 1 đến 5000, hoặc để trống.",
   registers_until: "Chọn ngày cuối nhận đăng ký.",
+  points: "Nhập điểm là số nguyên từ 0 đến 10.",
+  sessions_needed: "Nhập số buổi từ 1 trở lên, hoặc để trống.",
   sessions: "Nhập đủ ngày và giờ của từng buổi.",
   reason: "Cần ghi lý do.",
 };
@@ -94,8 +105,7 @@ export function activityFailure(status: number, body: unknown): Error {
     );
   if (refused.status) return new FormFailure(MOVED, {});
   const rule = refused.constraint?.[0];
-  if (rule === "activity_has_session")
-    return new FormFailure("Cần có ít nhất một buổi trước khi mở đăng ký. Bấm Sửa để thêm.", {});
+  if (rule && FORM_RULES[rule]) return new FormFailure(FORM_RULES[rule], {});
   if (rule) {
     const [field, text] = RULES[rule] ?? [];
     if (field && text) return new FormFailure(undefined, { [field]: text });
@@ -140,6 +150,74 @@ export function registrationFailure(status: number, body: unknown): Error {
   if (refused.status)
     return new FormFailure("Đăng ký này vừa thay đổi. Xem lại trạng thái rồi làm tiếp.", {});
   return new FormFailure(FAMILY_RULES[refused.constraint?.[0] ?? ""] ?? GENERIC, {});
+}
+
+/** What a student is marked with in a session, worded as in attendance by period. */
+export const SESSION_MARKS: { value: SessionMark; label: string }[] = [
+  { value: "present", label: "Có mặt" },
+  { value: "excused", label: "Vắng có phép" },
+  { value: "absent", label: "Vắng không phép" },
+];
+
+const MARK_RULES: Record<string, string> = {
+  activitymark_day_has_come: "Chưa lưu: buổi này chưa đến ngày.",
+  activitymark_open_for_14_days: "Chưa lưu: chỉ điểm danh được đến hết 14 ngày sau buổi đó.",
+  activitymark_activity_live: "Chưa lưu: hoạt động đã hủy.",
+};
+
+/** Refused attendance of a session in Vietnamese: nothing of it was saved. */
+export function sessionFailure(status: number, body: unknown, students: SessionStudent[]): Error {
+  if (status !== 400) return notTheForm(status, body);
+  const refused = (body ?? {}) as {
+    students?: unknown;
+    marks?: { student?: number; code?: string }[];
+    constraint?: string[];
+  };
+  if (refused.students)
+    return new FormFailure(
+      "Chưa lưu: danh sách của buổi vừa thay đổi. Xem lại danh sách rồi lưu lại.",
+      {},
+    );
+  const who = (code: string) => {
+    const names = students
+      .filter((s) => refused.marks?.some((m) => m.student === s.id && m.code === code))
+      .map((s) => s.name);
+    // Too many names would hide the list.
+    return names.length > 3 ? `${names.length} học sinh` : names.join(", ");
+  };
+  const locked = who("semester_locked");
+  const changed = who("changed_meanwhile");
+  if (locked || changed)
+    return new FormFailure(
+      [
+        "Chưa lưu:",
+        [locked && `học kỳ đã khóa với ${locked}`, changed && `người khác vừa điểm danh ${changed}`]
+          .filter(Boolean)
+          .join("; ") + ".",
+        "Xem lại danh sách, còn gì cần sửa thì lưu lại.",
+      ].join(" "),
+      {},
+    );
+  const rule = MARK_RULES[refused.constraint?.[0] ?? ""];
+  return new FormFailure(rule ?? "Chưa lưu được điểm danh. Xem lại danh sách rồi lưu lại.", {});
+}
+
+/** The points are no longer those the change was typed over: nothing was changed. */
+export class PointsChanged extends FormFailure {}
+
+const POINT_RULES: Record<string, string> = {
+  activitypointadjustment_semester_open: "Học kỳ đã khóa nên không sửa điểm được.",
+  activitypointadjustment_took_part: "Học sinh chưa có mặt ở buổi nào nên chưa có điểm để sửa.",
+  activitypointadjustment_not_below_0: "Tổng điểm không xuống dưới 0. Chọn số điểm trừ ít hơn.",
+};
+
+/** A refused change of a student's points in Vietnamese. */
+export function pointsFailure(status: number, body: unknown): Error {
+  if (status !== 400) return notTheForm(status, body);
+  const refused = (body ?? {}) as Refused;
+  if (refused.expected) return new PointsChanged("Điểm vừa thay đổi.", {});
+  const rule = POINT_RULES[refused.constraint?.[0] ?? ""];
+  return new FormFailure(rule ?? GENERIC, {});
 }
 
 /** Whether a registration holds a place or waits for one. */

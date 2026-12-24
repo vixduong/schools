@@ -43,6 +43,16 @@ Done when the homeroom teacher sees a student's activities and points when ratin
 - **Audit**: the points of an adjustment are hidden as well as its reason, as a conduct level is.
 - **Not held**: a mark set on the session's day before it begins falls away when the student withdraws before it begins, also if the semester was locked in between. Once a sum is below 0 by a corrected mark, a small added adjustment still shows 0, so `expected` does not stop a second click there. The School admin can still change a term's dates under a semester lock (as for conduct), which may move an activity into another term.
 
+## Deviations (Part B)
+
+- **Points of an activity**: the plan names no screen that sets them, so the form of a draft gains "Điểm hoạt động" and "Số buổi cần có mặt", and the page of an activity shows them; without that every activity is worth 0.
+- **Adjustments**: the plan names no screen. "Sửa điểm" is on a participant's row of the activity's page, for who manages it, once a session has come; not on the conduct sheet, which gains only its line, and not for a student who left or withdrew. What is sent is over the points the dialog opened with; points that change meanwhile stop it.
+- **One more read**: `GET activities/<id>/registrations/<registration>/points/` {student, sessions_present, sessions_needed, points}, with `activity.manage` as the adjustment itself. The lists of a class have no points of a term that has not begun, move with a student who changes class, and need a term id that a homeroom teacher of Primary or Preschool cannot read.
+- **The link to a session's sheet** shows from the session's day, to who reads the whole activity (`own_class_only` is false): the API has no field for `activity.take_attendance`.
+- **The sheet** shows a student of a locked semester without sending them, and keeps a draft on the device as the other attendance screens do; signing out counts it.
+- **The conduct sheet** has the line, and a note that points do not rate conduct, only once somebody in the class took part in the term, and only for who may read the points. If they cannot be read it says so, and conduct is rated as before.
+- **Student and Guardian** read "Có mặt x/y buổi, n điểm hoạt động." from the first session attended: 0 may mean attendance not taken yet.
+
 ## Checks
 
 As slice 1, and: a mark before the day, after 14 days, of someone not accepted; the session after a withdrawal; sessions needed; adjustments to below 0; the lock; two terms; a class change; conduct's answers unchanged; roles; School B; query counts.

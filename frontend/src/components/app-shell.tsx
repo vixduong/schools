@@ -19,6 +19,7 @@ import {
   countMarkDrafts,
   countQuestionDrafts,
   countRatingDrafts,
+  countSessionDrafts,
   countTestDrafts,
   unsavedText,
 } from "@/lib/drafts";
@@ -58,8 +59,17 @@ export function AppShell() {
     const lessons = countLessonDrafts(me.account.id);
     const days = countDayDrafts(me.account.id);
     const marks = countMarkDrafts(me.account.id);
+    const participants = countSessionDrafts(me.account.id);
     const counted =
-      comments + ratings.parts + questions + tests.parts + answers + lessons + days + marks;
+      comments +
+      ratings.parts +
+      questions +
+      tests.parts +
+      answers +
+      lessons +
+      days +
+      marks +
+      participants;
     const unsaved = unsavedText(
       waiting - counted,
       comments,
@@ -70,6 +80,7 @@ export function AppShell() {
       lessons,
       days,
       marks,
+      participants,
     );
     if (
       waiting > 0 &&

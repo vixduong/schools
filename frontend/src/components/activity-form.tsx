@@ -126,6 +126,8 @@ function Form({
     description: activity?.description ?? "",
     place: activity?.place ?? "",
     capacity: activity?.capacity ? String(activity.capacity) : "",
+    points: String(activity?.points ?? 0),
+    sessions_needed: activity?.sessions_needed ? String(activity.sessions_needed) : "",
     grades: activity?.grades ?? [],
     needs_consent: activity?.needs_consent ?? true,
     consent_text: activity?.consent_text ?? "",
@@ -152,14 +154,17 @@ function Form({
 
   const save = useMutation({
     mutationFn: async () => {
-      const capacity = values.capacity.trim();
-      // Not a number would go as null, which is no limit.
-      if (capacity && !/^\d+$/.test(capacity)) throw activityFailure(400, { capacity: [] });
+      /** Blank is null; not a number would go as null too, which is no limit. */
+      const whole = (name: "capacity" | "points" | "sessions_needed") => {
+        const text = values[name].trim();
+        if (text && !/^\d+$/.test(text)) throw activityFailure(400, { [name]: [] });
+        return text ? Number(text) : null;
+      };
       const always = {
         title: values.title,
         description: values.description,
         place: values.place,
-        capacity: capacity ? Number(capacity) : null,
+        capacity: whole("capacity"),
         registers_until: values.registers_until,
         ...(values.lead && { lead: Number(values.lead) }),
         sessions: sessions.map(({ id, on, starts_at, ends_at }) => ({
@@ -180,6 +185,8 @@ function Form({
           needs_consent: needsConsent,
           consent_text: needsConsent ? values.consent_text : "",
           off_grounds: values.off_grounds,
+          points: whole("points") ?? 0,
+          sessions_needed: whole("sessions_needed"),
         }),
       };
       const { data, response, error } = activity
@@ -209,7 +216,10 @@ function Form({
   const sessionsRefused = fieldError(save.error, "sessions");
 
   /** A text field of the activity, under the server's name for it. */
-  const input = (name: "title" | "place" | "capacity" | "registers_until", type = "text") => ({
+  const input = (
+    name: "title" | "place" | "capacity" | "registers_until" | "points" | "sessions_needed",
+    type = "text",
+  ) => ({
     id: name,
     type,
     value: values[name],
@@ -282,8 +292,9 @@ function Form({
           </>
         ) : (
           <p className="text-sm text-ink-3">
-            Đã mở đăng ký nên không đổi được nữa: dành cho ai, ra ngoài trường hay không, và nội
-            dung phụ huynh đồng ý. Muốn đổi thì hủy hoạt động này rồi tạo hoạt động khác.
+            Đã mở đăng ký nên không đổi được nữa: dành cho ai, ra ngoài trường hay không, điểm hoạt
+            động, và nội dung phụ huynh đồng ý. Muốn đổi thì hủy hoạt động này rồi tạo hoạt động
+            khác.
           </p>
         )}
         <Field id="place" label="Địa điểm" error={fieldError(save.error, "place")}>
@@ -384,6 +395,28 @@ function Form({
           <Field id="capacity" label="Số chỗ" error={fieldError(save.error, "capacity")}>
             <Input inputMode="numeric" placeholder="Không giới hạn" {...input("capacity")} />
           </Field>
+          {draft && (
+            <>
+              <Field id="points" label="Điểm hoạt động" error={fieldError(save.error, "points")}>
+                <Input inputMode="numeric" {...input("points")} />
+              </Field>
+              <Field
+                id="sessions_needed"
+                label="Số buổi cần có mặt"
+                error={fieldError(save.error, "sessions_needed")}
+              >
+                <Input
+                  inputMode="numeric"
+                  placeholder="Tất cả các buổi"
+                  {...input("sessions_needed")}
+                />
+              </Field>
+              <p className="text-sm text-ink-3 sm:col-span-2">
+                Từ 0 đến 10 điểm, cho học sinh có mặt đủ số buổi. Giáo viên chủ nhiệm xem điểm này
+                để tham khảo; điểm không tự xếp loại rèn luyện.
+              </p>
+            </>
+          )}
         </div>
         <Field id="lead" label="Người phụ trách" error={fieldError(save.error, "lead")}>
           <NativeSelect

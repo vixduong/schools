@@ -6,7 +6,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from accounts.models import RoleAssignment
-from activities.models import ActivityMark, ActivityPointAdjustment
+from activities.models import ActivityMark, ActivityPointAdjustment, Registration
 from grades.models import ConductRating
 from schools.models import SchoolYear, Term
 from schools.tests.factories import make_class
@@ -308,6 +308,60 @@ def test_whoever_runs_the_activity_adjusts_and_a_second_click_does_not(
             alice_member.pk,
         )
         assert rows.count() == 2
+
+
+@pytest.fixture
+def participant_points(schools, p, api):
+    """`participant_points(activity, "an")`: the response to the board, or to `who`."""
+
+    def get(activity, student, who=BOARD):
+        with school_scope(schools[0].pk):
+            row = Registration.objects.get(activity=activity, student=p[student])
+        return api(who, "get", f"activities/{activity.pk}/registrations/{row.pk}/points/")
+
+    return get
+
+
+def test_a_participants_points_are_read_by_whoever_may_adjust_them(
+    p, api, played, join, adjust, participant_points
+):
+    activity = played("an", school_class=p["7A"], sessions_needed=1)
+    join(activity, "bao")
+    adjust(activity, "an", 3)
+    for who in (BOARD, HOMEROOM):
+        assert ok(participant_points(activity, "an", who)) == {
+            "student": p["an"].pk,
+            "sessions_present": 1,
+            "sessions_needed": 1,
+            "points": 8,
+        }
+    found = ok(participant_points(activity, "bao"))
+    assert (found["student"], found["sessions_present"], found["points"]) == (p["bao"].pk, 0, 0)
+    for who, status in ((LEAD, 403), ("t2@example.com", 404), (GUARDIAN, 404), (ADMIN, 404)):
+        assert participant_points(activity, "an", who).status_code == status, who
+    everyones = played("an")
+    assert ok(participant_points(everyones, "an"))["sessions_needed"] is None  # all of them
+    assert participant_points(everyones, "an", HOMEROOM).status_code == 403
+    with school_scope(p["an"].school_id):
+        elsewhere = Registration.objects.get(activity=everyones, student=p["an"]).pk
+    path = f"activities/{activity.pk}/registrations/{elsewhere}/points/"
+    assert api(BOARD, "get", path).status_code == 404
+
+
+def test_a_participants_points_do_not_wait_for_the_term_or_stay_with_a_class(
+    p, api, played, add_session, change_class, participant_points
+):
+    """The last session is in a term that has not begun, and the student is now in 7B: no list of a
+    class has the points yet, and they are adjusted as they are read."""
+    activity = played("an", sessions_needed=1)
+    add_session(activity, p["hk2"].starts_on + DAY)
+    change_class("an", TODAY)
+    found = ok(participant_points(activity, "an"))
+    assert (found["sessions_present"], found["points"]) == (1, 5)
+    given = {"student": p["an"].pk, "points": 2, "reason": "x", "expected": found["points"]}
+    assert (
+        ok(api(BOARD, "post", f"activities/{activity.pk}/adjustments/", given), 201)["points"] == 7
+    )
 
 
 def test_two_adjustments_at_once_do_not_both_count(

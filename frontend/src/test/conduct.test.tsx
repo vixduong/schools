@@ -946,3 +946,132 @@ test("leaving writes the typed ratings again, beside what another tab of the she
   await waitFor(() => expect(history.location.pathname).toBe("/notices"));
   expect(Object.keys(readDraft(key) ?? {}).sort()).toEqual([typed, "99:level"].sort());
 });
+
+// --- the activities beside it --------------------------------------------------------------------
+
+const READS_POINTS = {
+  ...HOMEROOM,
+  capabilities: [...HOMEROOM.capabilities, capability("activity.view_participants", "read")],
+};
+const done = (id: number, title: string, points: number) => ({
+  id,
+  title,
+  sessions_present: 2,
+  points,
+});
+/** What each term's activities gave; Bình took part in none. */
+const POINTS: Record<number, object[]> = {
+  1: [{ id: 1, name: "An", points: 4, activities: [done(3, "Cờ vua", 4)] }],
+  2: [
+    {
+      id: 1,
+      name: "An",
+      points: 12,
+      activities: [done(7, "Hội trại xuân", 10), done(8, "Bóng đá", 2), done(9, "Vẽ tranh", 0)],
+    },
+    { id: 2, name: "Bình", points: 0, activities: [] },
+  ],
+};
+
+/** The conduct page of who also reads the points of activities; `answer` replies to that read. */
+async function openWithPoints(
+  answer = (term: number): Reply | Promise<Reply> => ({
+    status: 200,
+    body: { school_class: 5, term, students: POINTS[term] },
+  }),
+) {
+  const writes: Request[] = [];
+  const app = await renderApp("/classes/5/conduct", async (r) => {
+    const { pathname, searchParams } = new URL(r.url);
+    if (pathname === "/api/auth/me/") return { status: 200, body: READS_POINTS };
+    const term = Number(searchParams.get("term")) || 2;
+    if (pathname === "/api/setup/activities/points/") {
+      expect(searchParams.get("school_class")).toBe("5");
+      return answer(term);
+    }
+    if (pathname !== "/api/setup/conduct/") return;
+    if (r.method === "PUT") writes.push(r.clone());
+    return { status: 200, body: SHEET({ term }) };
+  });
+  return { ...app, writes };
+}
+
+test("a student's activities of the term open to a list, and fill nothing in", async () => {
+  const { writes } = await openWithPoints();
+  const line = await within(await row("An")).findByRole("button", {
+    name: "Hoạt động: 3, 12 điểm",
+  });
+  expect(line).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText(/Hội trại xuân/)).not.toBeInTheDocument();
+  fireEvent.click(line);
+  expect(line).toHaveAttribute("aria-expanded", "true");
+  const list = within(await row("An")).getByRole("list");
+  expect(
+    within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent),
+  ).toEqual([
+    "Hội trại xuân: có mặt 2 buổi, 10 điểm",
+    "Bóng đá: có mặt 2 buổi, 2 điểm",
+    "Vẽ tranh: có mặt 2 buổi, 0 điểm",
+  ]);
+  expect(await row("Bình")).toHaveTextContent("Hoạt động: chưa có");
+  // They rate nothing, and say so.
+  expect(screen.getByText(/để tham khảo, không tự xếp loại rèn luyện/)).toBeInTheDocument();
+  expect(radio(await row("An"), "Tốt")).toBeChecked();
+  for (const box of within(await row("Bình")).getAllByRole("radio")) expect(box).not.toBeChecked();
+  expect(save()).toBeDisabled();
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  fireEvent.click(save());
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect((await writes[0]!.json()).ratings).toEqual([
+    { student: 2, level: "fair", comment: "", expected: null },
+  ]);
+});
+
+test("another term shows its own activities, never those of the term before", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await openWithPoints(async (term) => {
+    if (term === 1) await held;
+    return { status: 200, body: { school_class: 5, term, students: POINTS[term] } };
+  });
+  await within(await row("An")).findByRole("button", { name: "Hoạt động: 3, 12 điểm" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Học kỳ" }), { target: { value: "1" } });
+  await waitFor(async () => expect(await row("An")).not.toHaveTextContent("Hoạt động"));
+  release();
+  expect(
+    await within(await row("An")).findByRole("button", { name: "Hoạt động: 1, 4 điểm" }),
+  ).toBeInTheDocument();
+});
+
+test("the page is as before while nobody in the class took part in an activity", async () => {
+  const { queryClient } = await openWithPoints((term) => ({
+    status: 200,
+    body: {
+      school_class: 5,
+      term,
+      students: [{ id: 1, name: "An", points: 0, activities: [] }, POINTS[2]![1]],
+    },
+  }));
+  await waitFor(() =>
+    expect(queryClient.getQueryData(["activities", "points", 5, 2])).toBeDefined(),
+  );
+  expect(await row("An")).not.toHaveTextContent("Hoạt động");
+  expect(screen.queryByText(/để tham khảo/)).not.toBeInTheDocument();
+});
+
+test("points that cannot be read are said, not shown as none, and conduct is still rated", async () => {
+  await openWithPoints(() => ({ status: 403 }));
+  expect(await screen.findByText(/Không tải được điểm hoạt động/)).toBeInTheDocument();
+  expect(await row("An")).not.toHaveTextContent("Hoạt động");
+  expect(screen.queryByText(/để tham khảo/)).not.toBeInTheDocument();
+  fireEvent.click(radio(await row("Bình"), "Khá"));
+  expect(save()).toBeEnabled();
+});
+
+test("whoever does not read the points of activities is not asked for them", async () => {
+  const { calls } = await openConduct();
+  expect(await row("An")).not.toHaveTextContent("Hoạt động");
+  expect(calls.some((r) => r.url.includes("/activities/points/"))).toBe(false);
+});

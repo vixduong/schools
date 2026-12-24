@@ -5448,6 +5448,50 @@
                 }
             }
         },
+        "/api/setup/activities/{id}/registrations/{registration}/points/": {
+            "get": {
+                "operationId": "setup_activities_registrations_points_retrieve",
+                "description": "What one participant has of the activity, for whoever may adjust it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "registration",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ParticipantPoints"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/setup/activities/{id}/registrations/{registration}/remove/": {
             "get": {
                 "operationId": "setup_activities_registrations_remove_list",
@@ -21106,6 +21150,31 @@
                     "options",
                     "points",
                     "solution"
+                ]
+            },
+            "ParticipantPoints": {
+                "type": "object",
+                "description": "`sessions_needed`: how many give the activity's points; null for all of them.",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "sessions_present": {
+                        "type": "integer"
+                    },
+                    "points": {
+                        "type": "integer"
+                    },
+                    "sessions_needed": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "points",
+                    "sessions_needed",
+                    "sessions_present",
+                    "student"
                 ]
             },
             "PatchedBellPeriod": {

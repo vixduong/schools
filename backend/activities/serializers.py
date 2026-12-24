@@ -256,6 +256,12 @@ class AdjustedSerializer(serializers.Serializer):
     points = serializers.IntegerField()
 
 
+class ParticipantPointsSerializer(AdjustedSerializer):
+    """`sessions_needed`: how many give the activity's points; null for all of them."""
+
+    sessions_needed = serializers.IntegerField(allow_null=True)
+
+
 class AdjustmentRefusedSerializer(serializers.Serializer):
     """`expected` (`changed_meanwhile`) or `constraint`
     (`activitypointadjustment_not_below_0`, `..._took_part`, `..._semester_open`), beside a

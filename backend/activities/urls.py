@@ -30,6 +30,11 @@ urlpatterns = [
         name="activity-registration-remove",
     ),
     path(
+        "activities/<int:pk>/registrations/<int:registration>/points/",
+        views.ParticipantPointsView.as_view(),
+        name="activity-registration-points",
+    ),
+    path(
         "activities/<int:pk>/sessions/<int:session>/marks/",
         views.SessionMarksView.as_view(),
         name="activity-session-marks",

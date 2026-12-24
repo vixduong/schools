@@ -99,13 +99,21 @@ export function UnsureSaved({
   );
 }
 
-/** The students taken off the list with something typed for them (`useGoneStudents`). */
-export function GoneNote({ names, ref }: { names: string[]; ref: Ref<HTMLDivElement> }) {
+/** The students taken off the list with something typed for them (`useGoneStudents`), and `why`. */
+export function GoneNote({
+  names,
+  ref,
+  why = "Không còn trong lớp nên chưa lưu được",
+}: {
+  names: string[];
+  ref: Ref<HTMLDivElement>;
+  why?: string;
+}) {
   if (names.length === 0) return null;
   return (
     <div ref={ref} tabIndex={-1}>
       <FormError
-        message={`Không còn trong lớp nên chưa lưu được: ${names.join(", ")}. Những gì đã nhập cho các học sinh đó đã bỏ.`}
+        message={`${why}: ${names.join(", ")}. Những gì đã nhập cho các học sinh đó đã bỏ.`}
       />
     </div>
   );

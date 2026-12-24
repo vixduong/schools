@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Activity, Registration } from "@/api/activities";
+import { shiftDay } from "@/lib/attendance";
+import { schoolClock } from "@/lib/timetable";
 import { goOffline, ME, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
@@ -231,11 +233,33 @@ test("the board makes a draft; leaving the grounds always asks for consent", asy
       consent_text: TEXT,
       off_grounds: true,
       registers_until: "2099-01-05",
+      points: 0,
+      sessions_needed: null,
       lead: 8,
       sessions: [{ on: "2099-01-09", starts_at: "08:00", ends_at: "11:00" }],
     },
   });
   await waitFor(() => expect(history.location.pathname).toBe("/activities/1"));
+});
+
+test("a draft says what taking part is worth, and after how many sessions", async () => {
+  const draft = ACTIVITY({ status: "draft", points: 5, sessions_needed: null });
+  const { handler, writes } = staff([draft], { answer: () => ({ status: 200, body: draft }) });
+  await renderApp("/activities/1", handler);
+  expect(await screen.findByText("5 điểm, khi có mặt đủ các buổi")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
+  await screen.findByRole("option", { name: "Cô Hai" });
+  expect(screen.getByLabelText("Điểm hoạt động")).toHaveValue("5");
+  expect(screen.getByText(/không tự xếp loại rèn luyện/)).toBeInTheDocument();
+  type("Điểm hoạt động", "năm");
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  expect(await screen.findByText("Nhập điểm là số nguyên từ 0 đến 10.")).toBeInTheDocument();
+  expect(writes).toEqual([]);
+  type("Điểm hoạt động", "7");
+  type("Số buổi cần có mặt", "1");
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]?.body).toMatchObject({ points: 7, sessions_needed: 1 });
 });
 
 test("an age group is no choice for an activity of the whole School: the server refuses it", async () => {
@@ -339,6 +363,8 @@ test.each([
   [{ constraint: ["activity_capacity_1_to_5000"] }, /từ 1 đến 5000/, "Số chỗ"],
   [{ constraint: ["activity_lead_is_staff"] }, /Chọn người khác/, "Người phụ trách"],
   [{ constraint: ["activitysession_ends_after_start"] }, /sau giờ bắt đầu/, undefined],
+  [{ constraint: ["activitysession_marked"] }, /đã điểm danh.*không đổi được/, undefined],
+  [{ constraint: ["activitysession_semester_open"] }, /Học kỳ đã khóa/, undefined],
 ])("a refused edit says why: %o", async (body, words, label) => {
   const { handler } = staff([ACTIVITY()], { answer: () => ({ status: 400, body }) });
   await renderApp("/activities/1", handler);
@@ -446,15 +472,18 @@ test("a cancelled activity shows why, and offers nothing more", async () => {
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
 });
 
-test("opening an activity without a session says what is missing", async () => {
+test.each([
+  ["activity_has_session", /ít nhất một buổi/],
+  ["activity_sessions_needed_held", /Số buổi cần có mặt nhiều hơn/],
+])("opening an activity that is not ready says what is missing: %s", async (rule, words) => {
   const { handler } = staff([ACTIVITY({ status: "draft", sessions: [] })], {
-    answer: () => ({ status: 400, body: { constraint: ["activity_has_session"] } }),
+    answer: () => ({ status: 400, body: { constraint: [rule] } }),
   });
   await renderApp("/activities/1", handler);
   fireEvent.click(await screen.findByRole("button", { name: "Mở đăng ký" }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "Mở đăng ký" }));
-  expect(await within(dialog).findByRole("alert")).toHaveTextContent(/ít nhất một buổi/);
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(words);
 });
 
 // --- its participants ----------------------------------------------------------------------------
@@ -545,6 +574,7 @@ test.each([
 test.each([
   [{ status: ["wrong_state"] }, /Học sinh này vừa rút/],
   [{ constraint: ["registration_activity_open"] }, /Hoạt động vừa đổi trạng thái/],
+  [{ constraint: ["registration_semester_open"] }, /Học kỳ đã khóa/],
 ])("a refused removal says why: %o", async (body, words) => {
   const { handler } = staff([ACTIVITY()], {
     rows: ROWS,
@@ -580,3 +610,290 @@ test("an activity that is not the member's to see says so", async () => {
     /Không mở được hoạt động/,
   );
 }, 12000);
+
+// --- its attendance ------------------------------------------------------------------------------
+
+const TODAY = schoolClock(new Date()).day;
+const PAST = [
+  { id: 4, on: shiftDay(TODAY, -2), starts_at: "08:00:00", ends_at: "11:00:00" },
+  { id: 5, on: TODAY, starts_at: "08:00:00", ends_at: "11:00:00" },
+  { id: 6, on: shiftDay(TODAY, 1), starts_at: "08:00:00", ends_at: "11:00:00" },
+];
+
+test("whoever takes attendance goes to each session whose day has come", async () => {
+  const activity = ACTIVITY({ can_manage: false, sessions: PAST });
+  await renderApp("/activities/1", staff([activity], { me: TEACHER }).handler);
+  const links = await screen.findAllByRole("link", { name: /^Điểm danh/ });
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([
+    "/activities/1/sessions/4",
+    "/activities/1/sessions/5",
+  ]);
+});
+
+test("a homeroom teacher who does not run the activity is not sent to its attendance", async () => {
+  const activity = ACTIVITY({ can_manage: false, own_class_only: true, sessions: PAST });
+  await renderApp("/activities/1", staff([activity], { me: HOMEROOM }).handler);
+  await screen.findByText("Chưa có học sinh nào.");
+  expect(screen.queryByRole("link", { name: /^Điểm danh/ })).not.toBeInTheDocument();
+});
+
+test.each([
+  ["a place, once a session's day has come", {}, PAST, true],
+  ["a place, before the first session", {}, PAST.slice(2), false],
+  ["no place yet", { status: "waiting" as const }, PAST, false],
+])("taking a student off says what stops counting: %s", async (_, row, sessions, says) => {
+  const { handler } = staff([ACTIVITY({ sessions })], { rows: [ROW(row)] });
+  await renderApp("/activities/1", handler);
+  fireEvent.click(await screen.findByRole("button", { name: "Rút tên Nguyễn An" }));
+  const dialog = await screen.findByRole("dialog");
+  const words = "Điểm danh và điểm hoạt động của học sinh ở hoạt động này sẽ không còn được tính.";
+  if (says) expect(dialog).toHaveTextContent(words);
+  else expect(dialog).not.toHaveTextContent(words);
+});
+
+// --- adjusting points ----------------------------------------------------------------------------
+
+/** What the School keeps of An (11) in activity 1: a test changes `has` as a colleague would.
+ * Bình (12) has other points of it. No list of a class has either: the term has not begun, say. */
+function adjusting({
+  me = BOARD as unknown,
+  activity = ACTIVITY({ sessions: PAST }),
+  answer = (() => ({ status: 404 })) as (write: Write) => { status: number; body?: unknown },
+} = {}) {
+  const has = { points: 5, sessions_present: 2, sessions_needed: null as number | null };
+  const { handler, writes } = staff([activity], {
+    me,
+    rows: [ROW(), ROW({ id: 22, student: 12, student_name: "Trần Bình" })],
+    answer: (write) => answer(write),
+  });
+  const reads: string[] = [];
+  return {
+    has,
+    writes,
+    reads,
+    handler: async (r: Request) => {
+      const { pathname } = new URL(r.url);
+      const row = pathname.match(/activities\/1\/registrations\/(\d+)\/points\/$/)?.[1];
+      if (pathname.endsWith("/points/")) reads.push(pathname.replace("/api/setup/", ""));
+      if (!row) return handler(r);
+      const body =
+        row === "22"
+          ? { student: 12, sessions_present: 1, sessions_needed: null, points: 3 }
+          : { student: 11, ...has };
+      return { status: 200, body };
+    },
+  };
+}
+const openAdjust = async (name = "Nguyễn An") => {
+  fireEvent.click(await screen.findByRole("button", { name: `Sửa điểm ${name}` }));
+  return screen.findByRole("dialog");
+};
+const fillAdjust = async (dialog: HTMLElement, points = "3", reason = "Trưởng nhóm") => {
+  fireEvent.change(await within(dialog).findByLabelText("Cộng hoặc trừ"), {
+    target: { value: points },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Lý do"), { target: { value: reason } });
+};
+const sendAdjust = (dialog: HTMLElement) =>
+  within(dialog).getByRole("button", { name: "Lưu điểm" });
+
+test.each([
+  ["the board, of the whole School", undefined, ACTIVITY({ sessions: PAST })],
+  [
+    "a homeroom teacher, of the own class",
+    HOMEROOM,
+    ACTIVITY({ sessions: PAST, school_class: 5, class_name: "7A" }),
+  ],
+])(
+  "points are added with a reason to the student chosen, over what was shown: %s",
+  async (_, me, activity) => {
+    const { handler, writes, reads } = adjusting({
+      ...(me && { me }),
+      activity,
+      answer: () => ({ status: 201, body: { student: 11, sessions_present: 2, points: 8 } }),
+    });
+    await renderApp("/activities/1", handler);
+    const dialog = await openAdjust();
+    expect(await within(dialog).findByText(/Đang có 5 điểm/)).toBeInTheDocument();
+    expect(reads).toEqual(["activities/1/registrations/21/points/"]); // not a class's, by term
+    expect(within(dialog).queryByRole("option", { name: "Trừ 6 điểm" })).not.toBeInTheDocument();
+    fireEvent.click(sendAdjust(dialog));
+    expect(await within(dialog).findByText("Cần chọn số điểm.")).toBeInTheDocument();
+    await fillAdjust(dialog, "3", " ");
+    fireEvent.click(sendAdjust(dialog));
+    expect(await within(dialog).findByText("Cần ghi lý do.")).toBeInTheDocument();
+    expect(writes).toEqual([]);
+    await fillAdjust(dialog, "3", " Trưởng nhóm ");
+    fireEvent.click(sendAdjust(dialog));
+    fireEvent.click(sendAdjust(dialog)); // a second press at once
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(writes).toEqual([
+      {
+        method: "POST",
+        path: "activities/1/adjustments/",
+        body: { student: 11, points: 3, reason: "Trưởng nhóm", expected: 5 },
+      },
+    ]);
+    expect(screen.getByText("Đã lưu: Nguyễn An có 8 điểm của hoạt động này.")).toBeInTheDocument();
+  },
+);
+
+test.each([
+  ["Primary", null, /có mặt 2 buổi, cần đủ các buổi/],
+  ["Preschool", 3, /có mặt 2 buổi, cần ít nhất 3 buổi/],
+])(
+  "a homeroom teacher of %s adjusts too, and points of 0 say how many sessions are needed",
+  async (_, needed, words) => {
+    const { handler, has } = adjusting({
+      me: HOMEROOM,
+      activity: ACTIVITY({ sessions: PAST, school_class: 5, class_name: "1A" }),
+    });
+    Object.assign(has, { points: 0, sessions_needed: needed });
+    await renderApp("/activities/1", (r) =>
+      r.url.includes("/api/setup/conduct/") ? { status: 404 } : handler(r),
+    );
+    const dialog = await openAdjust();
+    expect(await within(dialog).findByText(words)).toHaveTextContent("Đang có 0 điểm");
+    expect(sendAdjust(dialog)).toBeEnabled();
+  },
+);
+
+test("another request on its way does not swallow an adjustment", async () => {
+  const { handler, writes } = adjusting();
+  const { queryClient } = await renderApp("/activities/1", handler);
+  const other = { mutationFn: () => new Promise(() => {}) }; // the save of a sheet that was left
+  void queryClient.getMutationCache().build(queryClient, other).execute(undefined);
+  const dialog = await openAdjust();
+  await fillAdjust(dialog);
+  fireEvent.click(sendAdjust(dialog));
+  await waitFor(() => expect(writes).toHaveLength(1));
+});
+
+test("points a colleague changed meanwhile are not adjusted unasked", async () => {
+  const api = adjusting({
+    answer: () => {
+      api.has.points = 7;
+      return { status: 400, body: { expected: ["changed_meanwhile"] } };
+    },
+  });
+  await renderApp("/activities/1", api.handler);
+  const dialog = await openAdjust();
+  await fillAdjust(dialog);
+  fireEvent.click(sendAdjust(dialog));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(/Điểm vừa thay đổi/);
+  await waitFor(() => expect(within(dialog).getByRole("button", { name: "Đóng" })).toBeEnabled());
+  expect(sendAdjust(dialog)).toBeDisabled();
+  expect(api.writes).toHaveLength(1);
+  expect(screen.queryByText(/^Đã lưu/)).not.toBeInTheDocument();
+});
+
+test("points that change under the open dialog stop it: what is sent is over what was shown", async () => {
+  const { handler, has, writes } = adjusting();
+  const { queryClient } = await renderApp("/activities/1", handler);
+  const dialog = await openAdjust();
+  await fillAdjust(dialog);
+  has.points = 7;
+  await queryClient.invalidateQueries();
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(/Điểm vừa thay đổi.*7 điểm/);
+  expect(sendAdjust(dialog)).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
+test("an adjustment whose answer was lost is not sent twice", async () => {
+  const api = adjusting({
+    answer: () => {
+      api.has.points = 8; // it was saved
+      return { status: 502 };
+    },
+  });
+  await renderApp("/activities/1", api.handler);
+  const dialog = await openAdjust();
+  await fillAdjust(dialog);
+  const release = stallReads();
+  fireEvent.click(sendAdjust(dialog));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(/Không kết nối/);
+  // Until the points are read nobody knows: nothing is sent again, and the dialog stays.
+  expect(sendAdjust(dialog)).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Đóng" })).toBeDisabled();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  release();
+  await waitFor(() =>
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/Điểm vừa thay đổi.*8 điểm/),
+  );
+  expect(sendAdjust(dialog)).toBeDisabled();
+  expect(api.writes).toHaveLength(1);
+  expect(screen.queryByText(/^Đã lưu/)).not.toBeInTheDocument();
+});
+
+test("an adjustment that did not arrive is sent again as it was typed", async () => {
+  const api = adjusting({ answer: () => ({ status: 503 }) });
+  await renderApp("/activities/1", api.handler);
+  const dialog = await openAdjust();
+  await fillAdjust(dialog);
+  fireEvent.click(sendAdjust(dialog));
+  await within(dialog).findByRole("alert");
+  await waitFor(() => expect(sendAdjust(dialog)).toBeEnabled());
+  expect(within(dialog).getByLabelText("Lý do")).toHaveValue("Trưởng nhóm");
+  fireEvent.click(sendAdjust(dialog));
+  await waitFor(() => expect(api.writes).toHaveLength(2));
+  expect(api.writes[1]).toEqual(api.writes[0]);
+});
+
+test("the dialog does not close while its request is in flight", async () => {
+  let reply!: (answer: { status: number; body: unknown }) => void;
+  const api = adjusting();
+  const held = new Promise<{ status: number; body: unknown }>((resolve) => (reply = resolve));
+  await renderApp("/activities/1", (r) => (r.method === "POST" ? held : api.handler(r)));
+  const dialog = await openAdjust();
+  await fillAdjust(dialog);
+  fireEvent.click(sendAdjust(dialog));
+  await waitFor(() => expect(within(dialog).getByRole("button", { name: "Đóng" })).toBeDisabled());
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  fireEvent.pointerDown(document.body);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Đóng" }));
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  reply({ status: 201, body: { student: 11, sessions_present: 2, points: 8 } });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test.each([
+  [{ constraint: ["activitypointadjustment_semester_open"] }, /Học kỳ đã khóa/],
+  [{ constraint: ["activitypointadjustment_took_part"] }, /chưa có mặt ở buổi nào/],
+  [{ constraint: ["activitypointadjustment_not_below_0"] }, /không xuống dưới 0/],
+])("a refused adjustment says why: %o", async (body, words) => {
+  const { handler } = adjusting({ answer: () => ({ status: 400, body }) });
+  await renderApp("/activities/1", handler);
+  const dialog = await openAdjust();
+  await fillAdjust(dialog);
+  fireEvent.click(sendAdjust(dialog));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(words);
+});
+
+test("without points, or when they cannot be read, nothing is adjusted", async () => {
+  const none = adjusting();
+  Object.assign(none.has, { points: 0, sessions_present: 0 });
+  await renderApp("/activities/1", none.handler);
+  const dialog = await openAdjust();
+  expect(await within(dialog).findByText(/chưa có mặt ở buổi nào/)).toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "Lưu điểm" })).not.toBeInTheDocument();
+  cleanup();
+  const { handler } = adjusting();
+  await renderApp("/activities/1", (r) =>
+    r.url.includes("/points/") ? { status: 403 } : handler(r),
+  );
+  const broken = await openAdjust();
+  expect(await within(broken).findByRole("alert")).toHaveTextContent(/Không đọc được điểm/);
+  expect(within(broken).queryByRole("button", { name: "Lưu điểm" })).not.toBeInTheDocument();
+});
+
+test("whoever only takes attendance adjusts no points, and nobody does before the first session", async () => {
+  const { handler } = adjusting({ activity: ACTIVITY({ can_manage: false, sessions: PAST }) });
+  await renderApp("/activities/1", handler);
+  await screen.findByText("Nguyễn An");
+  expect(screen.queryByRole("button", { name: /^Sửa điểm/ })).not.toBeInTheDocument();
+  cleanup();
+  await renderApp("/activities/1", adjusting({ activity: ACTIVITY() }).handler);
+  await screen.findByText("Nguyễn An");
+  expect(screen.queryByRole("button", { name: /^Sửa điểm/ })).not.toBeInTheDocument();
+});
