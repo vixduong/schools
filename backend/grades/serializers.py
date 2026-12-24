@@ -1049,13 +1049,13 @@ class TraitsRefusedSerializer(serializers.Serializer):
 
 class PrimaryCauseSerializer(serializers.Serializer):
     """A subject that keeps a Primary student's annual rating open: its gradebook is not approved
-    or not opened, it has a teacher but no subject load (`no_load`), the student has no
-    end-of-year level or test score in it, or it was taught in semester 1 only."""
+    or not opened, it has a teacher but no subject load (`no_load`), or the student has no
+    end-of-year level or test score in it."""
 
     subject = serializers.IntegerField()
     subject_name = serializers.CharField()
     cause = serializers.ChoiceField(
-        choices=["not_approved", "not_opened", "no_load", "no_level", "no_test", "one_semester"]
+        choices=["not_approved", "not_opened", "no_load", "no_level", "no_test"]
     )
 
 

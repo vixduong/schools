@@ -1,7 +1,8 @@
 """The results of a Primary class in a term (docs/slices/2-slice-3.md): each student's levels,
 tests, qualities and competencies, and in the year's last term the annual rating, completion and
 award, calculated on read with the pure rules of `primary_ratings.py`. Nothing is stored. The
-subjects, the absences and who is in the class are those of the secondary results."""
+subjects, the absences and who is in the class are those of the secondary results. The year reads
+the last term only: a subject taught in semester 1 alone is `not_taught` there and holds nothing."""
 
 from django.utils import timezone
 
@@ -21,7 +22,7 @@ from .models import (
     TraitRating,
     semester_is_locked,
 )
-from .results_data import absent_sessions, one_semester, waited_for
+from .results_data import absent_sessions, waited_for
 from .trait_views import current_ratings
 
 KINDS = [
@@ -58,11 +59,11 @@ def subject_cells(subjects, term, student_ids):
     return found, tested
 
 
-def end_of_year(subjects, tested, cells, dropped):
+def end_of_year(subjects, tested, cells):
     """(levels, tests, causes) as `primary_ratings.annual` reads them, None for each one missing,
     and the subjects at fault. A book that is not approved gives nothing yet. `cells`: {subject id:
-    {kind: ...}} of the student; `dropped`: subjects of semester 1 only (`one_semester`)."""
-    levels, tests, causes = [None] * len(dropped), [], list(dropped)
+    {kind: ...}} of the student."""
+    levels, tests, causes = [], [], []
     for subject in subjects:
         pk, state = subject["subject"], subject["state"]
         if state != SemesterSubjectState.APPROVED:
@@ -152,14 +153,11 @@ def primary_results(request, term, klass):
         checkpoint.value: current_ratings(term, checkpoint, ids)
         for checkpoint in TraitRating.Checkpoint
     }
-    dropped, absences, awards, may_award = {}, {}, {}, False
+    absences, awards, may_award = {}, {}, False
     if last:
         awards = current_awards(klass.school_year_id, ids)
         may_award = locked and can(Actor.of(request), "traits.rate", klass)
         absences = absent_sessions(SESSION, klass.school_year_id, ids)
-        if two_terms:
-            now = {subject["subject"] for subject in subjects}
-            dropped = one_semester(terms[0], klass, ids, now)
     rows = []
     for student in students:
         pk, rateable = student["id"], student["rateable"]
@@ -171,7 +169,7 @@ def primary_results(request, term, klass):
         rated = {checkpoint: row.levels if row else None for checkpoint, row in rated.items()}
         year = None
         if last and rateable:  # the year is of the class the student ends it in
-            given = end_of_year(subjects, tested, own, dropped.get(pk, ()))
+            given = end_of_year(subjects, tested, own)
             end = rated[TraitRating.Checkpoint.END_TERM] or {}
             last_grade = klass.grade.number == LAST_GRADE
             year = year_result(rules, two_terms, given, end, last_grade, awards.get(pk))

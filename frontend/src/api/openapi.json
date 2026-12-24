@@ -11816,7 +11816,7 @@
             },
             "PrimaryCause": {
                 "type": "object",
-                "description": "A subject that keeps a Primary student's annual rating open: its gradebook is not approved\nor not opened, it has a teacher but no subject load (`no_load`), the student has no\nend-of-year level or test score in it, or it was taught in semester 1 only.",
+                "description": "A subject that keeps a Primary student's annual rating open: its gradebook is not approved\nor not opened, it has a teacher but no subject load (`no_load`), or the student has no\nend-of-year level or test score in it.",
                 "properties": {
                     "subject": {
                         "type": "integer"
@@ -11840,11 +11840,10 @@
                     "not_opened",
                     "no_load",
                     "no_level",
-                    "no_test",
-                    "one_semester"
+                    "no_test"
                 ],
                 "type": "string",
-                "description": "* `not_approved` - not_approved\n* `not_opened` - not_opened\n* `no_load` - no_load\n* `no_level` - no_level\n* `no_test` - no_test\n* `one_semester` - one_semester"
+                "description": "* `not_approved` - not_approved\n* `not_opened` - not_opened\n* `no_load` - no_load\n* `no_level` - no_level\n* `no_test` - no_test"
             },
             "PrimaryClassResults": {
                 "type": "object",

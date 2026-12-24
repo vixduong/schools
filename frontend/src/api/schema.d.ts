@@ -4132,8 +4132,8 @@ export interface components {
         };
         /**
          * @description A subject that keeps a Primary student's annual rating open: its gradebook is not approved
-         *     or not opened, it has a teacher but no subject load (`no_load`), the student has no
-         *     end-of-year level or test score in it, or it was taught in semester 1 only.
+         *     or not opened, it has a teacher but no subject load (`no_load`), or the student has no
+         *     end-of-year level or test score in it.
          */
         PrimaryCause: {
             subject: number;
@@ -4146,10 +4146,9 @@ export interface components {
          *     * `no_load` - no_load
          *     * `no_level` - no_level
          *     * `no_test` - no_test
-         *     * `one_semester` - one_semester
          * @enum {string}
          */
-        PrimaryCauseCauseEnum: "not_approved" | "not_opened" | "no_load" | "no_level" | "no_test" | "one_semester";
+        PrimaryCauseCauseEnum: "not_approved" | "not_opened" | "no_load" | "no_level" | "no_test";
         /**
          * @description A Primary class's results in a term, told from a secondary class's by `form`: the subjects a
          *     rating waits for, those left out as `not_taught`, the qualities and competencies asked, and the

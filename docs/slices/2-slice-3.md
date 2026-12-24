@@ -79,7 +79,7 @@ The supplementary assessment and the principal's decision (P4); "Miễn" (P6); a
 
 ## Deviations (Part A)
 
-- `insufficient` has one more cause, `one_semester`: a subject taught in semester 1 only leaves the year open, as on the secondary results. The plan does not list it; without it a subject whose teacher ended would silently leave the rating.
+- **A default for the owner to confirm**: a subject taught in semester 1 only does not hold a Primary year open. The rating reads the last term only, so the subject is listed in `not_taught` and is no cause of `insufficient` (the secondary results do hold the year, `one_semester`). Known limit: one with no subject load is not listed at all, as on the secondary results.
 - A book that is not approved is named once (`not_approved`), and its cells do not enter; its missing levels and tests are not listed besides. A subject has a test when its gradebook has the `end_test` column. No counted subject gives `reason` `no_subject`, none with a test `no_tested_subject` (case L).
 - `completion` and `award` are null until the rating is `final`. `year` is null outside the last term and for a student who is not in the class at its end; `missing_traits` holds the codes of the traits not rated.
 - Absences are counted in half days, as in the Secondary profile: the Primary rules do not say what a session is, and the count decides nothing.

@@ -2,6 +2,8 @@
 is worked out from, when there is none, and who reads it. The calculation itself is in
 `test_primary_ratings.py`."""
 
+from contextlib import contextmanager
+
 import pytest
 from django.core.management import call_command
 from django.db import ProgrammingError, connection
@@ -319,10 +321,10 @@ def test_nothing_of_the_first_term_enters_and_an_arrival_is_rated_like_the_other
     make_book, make_books, rate, rows
 ):
     make_book("maths", term="hk1", status="draft", hoa={"end_level": "not_done", "end_test": 1})
-    make_books()
+    # nor does the middle of the last term
+    make_books(maths={"hoa": {"mid_level": "done", "mid_test": 5}})
     rate("hoa", term="hk1", honesty="needs_effort")
     rate("hoa", "lan")
-    # nor does the middle of the last term
     rate("hoa", checkpoint="mid_term", honesty="needs_effort")
     found = rows()
     assert found["Hoa"]["year"]["rating"] == found["Lan"]["year"]["rating"] == "excellent"
@@ -429,19 +431,22 @@ def test_a_class_not_fully_set_up_has_no_rating(
     )
 
 
-def test_a_subject_taught_only_in_semester_1_leaves_the_year_open(
-    schools, p, make_book, rate, rows
+def test_a_subject_taught_only_in_semester_1_is_listed_and_leaves_the_year_rated(
+    schools, p, make_book, rate, results, rows
 ):
     with school_scope(schools[0].pk):
         RoleAssignment.objects.filter(subject=p["ethics"], school_class=p["4A"]).update(
             valid_to=TODAY - 10 * DAY
         )
+    make_book("ethics", term="hk1", hoa={"end_level": "not_done"})
     make_book("maths")
     make_book("vietnamese")
     rate("hoa", "lan")
+    assert [s["subject_name"] for s in results().json()["not_taught"]] == ["ethics"]
     found = rows()
-    for name in ("Hoa", "Lan"):  # an arrival is held to what the class had
-        assert causes(found[name]["year"]) == {"ethics": ["one_semester"]}
+    for name in ("Hoa", "Lan"):
+        year = found[name]["year"]
+        assert (year["rating"], year["missing"]) == ("excellent", []), name
 
 
 def test_a_year_without_two_terms_is_unavailable(schools, p, make_books, rate, rows):
@@ -486,6 +491,14 @@ def test_a_student_who_left_has_no_year(make_books, rows):
     make_books()
     tam = rows()["Tam"]
     assert (tam["left_on"], tam["year"]) == (str(TODAY - 3 * DAY), None)
+
+
+def test_the_old_class_does_not_see_the_traits_the_new_class_rated(schools, p, rate, rows):
+    with school_scope(schools[0].pk):
+        move(schools[0], p, "hoa")
+    rate("hoa", klass="4B")
+    assert rows("4B")["Hoa"]["traits"]["end_term"] == p["all good"]
+    assert rows()["Hoa"]["traits"] == {"mid_term": None, "end_term": None}
 
 
 def test_after_a_class_change_the_class_they_are_in_rates_them(schools, p, make_books, rate, rows):
@@ -597,6 +610,21 @@ def enter(p, call, client_of):
     return put
 
 
+@contextmanager
+def without_award_rules():
+    """For a row the trigger refuses first: what stands behind it is under test."""
+
+    def trigger(state):
+        with owner_role(), connection.cursor() as cursor:
+            cursor.execute(f"ALTER TABLE grades_primaryaward {state} TRIGGER primaryaward_rules")
+
+    trigger("DISABLE")
+    try:
+        yield
+    finally:
+        trigger("ENABLE")
+
+
 def entries(school):
     with school_scope(school.pk):
         return list(PrimaryAward.objects.order_by("id").values_list("student", "given"))
@@ -659,6 +687,24 @@ def test_an_award_the_rating_no_longer_earns_is_not_shown(p, rated, enter, rate,
     assert khoa["award_id"] == award_id
 
 
+def test_an_award_of_an_earlier_school_year_does_not_show(schools, p, rated, raw, rows):
+    a = schools[0]
+    with school_scope(a.pk):
+        p["past"] = SchoolYear.objects.create(
+            school=a,
+            name="past",
+            starts_on=p["year"].starts_on - 300 * DAY,
+            ends_on=p["year"].starts_on - DAY,
+        )
+        p["3A"] = SchoolClass.objects.create(
+            school=a, school_year=p["past"], grade=p["4A"].grade, name="3A"
+        )
+    with without_award_rules(), school_scope(a.pk):  # that year's terms and locks are not built
+        raw("khoa", klass="3A", year="past")
+    khoa = rows()["Khoa"]["year"]
+    assert (khoa["rating"], khoa["award"], khoa["award_id"]) == ("well_done", None, None)
+
+
 def test_after_a_class_change_the_new_class_shows_and_enters_it(
     schools, p, rated, raw, make_books, lock, enter, rows, refused
 ):
@@ -698,15 +744,8 @@ def test_the_class_is_of_the_entrys_school_year(schools, p, rated, raw, refused)
             ends_on=p["year"].ends_on + 300 * DAY,
         )
 
-    def trigger(state):
-        with owner_role(), connection.cursor() as cursor:
-            cursor.execute(f"ALTER TABLE grades_primaryaward {state} TRIGGER primaryaward_rules")
-
-    trigger("DISABLE")  # it refuses a year without a locked term first
-    try:
+    with without_award_rules():  # it refuses a year without a locked term first
         refused("primaryaward_class_in_school_year", a, lambda: raw("khoa", year="next"))
-    finally:
-        trigger("ENABLE")
 
 
 def test_entries_are_append_only_and_the_log_does_not_say_whose(schools, p, rated, raw):
