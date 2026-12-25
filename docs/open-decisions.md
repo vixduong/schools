@@ -18,11 +18,12 @@ Phases 1b to 6 were built on defaults where the owner had not decided. Each line
 - **Online tests.** Late answers at the deadline are refused. Releasing answers to one class while another still sits the test only warns. A copied test keeps an uncorrected key.
 - **Activities.** Points have no upper limit, and fill nothing in the conduct rating.
 - **Paid channels.** A Guardian agrees first (opt-in; the plan had opt-out). A notice skipped because the channel was turned off cannot be sent again on it. The principal board has no list of the School admin's notices to send them on.
-- **Exports.** Three in progress per member. Files are kept 7 days.
+- **Exports.** Three in progress per member. Files are kept 7 days. The Word button is offered until the first press finds that the server has no Pandoc.
 - **Preschool, attendance.** Saving records every untouched child as present, and Guardians see it.
 - **Preschool, medicine.** One giving a day per request; twice a day needs two requests.
 - **Preschool, health.** A measurement needs height and weight. The limits at which the screen asks about a figure are ours, not from a medical source. The School admin can infer from the audit log which child has a condition. After a change of Level only the principal board opens the record.
 - **Preschool, observation.** Notes for the family end when the child leaves; released stages stay until the year's end.
+- **Preschool, after moving up.** The page of a Primary or secondary child has one more block when the child has Preschool years: their assessments and attendance, to read.
 - **Preschool, pick-up.** Somebody a teacher lists may collect from the next day. A bar in words alone is shown and stops nobody. Photos and papers of people taken off the list have no deletion rule.
 
 ## Known limits
