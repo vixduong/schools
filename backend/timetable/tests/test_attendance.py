@@ -9,6 +9,7 @@ import pytest
 from django.db import DataError, ProgrammingError, connection
 
 from audit.models import AuditEvent
+from grades.tests.conftest import behind, lock_wait, second_conn
 from schools.models import Enrollment, GuardianLink
 from schools.tests.factories import make_membership, make_preschool_class, make_student
 from tenancy.rls import school_scope
@@ -293,6 +294,28 @@ def sheet(*students, **statuses):
         {"student": s.pk, "status": statuses.get(s.full_name, "present"), "note": ""}
         for s in students
     ]
+
+
+def test_a_sheet_beside_a_student_import_does_not_deadlock(schools, class_7a, app_conn, lock_wait):
+    """The import takes the students in the order of their ids, then the enrollments; the sheet
+    lists them the other way round."""
+    an, bao, dung = (class_7a[key] for key in ("an", "bao", "dung"))
+    assert an.pk < bao.pk < dung.pk
+    t1 = sign_in(A, "t1@example.com")
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "SELECT 1 FROM schools_student WHERE id = %s FOR UPDATE",
+        [an.pk],
+        lambda: put(t1, class_7a, sheet(dung, bao, an)),
+        then=(
+            "SELECT 1 FROM schools_student s JOIN schools_enrollment e ON e.student_id = s.id"
+            " WHERE s.id = ANY(%s) FOR UPDATE",
+            [[an.pk, dung.pk]],
+        ),
+    )
+    assert response.status_code == 200, response.json()
 
 
 def test_the_sheet_lists_the_class_of_that_day_by_name_and_saves_whole(schools, class_7a):

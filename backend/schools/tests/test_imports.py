@@ -10,6 +10,7 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from accounts.models import Invitation, RoleAssignment
+from grades.tests.conftest import behind, lock_wait, second_conn  # noqa: F401
 from schools import imports
 from schools.models import Enrollment, GuardianLink, ImportBatch, Student, SubjectGroup
 from tenancy.rls import school_scope
@@ -143,6 +144,32 @@ def test_a_row_failing_at_commit_rolls_the_whole_batch_back(admin, roster, schoo
     assert count(Student, schools[0], ministry_student_id="HS2") == 0
     with school_scope(schools[0].pk):
         assert ImportBatch.objects.get(pk=batch["id"]).status == "previewed"
+
+
+def test_an_import_beside_closing_the_year_does_not_deadlock(
+    admin,
+    roster,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+):
+    """Closing takes the year, then its enrollments."""
+    file = xlsx("students", [["HS1", None, "Dung", "02/03/2013", "Nam", "7A", None]])
+    batch = upload(admin, "students", file, roster["year"]).json()
+    assert batch["errors"] == []
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "SELECT 1 FROM schools_schoolyear WHERE id = %s FOR UPDATE",
+        [roster["year"].pk],
+        lambda: commit(admin, batch["id"]),
+        then=(
+            "SELECT 1 FROM schools_enrollment WHERE student_id = %s FOR UPDATE",
+            [roster["dung"].pk],
+        ),
+    )
+    assert response.status_code == 200, response.json()
 
 
 def test_a_preview_older_than_a_day_needs_a_new_upload(admin, roster, schools):

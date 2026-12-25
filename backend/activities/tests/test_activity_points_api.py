@@ -285,6 +285,30 @@ def played(make_activity, join, mark, session_of):
     return make
 
 
+def test_an_edit_that_moves_the_queue_beside_a_student_import_does_not_deadlock(
+    schools, p, api, played, ask, app_conn, lock_wait
+):
+    """More places take who waits, a new session who is marked: together, by id, as the import."""
+    marked, waiting = sorted(("an", "bao"), key=lambda student: p[student].pk)
+    activity = played(marked, capacity=1)
+    ask(activity, waiting)
+    path = f"activities/{activity.pk}/"
+    now = ok(api(BOARD, "get", path))
+    session = {"on": str(TODAY + DAY), "starts_at": "08:00", "ends_at": "11:00"}
+    given = {"capacity": 2, "sessions": [*now["sessions"], session], "expected": now["revision"]}
+    hold = "SELECT 1 FROM schools_student WHERE id = %s FOR UPDATE"
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        hold,
+        [p[marked].pk],
+        lambda: api(BOARD, "patch", path, given),
+        then=(hold, [p[waiting].pk]),
+    )
+    assert ok(response)["accepted"] == 2
+
+
 def test_whoever_runs_the_activity_adjusts_and_a_second_click_does_not(
     schools, p, api, played, alice_member
 ):

@@ -18,6 +18,7 @@ from permissions.actor import Actor, TeachingPair
 from permissions.drf import Can, CanPermission
 from permissions.engine import can, visible_students
 from report_cards.models import ReportCard
+from schools.locks import hold_students, hold_year
 from schools.models import Enrollment, Level, SchoolClass, Student
 from schools.views import SetupViewSet, database_rules
 
@@ -384,12 +385,15 @@ class PeriodAttendanceView(GenericAPIView):
     @staticmethod
     def save_marks(request, entry, on, given):
         """Writes the sheet; or nothing, returning the students whose report cards hold it."""
-        # The class first, as a card being made and a new timetable take it before the entry.
+        # The year, the class and the students, before what the triggers read of them; the class
+        # before the entry, as a card being made and a new timetable take it.
+        hold_year(entry.school_year_id)
         list(
             SchoolClass.objects.raw(
                 "SELECT * FROM schools_schoolclass WHERE id = %s FOR SHARE", [entry.school_class_id]
             )
         )
+        hold_students(mark["student"] for mark in given)
         # Two sheets of one period take turns (a concurrent insert would hit the unique key).
         TimetableEntry.objects.select_for_update(no_key=True).get(pk=entry.pk)
         existing = {m.student_id: m for m in AttendanceMark.objects.filter(entry=entry, on=on)}

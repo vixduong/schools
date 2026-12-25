@@ -24,6 +24,7 @@ from rest_framework.exceptions import ValidationError
 from accounts.models import PHONE_PATTERN, Invitation, RoleAssignment, normalize_phone
 from accounts.serializers import IdentifierField
 
+from .locks import hold_year
 from .models import (
     Enrollment,
     GuardianLink,
@@ -604,6 +605,8 @@ def apply(batch: ImportBatch, request) -> tuple[list[dict], list[dict]]:
             people.setdefault(row["identifier"], []).append(row)
         groups = list(people.values())
     else:
+        if batch.kind == ImportBatch.Kind.STUDENTS:
+            hold_year(batch.school_year_id)  # a move ends an enrollment, which reads the year
         run.hold_students(rows)
         groups = [[row] for row in rows]
     writer = getattr(run, batch.kind)
