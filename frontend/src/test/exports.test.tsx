@@ -538,6 +538,17 @@ test("a build that was only waiting its turn reads the test as it is: nothing ab
   expect(downloads().queryByRole("button", { name: /^Tạo/ })).not.toBeInTheDocument();
 });
 
+test("a build of a lesson that began before the press is of the version asked for: no word of it", async () => {
+  const { server } = await open("lesson");
+  server.now = { status: "building", error: "", letters: "" };
+  server.post = () => ({ status: 200, body: server.export(41) });
+  press("Tải PDF");
+  await downloads().findByText(/^PDF bản 5: đang tạo tệp/);
+  await become(server, "ready");
+  expect(downloads().getByText(/^PDF bản 5: đã xong\. Bấm/)).toBeInTheDocument();
+  expect(downloads().queryByRole("button", { name: /^Tạo/ })).not.toBeInTheDocument();
+});
+
 test("a finished file is saved also while something typed is not", async () => {
   const { server, names } = await open("lesson");
   press("Tải PDF");
