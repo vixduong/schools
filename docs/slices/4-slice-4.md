@@ -59,6 +59,7 @@ What the plan left open, or was decided otherwise:
 - Greek, arrows, ≤ ≥ and small digits are drawn by DejaVu Sans, a third bundled font. A letter that none of the three has (nor KaTeX's fonts, in a formula) fails the build as `letters_not_printed`, and the export's answer names them in `letters` (a text of ten at most). They are looked up in the bundled fonts before anything is drawn, so a font of the machine changes nothing; of a Word file only the boards are, as its words are drawn by the fonts of who opens it. The bullet copied from Word (U+F0B7) is printed as "•", a line or paragraph separator (U+2028, U+2029) as a space. WeasyPrint's own warning of an empty box, or of a font that does not load, still fails the build (`failed`). Pandoc's warnings fail it too, except for a formula, which is printed as its source.
 - `\ce`, `\pu` and `\tag` without a plain `{…}` after them (`\ce[a]{b}`, `\tag1`) are printed in Word as their source with the note: KaTeX takes the next letter alone.
 - Who is no longer a member has no exports: nothing is built or given.
+- **The Word file's page** is A4 with the PDF's margins, and its language Vietnamese: Pandoc writes no page size, and LibreOffice then laid it out on the American one; and it names English, the language a word processor checks the spelling in. A picture in a table is no wider than its cell, for the rest was cut off, but never under 0.5 cm: with some nine columns and a list in the cell no room is left by our count, and a picture of no width would not show at all. There it may stand out of the cell and be cut off. The columns' widths in the file add up to the page's: Pandoc counts on a narrower one.
 - Temporary folders begin with `school-export-`; `tend_exports` deletes those a dead build left.
 - The memory limit is each program's own (Pandoc `-M512M`, Node's heap) and the kernel's for WeasyPrint and poppler, on Linux only.
 
@@ -72,6 +73,15 @@ What the plan left open, or was decided otherwise:
 - After 2 minutes the page says that it takes longer than usual, after 15, counted from the request also when its state could never be read, that it can be asked for again. Polling ends with the page and rests in a hidden tab.
 - **Word**: only asking tells that the server makes no Word files, so the button is there until the first `no_word_export`; from then on no page offers it until the app is loaded again. To know before the press would take a flag in the API.
 - The section is on a test only for who is given its answers, and only when it has a question.
+
+## The Word file looked at (2026-12-25)
+
+A lesson with every block and a test of 18 questions, with and without answers, were built in the container of `backend/README.md`, opened in LibreOffice 7.4.7 and (without the answers) 26.8.3 without a screen, and the pages with each kind of block looked at. That is not Microsoft Word: nobody has opened one there.
+
+- Right in both: the Vietnamese, headings, lists, links, tables with their lines, a table over several pages, wide and tall pictures, a board's letters, the numbers on a labelled image, the notes for a formula that cannot be written.
+- Wrong and ours, corrected: the page's size, a picture wider than its cell, the language (all three above).
+- Wrong in LibreOffice alone, for the equation in the file is as it should be: 7.4 writes red question marks for a charge that is only a sign (`\ce{H+}`), and for a matrix after a sum, and an `R` for ℝ; 26.8 does not. Both show the `&` that aligns the lines of `aligned` (7.4 as ∧ and a question mark), draw a small box before an isotope's numbers and write chemistry in italics; 26.8 puts a limit inside the fraction after it.
+- Left as it is: a table's first row is not repeated on the next page, and a row may go on there.
 
 ## Not in this slice
 
