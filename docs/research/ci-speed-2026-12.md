@@ -2,7 +2,7 @@
 
 Measured on 2026-12-25 on GitHub's own runners (`ubuntu-latest`, 4 processors) and on a laptop (Apple M1 Pro, 8 processors, 16 GB, Postgres in Docker Desktop).
 
-**Answer:** from push to green the check took 44 min 51 s and now takes 5 min 59 s, 5 min 57 s and 5 min 59 s (three runs of one commit, all given). `make check` on the laptop took 26 min 05 s and takes 8 min 24 s to 9 min 48 s. Every test that ran still runs, and the workflow fails when one does not. No product code was changed.
+**Answer:** from push to green the check took 44 min 51 s and now takes 5 min 59 s, 5 min 57 s and 5 min 59 s (three runs of one commit, all given). `make check` on the laptop took 26 min 05 s and takes 8 min 24 s to 10 min 31 s. Every test that ran still runs, and the workflow fails when one does not. No product code was changed.
 
 Two things did it. The tests themselves were made about four times cheaper, which also helps the laptop, and what is left runs in four parts at once.
 
@@ -114,7 +114,7 @@ Two faults came up on the way:
 | Before | 26 min 05 s | 23 min 10 s | 2 min 19 s |
 | After, three times | 8 min 24 s, 8 min 52 s, 9 min 48 s | 5:35, 6:02, 6:48 | 2:16, 2:15, 2:23 |
 
-The run before carried the timing plugin, which costs nothing that shows (338 s with it, 335 s without). The three after are the pre-push hook's, with the seconds of the push itself. An earlier run of the old state took 22 min 46 s. The laptop has no Pandoc, so 31 tests are skipped there, before and after.
+The run before carried the timing plugin, which costs nothing that shows (338 s with it, 335 s without). The three after are the pre-push hook's, with the seconds of the push itself. An earlier run of the old state took 22 min 46 s. `scripts/gate.sh` on the finished branch, in the evening, took 10 min 31 s (pytest 7 min 14 s). By then the laptop itself was slower, with a browser and other programs open: making one database took 32.1 s, in the afternoon 22.3 s, before and after the change alike. The laptop has no Pandoc, so 31 tests are skipped there, before and after.
 
 ## Tried and given up
 
