@@ -1,4 +1,4 @@
-import { BLOCK_ATTRIBUTES, isBlock, isKnownBlock, storedUrl } from "@/lib/blocks";
+import { BLOCK_ATTRIBUTES, isBlock, isKnownBlock, isShownBlock, storedUrl } from "@/lib/blocks";
 
 /** Rich content as the server keeps it (`backend/content/schema.py`, ADR 0005): JSON of listed nodes
  * and marks, never HTML. */
@@ -71,22 +71,23 @@ const isLessons = ({ type, attrs }: ContentNode) =>
     ? attrs?.level === 2 || attrs?.level === 3
     : type === "callout" && isTone(attrs?.tone);
 
-/** Everything in it is on the list; otherwise it was written by a newer version of this page. */
-export function isKnown(node: ContentNode, profile: Profile = "question"): boolean {
+/** Everything in it is on the list; otherwise it was written by a newer version of this page.
+ * `toRead`: a question's block may come without its source, which is never to be edited. */
+export function isKnown(node: ContentNode, profile: Profile = "question", toRead = false): boolean {
   const lesson = profile === "lesson";
+  const { type, attrs } = node;
   return (
     Object.hasOwn(NODES, node.type) &&
     (!["heading", "callout"].includes(node.type) || (lesson && isLessons(node))) &&
-    Object.entries(NODES[node.type] ?? {}).every(
-      ([name, type]) => typeof node.attrs?.[name] === type,
-    ) &&
-    (!isBlock(node.type) || isKnownBlock(node.type, node.attrs)) &&
+    (isBlock(type)
+      ? (toRead && !lesson ? isShownBlock : isKnownBlock)(type, attrs)
+      : Object.entries(NODES[type] ?? {}).every(([name, of]) => typeof attrs?.[name] === of)) &&
     (node.marks ?? []).every(
       (mark) =>
         MARKS.has(mark.type) ||
         (lesson && mark.type === "link" && typeof mark.attrs?.href === "string"),
     ) &&
-    (node.content ?? []).every((child) => isKnown(child, profile))
+    (node.content ?? []).every((child) => isKnown(child, profile, toRead))
   );
 }
 

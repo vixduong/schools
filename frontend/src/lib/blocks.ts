@@ -139,6 +139,13 @@ export function isKnownBlock(type: string, attrs: Attributes = {}): boolean {
   );
 }
 
+/** A block a question can show: its picture and its words are there. A student is given no more of
+ * it (`SHOWN_OF_BLOCK` of `backend/online_tests/serializers.py`). */
+export const isShownBlock = (type: string, attrs: Attributes = {}): boolean =>
+  attrs.v === 1 &&
+  typeof attrs.alt === "string" &&
+  (type === "labelledImage" ? isKnownBlock(type, attrs) : typeof attrs.snapshot === "number");
+
 /** An uploaded picture, figure or molecule by its id. */
 export const storedUrl = (kind: "images" | "figures" | "files", id: unknown) =>
   `/api/content/${kind}/${Number(id)}/`;

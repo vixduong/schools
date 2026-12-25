@@ -117,6 +117,17 @@ test("the menu has the blocks that can be made here", async () => {
   await waitFor(() => expect(within(menu).getAllByRole("button")[0]).toHaveFocus());
 });
 
+test.each(["Hình học và đồ thị", "Phân tử 3D", "Hình có chú thích"])(
+  "%s: who writes the description is told that students read it during the test",
+  async (name) => {
+    open();
+    await insert(name);
+    expect(screen.getByLabelText("Mô tả hình")).toHaveAccessibleDescription(
+      "Học sinh đọc được mô tả này khi làm bài kiểm tra.",
+    );
+  },
+);
+
 test("there is no block where the server takes no picture", () => {
   open(undefined, { noImages: true });
   expect(screen.getByRole("button", { name: "Công thức" })).toBeInTheDocument();

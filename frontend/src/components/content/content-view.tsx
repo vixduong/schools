@@ -69,7 +69,7 @@ export function ContentView({
   className?: string;
 }) {
   const root = useScrollStops(document);
-  if (!isKnown(document, profile))
+  if (!isKnown(document, profile, true))
     return (
       <p className="italic text-ink-3">
         Nội dung này không hiển thị được. Tải lại trang để thử lại.

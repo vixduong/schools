@@ -20,15 +20,21 @@ export function AltField({
   onChange: (alt: string) => void;
 }) {
   return (
-    <Field id={id} label="Mô tả hình" error={fieldError(error, id)}>
-      <Input
-        id={id}
-        maxLength={MAX_ALT_LENGTH}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        {...invalidProps(error, id)}
-      />
-    </Field>
+    <div className="grid gap-1">
+      <Field id={id} label="Mô tả hình" error={fieldError(error, id)}>
+        <Input
+          id={id}
+          maxLength={MAX_ALT_LENGTH}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          aria-describedby={`${id}-hint`}
+          {...invalidProps(error, id)}
+        />
+      </Field>
+      <p id={`${id}-hint`} className="text-sm text-ink-3">
+        Học sinh đọc được mô tả này khi làm bài kiểm tra.
+      </p>
+    </div>
   );
 }
 

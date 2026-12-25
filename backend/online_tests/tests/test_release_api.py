@@ -9,6 +9,7 @@ from schools.models import Enrollment, GuardianLink
 from testing import A, B
 
 from .conftest import (
+    BLOCK_KINDS,
     CHOICE,
     DAY,
     HOUR,
@@ -22,9 +23,11 @@ from .conftest import (
     over,
     past_deadline,
     pupil_of,
+    shown_in,
     sit,
     step,
     text_document,
+    without_source,
 )
 
 pytestmark = pytest.mark.usefixtures("as_app_role")
@@ -329,16 +332,36 @@ def test_what_a_block_uses_is_read_with_the_answers_only(
 
     def readable():
         return {
-            see("student", pk, what=what).status_code == 200
-            for stored in ids.values()
+            (place, what)
+            for place, stored in ids.items()
             for what, pk in stored.items()
+            if see("student", pk, what=what).status_code == 200
         }
 
-    assert readable() == {False}
+    assert readable() == set()
     release(test)
-    assert readable() == {False}
+    assert readable() == set()
     release(test, show_answers=True)
-    assert readable() == {True}
+    # Not the molecule itself: a question shows its picture.
+    assert readable() == {(place, what) for place in ids for what in ("images", "figures")}
+
+
+@pytest.mark.parametrize("place", ["content", "option", "statement", "solution"])
+@pytest.mark.parametrize("block", BLOCK_KINDS)
+def test_a_released_result_gives_a_block_without_its_source(
+    world, scope, blocks_in_a_test, release, call, block, place
+):
+    asked, beside = "single_choice", "true_false"
+    if place == "statement":
+        asked, beside = beside, asked
+    test, ids = blocks_in_a_test(beside, asked=asked)
+    with scope():
+        sit(test, world["7A"], pupil_of(world), {beside: ANSWERS[beside]})
+    over(test)
+    assert release(test, show_answers=True).status_code == 200
+    items = call("student", "get", f"my-tests/{test.pk}/result/").json()["items"]
+    (item,) = (item for item in items if item["kind"] == asked)
+    assert shown_in(item, place)[block] == without_source(ids, place)[block]
 
 
 # --- who ------------------------------------------------------------------------------------------

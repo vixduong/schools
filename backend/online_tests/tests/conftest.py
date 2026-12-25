@@ -90,9 +90,48 @@ def image_document(*ids, line="Quan sát hình"):
 
 
 def block_document(ids):
-    """Each subject block, over what `stored` gave."""
-    nodes = block_nodes(ids["images"], ids["figures"], ids["files"])
-    return {"v": 1, "type": "doc", "content": [*text_document("Quan sát")["content"], *nodes]}
+    """Each subject block, over what `stored` gave: two in the text, one in a list, one in a
+    table."""
+    board, molecule, solid, labelled = block_nodes(ids["images"], ids["figures"], ids["files"])
+    (line,) = text_document("Quan sát")["content"]
+    row = {"type": "tableRow", "content": [{"type": "tableCell", "content": [labelled]}]}
+    nodes = [
+        {"type": "bulletList", "content": [{"type": "listItem", "content": [line, solid]}]},
+        {"type": "table", "content": [row]},
+    ]
+    return {"v": 1, "type": "doc", "content": [line, board, molecule, *nodes]}
+
+
+def blocks_of(document):
+    """{kind: attributes} of the subject blocks anywhere in it."""
+    found = {document["type"]: document["attrs"]} if document["type"] in BLOCK_KINDS else {}
+    for node in document.get("content", []):
+        found |= blocks_of(node)
+    return found
+
+
+BLOCK_KINDS = ("board", "molecule", "molecule3d", "labelledImage")
+
+
+def shown_in(item, place):
+    """The blocks of a question that a student is given, at a place of `blocks_in_a_test`."""
+    if place in ("content", "solution"):
+        return blocks_of(item[place])
+    (blocks,) = filter(None, (blocks_of(option["content"]) for option in item["options"]))
+    return blocks
+
+
+def without_source(ids, place):
+    """What a student is given of each block there."""
+    ids = ids["option" if place == "statement" else place]
+    common = {"v": 1, "alt": "Hình"}
+    labels = [{"x": 0.5, "y": 0.5, "text": "Nhân"}]
+    return {
+        "board": {**common, "snapshot": ids["figures"]},
+        "molecule": {**common, "snapshot": ids["images"]},
+        "molecule3d": {**common, "snapshot": ids["images"]},
+        "labelledImage": {**common, "image": ids["images"], "labels": labels},
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -241,17 +280,21 @@ def made(call, body):
 
 @pytest.fixture
 def blocks_in_a_test(world, scope, stored, made, body, open_test):
-    """An open test, its second question with subject blocks in its content, in an option and in its
-    solution: (test, {place: what `stored` gave}). Beside it one of `kind`."""
+    """An open test, its second question, of the kind `asked`, with subject blocks in its content,
+    in an option (or a statement) and in its solution: (test, {place: what `stored` gave}). Beside
+    it one of `kind`."""
 
-    def make(kind="written"):
+    def make(kind="written", asked="single_choice"):
         ids = {place: stored() for place in ("content", "option", "solution")}
         choices = body()["options"]
         choices[2]["content"] = block_document(ids["option"])
+        statements = {"statements": dict.fromkeys("abcd", True)}
+        keys = {"single_choice": {}, "true_false": {"kind": asked, "answer": statements}}
         question = made(
             content=block_document(ids["content"]),
             options=choices,
             solution=block_document(ids["solution"]),
+            **keys[asked],
         )
         with scope():
             test = open_test(kinds=(kind,), status="draft")

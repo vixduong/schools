@@ -20,6 +20,7 @@ from tenancy.rls import school_scope
 from testing import A, B, enroll, owner_role, sign_in
 
 from .conftest import (
+    BLOCK_KINDS,
     CHOICE,
     DAY,
     HOUR,
@@ -32,13 +33,16 @@ from .conftest import (
     as_if,
     begin,
     behind,
+    block_document,
     image_document,
     item_of,
     options,
     past_deadline,
     pupil_of,
+    shown_in,
     step,
     text_document,
+    without_source,
 )
 
 pytestmark = pytest.mark.usefixtures("as_app_role")
@@ -813,14 +817,39 @@ def test_what_a_block_uses_is_read_while_the_attempt_runs_and_never_the_solution
             if see(who, pk, what=what).status_code == 200
         }
 
-    asked = {(place, what) for place in ("content", "option") for what in ids["content"]}
-    assert len(asked) == 6
+    # Not the molecule itself: a question shows its picture.
+    asked = {(place, what) for place in ("content", "option") for what in ("images", "figures")}
     assert readable() == set()  # the test is open and not started
     attempt = start(test)
     assert readable() == asked
     assert readable("mate") == set()
     submit(attempt, unanswered_ok=True)
     assert readable() == set()
+
+
+@pytest.mark.parametrize("place", ["content", "option", "statement"])
+@pytest.mark.parametrize("block", BLOCK_KINDS)
+def test_an_attempt_gives_a_block_without_its_source(blocks_in_a_test, start, call, block, place):
+    asked = "true_false" if place == "statement" else "single_choice"
+    test, ids = blocks_in_a_test(asked=asked)
+    started = start(test)
+    again = call("student", "get", f"my-attempts/{started['id']}/").json()
+    for given in (started, again):
+        (item,) = (item for item in given["items"] if item["kind"] == asked)
+        assert shown_in(item, place)[block] == without_source(ids, place)[block]
+
+
+def test_the_staff_are_given_a_block_whole(world, blocks_in_a_test, start, submit, call):
+    test, ids = blocks_in_a_test()
+    attempt = start(test)
+    submit(attempt, unanswered_ok=True)
+    detail = call("chem", "get", f"tests/{test.pk}/").json()["items"]
+    paper = call("chem", "get", f"tests/{test.pk}/attempts/{attempt['id']}/").json()["items"]
+    question = call("chem", "get", f"questions/{detail[1]['question']}/").json()
+    for item in (detail[1], paper[1], question):
+        assert item["content"] == block_document(ids["content"])
+        assert item["options"][2]["content"] == block_document(ids["option"])
+        assert item["solution"] == block_document(ids["solution"])
 
 
 def test_an_id_that_no_row_can_have_is_not_found(opened, start, call, see):

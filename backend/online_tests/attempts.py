@@ -186,11 +186,11 @@ def unanswered(attempt: Attempt) -> list[int]:
 
 
 def taken_stored(actor: Actor, kind: str, pk: int) -> Stored | None:
-    """The image, figure or file, if it is shown in an attempt that `actor` is in now: in the
-    content or an option of a question. The tables of uses (`models.USED`) do not say when it is
-    the solution's: the documents do. Or if a test that uses it was released to them with its
-    answers: then anywhere in it."""
-    if not actor.own_student_ids or not takes_tests(actor):
+    """The image or figure, if it is shown in an attempt that `actor` is in now: in the content or
+    an option of a question. The tables of uses (`models.USED`) do not say when it is the
+    solution's: the documents do. Or if a test that uses it was released to them with its answers:
+    then anywhere in it. Never a file, the source of a molecule: a question shows its picture."""
+    if kind == "file" or not actor.own_student_ids or not takes_tests(actor):
         return None
     running = own_attempts(actor).filter(status=Attempt.Status.RUNNING, deadline__gt=CLOCK)
     items = OnlineTestItem.objects.filter(test__in=running.values("test"))

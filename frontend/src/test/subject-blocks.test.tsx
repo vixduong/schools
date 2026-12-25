@@ -195,6 +195,45 @@ test.each(EVERY_BLOCK.map((node) => [node.type, node] as const))(
   },
 );
 
+const without = (node: ContentNode, ...source: string[]): ContentNode => ({
+  ...node,
+  attrs: Object.fromEntries(
+    Object.entries(node.attrs ?? {}).filter(([name]) => !source.includes(name)),
+  ),
+});
+/** As the server gives them to a student with a question. */
+const ASKED = [
+  without(BOARD, "spec"),
+  without(MOLECULE, "ket", "molfile"),
+  without(MOLECULE_3D, "file", "format", "style", "spin"),
+  LABELLED,
+];
+
+test.each(ASKED.map((node, i) => [node.type, node, EVERY_BLOCK[i] as ContentNode] as const))(
+  "a %s that comes without its source is shown in a question as the whole one is",
+  (_, asked, whole) => {
+    const shown = show(asked, "question").innerHTML;
+    expect(shown).toContain(String(whole.attrs?.alt));
+    expect(shown).toBe(show(whole, "question").innerHTML);
+  },
+);
+
+test.each(ASKED.slice(0, 3).map((node) => [node.type, node] as const))(
+  "a %s without its source is not opened in a lesson, nor to be edited",
+  (_, node) => {
+    expect(show(node).textContent).toMatch(/^Nội dung này không hiển thị được/);
+    expect(isKnown(documentOf(node))).toBe(false);
+  },
+);
+
+test.each([
+  ["another version", { ...BOARD.attrs, v: 2 }],
+  ["no picture", { v: 1, alt: "Hình" }],
+  ["no description", { v: 1, snapshot: 11 }],
+])("a question's board with %s is not shown", (_, attrs) => {
+  expect(show({ type: "board", attrs }, "question").textContent).toMatch(/^Nội dung này không/);
+});
+
 test("a lesson's structure shows nothing of its source", () => {
   expect(show(MOLECULE).innerHTML).not.toContain("Dap an");
   expect(screen.getByRole("img")).toBeInTheDocument();
