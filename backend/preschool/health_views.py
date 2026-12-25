@@ -232,9 +232,11 @@ class ClassGrowthView(ClassDayView):
 
     def sheet(self, request, klass, on):
         students = self.children(request, klass, on, "child_health.view")
-        rows = growth_as_it_stands().filter(on=on, student__in=[pk for pk, _ in students])
-        measured = {row.student_id: row for row in rows}
-        if measured:
+        growth = growth_as_it_stands().filter(student__in=[pk for pk, _ in students])
+        measured = {row.student_id: row for row in growth.filter(on=on)}
+        earlier = growth.filter(on__lt=on, height_cm__isnull=False).order_by("student_id", "-on")
+        last = {row.student_id: row for row in earlier.distinct("student_id")}
+        if measured or last:
             audit.record("child_health.view", klass, {"on": on})
         body = {
             "school_class": klass.pk,
@@ -242,7 +244,8 @@ class ClassGrowthView(ClassDayView):
             "on": on,
             "can_write": is_open(on) and can(Actor.of(request), "child_health.write", klass),
             "students": [
-                {"id": pk, "name": name, "measured": measured.get(pk)} for pk, name in students
+                {"id": pk, "name": name, "measured": measured.get(pk), "last": last.get(pk)}
+                for pk, name in students
             ],
         }
         return Response(serializers.GrowthSheetSerializer(body).data)

@@ -14,7 +14,14 @@ afterEach(() => {
 
 const PAGE = `/classes/5/growth/${TODAY}`;
 const BEFORE = shiftDay(TODAY, -30);
-const child = (id: number, name: string, m: Growth | null = null) => ({ id, name, measured: m });
+type Student = GrowthSheet["students"][number];
+const child = (
+  id: number,
+  name: string,
+  m: Growth | null = null,
+  last: Student["last"] = null,
+): Student => ({ id, name, measured: m, last });
+const LAST = { on: BEFORE, height_cm: "89.0", weight_kg: "13.5" };
 type Row = {
   student: number;
   height_cm: string | null;
@@ -23,17 +30,16 @@ type Row = {
 };
 
 /** The measurements of class 5 on a day, held as the server would: a test changes `sheet` behind
- * the page. `last` is each child's measurement of 30 days before. */
+ * the page. */
 function growthApi(students: GrowthSheet["students"], me: unknown = TEACHER) {
   const sheet = {
     students,
     canWrite: true,
-    last: {} as Record<number, Growth>,
     answer: undefined as (() => Reply | Promise<Reply>) | undefined,
     fail: undefined as string | undefined, // the reads whose path has this answer 500
   };
   const saves: { on: string | null; measurements: Row[] }[] = [];
-  const records: number[] = []; // whose record was opened, each an entry of the audit log
+  const records: string[] = []; // the children's records opened, each an entry of the audit log
   let next = 80;
   const apply = (rows: Row[], by_name = "Cô Lan") => {
     sheet.students = sheet.students.map((s) => {
@@ -62,20 +68,8 @@ function growthApi(students: GrowthSheet["students"], me: unknown = TEACHER) {
     if (r.method === "GET") {
       if (sheet.fail && path.includes(sheet.fail)) return { status: 500 };
       if (path === "/api/preschool/classes/5/growth/") return body();
-      const student = Number(/students\/(\d+)\/health\/$/.exec(path)?.[1]);
-      if (!student) return;
-      records.push(student);
-      const last = sheet.last[student];
-      return {
-        status: 200,
-        body: {
-          id: student,
-          name: "",
-          can_write: true,
-          conditions: [],
-          growth: last ? [last] : [],
-        },
-      };
+      if (path.endsWith("/health/")) records.push(path);
+      return;
     }
     if (path !== "/api/preschool/classes/5/growth/") return;
     const { measurements } = await r.clone().json();
@@ -157,11 +151,10 @@ test.each([
 );
 
 test("a figure far from the child's last one is asked about before anything is sent", async () => {
-  const { handler, sheet, saves, records } = growthApi([child(11, "Bông"), child(12, "Cún")]);
-  sheet.last = {
-    11: measured({ on: BEFORE, height_cm: "89.0", weight_kg: "13.5" }),
-    12: measured({ on: BEFORE, height_cm: "95.0", weight_kg: "14.0" }),
-  };
+  const { handler, saves, records } = growthApi([
+    child(11, "Bông", null, LAST),
+    child(12, "Cún", null, { on: BEFORE, height_cm: "95.0", weight_kg: "14.0" }),
+  ]);
   await renderApp(PAGE, handler);
   await type("Bông", "98", "13,8");
   await type("Cún", "95,5", "14,2");
@@ -175,13 +168,11 @@ test("a figure far from the child's last one is asked about before anything is s
   save();
   await saved();
   expect(saves[0]!.measurements.map((m) => m.height_cm)).toEqual(["98.0", "95.5"]);
-  // Each record opened is an entry of the audit log: once for a child on this page.
-  expect(records.sort()).toEqual([11, 12]);
+  expect(records).toEqual([]);
 });
 
 test("figures changed after the question are looked at again", async () => {
-  const { handler, sheet, saves, records } = growthApi([child(11, "Bông")]);
-  sheet.last = { 11: measured({ on: BEFORE, height_cm: "89.0", weight_kg: "13.5" }) };
+  const { handler, saves, records } = growthApi([child(11, "Bông", null, LAST)]);
   await renderApp(PAGE, handler);
   await type("Bông", "98", "13,8");
   save();
@@ -194,19 +185,7 @@ test("figures changed after the question are looked at again", async () => {
   save();
   await saved();
   expect(saves.map((s) => s.measurements[0]!.height_cm)).toEqual(["89.0"]);
-  expect(records).toEqual([11]);
-});
-
-test("a last measurement that cannot be read is said, never passed over", async () => {
-  const { handler, sheet, saves } = growthApi([child(11, "Bông")]);
-  await renderApp(PAGE, handler);
-  await type("Bông", "98", "13,8");
-  sheet.fail = "/health/";
-  save();
-  expect(await within(await row("Bông")).findByRole("alert")).toHaveTextContent(
-    "Không đọc được lần đo trước nên chưa so được. Lần này: 98,0 cm · 13,8 kg.",
-  );
-  expect(saves).toHaveLength(0);
+  expect(records).toEqual([]);
 });
 
 test("without a connection nothing is said to be saved, and what is typed stays", async () => {
@@ -312,8 +291,7 @@ test("a saved measurement emptied is taken back only after a question", async ()
 });
 
 test("a removal and a far figure asked about together are answered as looked at", async () => {
-  const { handler, sheet } = growthApi([child(11, "Bông", measured()), child(12, "Cún")]);
-  sheet.last = { 12: measured({ on: BEFORE, height_cm: "89.0", weight_kg: "13.5" }) };
+  const { handler } = growthApi([child(11, "Bông", measured()), child(12, "Cún", null, LAST)]);
   await renderApp(PAGE, handler);
   await type("Bông", "", "");
   await type("Cún", "98", "13,8");
@@ -325,9 +303,7 @@ test("a removal and a far figure asked about together are answered as looked at"
 });
 
 test("the focus goes to the first question, where a second Enter sends nothing", async () => {
-  const { handler, sheet } = growthApi([child(11, "Bông"), child(12, "Cún")]);
-  const last = measured({ on: BEFORE, height_cm: "89.0", weight_kg: "13.5" });
-  sheet.last = { 11: last, 12: last };
+  const { handler } = growthApi([child(11, "Bông", null, LAST), child(12, "Cún", null, LAST)]);
   await renderApp(PAGE, handler);
   await type("Bông", "98", "13,8");
   await type("Cún", "98", "13,8");

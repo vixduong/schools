@@ -8,7 +8,7 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { classGrowthQuery, type Growth, type GrowthSheet, readHealthRecord } from "@/api/preschool";
+import { classGrowthQuery, type Growth, type GrowthSheet } from "@/api/preschool";
 import { meQuery } from "@/api/queries";
 import { Field, FormError, formMessage } from "@/components/auth-page";
 import { ConflictChoice, DraftBanner, GoneNote } from "@/components/draft-controls";
@@ -30,12 +30,10 @@ import {
   classGrowthFailure,
   type FigureName,
   FIGURES,
-  type Figures,
   farText,
   figuresOf,
   figuresText,
   isMeasured,
-  lastBefore,
   problemsOf,
   type TypedFigures,
   typedOf,
@@ -179,55 +177,29 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
     const text = edits[partOf(student)]?.text;
     return text && refusedAs[student.id] === text ? problemsOf(shownIn(student)) : {};
   };
-  /** The figures looked at, and what there is to ask of them. */
-  const [looked, setLooked] = useState<Record<number, { text: string; question?: string }>>({});
-  const isLooked = (student: Student) => looked[student.id]?.text === edits[partOf(student)]?.text;
+  /** What there is to ask of a child's figures before they are sent. */
+  const ask = (student: Student): string | undefined => {
+    const now = figuresOf(shownIn(student));
+    if (isMeasured(now)) return student.last ? farText(student.last, now, on) : undefined;
+    return isMeasured(student.measured)
+      ? `Bỏ số đo đã lưu: ${figuresText(student.measured)}. Phụ huynh sẽ thấy là đã bỏ.`
+      : undefined;
+  };
+  /** What was asked about as it was typed, by child: another figure is asked about again. */
+  const [askedAs, setAskedAs] = useState<Record<number, string>>({});
   const questionOf = (student: Student) =>
-    dirty.includes(student) && isLooked(student) ? looked[student.id]?.question : undefined;
-
-  // Of each child measured here, read once: every opening of a record is an entry of the audit log.
-  const lastOf = useRef(new Map<number, Growth | undefined>());
-  async function ask(student: Student, now: Figures): Promise<string | undefined> {
-    if (!isMeasured(now))
-      return isMeasured(student.measured)
-        ? `Bỏ số đo đã lưu: ${figuresText(student.measured)}. Phụ huynh sẽ thấy là đã bỏ.`
-        : undefined;
-    if (!lastOf.current.has(student.id))
-      try {
-        const { growth } = await readHealthRecord(student.id);
-        lastOf.current.set(student.id, lastBefore(growth, on));
-      } catch (error) {
-        if (error instanceof TypeError) throw error; // no connection: nothing can be saved either
-        return `Không đọc được lần đo trước nên chưa so được. Lần này: ${figuresText(now)}. Xem lại số vừa nhập.`;
-      }
-    const last = lastOf.current.get(student.id);
-    return last && farText(last, now, on);
-  }
+    dirty.includes(student) && askedAs[student.id] === edits[partOf(student)]?.text
+      ? ask(student)
+      : undefined;
 
   const save = useMutation({
-    /** The sheet as saved; or nothing sent, with the questions to answer first. */
     mutationFn: async (typed: Edits) => {
-      const rows = dirty.map((student) => ({
-        student,
-        text: typed[partOf(student)]!.text,
-        figures: figuresOf(typedIn(typed, student)!),
-      }));
-      const asked = await Promise.all(
-        rows
-          .filter(({ student }) => !isLooked(student))
-          .map(async ({ student, text, figures }) => {
-            const question = await ask(student, figures);
-            return [student.id, { text, question }] as const;
-          }),
-      );
-      setLooked((current) => ({ ...current, ...Object.fromEntries(asked) }));
-      if (asked.some(([, { question }]) => question)) return undefined;
       const { data, response, error } = await api.PUT("/api/preschool/classes/{id}/growth/", {
         params: { path: { id: classId }, query: { on } },
         body: {
-          measurements: rows.map(({ student, figures }) => ({
+          measurements: dirty.map((student) => ({
             student: student.id,
-            ...figures,
+            ...figuresOf(typedIn(typed, student)!),
             expected: typed[partOf(student)]!.expected,
           })),
         },
@@ -236,7 +208,6 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
       return data;
     },
     onSuccess: async (saved, sent) => {
-      if (!saved) return;
       await queryClient.cancelQueries({ queryKey }); // a read from before the save
       queryClient.setQueryData(queryKey, saved);
       confirmDraft(draftId, sent); // also when the page was left meanwhile
@@ -255,15 +226,13 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
   const focusIn = (student: Student | undefined, name: FigureName = "height_cm") =>
     student && document.getElementById(fieldOf(student, name))?.focus();
   const refused = save.error instanceof FormFailure;
-  const shown = useRef<unknown>(looked); // once each: a later read must not move the focus
+  const shown = useRef(askedAs); // once each: a later read must not move the focus
   const firstAsked = dirty.find(questionOf);
   useEffect(() => {
-    if (busy) return;
-    if (shown.current !== looked) {
-      shown.current = looked;
-      // Not the button nor a field: there a second Enter would pass the question.
-      if (firstAsked) document.getElementById(questionId(firstAsked))?.focus();
-    }
+    if (shown.current === askedAs) return;
+    shown.current = askedAs;
+    // Not the button nor a field: there a second Enter would pass the question.
+    if (firstAsked) document.getElementById(questionId(firstAsked))?.focus();
   });
   function submit() {
     if (busy || pending) return;
@@ -274,7 +243,9 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
     const [first] = wrong;
     if (first)
       return focusIn(first, FIGURES.find(({ name }) => problemsOf(shownIn(first))[name])?.name);
-    if (dirty.length) save.mutate(edits);
+    if (dirty.some((s) => ask(s) && !questionOf(s)))
+      setAskedAs(Object.fromEntries(dirty.map((s) => [s.id, edits[partOf(s)]!.text])));
+    else if (dirty.length) save.mutate(edits);
   }
 
   const asked = dirty.filter(questionOf);

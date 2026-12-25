@@ -428,7 +428,7 @@ def test_a_class_is_measured_on_a_day_and_a_change_is_a_correction(schools, fami
         "on": str(TODAY),
         "can_write": True,
         "students": [
-            {"id": family[key].pk, "name": name, "measured": None}
+            {"id": family[key].pk, "name": name, "measured": None, "last": None}
             for key, name in (("bong", "Bông"), ("cun", "Cún"), ("dau", "Dâu"))
         ],
     }
@@ -456,6 +456,47 @@ def test_a_class_is_measured_on_a_day_and_a_change_is_a_correction(schools, fami
     refusal(measure(co1, {"bong": (101, 15)}, seen=saved), changed)
     with school_scope(schools[0].pk):  # what was written stays
         assert Growth.objects.filter(student=family["bong"]).count() == 2
+
+
+def last_ones(sheet):
+    return {
+        s["name"]: s["last"] and (s["last"]["on"], s["last"]["height_cm"], s["last"]["weight_kg"])
+        for s in sheet["students"]
+    }
+
+
+def test_a_sheet_has_each_childs_last_measurement_before_its_day(family, api, measure):
+    co1 = sign_in(A, CO1)
+    first, second = TODAY - 2 * DAY, TODAY - DAY
+    ok(measure(co1, {"bong": (95, 14), "cun": (96, 15)}, on=first))
+    seen = ok(measure(co1, {"bong": (59, 14.1)}, on=second))
+    seen = ok(measure(co1, {"bong": (95.5, 14.1)}, seen=seen, on=second))
+    ok(measure(co1, {"bong": (96, 14.2)}))  # of the day itself: not the last one before it
+    sheet = ok(measure(co1))
+    assert sheet["students"][0]["last"] == {
+        "on": str(second),
+        "height_cm": "95.5",
+        "weight_kg": "14.1",
+    }
+    cun = (str(first), "96.0", "15.0")
+    assert last_ones(sheet) == {"Bông": (str(second), "95.5", "14.1"), "Cún": cun, "Dâu": None}
+    before = {"Bông": (str(first), "95.0", "14.0"), "Cún": cun, "Dâu": None}
+    assert last_ones(seen) == before  # the answer to a save has it too
+    assert last_ones(ok(measure(co1, on=first))) == dict.fromkeys(before)
+    # One taken back is no measurement: the one before it is the last.
+    ok(measure(co1, {"bong": (None, None)}, seen=seen, on=second))
+    assert last_ones(ok(measure(co1))) == before
+
+
+def test_a_sheet_that_shows_only_earlier_measurements_is_a_read_of_them(
+    schools, family, api, measure
+):
+    co1 = sign_in(A, CO1)
+    ok(measure(co1, {"bong": (95, 14)}, on=TODAY - DAY))
+    ok(measure(co1))
+    with school_scope(schools[0].pk):
+        event = AuditEvent.objects.filter(action="child_health.view").latest("id")
+    assert (event.target_id, event.details) == (family["Mầm"].pk, {"on": str(TODAY)})
 
 
 def test_a_measurement_of_another_child_or_day_is_taken_back(family, api, measure):
@@ -904,6 +945,7 @@ def test_the_query_counts_do_not_grow_with_the_class(schools, family, api, marks
         for name in names[:2]:
             ok(api(co1, CONDITIONS.replace("bong", name), words()), 201)
         marks(co1)  # today's entry of the log
+        ok(measure(co1, dict.fromkeys(names, (97, 13)), on=on - DAY))
         found = []
 
         def count(request):
@@ -917,7 +959,8 @@ def test_the_query_counts_do_not_grow_with_the_class(schools, family, api, marks
         for height in (99, 98):
             given = dict.fromkeys(names, (height, 14))
             seen = count(lambda g=given, s=seen: ok(measure(co1, g, s, on)))
-        count(lambda: ok(measure(co1, on=on)))
+        sheet = count(lambda: ok(measure(co1, on=on)))
+        assert len([last for last in last_ones(sheet).values() if last]) == len(names)
         return found
 
     names = ["bong", "cun", "dau"]
@@ -927,4 +970,4 @@ def test_the_query_counts_do_not_grow_with_the_class(schools, family, api, marks
         for name in more:
             family[name] = make_student(a, name)
             enroll(a, family[name], family["Mầm"])
-    assert counts(TODAY - DAY, [*names, *more]) == before
+    assert counts(TODAY - 2 * DAY, [*names, *more]) == before

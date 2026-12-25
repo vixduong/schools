@@ -103,14 +103,25 @@ class GrowthRefusedSerializer(serializers.Serializer):
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
 
 
+class LastGrowthSerializer(serializers.ModelSerializer):
+    """What a child's figures of a day are compared with."""
+
+    class Meta:
+        model = Growth
+        fields = ["on", *FIGURES]
+        extra_kwargs = GrowthSerializer.Meta.extra_kwargs
+
+
 class GrowthSheetStudentSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
     measured = GrowthSerializer(allow_null=True)
+    last = LastGrowthSerializer(allow_null=True)  # before that day, as it stands, with figures
 
 
 class GrowthSheetSerializer(serializers.Serializer):
-    """A Preschool class on a day, each child with their measurement or null."""
+    """A Preschool class on a day, each child with their measurement or null, and the last one
+    before that day or null."""
 
     school_class = serializers.IntegerField()
     class_name = serializers.CharField()
