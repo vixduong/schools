@@ -50,7 +50,7 @@ def build_export(school_id: int, export_id: int) -> None:
             status=Status.BUILDING, started_at=timezone.now(), file=export.file.name
         ):
             return
-    code = "failed"
+    code, letters = "failed", ""
     try:
         content = BUILDERS[export.format](_paper(export))
         export.file.storage.save(export.file.name, ContentFile(content))
@@ -58,7 +58,7 @@ def build_export(school_id: int, export_id: int) -> None:
             if _claimed(export).update(status=Status.READY):
                 return
     except Failed as error:
-        code = str(error)
+        code, letters = str(error), error.letters
     except Exception as error:
         logger.warning("export %s: %s", export_id, type(error).__name__)
     logger.warning("export %s was not built (%s)", export_id, code)
@@ -66,7 +66,7 @@ def build_export(school_id: int, export_id: int) -> None:
         # First: a row whose file could not be deleted keeps its name, for `tend_exports`.
         export.file.storage.delete(export.file.name)
         with _as_asker(export):
-            _claimed(export).update(status=Status.FAILED, error=code, file="")
+            _claimed(export).update(status=Status.FAILED, error=code, letters=letters, file="")
     except Exception as error:
         logger.warning("export %s is left to tend_exports: %s", export_id, type(error).__name__)
 

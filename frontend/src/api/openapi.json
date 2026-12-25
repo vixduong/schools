@@ -20357,7 +20357,7 @@
             },
             "Export": {
                 "type": "object",
-                "description": "`error`, when failed: `source_not_found`, `too_long`, `too_large`, `unavailable`,\n`interrupted` or `failed`.",
+                "description": "`error`, when failed: `source_not_found`, `too_long`, `too_large`, `unavailable`,\n`interrupted`, `letters_not_printed` or `failed`. `letters`: for `letters_not_printed` the first\nletters, ten at most, that our fonts cannot print, one after the other; else empty.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -20373,6 +20373,10 @@
                         "$ref": "#/components/schemas/ExportStatusEnum"
                     },
                     "error": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "letters": {
                         "type": "string",
                         "readOnly": true
                     },
@@ -20394,6 +20398,7 @@
                     "format",
                     "id",
                     "kind",
+                    "letters",
                     "status"
                 ]
             },

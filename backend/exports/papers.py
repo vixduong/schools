@@ -10,6 +10,7 @@ The blocks are those of `content.schema`, with two of ours in the place of what 
 An image and every subject block become the second: a picture, its alternative and its labels, and
 nothing else of what the block holds."""
 
+import json
 from dataclasses import dataclass, field
 from itertools import groupby
 from urllib.parse import urlsplit
@@ -126,7 +127,11 @@ def _collected(paper: Paper) -> Paper:
             return {**node, "content": [kept(child) for child in node["content"]]}
         return node
 
-    paper.body = [kept(node) for node in paper.body]
+    paper.title, paper.about, body = (
+        said.translate(pictures.PRINTED_AS)
+        for said in (paper.title, paper.about, json.dumps(paper.body, ensure_ascii=False))
+    )
+    paper.body = [kept(node) for node in json.loads(body)]
     if len(named) > MAX_PICTURES:
         raise Failed("too_large")
     paper.formulas = list(formulas)

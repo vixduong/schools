@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ from .samples import (
     board,
     every_node,
     formula,
+    link,
     paragraph,
     text,
 )
@@ -225,6 +227,67 @@ def test_a_letter_that_no_font_has_fails_the_build(renderer):
     for asked in (page(NOWHERE), page(label=NOWHERE)):
         with pytest.raises(programs.Failed):
             pdf.render(*asked)
+
+
+@pytest.fixture
+def not_printed(renderer, monkeypatch):
+    """The letters for which that is not built: found without the renderer."""
+
+    def build(builder, title="a", body=(), label="a"):
+        shown = {"type": "picture", "attrs": {"alt": "水", "labels": [], "picture": 0}}
+        paper = papers._collected(papers.Paper(title, "", list(body)))
+        paper.body.append(shown)
+        monkeypatch.setattr(
+            pictures, "all_printed", lambda _: [pictures._figure(board(label).encode())]
+        )
+        monkeypatch.setattr(programs, "run", formulas_only(programs.run))
+        with pytest.raises(programs.Failed, match="letters_not_printed") as failed:
+            builder(paper)
+        return failed.value.letters
+
+    return build
+
+
+def formulas_only(run):
+    def checked(command, *args, **options):
+        assert command[-1].endswith("formulas.cjs")
+        return run(command, *args, **options)
+
+    return checked
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        {"title": "水"},
+        {"body": [paragraph("a水b")]},
+        {"body": [paragraph(link("水"))]},
+        {"body": [formula(r"\text{水}")]},
+        {"body": [formula(r"\char`水")]},
+        {"body": [formula(r"\khongco 水")]},
+        {"label": "水"},
+    ],
+)
+def test_a_letter_of_no_font_of_ours_is_named(not_printed, asked):
+    assert not_printed(pdf.build, **asked) == "水"
+
+
+def test_ten_letters_are_named_each_once(not_printed):
+    letters = "水火木金土日月山川田人"
+    assert (
+        not_printed(pdf.build, body=[paragraph("✅ a ✅"), paragraph(letters)])
+        == "✅水火木金土日月山川"
+    )
+
+
+def test_every_letter_that_is_let_through_is_printed(renderer):
+    """Whole and in bold: what the check knows is what the renderer does. The unseen ones, and an
+    accent apart from its letter, are no boxes."""
+    letters = "".join(f"{chr(code)} " for code in sorted(pdf._letters()) if code > 0x20)
+    unseen = "".join(map(chr, (0x200B, 0x200D, 0xFEFF, 0xAD, 0x2060, 0x2062, 0x9)))
+    apart = unicodedata.normalize("NFD", VIETNAMESE)
+    said = [paragraph(letters), paragraph(text(letters, "bold")), paragraph(f"a{unseen}b{apart}")]
+    assert pdf.build(papers._collected(papers.Paper("a", "", said)))
 
 
 def test_a_font_that_cannot_be_loaded_fails_the_build(renderer):

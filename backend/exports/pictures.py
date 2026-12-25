@@ -24,6 +24,9 @@ MAX_BYTES = 50 * 1024 * 1024  # all of a document's together
 MARK = 0.28 * CM  # the radius of a label's number
 FONT_FAMILY = "Be Vietnam Pro,Noto Sans,DejaVu Sans"  # WeasyPrint's SVG wants no space here
 UNSIZED = (400.0, 300.0)
+# The bullet copied from Word (a number of its own Symbol font), and the breaks of a line and of a
+# paragraph copied from a web page: Pango draws a box for one, WeasyPrint stops at the other.
+PRINTED_AS = {0xF0B7: "•", 0x2028: " ", 0x2029: " "}
 
 ElementTree.register_namespace("", NAMESPACE)
 
@@ -116,4 +119,5 @@ def _figure(data: bytes) -> Picture:
     for element in root.iter():
         element.attrib.pop("font-family", None)
     root.set("font-family", FONT_FAMILY)
-    return Picture(ElementTree.tostring(root, encoding="utf-8"), "image/svg+xml", *size)
+    drawn = ElementTree.tostring(root, encoding="unicode").translate(PRINTED_AS)
+    return Picture(drawn.encode(), "image/svg+xml", *size)

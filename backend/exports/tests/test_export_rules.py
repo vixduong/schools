@@ -118,6 +118,14 @@ def test_a_failure_says_why(refused, building):
     refused("export_error_if_failed", lambda: building.update(status="ready", error="failed"))
 
 
+def test_letters_are_named_for_that_failure_alone(refused, building):
+    for error, letters in (("letters_not_printed", ""), ("failed", "水")):
+        refused(
+            "export_names_letters",
+            lambda e=error, n=letters: building.update(status="failed", error=e, letters=n),
+        )
+
+
 def test_the_app_changes_only_how_far_it_is(scope, raw_export, as_app_role):
     with scope():
         rows = Export.objects.filter(pk=raw_export().pk)
