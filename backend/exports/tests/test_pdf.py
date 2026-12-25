@@ -5,6 +5,7 @@ without them, unless REPORT_CARD_PDF_REQUIRED is set (CI)."""
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,21 @@ from online_tests.models import OnlineTest
 from report_cards import pdf as card_pdf
 
 from .conftest import SECRET, need, text_document
-from .samples import FORMULAS, HOSTILE, SCREEN_ONLY, UNREADABLE, VIETNAMESE, every_node, formula
+from .samples import (
+    FORMULAS,
+    HOSTILE,
+    SCIENCE,
+    SCREEN_ONLY,
+    UNREADABLE,
+    VIETNAMESE,
+    board,
+    every_node,
+    formula,
+    paragraph,
+    text,
+)
+
+NOWHERE = chr(0x378)  # a letter that no font has
 
 
 @pytest.fixture
@@ -56,6 +71,10 @@ def words(path):
     return " ".join(run("pdftotext", "-layout", path, "-").split())
 
 
+def font_names(path):
+    return {line.split()[0].split("+")[-1] for line in run("pdffonts", path).splitlines()[2:]}
+
+
 def test_text_is_text_in_the_page(lesson_paper, stored):
     paper = lesson_paper(every_node(stored()), title=f"Axit {HOSTILE}")
     unread = [None] * len(paper.formulas)
@@ -92,12 +111,33 @@ def test_the_pdf_has_every_block_and_the_vietnamese(renderer, lesson_paper, stor
     fonts = run("pdffonts", path)
     assert "Be-Vietnam-Pro" in fonts and "KaTeX_Math-Italic" in fonts
     assert "Be-Vietnam-Pro-Italic" in fonts
-    names = {line.split()[0].split("+")[-1] for line in fonts.splitlines()[2:]}
+    names = font_names(path)
     assert all(name.startswith(("Be-Vietnam-Pro", "Noto-Sans", "KaTeX")) for name in names), names
     # The image, the two molecules' picture and the labelled one; the board is drawn, not a raster.
     assert len(run("pdfimages", "-list", path).splitlines()) >= 2 + 2
     assert "Title:           Axit và bazơ" in run("pdfinfo", path)
     assert "Author" not in run("pdfinfo", path)
+
+
+def test_the_letters_of_science_are_drawn_by_our_fonts(renderer, lesson_paper, upload, saved_to):
+    svg = board(SCIENCE).encode()
+    ids = {
+        "images": upload("chem").json()["id"],
+        "figures": upload("chem", svg, what="figures").json()["id"],
+        "files": upload("chem", what="files").json()["id"],
+    }
+    document = every_node(ids)
+    document["content"] += [
+        paragraph(f"{SCIENCE} chữ thường "),
+        paragraph(text(f"{SCIENCE} chữ đậm", "bold")),
+        formula(rf"\text{{{SCIENCE} công thức}}"),
+    ]
+    path = saved_to(lesson_paper(document))
+    said = words(path)
+    for place in ("chữ thường", "chữ đậm", "công thức", "bảng"):
+        assert f"{SCIENCE} {place}" in said, place
+    ours = ("Be-Vietnam-Pro", "Noto-Sans", "DejaVu-Sans", "KaTeX")
+    assert all(name.startswith(ours) for name in font_names(path)), font_names(path)
 
 
 @pytest.mark.parametrize("latex", [UNREADABLE, r"\frac{a}{"])
@@ -167,6 +207,39 @@ def test_a_picture_that_reads_a_file_fails_the_build(renderer):
     )
     with pytest.raises(programs.Failed):
         pdf.render('<img src="picture:0">', {"picture:0": (svg.encode(), "image/svg+xml")})
+
+
+def page(words="a", label=None):
+    """A page of ours with those words, and a board with that label."""
+    shown = {"type": "picture", "attrs": {"alt": "", "labels": [], "picture": 0}}
+    drawn = pictures._figure(board(label).encode()) if label else None
+    body = [shown] if drawn else []
+    html = pdf.html(papers.Paper("a", words, body), [], [drawn])
+    return html, {"picture:0": (drawn.content, drawn.type)} if drawn else {}
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS draws every letter: .LastResort")
+def test_a_letter_that_no_font_has_fails_the_build(renderer):
+    """It would be an empty box in a file said to be ready."""
+    assert pdf.render(*page(SCIENCE, SCIENCE))
+    for asked in (page(NOWHERE), page(label=NOWHERE)):
+        with pytest.raises(programs.Failed):
+            pdf.render(*asked)
+
+
+def test_a_font_that_cannot_be_loaded_fails_the_build(renderer):
+    html, _ = page()
+    face = '@font-face { font-family: "Ours"; src: url(picture:0) }'
+    with pytest.raises(programs.Failed):
+        pdf.render(html.replace("</style>", f"{face}</style>"), {"picture:0": (b"x", "font/ttf")})
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux holds a process to its memory")
+def test_the_renderers_memory_is_limited(renderer, monkeypatch):
+    assert pdf.render(*page())
+    monkeypatch.setattr(pdf, "MEMORY", 50 * 1024**2)
+    with pytest.raises(programs.Failed):
+        pdf.render(*page())
 
 
 def test_a_page_that_runs_on_is_stopped(renderer, monkeypatch, lesson_paper):

@@ -8,7 +8,7 @@ from PIL import Image
 
 from content.models import ContentFigure, ContentImage
 from content.tests.pictures import encoded, picture
-from exports import pictures
+from exports import pictures, programs
 
 LABELS = [{"x": 0.5, "y": 0.5, "text": "Nhân"}, {"x": 0, "y": 1, "text": "Màng"}]
 
@@ -39,6 +39,15 @@ def test_a_large_one_fits_the_page_and_is_made_smaller(size):
     assert made.width <= pictures.MAX_WIDTH and made.height <= pictures.MAX_HEIGHT
     assert max(Image.open(io.BytesIO(made.content)).size) <= pictures.MAX_SIDE
     assert round(made.width / made.height, 2) == round(size[0] / size[1], 2)
+
+
+def test_all_of_a_documents_are_not_too_heavy(monkeypatch):
+    rows = [(image(picture("PNG", (96, 48)), (96, 48)), []) for _ in range(3)]
+    size = len(pictures.all_printed(rows[:1])[0].content)
+    monkeypatch.setattr(pictures, "MAX_BYTES", 2 * size)
+    assert len(pictures.all_printed(rows[:2])) == 2
+    with pytest.raises(programs.Failed, match="too_large"):
+        pictures.all_printed(rows)
 
 
 def test_what_is_clear_stays_clear():

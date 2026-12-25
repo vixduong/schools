@@ -1,13 +1,18 @@
-"""Ends the exports whose worker died and deletes the files that expired
+"""Ends the exports whose worker died, deletes the files that expired and what dead programs left
 (docs/slices/4-slice-4.md)."""
 
 import logging
+import shutil
+import tempfile
+from contextlib import suppress
+from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from exports.models import Export
-from exports.tasks import end_interrupted
+from exports.programs import FOLDER
+from exports.tasks import STALE, end_interrupted
 from tenancy.models import School
 from tenancy.rls import school_scope
 
@@ -17,8 +22,8 @@ logger = logging.getLogger(__name__)
 class Command(BaseCommand):
     help = (
         "In every School, end the exports that no worker will end and delete the files of those "
-        "that have expired; their rows stay. Safe to repeat; the deploy runs it every five "
-        "minutes, as the app role."
+        "that have expired; their rows stay. Delete the temporary folders of dead builds on this "
+        "machine. Safe to repeat; the deploy runs it every five minutes, as the app role."
     )
 
     def handle(self, *args, **options):
@@ -41,5 +46,14 @@ class Command(BaseCommand):
                     # Its type alone: the message may name the file.
                     logger.error("export %s not deleted: %s", export.pk, type(error).__name__)
                     failed += 1
+        late = (timezone.now() - STALE).timestamp()
+        for folder in Path(tempfile.gettempdir()).glob(f"{FOLDER}*"):
+            try:
+                with suppress(FileNotFoundError):  # its build has just ended
+                    if folder.lstat().st_mtime < late:
+                        shutil.rmtree(folder)
+            except OSError as error:
+                logger.error("a temporary folder is not deleted: %s", type(error).__name__)
+                failed += 1
         if failed:
-            raise CommandError(f"{failed} files were not deleted (see the log).")
+            raise CommandError(f"{failed} files or folders were not deleted (see the log).")

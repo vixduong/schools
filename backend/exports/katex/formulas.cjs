@@ -70,8 +70,9 @@ function closed(tex, at, end) {
 }
 
 /** `tex` with each `command[option]{argument}` of a name in `commands` made what its function
- * answers to (argument, option). */
-function replaced(tex, commands) {
+ * answers to (argument, option). `strict`: throws for one that is not `command{argument}`, where
+ * KaTeX takes the next letter as the argument, a "[" too. */
+function replaced(tex, commands, strict = false) {
   let made = "";
   for (let at = 0; at < tex.length; ) {
     const [token, name = ""] = /^\\([a-zA-Z]+\*?|[^])?/.exec(tex.slice(at)) ?? [tex[at]];
@@ -82,7 +83,9 @@ function replaced(tex, commands) {
       start = closed(tex, start + 1, "]");
       option = tex.slice(at + 1, start - 1);
     }
-    if (!Object.hasOwn(commands, name) || !/^\s*\{/.test(tex.slice(start))) {
+    const braced = /^\s*\{/.test(tex.slice(start));
+    if (strict && Object.hasOwn(commands, name) && (start !== at || !braced)) throw new Error(name);
+    if (!Object.hasOwn(commands, name) || !braced) {
       made += token;
       continue;
     }
@@ -132,20 +135,23 @@ function chemistry(name, text) {
 const LINES = /\\h(?:dash)?line(?![a-zA-Z])|\\begin\s*\{d?array\}\s*\{[^{}]*[|:]/;
 
 /** Word's converter knows no mhchem, and leaves a tag and the lines of an array out without a word:
- * the first two are written another way, for the third there is none. */
+ * the first two are written another way, for the third there is none. Null: print the source. */
 function spelledOut(latex) {
   if (LINES.test(latex)) return null;
-  let tex = latex;
   try {
-    tex = replaced(latex, {
-      ce: (text) => chemistry("\\ce", text),
-      pu: (text) => chemistry("\\pu", text),
-    });
-  } catch {} // as it is, then: what cannot be converted is printed with a note
-  return replaced(tex, {
-    tag: (text) => `\\qquad\\text{(${text})}`,
-    "tag*": (text) => `\\qquad\\text{${text}}`,
-  });
+    const tex = replaced(
+      latex,
+      { ce: (text) => chemistry("\\ce", text), pu: (text) => chemistry("\\pu", text) },
+      true,
+    );
+    const tags = {
+      tag: (text) => `\\qquad\\text{(${text})}`,
+      "tag*": (text) => `\\qquad\\text{${text}}`,
+    };
+    return replaced(tex, tags, true);
+  } catch {
+    return null;
+  }
 }
 
 const asked = JSON.parse(fs.readFileSync(0, "utf8"));

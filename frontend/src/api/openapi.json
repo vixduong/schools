@@ -432,7 +432,7 @@
                         "description": ""
                     },
                     "409": {
-                        "description": "`no_word_export`: this server makes no Word files."
+                        "description": "`no_word_export`: this server makes no Word files. `too_many_exports`: 3 of theirs are in progress."
                     }
                 }
             }
@@ -504,6 +504,9 @@
                             }
                         },
                         "description": ""
+                    },
+                    "409": {
+                        "description": "`key_corrected`: a key of the test was corrected since it was built."
                     }
                 }
             }

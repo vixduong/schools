@@ -5,6 +5,7 @@ from content.tests.pictures import block_nodes
 
 HOSTILE = '<img src="file:///etc/passwd"> <script>alert(1)</script> \\input{/etc/passwd}'
 VIETNAMESE = "Nguyễn Thị Ánh Tuyết: ĂÂĐÊÔƠƯ ăâđêôơư ỳỵỷỹ ẵẫễỗỡữ"
+SCIENCE = "Δ → ≤ ₂"  # letters that the font of our text lacks
 FORMULAS = [
     r"x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}",
     r"v_{\text{trung bình}}=\frac{\text{Quãng đường đi được}}{\text{Thời gian}}",
@@ -32,6 +33,14 @@ def formula(latex, block=True):
 
 def link(words, *marks):
     return text(words, *marks, {"type": "link", "attrs": {"href": "https://example.com/a?b=1"}})
+
+
+def board(words):
+    """An SVG with a label."""
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">'
+        f'<text x="10" y="60" font-size="12" font-family="Arial">{words} bảng</text></svg>'
+    )
 
 
 def every_node(ids):

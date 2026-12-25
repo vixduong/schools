@@ -15,11 +15,16 @@ LAUNCH = Path(__file__).parent / "launch.py"
 TIME_LIMIT = 60  # seconds
 CPU_LIMIT = 60  # holds also when nobody waits any more
 MAX_OUTPUT = 100 * 1024 * 1024  # bytes of any one file, what is said on stdout among them
+FOLDER = "school-export-"  # every temporary folder of a build begins so, for `tend_exports`
 
 
 class Failed(Exception):
     """Why there is no file, as a code of ours: `too_long`, `too_large`, `unavailable` (a program
     or library is not installed), `failed`. Never what a program said: that may quote the source."""
+
+
+def folder() -> tempfile.TemporaryDirectory:
+    return tempfile.TemporaryDirectory(prefix=FOLDER)
 
 
 def run(command: list[str], given: bytes, folder: str, memory: int = 0) -> bytes:

@@ -215,8 +215,14 @@ SPECTACULAR_SETTINGS = {
 }
 
 # Background work (docs/tech-stack.md "Async work"): the queue is a table, run by
-# `manage.py db_worker` as the app role (DB_ROLE=app, a deploy process; backend/README.md).
-TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}}
+# `manage.py db_worker` as the app role (DB_ROLE=app, a deploy process; backend/README.md). The
+# builds of exports are long and have a worker of their own: `db_worker --queue-name exports`.
+TASKS = {
+    "default": {
+        "BACKEND": "django_tasks_db.DatabaseBackend",
+        "QUEUES": ["default", "exports"],
+    }
+}
 
 # Remote signing of report cards (report_cards/signing.py): the dotted path of the provider's class.
 # Unset, nothing can be signed.

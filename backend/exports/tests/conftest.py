@@ -122,8 +122,15 @@ def row(scope):  # noqa: F811
 
 
 def work():
-    """The real worker, over everything queued."""
-    call_command("db_worker", batch=True, reload=False, startup_delay=False, interval=0)
+    """The real worker of the exports' queue, over everything queued."""
+    call_command(
+        "db_worker",
+        queue_name="exports",
+        batch=True,
+        reload=False,
+        startup_delay=False,
+        interval=0,
+    )
 
 
 def body_of(response):

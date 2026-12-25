@@ -10911,7 +10911,7 @@ export interface operations {
                     "application/json": components["schemas"]["Export"];
                 };
             };
-            /** @description `no_word_export`: this server makes no Word files. */
+            /** @description `no_word_export`: this server makes no Word files. `too_many_exports`: 3 of theirs are in progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10959,6 +10959,13 @@ export interface operations {
                 content: {
                     "application/octet-stream": string;
                 };
+            };
+            /** @description `key_corrected`: a key of the test was corrected since it was built. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

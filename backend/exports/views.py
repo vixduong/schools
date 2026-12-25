@@ -1,7 +1,6 @@
 """Exports (docs/slices/4-slice-4.md): asking for one, how far it is, and its file. Another's, an
 expired one and one whose source the member may no longer read are each a 404."""
 
-from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
@@ -9,6 +8,8 @@ from rest_framework import status
 from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 
+from accounts.models import Membership
+from online_tests.models import KeyCorrection
 from online_tests.views import ActorView
 from report_cards.file_views import BINARY, attachment
 
@@ -20,6 +21,7 @@ CONTENT_TYPES = {
     Export.Format.PDF: "application/pdf",
     Export.Format.DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
+MAX_IN_PROGRESS = 3  # of one member: nobody else waits behind a whole term's lessons
 
 
 class NoWordExport(APIException):
@@ -27,6 +29,20 @@ class NoWordExport(APIException):
 
     status_code = status.HTTP_409_CONFLICT
     default_detail = {"status": ["no_word_export"]}
+
+
+class TooManyExports(APIException):
+    """`MAX_IN_PROGRESS` of theirs are not done yet."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = {"status": ["too_many_exports"]}
+
+
+class KeyCorrected(APIException):
+    """The answers in the file may be those from before a correction: a new one can be asked for."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = {"status": ["key_corrected"]}
 
 
 class ExportsView(ActorView):
@@ -48,7 +64,10 @@ class ExportsView(ActorView):
         responses={
             200: OpenApiResponse(serializers.ExportSerializer, "The one already in progress."),
             201: serializers.ExportSerializer,
-            409: OpenApiResponse(description="`no_word_export`: this server makes no Word files."),
+            409: OpenApiResponse(
+                description="`no_word_export`: this server makes no Word files."
+                f" `too_many_exports`: {MAX_IN_PROGRESS} of theirs are in progress."
+            ),
         },
     )
     def post(self, request):
@@ -61,28 +80,25 @@ class ExportsView(ActorView):
         }
         if asked["format"] == Export.Format.DOCX and not word.available():
             raise NoWordExport
+        # Two of a member's requests at once: the second sees what the first asked for.
+        Membership.objects.select_for_update(no_key=True).get(pk=self.actor.membership.pk)
+        mine = Export.objects.filter(asked_by=self.actor.membership)
+        end_interrupted(mine)
+        waiting = mine.filter(status__in=[Export.Status.QUEUED, Export.Status.BUILDING])
         # A null matches only what is null.
-        mine = Export.objects.filter(
+        export = waiting.filter(
             **{k: v for k, v in same.items() if v is not None},
             **{f"{k}__isnull": True for k, v in same.items() if v is None},
-        )
-        end_interrupted(mine)
-        export = mine.filter(status__in=[Export.Status.QUEUED, Export.Status.BUILDING]).first()
-        code = status.HTTP_200_OK
-        if export is None:
-            try:
-                with transaction.atomic():
-                    export = Export.objects.create(school=request.school, **same)
-                code = status.HTTP_201_CREATED
-            except IntegrityError as error:
-                if error.__cause__.diag.constraint_name != "export_one_in_progress":
-                    raise
-                export = mine.latest("pk")  # asked for twice at once: the other's
-        if code == status.HTTP_201_CREATED:
-            export.refresh_from_db()  # the times are the database's
-            # Queued with the request's transaction, so no worker is there before the row is.
-            build_export.enqueue(school_id=request.school.pk, export_id=export.pk)
-        return Response(serializers.ExportSerializer(export).data, status=code)
+        ).first()
+        if export is not None:
+            return Response(serializers.ExportSerializer(export).data)
+        if waiting.count() >= MAX_IN_PROGRESS:
+            raise TooManyExports
+        export = Export.objects.create(school=request.school, **same)
+        export.refresh_from_db()  # the times are the database's
+        # Queued with the request's transaction, so no worker is there before the row is.
+        build_export.enqueue(school_id=request.school.pk, export_id=export.pk)
+        return Response(serializers.ExportSerializer(export).data, status=status.HTTP_201_CREATED)
 
 
 class ExportView(ActorView):
@@ -97,13 +113,26 @@ class ExportView(ActorView):
 class ExportFileView(ActorView):
     serializer_class = None
 
-    @extend_schema(operation_id="exports_file", responses=BINARY)
+    @extend_schema(
+        operation_id="exports_file",
+        responses={
+            **BINARY,
+            409: OpenApiResponse(
+                description="`key_corrected`: a key of the test was corrected since it was built."
+            ),
+        },
+    )
     def get(self, request, pk):
         export = get_object_or_404(
             sources.exports_of(self.actor).select_related("lesson_version"),
             pk=pk,
             status=Export.Status.READY,
         )
+        # shortcut: a correction still being saved as the build began has an earlier time than the
+        # build and is missed; keep the correction's id on the export if that ever happens.
+        corrected = KeyCorrection.objects.filter(item__test=export.test, at__gte=export.started_at)
+        if export.kind == Export.Kind.TEST_WITH_ANSWERS and corrected.exists():
+            raise KeyCorrected
         try:
             content = export.file.open("rb")
         except (FileNotFoundError, ValueError):  # deleted: it expired as this was asked

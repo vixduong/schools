@@ -16,14 +16,21 @@ asked = json.load(sys.stdin)
 broken = []
 
 
+# Warnings that are failures here: an empty box for a letter, and a font of ours not used.
+UNDRAWN = (".notdef glyph", "cannot be loaded")
+
+
 class Broken(logging.Handler):
-    """WeasyPrint leaves out a picture or a font it cannot draw, and only its log says so."""
+    """WeasyPrint leaves out a picture, a letter or a font it cannot draw, and only its log says
+    so."""
 
     def emit(self, record):
-        broken.append(record.levelno)
+        said = record.getMessage()
+        if record.levelno >= logging.ERROR or any(undrawn in said for undrawn in UNDRAWN):
+            broken.append(record.levelno)
 
 
-logging.getLogger("weasyprint").addHandler(Broken(logging.ERROR))
+logging.getLogger("weasyprint").addHandler(Broken())
 
 
 class Given(weasyprint.urls.URLFetcher):

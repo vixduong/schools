@@ -54,6 +54,12 @@ What the plan left open, or was decided otherwise:
 - An array with lines between its rows or columns is printed in Word as its source with the note, as Pandoc leaves the lines out without a word. The same note stands for what else Pandoc cannot read (`\colorbox`, `\smash`, mhchem's `<=>>`).
 - Italics in a PDF: Be Vietnam Pro Italic is added to the fonts of the report cards, which only had it upright.
 - A source is refused as `too_large` over 40,000 nodes, 200 pictures, or 50 MB of pictures or of drawn formulas, each counted at every place it stands.
+- The builds have a queue and a worker of their own (`exports`, `backend/README.md`). A member has three in progress at most; a further one is a 409 `too_many_exports`, and asking for one of the three again still answers 200.
+- Đề kèm đáp án that began before the latest correction of a key of its test is not given any more: its file answers 409 `key_corrected`, a new one can be asked for. A correction that was still being saved as the build began is not seen.
+- Greek, arrows, ≤ ≥ and small digits are drawn by DejaVu Sans, a third bundled font. A letter that none of the three has, or a font that does not load, fails the build (`failed`): WeasyPrint only warns, and the page would have an empty box. Pandoc's warnings fail it too, except for a formula, which is printed as its source.
+- `\ce`, `\pu` and `\tag` without a plain `{…}` after them (`\ce[a]{b}`, `\tag1`) are printed in Word as their source with the note: KaTeX takes the next letter alone.
+- Who is no longer a member has no exports: nothing is built or given.
+- Temporary folders begin with `school-export-`; `tend_exports` deletes those a dead build left.
 - The memory limit is each program's own (Pandoc `-M512M`, Node's heap) and the kernel's for WeasyPrint and poppler, on Linux only.
 
 ## Not in this slice

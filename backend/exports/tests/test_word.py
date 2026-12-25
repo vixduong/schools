@@ -4,6 +4,8 @@ without it, unless PANDOC_REQUIRED is set (CI; README.md says how to run these i
 
 import io
 import re
+import sys
+import tempfile
 import zipfile
 
 import pytest
@@ -18,6 +20,7 @@ from .conftest import SECRET, need
 from .samples import (
     FORMULAS,
     HOSTILE,
+    SCIENCE,
     SCREEN_ONLY,
     UNREADABLE,
     VIETNAMESE,
@@ -180,15 +183,60 @@ def test_a_boards_picture_shows_its_words(pandoc, lesson_paper, upload):
     assert left / board.width < 0.15 and right / board.width > 0.6
 
 
-@pytest.mark.parametrize(
-    "address", ["/etc/passwd", "file:///etc/passwd", "http://localhost:1/x.png", "../in.json"]
-)
-def test_pandoc_reads_no_file_and_no_address(pandoc, address):
-    """Were an address of ours ever another's: the picture is left out, or the build fails."""
+def test_a_boards_letters_of_science_are_drawn(pandoc):
+    """Each its own shape: a letter that the fonts lack is the same empty box."""
+
+    def label(letter):
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+            f'<text x="10" y="80" font-size="80">{letter}</text></svg>'
+        )
+        return pictures._figure(svg.encode())
+
+    letters = SCIENCE.split()
+    made = word._as_pixels([label(letter) for letter in letters])
+    assert len({picture.content for picture in made}) == len(letters)
+
+
+def test_the_letters_of_science_are_in_the_text(pandoc, lesson_paper):
+    content = [paragraph(SCIENCE), formula(rf"\text{{{SCIENCE}}}")]
+    made = parts(word.build(lesson_paper({"v": 1, "type": "doc", "content": content})))
+    said = " ".join(words(made["word/document.xml"].decode())).replace("\xa0", " ")
+    assert said.count(SCIENCE) == 2
+
+
+def pictured(address):
     image = {"t": "Image", "c": [["", [], []], [{"t": "Str", "c": "hình"}], [address, ""]]}
-    made = parts(word.convert({"meta": {}, "blocks": [{"t": "Para", "c": [image]}]})[0])
-    assert not [name for name in made if name.startswith("word/media/")]
-    assert b"root:" not in b"".join(made.values())
+    return {"meta": {}, "blocks": [{"t": "Para", "c": [image]}]}
+
+
+@pytest.mark.parametrize("address", ["{}", "file://{}", "../real.png", "http://localhost:1/x.png"])
+def test_pandoc_reads_no_file_and_no_address(pandoc, tmp_path, monkeypatch, address):
+    """Were an address of ours ever another's. The picture is there and is one: only the sandbox
+    keeps it out, and a picture left out fails the build."""
+    real = tmp_path / "real.png"
+    Image.new("RGB", (9, 9), "red").save(real)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    with pytest.raises(programs.Failed, match="failed"):
+        word.convert(pictured(address.format(real)))
+
+
+def test_pandocs_memory_is_limited(pandoc, monkeypatch):
+    tree = {"meta": {}, "blocks": [{"t": "Para", "c": [{"t": "Str", "c": "x"}]}]}
+    assert word.convert(tree)
+    monkeypatch.setattr(word, "MEMORY", "-M8M")
+    with pytest.raises(programs.Failed):
+        word.convert(tree)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux holds a process to its memory")
+def test_popplers_memory_is_limited(pandoc, monkeypatch):
+    square = b'<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'
+    given = [word.Picture(square, "image/svg+xml", 1, 1)]
+    assert word._as_pixels(given)
+    monkeypatch.setattr(word, "PDFTOPPM_MEMORY", 10 * 1024**2)
+    with pytest.raises(programs.Failed):
+        word._as_pixels(given)
 
 
 @pytest.mark.parametrize(

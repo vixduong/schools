@@ -32,8 +32,8 @@ def _as_asker(export):
         yield
 
 
-# As the files of report cards: below what somebody waits for in the same queue.
-@task(priority=-10)
+# A queue and a worker of their own: a build of minutes keeps no notice waiting.
+@task(queue_name="exports")
 def build_export(school_id: int, export_id: int) -> None:
     """Build one export. It is claimed first, with the name its file will have, so that a task run
     twice builds once and no file is without a row. The source is read as the member who asked may
@@ -99,6 +99,7 @@ def end_interrupted(exports) -> None:
         task_path=build_export.module_path,
     )
     queued = exports.filter(status=Status.QUEUED)
-    for export in queued.filter(asked_at__lt=late).values_list("pk", flat=True):
+    # By id: a member who asks and `tend_exports` may end the same ones at once.
+    for export in queued.filter(asked_at__lt=late).order_by("pk").values_list("pk", flat=True):
         if not tasks.filter(args_kwargs__kwargs__export_id=export).exists():
             queued.filter(pk=export).update(**ended)

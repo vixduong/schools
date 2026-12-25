@@ -4,6 +4,7 @@ for, when it is built and at every look at the export."""
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from accounts.models import Membership
 from lessons.library import latest_versions, library_shares, readable_lessons
 from lessons.models import LessonVersion
 from online_tests.models import OnlineTest
@@ -37,9 +38,10 @@ def exportable_tests(actor: Actor) -> QuerySet[OnlineTest]:
 
 
 def exports_of(actor: Actor) -> QuerySet[Export]:
-    """Their own that have not expired, while they may read what is in them."""
+    """Their own that have not expired, while they are a member and may read what is in them."""
     return Export.objects.filter(
         Q(lesson_version__in=readable_versions(actor)) | Q(test__in=exportable_tests(actor)),
         asked_by=actor.membership,
+        asked_by__status=Membership.Status.ACTIVE,
         expires_at__gt=timezone.now(),
     )

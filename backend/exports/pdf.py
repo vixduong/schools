@@ -4,7 +4,6 @@ process of its own that can reach our fonts and this document's pictures and not
 import base64
 import json
 import sys
-import tempfile
 from html import escape
 from pathlib import Path
 
@@ -16,6 +15,7 @@ from .papers import BAD_FORMULA, TONES, Paper, by_link, check_uses, numbered
 from .pictures import Picture
 
 HERE = Path(__file__).parent
+FONT_FACES = (HERE / "fonts.css").read_text()
 MEMORY = 2 * 1024**3
 TAGS = {
     "bold": "strong",
@@ -97,13 +97,15 @@ def html(paper: Paper, read: list[Formula | None], printed: list[Picture]) -> st
 
 def _style() -> str:
     katex = (formulas.KATEX / "katex.min.css").read_text()
-    return katex.replace("url(fonts/", "url(katex:") + (HERE / "print.css").read_text()
+    return katex.replace("url(fonts/", "url(katex:") + FONT_FACES + (HERE / "print.css").read_text()
 
 
 def _fonts() -> dict[str, tuple[bytes, str]]:
     ours = {name: (card_pdf.font(*of), "font/ttf") for name, of in card_pdf.FONTS.items()}
     for weight in (400, 700):
         ours[f"italic:{weight}"] = (card_pdf.font(weight, style="italic"), "font/ttf")
+        signs = HERE / "fonts" / f"dejavu-sans-latin-{weight}-normal.woff2"
+        ours[f"signs:{weight}"] = (signs.read_bytes(), "font/woff2")
     for path in (formulas.KATEX / "fonts").iterdir():
         ours[f"katex:{path.name}"] = (path.read_bytes(), "font/woff2")
     return ours
@@ -119,7 +121,7 @@ def render(page: str, files: dict[str, tuple[bytes, str]]) -> bytes:
     }
     command = [sys.executable, "-I", str(HERE / "render.py")]
     asked = json.dumps({"html": page, "files": given}).encode()
-    with tempfile.TemporaryDirectory() as here:
+    with programs.folder() as here:
         return programs.run(command, asked, here, memory=MEMORY)
 
 

@@ -4,10 +4,12 @@ ours, and no shell reads what it is given."""
 import os
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
-from exports import programs
+from exports import formulas, pdf, programs, word
+from report_cards import pdf as card_pdf
 
 
 @pytest.fixture
@@ -92,3 +94,29 @@ def test_a_failure_is_a_code_and_says_nothing_of_the_program(run):
 def test_a_missing_program_is_said(tmp_path):
     with pytest.raises(programs.Failed, match="unavailable"):
         programs.run(["/nowhere/pandoc"], b"", str(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: formulas.read([("x", False)]),
+        lambda: pdf.render("x", {}),
+        lambda: word.convert({}),
+        lambda: word._as_pixels([word.Picture(b"", "image/svg+xml", 1, 1)]),
+    ],
+)
+def test_every_folder_of_ours_is_known_by_its_name(monkeypatch, build):
+    """So that `tend_exports` finds what a dead worker left."""
+    stood = []
+
+    def run(command, given, folder, memory=0):
+        stood.append(Path(folder).name)
+        raise programs.Failed("failed")
+
+    monkeypatch.setattr(formulas, "node", lambda: "node")
+    monkeypatch.setattr(card_pdf, "available", lambda: True)
+    monkeypatch.setattr(word, "render", lambda page, files: b"")
+    monkeypatch.setattr(programs, "run", run)
+    with pytest.raises(programs.Failed):
+        build()
+    assert stood[0].startswith(programs.FOLDER)

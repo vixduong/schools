@@ -22,7 +22,7 @@ MAX_WIDTH, MAX_HEIGHT = (
 MAX_SIDE = 1600  # pixels: 250 dpi over the width of a page
 MAX_BYTES = 50 * 1024 * 1024  # all of a document's together
 MARK = 0.28 * CM  # the radius of a label's number
-FONT_FAMILY = "Be Vietnam Pro"
+FONT_FAMILY = "Be Vietnam Pro,Noto Sans,DejaVu Sans"  # WeasyPrint's SVG wants no space here
 UNSIZED = (400.0, 300.0)
 
 ElementTree.register_namespace("", NAMESPACE)

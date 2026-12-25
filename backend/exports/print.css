@@ -1,20 +1,13 @@
-@font-face { font-family: "Be Vietnam Pro"; font-weight: 400; src: url(font:400); }
-@font-face { font-family: "Be Vietnam Pro"; font-weight: 700; src: url(font:700); }
-@font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-style: italic; src: url(italic:400); }
-@font-face { font-family: "Be Vietnam Pro"; font-weight: 700; font-style: italic; src: url(italic:700); }
-@font-face { font-family: "Noto Sans"; font-weight: 400; src: url(fallback:400); }
-@font-face { font-family: "Noto Sans"; font-weight: 700; src: url(fallback:700); }
-
 @page {
   size: A4;
   margin: 2cm;
   @bottom-center {
     content: counter(page) " / " counter(pages);
-    font: 9pt "Be Vietnam Pro", "Noto Sans";
+    font: 9pt "Be Vietnam Pro", "Noto Sans", "DejaVu Sans";
   }
 }
 
-body { margin: 0; font: 11pt/1.5 "Be Vietnam Pro", "Noto Sans"; overflow-wrap: anywhere; }
+body { margin: 0; font: 11pt/1.5 "Be Vietnam Pro", "Noto Sans", "DejaVu Sans"; overflow-wrap: anywhere; }
 h1 { margin: 0; font-size: 18pt; line-height: 1.3; }
 h2 { margin: 1.2em 0 0.4em; font-size: 14pt; }
 h3 { margin: 1em 0 0.3em; font-size: 12pt; }
@@ -33,9 +26,9 @@ tr, .picture, .katex-display { break-inside: avoid; }
 code { font-family: inherit; }
 
 /* What KaTeX's own CSS leaves to a browser (docs/slices/4-slice-4.md, "The spike"). */
-.katex { font-family: KaTeX_Main, "Be Vietnam Pro", "Noto Sans"; }
+.katex { font-family: KaTeX_Main, "Be Vietnam Pro", "Noto Sans", "DejaVu Sans"; }
 /* The words of a formula, no larger than those around it. */
-.katex .text, .katex .textrm { font-family: "Be Vietnam Pro", "Noto Sans"; font-size: 0.85em; }
+.katex .text, .katex .textrm { font-family: "Be Vietnam Pro", "Noto Sans", "DejaVu Sans"; font-size: 0.85em; }
 /* A phantom takes room and is no text to copy. */
 .katex [style*="color:transparent"] { visibility: hidden; }
 .katex .katex-vbox, .katex .katex-thinbox, .katex .rlap, .katex .llap, .katex .clap { display: inline-block; }

@@ -3,7 +3,6 @@ spike"). Its files are in `katex/`, copied from the package."""
 
 import json
 import shutil
-import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -15,7 +14,7 @@ MEMORY = "--max-old-space-size=512"  # MB
 
 class Formula(NamedTuple):
     html: str
-    # For Pandoc: \ce, \pu and \tag spelled out. None when it would leave out lines of an array.
+    # For Pandoc: \ce, \pu and \tag spelled out. None when it would read it otherwise than KaTeX.
     tex: str | None
 
 
@@ -33,7 +32,7 @@ def read(formulas: list[tuple[str, bool]]) -> list[Formula | None]:
         raise programs.Failed("unavailable")
     folder = KATEX.resolve()
     command = [program, MEMORY, "--permission", f"--allow-fs-read={folder}"]
-    with tempfile.TemporaryDirectory() as here:
+    with programs.folder() as here:
         said = programs.run(
             [*command, str(folder / "formulas.cjs")], json.dumps(formulas).encode(), here
         )

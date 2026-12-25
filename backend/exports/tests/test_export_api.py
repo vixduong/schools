@@ -3,18 +3,26 @@ may, one build at a time, what a lost right, a dead worker and a week do. The fi
 `test_pdf.py` and `test_word.py` have the real ones."""
 
 import logging
+import os
+import tempfile
+import time
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from django.core.files.storage import FileSystemStorage
 from django.core.management import CommandError, call_command
+from django.utils import timezone
 from django_tasks_db.models import DBTaskResult
 
-from exports import programs, tasks, word
+from accounts.models import Membership
+from audit.models import AuditEvent
+from exports import programs, sources, tasks, word
 from exports.models import Export
 from grades.tests.conftest import behind, lock_wait, second_conn  # noqa: F401
-from online_tests.tests.conftest import as_if
+from online_tests.models import KeyCorrection
+from online_tests.tests.conftest import CHOICE, as_if
+from permissions.actor import Actor
 from testing import B, owner_role
 
 from .conftest import SECRET, body_of, end_teaching, work
@@ -107,32 +115,81 @@ def test_the_same_again_is_the_one_in_progress(written, ask):
     assert ask("chem", "lesson", lesson).status_code == 201
 
 
-def test_two_presses_at_once_are_one_build(
+def test_the_worker_of_the_other_tasks_builds_none(written, ask, row):
+    """A long build keeps no notice waiting."""
+    export = ask("chem", "lesson", written()["id"]).json()["id"]
+    call_command("db_worker", batch=True, reload=False, startup_delay=False, interval=0)
+    assert row(export).status == "queued"
+
+
+@pytest.fixture
+def pressed_twice(
     as_app_role,
     world,
-    written,
     ask,
     client_of,
     app_conn,
     lock_wait,  # noqa: F811
 ):
-    lesson = written()
-    client_of("chem")
-    sql = (
-        "INSERT INTO exports_export (school_id, kind, format, lesson_version_id, asked_by_id,"
-        " status, error, file) SELECT school_id, 'lesson', 'pdf', id, made_by_id, 'queued', '', ''"
-        " FROM lessons_lessonversion WHERE lesson_id = %s"
-    )
-    response = behind(
-        app_conn,
-        lock_wait,
-        world["school"],
-        sql,
-        [lesson["id"]],
-        lambda: ask("chem", "lesson", lesson["id"]),
-    )
+    """`pressed_twice(1, 2)`: the answer to asking for lesson 2 while the member's other request,
+    for lesson 1, is not done."""
+
+    def press(theirs, ours):
+        client_of("chem")
+        return behind(
+            app_conn,
+            lock_wait,
+            world["school"],
+            "SELECT id FROM accounts_membership WHERE id = %s FOR NO KEY UPDATE",
+            [world["chem"].pk],
+            lambda: ask("chem", "lesson", ours),
+            then=(
+                "INSERT INTO exports_export (school_id, kind, format, lesson_version_id,"
+                " asked_by_id, status, error, file)"
+                " SELECT school_id, 'lesson', 'pdf', id, made_by_id, 'queued', '', ''"
+                " FROM lessons_lessonversion WHERE lesson_id = %s",
+                [theirs],
+            ),
+        )
+
+    return press
+
+
+def test_two_presses_at_once_are_one_build(written, pressed_twice):
+    lesson = written()["id"]
+    response = pressed_twice(lesson, lesson)
     assert response.status_code == 200, response.content
     assert DBTaskResult.objects.count() == 0  # the other press queues its own
+
+
+def test_a_member_has_three_in_progress(as_app_role, written, ask):
+    lessons = [written(title=f"Bài {n}")["id"] for n in range(4)]
+    for lesson in lessons[:3]:
+        assert ask("chem", "lesson", lesson).status_code == 201
+    refused = ask("chem", "lesson", lessons[3])
+    assert (refused.status_code, refused.json()) == (409, {"status": ["too_many_exports"]})
+    assert ask("chem", "lesson", lessons[0]).status_code == 200  # the one already on its way
+    assert ask("board", "lesson", lessons[3]).status_code == 201
+    work()
+    assert ask("chem", "lesson", lessons[3]).status_code == 201
+
+
+def test_two_presses_at_once_are_both_counted(written, ask, pressed_twice):
+    first, second, theirs, ours = (written(title=f"Bài {n}")["id"] for n in range(4))
+    for lesson in (first, second):
+        assert ask("chem", "lesson", lesson).status_code == 201
+    response = pressed_twice(theirs, ours)
+    assert (response.status_code, response.json()) == (409, {"status": ["too_many_exports"]})
+
+
+def test_what_a_dead_worker_left_is_not_counted(as_app_role, written, ask, row):
+    lessons = [written(title=f"Bài {n}")["id"] for n in range(4)]
+    exports = [row(ask("chem", "lesson", lesson).json()["id"]) for lesson in lessons[:3]]
+    with owner_role():
+        DBTaskResult.objects.all().delete()
+        for export in exports:
+            age(export, hours=3)
+    assert ask("chem", "lesson", lessons[3]).status_code == 201
 
 
 @pytest.mark.parametrize(
@@ -251,6 +308,57 @@ def test_the_file_goes_with_the_sharing(call, written, ready, get):
     assert get("chem2", export, "file/").status_code == 404
 
 
+@pytest.fixture
+def leave(world, scope):
+    """The end of the Membership of who asked."""
+
+    def end():
+        with scope():
+            Membership.objects.filter(pk=world["chem"].pk).update(status="inactive")
+
+    return end
+
+
+def test_nothing_is_built_for_who_has_left(written, ask, row, leave, settings):
+    asked = ask("chem", "lesson", written()["id"]).json()["id"]
+    leave()
+    work()
+    assert (row(asked).status, row(asked).error) == ("failed", "source_not_found")
+    assert files(settings) == []
+
+
+def test_who_has_left_downloads_nothing(world, scope, written, ready, get, leave):
+    export = ready("chem", "lesson", written()["id"])
+    assert get("chem", export, "file/").status_code == 200
+    leave()
+    assert get("chem", export, "file/").status_code in (401, 403)
+    with scope():  # and the export itself is theirs no more, whoever let them in
+        me = Membership.objects.get(pk=world["chem"].pk)
+        assert not sources.exports_of(Actor(me)).exists()
+
+
+def test_answers_from_before_a_correction_are_no_longer_given(
+    world, scope, marked_test, ready, ask, get
+):
+    alone, answers = (ready("chem", kind, marked_test.pk) for kind in ("test", "test_with_answers"))
+    assert get("chem", answers, "file/").status_code == 200
+    with scope():
+        item = marked_test.onlinetestitem_set.get(question_version__kind="single_choice")
+        correction = KeyCorrection.objects.create(
+            school=marked_test.school,
+            item=item,
+            answer={"option": CHOICE[1]},
+            reason="Đáp án in sai",
+            by=world["chem"],
+        )
+    as_if(correction, at=timezone.now())
+    refused = get("chem", answers, "file/")
+    assert (refused.status_code, refused.json()) == (409, {"status": ["key_corrected"]})
+    assert get("chem", alone, "file/").status_code == 200
+    again = ready("chem", "test_with_answers", marked_test.pk)
+    assert get("chem", again, "file/").status_code == 200
+
+
 def test_nothing_is_built_once_the_right_is_lost(world, marked_test, ask, row, settings):
     asked = ask("chem", "test_with_answers", marked_test.pk).json()["id"]
     end_teaching(world)
@@ -333,6 +441,11 @@ def test_a_dead_build_does_not_stand_in_the_way(as_app_role, dead, ask, row):
     assert (row(dead.pk).status, row(dead.pk).error) == ("failed", "interrupted")
 
 
+def test_the_file_of_a_build_that_goes_on_is_not_given(dead, get, settings):
+    assert len(files(settings)) == 1
+    assert get("chem", dead.pk, "file/").status_code == 404
+
+
 def test_the_command_ends_a_dead_build(as_app_role, dead, row):
     call_command("tend_exports")
     assert row(dead.pk).status == "building"
@@ -355,6 +468,27 @@ def test_the_command_ends_an_export_whose_task_is_gone(as_app_role, written, ask
     assert (row(export.pk).status, row(export.pk).error) == ("failed", "interrupted")
 
 
+def test_the_command_deletes_what_dead_programs_left(db, monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    at_work = programs.folder()
+    old = Path(tempfile.mkdtemp(prefix=programs.FOLDER))
+    another = Path(tempfile.mkdtemp())
+    for path in (old, another):
+        (path / "formulas").write_text(SECRET)
+        os.utime(path, (time.time() - 16 * 60,) * 2)
+    call_command("tend_exports")
+    assert not old.exists() and another.exists() and Path(at_work.name).exists()
+
+
+def test_a_folder_that_cannot_be_deleted_is_said(db, monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    left = tmp_path / f"{programs.FOLDER}x"
+    left.symlink_to("/etc")
+    os.utime(left, (0, 0), follow_symlinks=False)
+    with pytest.raises(CommandError):
+        call_command("tend_exports")
+
+
 def test_a_worker_that_was_only_slow_leaves_no_file(builders, written, ask, row, scope, settings):
     export = ask("chem", "lesson", written()["id"]).json()["id"]
 
@@ -367,6 +501,17 @@ def test_a_worker_that_was_only_slow_leaves_no_file(builders, written, ask, row,
     work()
     assert row(export).status == "failed"
     assert files(settings) == []
+
+
+def test_the_audit_log_names_who_asked(as_app_role, world, scope, ready, written):
+    """Also for what the worker does: nobody is signed in there."""
+    export = ready("chem", "lesson", written()["id"])
+    with scope():
+        events = AuditEvent.objects.filter(target_table="exports_export", target_id=export)
+        said = events.order_by("pk").values_list("action", "actor", "actor_membership")
+        assert list(said) == [
+            (action, "member", world["chem"].pk) for action in ("insert", "update", "update")
+        ]
 
 
 def test_a_task_run_twice_builds_once(builders, written, ask, row):

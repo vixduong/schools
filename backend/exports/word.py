@@ -7,7 +7,6 @@ import io
 import json
 import re
 import shutil
-import tempfile
 import zipfile
 from pathlib import Path
 
@@ -16,12 +15,13 @@ from django.conf import settings
 from . import formulas, pictures, programs
 from .formulas import Formula
 from .papers import BAD_FORMULA, TONES, Paper, by_link, check_uses, numbered
-from .pdf import render
+from .pdf import FONT_FACES, render
 from .pictures import CM, Picture
 
 API_VERSION = [1, 23, 1]  # of Pandoc 3's document tree
 NOT_IN_WORD = "Word không ghi được công thức này: "
 DPI = 200  # of an SVG as pixels
+MEMORY = "-M512M"
 PDFTOPPM_MEMORY = 1024**3
 PLAIN = ["", [], []]  # no id, classes or attributes
 MARKS = {
@@ -144,13 +144,17 @@ def document(
 def convert(tree: dict) -> tuple[bytes, set[str]]:
     """The DOCX, and the formulas that Pandoc could not read."""
     asked = json.dumps({"pandoc-api-version": API_VERSION, **tree}).encode()
-    command = [settings.PANDOC_PATH, "+RTS", "-M512M", "-RTS", "--sandbox"]
-    with tempfile.TemporaryDirectory() as here:
+    command = [settings.PANDOC_PATH, "+RTS", MEMORY, "-RTS", "--sandbox"]
+    with programs.folder() as here:
         made = programs.run(
             [*command, "--from=json", "--to=docx", "--log=log.json", "--output=-"], asked, here
         )
         said = json.loads((Path(here) / "log.json").read_bytes())
-    return made, {e["contents"] for e in said if e["type"] == "CouldNotConvertTeXMath"}
+    warned = [entry for entry in said if entry["verbosity"] == "WARNING"]
+    unread = {e["contents"] for e in warned if e["type"] == "CouldNotConvertTeXMath"}
+    if any(entry["type"] != "CouldNotConvertTeXMath" for entry in warned):
+        raise programs.Failed("failed")  # a picture left out, say
+    return made, unread
 
 
 def _finished(made: bytes) -> bytes:
@@ -176,20 +180,15 @@ def _as_pixels(printed: list[Picture]) -> list[Picture]:
     drawn = [n for n, picture in enumerate(printed) if picture.type == "image/svg+xml"]
     if not drawn:
         return printed
-    page = "<style>body { margin: 0 } img { display: block }"
+    # The fonts of an SVG are those of the page.
+    page = f"<style>{FONT_FACES} body {{ margin: 0 }} img {{ display: block }}"
     for n in drawn:
         width, height = printed[n].width * CM + 1, printed[n].height * CM + 1
         page += f"@page p{n} {{ size: {width:.2f}px {height:.2f}px; margin: 0 }}"
         page += f"#p{n} {{ page: p{n} }}"
-    # The fonts of an SVG are those of the page.
-    page += "".join(
-        f'@font-face {{ font-family: "{pictures.FONT_FAMILY}"; font-weight: {weight};'
-        f" src: url(font:{weight}) }}"
-        for weight in (400, 700)
-    )
     page += "</style>" + "".join(f'<div id="p{n}"><img src="picture:{n}"></div>' for n in drawn)
     pages = render(page, {f"picture:{n}": (printed[n].content, printed[n].type) for n in drawn})
-    with tempfile.TemporaryDirectory() as here:
+    with programs.folder() as here:
         programs.run(
             ["pdftoppm", "-r", str(DPI), "-png", "-", "p"], pages, here, memory=PDFTOPPM_MEMORY
         )
