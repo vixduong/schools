@@ -20,6 +20,7 @@ from config.uploads import BoundedUploadMixin
 from permissions.actor import Actor, TeachingPair
 from permissions.drf import Can, CanPermission
 from permissions.engine import can, visible_pairs
+from schools.locks import hold_students
 from schools.models import (
     AssessmentProfileVersion,
     Enrollment,
@@ -783,6 +784,9 @@ class GradebookCellsView(GradebookMixin, GenericAPIView):
         with database_rules():
             # everything below reads what the last saver committed
             today, clock = cls.lock(gradebook)
+            # Before their enrollments, as an import takes them. Saves share this lock (the foreign
+            # key's own, only sooner): no teacher waits for another.
+            hold_students(cell["student"] for cell in given)
             _, in_class = roster(gradebook, today)
             current = {
                 (entry.column_id, entry.student_id): entry
@@ -860,6 +864,7 @@ class GradebookCommentsView(GradebookMixin, GenericAPIView):
             raise ValidationError({"gradebook": ["not_primary"]})
         with database_rules():
             today, _ = self.lock(gradebook)
+            hold_students(given["student"] for given in body.validated_data["comments"])
             _, in_class = roster(gradebook, today)
             current = current_comments(gradebook)
             errors, rows = [], []
@@ -1108,6 +1113,7 @@ class TransferView(BoundedUploadMixin, TransferMixin, GenericAPIView):
         )
         try:
             with database_rules():
+                hold_students([record.student_id])
                 record.save()
         except ValidationError:
             record.document.delete(save=False)  # no row points at the file
@@ -1195,6 +1201,7 @@ class CarriedView(TransferMixin, GenericAPIView):
                 raise ValidationError({"gradebook": ["semester_locked"]})
             if any(book.status != Gradebook.Status.DRAFT for book in books):
                 raise ValidationError({"gradebook": ["not_draft"]})
+            hold_students([student_.pk])
             now = {
                 (r.kind, r.index): r
                 for r in current_carried(gradebook, [student_.pk]).get(student_.pk, [])

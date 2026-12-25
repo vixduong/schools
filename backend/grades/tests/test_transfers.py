@@ -16,7 +16,7 @@ from audit.models import AuditEvent
 from config.uploads import ENVELOPE_BYTES
 from grades import views
 from grades.models import CarriedResult, TransferIn
-from grades.tests.conftest import TODAY, staff
+from grades.tests.conftest import STUDENT_IMPORT, TODAY, behind, staff, taken
 from schools.models import Enrollment
 from schools.tests.factories import make_student
 from tenancy.rls import school_scope
@@ -367,6 +367,24 @@ def test_a_submitted_gradebook_refuses_carried_results_and_a_withdrawn_one_takes
     assert (refused.status_code, refused.json()) == (400, {"gradebook": ["not_draft"]})
     call(client_of(TEACHER), "post", f"gradebooks/{filled['id']}/withdraw/", {})
     assert carry(HOMEROOM, filled, w["eve"], result).status_code == 200
+
+
+# --- beside another write ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("write", ["the carried results", "the transfer record"])
+def test_beside_a_student_import_nothing_deadlocks(
+    schools, w, book, upload, carry, app_conn, lock_wait, write
+):
+    ids, (first, then) = taken(w, "eve", "eve"), STUDENT_IMPORT
+    send = {
+        "the carried results": lambda: carry(
+            HOMEROOM, book, w["eve"], [{"kind": "regular", "index": 1, "value": 8}]
+        ),
+        "the transfer record": lambda: upload(HOMEROOM, book, w["eve"]),
+    }[write]
+    response = behind(app_conn, lock_wait, schools[0], first, ids, send, then=(then, ids))
+    assert response.status_code in (200, 201), response.json()
 
 
 # --- a student who left --------------------------------------------------------------------------

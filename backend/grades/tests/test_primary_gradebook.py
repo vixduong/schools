@@ -33,7 +33,7 @@ from schools.tests.factories import make_preschool_class, make_student
 from tenancy.rls import school_scope
 from testing import A, enroll, owner_role
 
-from .conftest import BOARD, DAY, TODAY, behind, staff, teach
+from .conftest import BOARD, DAY, STUDENT_IMPORT, TODAY, behind, staff, taken, teach
 
 TEACHER, HEAD, BOSS = "t1@example.com", "head4a@example.com", "boss@example.com"
 LEVELS = ["mid_level", "end_level"]
@@ -880,6 +880,15 @@ def test_a_comment_save_that_waited_behind_another_is_a_conflict(
     )
     assert response.json() == {"comments": [{"student": p["hoa"].pk, "code": "changed_meanwhile"}]}
     assert [text for _, text in comment_rows()] == ["Một"]
+
+
+def test_a_comment_save_beside_a_student_import_does_not_deadlock(
+    schools, p, book, comment, app_conn, lock_wait
+):
+    ids, (first, then) = taken(p, "hoa", "khoa"), STUDENT_IMPORT
+    send = lambda: comment(book, ("khoa", "Hai", None), ("hoa", "Một", None))  # noqa: E731
+    response = behind(app_conn, lock_wait, schools[0], first, ids, send, then=(then, ids))
+    assert response.status_code == 200, response.json()
 
 
 # --- the semester lock and the lists ---------------------------------------------------------

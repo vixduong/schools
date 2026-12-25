@@ -671,9 +671,12 @@ class LeaveRequestsView(GenericAPIView):
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         days = body.validated_data
-        if not Enrollment.objects.in_force(days["from_on"]).filter(student=self.student).exists():
+        enrolled = Enrollment.objects.in_force(days["from_on"]).filter(student=self.student).first()
+        if enrolled is None:
             raise ValidationError({"from_on": ["not_enrolled"]})
         with database_rules():
+            hold_year(enrolled.school_year_id)
+            hold_students([self.student.pk])
             leave = LeaveRequest.objects.create(
                 school=request.school,
                 student=self.student,

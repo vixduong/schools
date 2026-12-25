@@ -13,6 +13,7 @@ from accounts.permissions import HasMembership
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
+from schools.locks import hold_students, hold_year
 from schools.models import AssessmentProfileVersion, Level, SchoolClass
 from schools.views import database_rules
 
@@ -127,8 +128,10 @@ class TraitsView(AskedMixin, GenericAPIView):
         term, klass, checkpoint = given["term"], given["school_class"], given["checkpoint"]
         check_class(klass, term)
         with database_rules():
+            hold_year(klass.school_year_id)
             # as `ConductView.put`: saves of a class take turns with each other and a lock step
             SchoolClass.objects.select_for_update(no_key=True).get(pk=klass.pk)
+            hold_students(rating["student"] for rating in given["ratings"])
             if semester_is_locked(klass.school_id, klass.pk, term.pk):
                 raise ValidationError({"status": ["semester_locked"]})
             errors, rows = self.check(request, term, klass, checkpoint, given["ratings"])

@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
 from permissions.drf import Can
+from schools.locks import hold_students, hold_year
 from schools.models import Level, SchoolClass
 from schools.views import database_rules
 
@@ -92,8 +93,10 @@ class PrimaryAwardView(AskedMixin, GenericAPIView):
             return next((row["year"] for row in rows if row["id"] == student), None)
 
         with database_rules():
+            hold_year(klass.school_year_id)
             # as `ConductView.put`: what is read next is what a lock step or another entry committed
             SchoolClass.objects.select_for_update(no_key=True).get(pk=klass.pk)
+            hold_students([student])
             terms = year_terms(klass.school_year_id)
             if not terms or not semester_is_locked(klass.school_id, klass.pk, terms[-1].pk):
                 raise ValidationError({"status": ["semester_open"]})

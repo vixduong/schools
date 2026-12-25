@@ -25,7 +25,7 @@ from schools.tests.factories import make_membership, make_student
 from tenancy.rls import school_scope
 from testing import enroll, make_account, owner_role
 
-from .conftest import DAY, TODAY, behind, staff, teach
+from .conftest import DAY, TODAY, behind, beside, staff, taken, teach
 
 # Circular 27/2020, written out apart from the seed: five qualities, three general and seven
 # specific competencies.
@@ -719,6 +719,14 @@ def test_a_save_that_waited_behind_a_lock_is_refused(
     response = behind(app_conn, lock_wait, a, LOCK_SQL, ids, lambda: put(row("hoa")))
     assert (response.status_code, response.json()) == (400, {"status": ["semester_locked"]})
     assert stored(a) == []
+
+
+@beside
+def test_a_save_never_deadlocks_with(schools, p, put, row, app_conn, lock_wait, first, then):
+    ids = taken(p, "hoa", "khoa")
+    save = lambda: put(row("khoa"), row("hoa"))  # noqa: E731
+    response = behind(app_conn, lock_wait, schools[0], first, ids, save, then=(then, ids))
+    assert response.status_code == 200, response.json()
 
 
 def test_an_insert_waits_for_a_class_change_in_progress(schools, p, raw, app_conn, lock_wait):

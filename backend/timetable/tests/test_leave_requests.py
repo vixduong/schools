@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from accounts.models import Membership, RoleAssignment
 from audit.models import AuditEvent
+from grades.tests.conftest import behind, beside, lock_wait, second_conn, taken
 from schools.models import Enrollment, GuardianLink
 from schools.tests.factories import make_membership, make_student
 from tenancy.rls import school_scope
@@ -341,6 +342,16 @@ def listed(client, **query):
     response = client.get(LEAVE_URL, query, HTTP_HOST=A)
     assert response.status_code == 200, response.json()
     return [r["id"] for r in response.json()]
+
+
+@beside
+def test_a_request_never_deadlocks_with(
+    schools, class_7a, parents, app_conn, lock_wait, first, then
+):
+    ids, mother = taken(class_7a, "an", "an"), sign_in(A, "0912000002")
+    request = lambda: send(mother, class_7a["an"])  # noqa: E731
+    response = behind(app_conn, lock_wait, schools[0], first, ids, request, then=(then, ids))
+    assert response.status_code == 201, response.json()
 
 
 def test_a_guardian_sends_a_request_for_their_child_and_it_waits(schools, class_7a, parents):

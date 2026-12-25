@@ -13,7 +13,7 @@ from django.db import (
     transaction,
 )
 
-from grades.tests.conftest import DAY, TODAY, behind
+from grades.tests.conftest import DAY, STUDENT_IMPORT, TODAY, behind, taken
 from report_cards.models import CardEvent, ReportCard
 from schools.models import Term
 from tenancy.rls import school_scope
@@ -309,6 +309,20 @@ def test_two_makes_at_once_give_one_card(schools, ready, make, card_ids, app_con
     assert [c["student_name"] for c in response.json()["cards"]] == ["An", "Bao"]
     with school_scope(schools[0].pk):
         assert ReportCard.objects.filter(student=ready["an"]).count() == 1
+
+
+def test_a_make_beside_a_student_import_says_what_it_wrote(
+    schools, ready, make, card, app_conn, lock_wait
+):
+    """The import changes a name, too: no card is made of the old one."""
+    ids, (first, then) = taken(ready, "an", "bao"), STUDENT_IMPORT
+    rename = "UPDATE schools_student SET full_name = 'Bao B' WHERE id = %(last)s"
+    renamed = f"WITH held AS ({then}), renamed AS ({rename}) SELECT count(*) FROM held"
+    response = behind(app_conn, lock_wait, schools[0], first, ids, make, then=(renamed, ids))
+    assert response.status_code == 200, response.json()
+    cards = {c["student_name"]: c["id"] for c in response.json()["cards"]}
+    assert set(cards) == {"An", "Bao B"}
+    assert card(cards["Bao B"])["snapshot"]["student"]["full_name"] == "Bao B"
 
 
 def test_a_make_that_waited_behind_an_unlock_is_refused(schools, ready, make, app_conn, lock_wait):

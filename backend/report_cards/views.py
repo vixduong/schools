@@ -19,6 +19,7 @@ from grades.results_views import is_primary
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
+from schools.locks import hold_students
 from schools.models import Enrollment, SchoolClass, SchoolYear, Term
 from schools.views import database_rules
 
@@ -115,7 +116,9 @@ class MakeReportCardsView(AskedMixin, GenericAPIView):
         given = self.asked(request)
         klass = given["school_class"]
         primary = check_form(klass)
-        students = Enrollment.objects.filter(school_class=klass).values("student_id")
+        students = Enrollment.objects.filter(school_class=klass).values_list(
+            "student_id", flat=True
+        )
         classes = Enrollment.objects.filter(
             school_year=klass.school_year_id, student_id__in=students
         ).values("school_class_id")
@@ -135,6 +138,7 @@ class MakeReportCardsView(AskedMixin, GenericAPIView):
                 .filter(pk__in=classes)
                 .order_by("id")
             )
+            hold_students(students)  # before a card says what an import may be changing
             terms = list(
                 Term.objects.raw(
                     "SELECT * FROM schools_term WHERE school_year_id = %s"
