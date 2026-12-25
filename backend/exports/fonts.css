@@ -1,0 +1,9 @@
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 400; src: url(font:400); }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 700; src: url(font:700); }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 400; font-style: italic; src: url(italic:400); }
+@font-face { font-family: "Be Vietnam Pro"; font-weight: 700; font-style: italic; src: url(italic:700); }
+@font-face { font-family: "Noto Sans"; font-weight: 400; src: url(fallback:400); }
+@font-face { font-family: "Noto Sans"; font-weight: 700; src: url(fallback:700); }
+/* What the two lack: Greek, arrows, signs, small digits. */
+@font-face { font-family: "DejaVu Sans"; font-weight: 400; src: url(signs:400); }
+@font-face { font-family: "DejaVu Sans"; font-weight: 700; src: url(signs:700); }

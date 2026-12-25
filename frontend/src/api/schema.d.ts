@@ -221,6 +221,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/exports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exports_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/exports/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exports_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/exports/{id}/file/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exports_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lessons/": {
         parameters: {
             query?: never;
@@ -6604,6 +6652,53 @@ export interface components {
         Expected: {
             expected: number;
         };
+        /**
+         * @description `error`, when failed: `source_not_found`, `too_long`, `too_large`, `unavailable`,
+         *     `interrupted` or `failed`.
+         */
+        Export: {
+            readonly id: number;
+            kind: components["schemas"]["ExportKindEnum"];
+            format: components["schemas"]["ExportFormatEnum"];
+            status: components["schemas"]["ExportStatusEnum"];
+            readonly error: string;
+            /** Format: date-time */
+            readonly asked_at: string;
+            /** Format: date-time */
+            readonly expires_at: string;
+        };
+        /**
+         * @description * `pdf` - Pdf
+         *     * `docx` - Docx
+         * @enum {string}
+         */
+        ExportFormatEnum: "pdf" | "docx";
+        ExportInput: {
+            kind: components["schemas"]["ExportKindEnum"];
+            format: components["schemas"]["ExportFormatEnum"];
+            /**
+             * Format: int64
+             * @description of the lesson, or of the online test
+             */
+            id: number;
+            /** @description The number of the lesson's version; without it the latest one they may read. */
+            version?: number;
+        };
+        /**
+         * @description * `lesson` - Lesson
+         *     * `test` - Test
+         *     * `test_with_answers` - Test With Answers
+         * @enum {string}
+         */
+        ExportKindEnum: "lesson" | "test" | "test_with_answers";
+        /**
+         * @description * `queued` - Queued
+         *     * `building` - Building
+         *     * `ready` - Ready
+         *     * `failed` - Failed
+         * @enum {string}
+         */
+        ExportStatusEnum: "queued" | "building" | "ready" | "failed";
         /** @description An uploaded SVG, reduced: `id` is the `snapshot` of a `board` node. */
         Figure: {
             id: number;
@@ -10783,6 +10878,94 @@ export interface operations {
                 content: {
                     "image/*": string;
                 };
+            };
+        };
+    };
+    exports_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportInput"];
+            };
+        };
+        responses: {
+            /** @description The one already in progress. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
+                };
+            };
+            /** @description `no_word_export`: this server makes no Word files. `too_many_exports`: 3 of theirs are in progress. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    exports_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
+                };
+            };
+        };
+    };
+    exports_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description `key_corrected`: a key of the test was corrected since it was built. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

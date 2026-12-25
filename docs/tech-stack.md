@@ -9,7 +9,7 @@ Browser ── <school>.app.vn ──► Cloudflare (DNS, TLS, WAF, CDN)
                                  ├─ /*      → SPA static assets (Workers static assets, wildcard route)
                                  └─ /api/*  → Django API (VPS, Singapore)
                                                 ├─ Postgres 16 (RLS per School)
-                                                ├─ task worker (same codebase, Postgres-backed queue)
+                                                ├─ task workers (same codebase, Postgres-backed queue): one, and one for exports
                                                 └─ object storage, S3-compatible (R2, apac hint)
 ```
 
@@ -50,7 +50,7 @@ Same origin per School: the SPA and the API both answer on `<school>.app.vn` (`/
 
 ## Hosting, storage, data law
 
-- API, worker and Postgres on a VPS or managed Postgres in **Singapore**; files on **Cloudflare R2** with the `apac` hint; storage behind `django-storages` so the provider is configuration (ADR 0004).
+- API, the two workers and Postgres on a VPS or managed Postgres in **Singapore**; files on **Cloudflare R2** with the `apac` hint; storage behind `django-storages` so the provider is configuration (ADR 0004).
 - Legal duties under PDPL 91/2025 and Decree 356/2025: file a transfer impact assessment within 60 days of the first cross-border transfer and a processing impact assessment; parent consent at enrollment; a processor contract with each School.
 - Public Schools: offer a Vietnam-hosted deployment of the same codebase (in-country Postgres and S3-compatible storage) when the first such customer arrives.
 - Wildcard School subdomains need Workers static assets (Pages does not take wildcard custom domains). Verify certificate behaviour on `*.app.vn` in the first infrastructure spike.

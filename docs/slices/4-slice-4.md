@@ -14,6 +14,21 @@ Done when a Word file opens with editable formulas and a PDF with every block, V
 - **DOCX** by Pandoc as a separate program: `pandoc --sandbox`, input built by us (its JSON AST, never raw HTML or LaTeX blocks), no shell, a time limit of 60 s, memory limit, a new temporary directory. Formulas become Word equations. Blocks: their snapshot (SVG turned to PNG) and the text alternative. `PANDOC_PATH` unset or missing: 409 `no_word_export`, and the button says so.
 - Untrusted text: names in file names are ours; LaTeX is the already validated text; a formula Pandoc cannot read is printed as its source, with a note.
 
+## The spike on formulas
+
+What WeasyPrint 70 and Pandoc 3.14 make of the same formulas; the pages were rendered and looked at.
+
+| | `\ce{}` | fraction, root, matrix, cases | Vietnamese in `\text{}` |
+| --- | --- | --- | --- |
+| MathML in WeasyPrint | flat text on one line | flat text: no bar, no root sign | letters right, layout lost |
+| KaTeX 0.19.1 (HTML), run by Node | right, with arrows, charges and isotopes | right | right, once the words are wholly in our merged font |
+| Pandoc to Word equations | not read | right | right |
+
+- **PDF: KaTeX run by Node**, one process for a document. WeasyPrint has no layout for MathML, so Pandoc's MathML is out. Needed on top of KaTeX's own CSS: `inline-block` for `\ne`, `\not` and `\rlap`, a stroke colour for the lines of `\cancel`, and Be Vietnam Pro for `\text{}` (as one merged font: subsets by unicode range garbled the Vietnamese). KaTeX's files are copied into `backend/exports/katex/`, as the server builds without `frontend/node_modules`; a test holds them to the version of the lockfile. The checks of the screen apply: what the screen refuses is printed as its source.
+- **Word**: Pandoc does not read `\ce{}` and `\pu{}`, and drops `\tag{}` without a word. So Node also writes mhchem's formulas out as plain LaTeX and a tag as text. What Pandoc then reports as unread (`\colorbox`, `\textcolor` and the like) is printed as its source with a note, never dropped.
+- Pandoc copies a picture's whole data address into the document as a description, and its table style has no borders: both are rewritten in the finished ZIP.
+- `--sandbox` needs a Pandoc with its data files embedded: the official release, not a distribution's package.
+
 ## API and screen
 
 - `POST /api/exports/` {kind, format, id}, `GET /api/exports/<id>/`, `GET …/file/`. Buttons **Tải PDF**, **Tải Word** on a lesson and a test, with the state in words, polled as the report card files are.
@@ -23,6 +38,29 @@ Done when a Word file opens with editable formulas and a PDF with every block, V
 1. `make check` green; new tests seen failing first; the PDF and DOCX tests also in a container with Pango and Pandoc.
 2. Backend: the DOCX unzipped: OMML present, Vietnamese intact, no answer in **Đề** (search every part of the file and its metadata); a LaTeX that tries to read a file or run on; a path in an image; time-out; a source withdrawn or a right lost after building; another person's export; expiry; School B; RLS.
 3. Frontend tests per state; screenshots at 375, 768 and desktop, light and dark, viewed. PDF pages looked at.
+
+## As built (Part A)
+
+What the plan left open, or was decided otherwise:
+
+- `id` in `POST /api/exports/` is the lesson's or the test's. A lesson takes an optional `version` (its number): the API names no other id of a version. Without it: the latest one, or for a colleague the one that is shared. Asking for the same again while it is in progress answers 200 with that one; a new one is 201.
+- A version shared in the group library can be exported by whoever reads it there. Đề, too, needs the right to read the answers (`question.view`): it is the plan's rule, and a member who may only grade the test exports neither.
+- Đề kèm đáp án has the key in force (`KeyCorrection`), not its reason.
+- Only the status, the error, the file's name and the start of the build ever change (grant and trigger). The file is named before it is written, so whatever a dead worker leaves has a row that expires.
+- `tend_exports` is the periodic job. It also ends an export that has been building for 15 minutes, or is queued with no task left; asking again does so for that export too.
+- `no_word_export` also when poppler is missing, which turns an SVG into a PNG. Node, Pango or Pandoc missing while building: the export fails with `unavailable`.
+- Labels of a labelled image are numbers on the picture with a list under it, in both files.
+- A formula wider than the page or its table cell goes on in the next line; one that cannot be broken is written smaller.
+- An array with lines between its rows or columns is printed in Word as its source with the note, as Pandoc leaves the lines out without a word. The same note stands for what else Pandoc cannot read (`\colorbox`, `\smash`, mhchem's `<=>>`).
+- Italics in a PDF: Be Vietnam Pro Italic is added to the fonts of the report cards, which only had it upright.
+- A source is refused as `too_large` over 40,000 nodes, 200 pictures, or 50 MB of pictures or of drawn formulas, each counted at every place it stands.
+- The builds have a queue and a worker of their own (`exports`, `backend/README.md`). A member has three in progress at most; a further one is a 409 `too_many_exports`, and asking for one of the three again still answers 200.
+- Đề kèm đáp án that began before the latest correction of a key of its test is not given any more: its file answers 409 `key_corrected`, a new one can be asked for. A correction that was still being saved as the build began is not seen.
+- Greek, arrows, ≤ ≥ and small digits are drawn by DejaVu Sans, a third bundled font. A letter that none of the three has, or a font that does not load, fails the build (`failed`): WeasyPrint only warns, and the page would have an empty box. Pandoc's warnings fail it too, except for a formula, which is printed as its source.
+- `\ce`, `\pu` and `\tag` without a plain `{…}` after them (`\ce[a]{b}`, `\tag1`) are printed in Word as their source with the note: KaTeX takes the next letter alone.
+- Who is no longer a member has no exports: nothing is built or given.
+- Temporary folders begin with `school-export-`; `tend_exports` deletes those a dead build left.
+- The memory limit is each program's own (Pandoc `-M512M`, Node's heap) and the kernel's for WeasyPrint and poppler, on Linux only.
 
 ## Not in this slice
 

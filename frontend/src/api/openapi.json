@@ -389,6 +389,128 @@
                 }
             }
         },
+        "/api/exports/": {
+            "post": {
+                "operationId": "exports_create",
+                "tags": [
+                    "exports"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExportInput"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Export"
+                                }
+                            }
+                        },
+                        "description": "The one already in progress."
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Export"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "description": "`no_word_export`: this server makes no Word files. `too_many_exports`: 3 of theirs are in progress."
+                    }
+                }
+            }
+        },
+        "/api/exports/{id}/": {
+            "get": {
+                "operationId": "exports_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "exports"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Export"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/exports/{id}/file/": {
+            "get": {
+                "operationId": "exports_file",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "exports"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "description": "`key_corrected`: a key of the test was corrected since it was built."
+                    }
+                }
+            }
+        },
         "/api/lessons/": {
             "get": {
                 "operationId": "lessons_list",
@@ -19898,6 +20020,104 @@
                 "required": [
                     "expected"
                 ]
+            },
+            "Export": {
+                "type": "object",
+                "description": "`error`, when failed: `source_not_found`, `too_long`, `too_large`, `unavailable`,\n`interrupted` or `failed`.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/ExportKindEnum"
+                    },
+                    "format": {
+                        "$ref": "#/components/schemas/ExportFormatEnum"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/ExportStatusEnum"
+                    },
+                    "error": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "asked_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "asked_at",
+                    "error",
+                    "expires_at",
+                    "format",
+                    "id",
+                    "kind",
+                    "status"
+                ]
+            },
+            "ExportFormatEnum": {
+                "enum": [
+                    "pdf",
+                    "docx"
+                ],
+                "type": "string",
+                "description": "* `pdf` - Pdf\n* `docx` - Docx"
+            },
+            "ExportInput": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/ExportKindEnum"
+                    },
+                    "format": {
+                        "$ref": "#/components/schemas/ExportFormatEnum"
+                    },
+                    "id": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64",
+                        "description": "of the lesson, or of the online test"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "maximum": 2147483647,
+                        "minimum": 1,
+                        "description": "The number of the lesson's version; without it the latest one they may read."
+                    }
+                },
+                "required": [
+                    "format",
+                    "id",
+                    "kind"
+                ]
+            },
+            "ExportKindEnum": {
+                "enum": [
+                    "lesson",
+                    "test",
+                    "test_with_answers"
+                ],
+                "type": "string",
+                "description": "* `lesson` - Lesson\n* `test` - Test\n* `test_with_answers` - Test With Answers"
+            },
+            "ExportStatusEnum": {
+                "enum": [
+                    "queued",
+                    "building",
+                    "ready",
+                    "failed"
+                ],
+                "type": "string",
+                "description": "* `queued` - Queued\n* `building` - Building\n* `ready` - Ready\n* `failed` - Failed"
             },
             "Figure": {
                 "type": "object",

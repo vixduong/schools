@@ -1,0 +1,37 @@
+@page {
+  size: A4;
+  margin: 2cm;
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font: 9pt "Be Vietnam Pro", "Noto Sans", "DejaVu Sans";
+  }
+}
+
+body { margin: 0; font: 11pt/1.5 "Be Vietnam Pro", "Noto Sans", "DejaVu Sans"; overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 18pt; line-height: 1.3; }
+h2 { margin: 1.2em 0 0.4em; font-size: 14pt; }
+h3 { margin: 1em 0 0.3em; font-size: 12pt; }
+h1, h2, h3 { break-after: avoid; }
+p { margin: 0.4em 0; orphans: 2; widows: 2; }
+.about { margin: 0.2em 0 1.5em; }
+ul, ol { margin: 0.4em 0; padding-left: 1.6em; }
+a { color: inherit; }
+sub, sup { font-size: 0.75em; line-height: 1; }
+table { width: 100%; margin: 0.8em 0; border-collapse: collapse; table-layout: fixed; }
+th, td { padding: 0.2em 0.5em; border: 0.5pt solid black; vertical-align: top; text-align: left; }
+tr, .picture, .katex-display { break-inside: avoid; }
+.picture { margin: 0.8em 0; text-align: center; }
+.picture img { max-width: 100%; }
+.callout { margin: 0.8em 0; padding: 0.3em 1em; border-left: 3pt solid black; }
+code { font-family: inherit; }
+
+/* What KaTeX's own CSS leaves to a browser (docs/slices/4-slice-4.md, "The spike"). */
+.katex { font-family: KaTeX_Main, "Be Vietnam Pro", "Noto Sans", "DejaVu Sans"; }
+/* The words of a formula, no larger than those around it. */
+.katex .text, .katex .textrm { font-family: "Be Vietnam Pro", "Noto Sans", "DejaVu Sans"; font-size: 0.85em; }
+/* A phantom takes room and is no text to copy. */
+.katex [style*="color:transparent"] { visibility: hidden; }
+.katex .katex-vbox, .katex .katex-thinbox, .katex .rlap, .katex .llap, .katex .clap { display: inline-block; }
+.katex .katex-thinbox { max-width: none; }
+/* A long formula goes on in the next line where one may be broken. */
+.katex-display > .katex { white-space: normal; }

@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "content",
     "online_tests",
     "lessons",
+    "exports",
     "activities",
     "channels",
     "preschool",
@@ -206,12 +207,22 @@ SPECTACULAR_SETTINGS = {
         "ActivityStatusEnum": "activities.models.Activity.Status",
         "RegistrationStatusEnum": "activities.models.Registration.Status",
         "ChannelSendStatusEnum": "channels.models.ChannelSend.Status",
+        "FormatEnum": "content.files.FORMATS",  # of a molecule, as it was before exports
+        "ExportKindEnum": "exports.models.Export.Kind",
+        "ExportFormatEnum": "exports.models.Export.Format",
+        "ExportStatusEnum": "exports.models.Export.Status",
     },
 }
 
 # Background work (docs/tech-stack.md "Async work"): the queue is a table, run by
-# `manage.py db_worker` as the app role (DB_ROLE=app, a deploy process; backend/README.md).
-TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}}
+# `manage.py db_worker` as the app role (DB_ROLE=app, a deploy process; backend/README.md). The
+# builds of exports are long and have a worker of their own: `db_worker --queue-name exports`.
+TASKS = {
+    "default": {
+        "BACKEND": "django_tasks_db.DatabaseBackend",
+        "QUEUES": ["default", "exports"],
+    }
+}
 
 # Remote signing of report cards (report_cards/signing.py): the dotted path of the provider's class.
 # Unset, nothing can be signed.
@@ -226,6 +237,10 @@ CHANNEL_PROVIDERS = {
     "sms": os.environ.get("CHANNEL_PROVIDER_SMS", ""),
 }
 CHANNEL_PROVIDER_PACKAGES = ("channels.adapters.",)
+
+# Word files (exports/word.py): the pandoc program, run apart (docs/phase-4.md L4). Unset or
+# missing, asking for one answers 409 `no_word_export`.
+PANDOC_PATH = os.environ.get("PANDOC_PATH", "")
 
 # Email (notices): the provider is a deploy setting. Development prints to the console; Django's
 # test runner forces the in-memory backend whatever EMAIL_BACKEND says.
