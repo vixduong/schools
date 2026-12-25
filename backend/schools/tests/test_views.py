@@ -1836,6 +1836,35 @@ def test_a_change_of_a_role_beside_its_confirmation_leaves_it_confirmed(
     assert (now["status"], now["confirmed_by"], now["valid_to"]) == ("active", other.pk, until)
 
 
+def test_of_two_confirmations_at_once_the_first_stays(
+    admin,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+):
+    a, _ = schools
+    first = second_admin(a)
+    second_admin(a, "admin3@example.com")
+    with school_scope(a.pk):
+        mine = Membership.objects.get(account__email="admin-a@example.com").pk
+    pk = grant_principal_board(admin, A, mine).json()["id"]
+    late = sign_in(Client(), A, "admin3@example.com")
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        "UPDATE accounts_roleassignment SET status = 'active', confirmed_by_id = %s,"
+        " confirmed_at = now() WHERE id = %s",
+        [first.pk, pk],
+        lambda: late.post(f"{url('role-assignments', pk)}confirm/", HTTP_HOST=A),
+    )
+    assert (response.status_code, response.json()) == (
+        400,
+        {"status": ["not_pending_confirmation"]},
+    )
+    assert get(admin, A, "role-assignments", pk).json()["confirmed_by"] == first.pk
+
+
 def test_a_change_of_an_admins_role_beside_a_deactivation_does_not_deadlock(
     admin,
     schools,

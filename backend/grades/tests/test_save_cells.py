@@ -15,7 +15,7 @@ from grades.models import GradebookColumn, ScoreEntry
 from schools.models import Enrollment
 from tenancy.rls import school_scope
 
-from .conftest import STUDENT_IMPORT, behind, taken
+from .conftest import behind, beside_several, taken
 
 TODAY = timezone.localdate()
 DAY = timedelta(days=1)
@@ -549,23 +549,31 @@ def test_two_saves_of_the_same_cell_at_once_keep_one_and_conflict_the_other(
     assert stored()[0][2] == Decimal(str(current["value"]))
 
 
-def test_a_save_beside_a_student_import_does_not_deadlock(
-    schools, w, book, cell, save, stored, app_conn, lock_wait
+@beside_several
+def test_a_save_of_several_students_never_deadlocks_with(
+    schools, w, book, cell, save, stored, app_conn, lock_wait, first, then
 ):
     ids, cells = taken(w, "an", "bao"), [cell("bao", 7), cell("an", 8)]
-    first, then = STUDENT_IMPORT
     send = lambda: save(book["id"], cells)  # noqa: E731
     response = behind(app_conn, lock_wait, schools[0], first, ids, send, then=(then, ids))
     assert response.status_code == 200, response.json()
     assert len(stored()) == 2
 
 
-@pytest.mark.parametrize("mode", ["KEY SHARE", "NO KEY UPDATE"], ids=["another save", "a leave"])
-def test_a_save_does_not_wait_for_a_student_held_by(schools, w, book, cell, save, app_conn, mode):
+@pytest.mark.parametrize(
+    ("table", "held", "mode"),
+    [
+        ("schoolyear", "year", "SHARE"),
+        ("student", "an", "KEY SHARE"),
+        ("student", "an", "NO KEY UPDATE"),
+    ],
+    ids=["another save's year", "another save's student", "a leave's student"],
+)
+def test_a_save_does_not_wait_for(schools, w, book, cell, save, app_conn, table, held, mode):
     """Every teacher saves scores at once, of the same students too."""
     app_conn.execute("BEGIN")
     app_conn.execute("SELECT set_config('app.school_id', %s, true)", [str(schools[0].pk)])
-    app_conn.execute(f"SELECT 1 FROM schools_student WHERE id = %s FOR {mode}", [w["an"].pk])
+    app_conn.execute(f"SELECT 1 FROM schools_{table} WHERE id = %s FOR {mode}", [w[held].pk])
     with connection.cursor() as cursor:
         cursor.execute("SET lock_timeout = '2s'")
     assert save(book["id"], [cell("an", 7)]).status_code == 200

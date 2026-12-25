@@ -20,7 +20,7 @@ from config.uploads import BoundedUploadMixin
 from permissions.actor import Actor, TeachingPair
 from permissions.drf import Can, CanPermission
 from permissions.engine import can, visible_pairs
-from schools.locks import hold_students
+from schools.locks import hold_students, hold_year
 from schools.models import (
     AssessmentProfileVersion,
     Enrollment,
@@ -782,10 +782,11 @@ class GradebookCellsView(GradebookMixin, GenericAPIView):
         if any(cell["column"] not in columns for cell in given):
             raise ValidationError({"request": ["unknown_column"]})
         with database_rules():
+            # The year and the students before the enrollments, as closing the year and an import
+            # take them. Saves share both locks: no teacher waits for another.
+            hold_year(gradebook.school_year_id)
             # everything below reads what the last saver committed
             today, clock = cls.lock(gradebook)
-            # Before their enrollments, as an import takes them. Saves share this lock (the foreign
-            # key's own, only sooner): no teacher waits for another.
             hold_students(cell["student"] for cell in given)
             _, in_class = roster(gradebook, today)
             current = {
@@ -863,6 +864,7 @@ class GradebookCommentsView(GradebookMixin, GenericAPIView):
         if gradebook.profile_version.form != "primary":
             raise ValidationError({"gradebook": ["not_primary"]})
         with database_rules():
+            hold_year(gradebook.school_year_id)
             today, _ = self.lock(gradebook)
             hold_students(given["student"] for given in body.validated_data["comments"])
             _, in_class = roster(gradebook, today)
@@ -1197,7 +1199,9 @@ class CarriedView(TransferMixin, GenericAPIView):
                 .filter(term=term, subject=gradebook.subject, school_class_id__in=classes)
                 .order_by("id")
             )
-            if any(semester_hold(b.school_id, b.school_class_id, b.term_id) for b in books):
+            # The classes in the order of their ids, as making report cards takes them.
+            by_class = sorted(books, key=lambda book: book.school_class_id)
+            if any(semester_hold(b.school_id, b.school_class_id, b.term_id) for b in by_class):
                 raise ValidationError({"gradebook": ["semester_locked"]})
             if any(book.status != Gradebook.Status.DRAFT for book in books):
                 raise ValidationError({"gradebook": ["not_draft"]})

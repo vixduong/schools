@@ -29,7 +29,6 @@ Phases 1b to 6 were built on defaults where the owner had not decided. Each line
 
 - `end_attempts`, `resume_sends` and `tend_exports` must run every five minutes, and exports need a worker of their own (`backend/README.md`).
 - Two hundred students starting one test at the same moment has not been load-tested.
-- Closing a school year can still deadlock with a save of several students' scores or comments at that moment, and the loser gets an error to try again (`slices/6-slice-1.md`).
 - Uploaded pictures have no quota per School.
 - The toolbar for drawing a chemical structure has small buttons without names, and its dialog for another element is in English; a SMILES can be typed instead (`slices/4-slice-2.md`).
 - No Word file from an export has been opened in Word itself.

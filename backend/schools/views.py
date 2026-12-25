@@ -200,13 +200,15 @@ class RoleAssignmentViewSet(SetupViewSet):
     def confirm(self, request, pk=None):
         """A second person confirms a self-granted principal_board (never its requester or the
         assignee: NotRequesterOrAssignee)."""
-        assignment = self.get_object()
-        if assignment.status != RoleAssignment.Status.PENDING_CONFIRMATION:
-            raise ValidationError({"status": ["not_pending_confirmation"]})
-        assignment.status = RoleAssignment.Status.ACTIVE
-        assignment.confirmed_by = request.membership
-        assignment.confirmed_at = timezone.now()
-        assignment.save(update_fields=["status", "confirmed_by", "confirmed_at"])
+        with self._database_rules():
+            self._lock(self.get_object())
+            assignment = self.get_object()
+            if assignment.status != RoleAssignment.Status.PENDING_CONFIRMATION:
+                raise ValidationError({"status": ["not_pending_confirmation"]})
+            assignment.status = RoleAssignment.Status.ACTIVE
+            assignment.confirmed_by = request.membership
+            assignment.confirmed_at = timezone.now()
+            assignment.save(update_fields=["status", "confirmed_by", "confirmed_at"])
         return Response(self.get_serializer(assignment).data)
 
 

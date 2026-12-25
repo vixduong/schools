@@ -458,8 +458,16 @@ CLOSING = (
     "SELECT 1 FROM schools_schoolyear WHERE id = %(year)s FOR UPDATE",
     "SELECT 1 FROM schools_enrollment WHERE school_year_id = %(year)s FOR UPDATE",
 )
-beside = pytest.mark.parametrize(
-    ("first", "then"), [STUDENT_IMPORT, CLOSING], ids=["a student import", "closing the year"]
+# The closing has the first student's enrollment already, and comes to the last one's.
+CLOSING_MIDWAY = (
+    "SELECT 1 FROM schools_schoolyear y JOIN schools_enrollment e ON e.school_year_id = y.id"
+    " WHERE y.id = %(year)s AND e.student_id = %(first)s FOR UPDATE",
+    CLOSING[1],
+)
+NAMES = ["a student import", "closing the year"]
+beside = pytest.mark.parametrize(("first", "then"), [STUDENT_IMPORT, CLOSING], ids=NAMES)
+beside_several = pytest.mark.parametrize(
+    ("first", "then"), [STUDENT_IMPORT, CLOSING_MIDWAY], ids=NAMES
 )
 
 

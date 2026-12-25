@@ -16,7 +16,7 @@ from audit.models import AuditEvent
 from config.uploads import ENVELOPE_BYTES
 from grades import views
 from grades.models import CarriedResult, TransferIn
-from grades.tests.conftest import STUDENT_IMPORT, TODAY, behind, staff, taken
+from grades.tests.conftest import DAY, STUDENT_IMPORT, TODAY, behind, staff, taken
 from schools.models import Enrollment
 from schools.tests.factories import make_student
 from tenancy.rls import school_scope
@@ -385,6 +385,36 @@ def test_beside_a_student_import_nothing_deadlocks(
     }[write]
     response = behind(app_conn, lock_wait, schools[0], first, ids, send, then=(then, ids))
     assert response.status_code in (200, 201), response.json()
+
+
+def test_carried_results_take_the_classes_in_the_order_report_cards_do(
+    schools, w, open_book, carry, client_of, app_conn, lock_wait
+):
+    """Eve arrived in 7B and moved to 7A, whose gradebook was opened last."""
+    with school_scope(schools[0].pk):
+        arrived = Enrollment.objects.filter(student=w["eve"])
+        arrived.update(school_class=w["7B"], valid_to=TODAY - DAY, reason_ended="class_change")
+        Enrollment.objects.create(
+            school=schools[0],
+            student=w["eve"],
+            school_year=w["year"],
+            school_class=w["7A"],
+            valid_from=TODAY,
+            reason_started="class_change",
+        )
+    in_7b, in_7a = open_book(klass=w["7B"], client=client_of("t2@example.com")), open_book()
+    assert w["7A"].pk < w["7B"].pk and in_7b["id"] < in_7a["id"]
+    hold = "SELECT 1 FROM schools_schoolclass WHERE id = %s FOR NO KEY UPDATE"
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        hold,
+        [w["7A"].pk],
+        lambda: carry(HOMEROOM, in_7a, w["eve"], [{"kind": "regular", "index": 1, "value": 8}]),
+        then=(hold, [w["7B"].pk]),
+    )
+    assert response.status_code == 200, response.json()
 
 
 # --- a student who left --------------------------------------------------------------------------
