@@ -145,7 +145,7 @@ def test_a_picture_shown_too_often_is_too_large(monkeypatch):
 
 
 def test_a_picture_in_a_table_is_no_wider_than_its_cell():
-    """Word cuts off what stands out of a cell; the page is 17 cm within its margins."""
+    """What stands out of it is cut off; the page is 17 cm within its margins."""
     shown = {"type": "picture", "attrs": {"alt": "", "labels": [], "picture": 0}}
     listed = {"type": "bulletList", "content": [{"type": "listItem", "content": [shown]}]}
     cell = {"type": "tableCell", "content": [shown, listed]}
@@ -163,8 +163,7 @@ def test_a_picture_in_a_table_is_no_wider_than_its_cell():
 
 
 def test_the_page_is_a4_and_the_language_vietnamese(pandoc):
-    """As the PDF's page; without a size Word takes the American one. In another language Word
-    underlines every word as wrong."""
+    """As the PDF's page; Pandoc names no size, and English as what the spelling is checked by."""
     made = parts(word.build(papers.Paper("Đề", "Hoá học")))
     page = made["word/document.xml"].decode().partition("<w:sectPr")[2]
     assert '<w:pgSz w:w="11906" w:h="16838"/>' in page

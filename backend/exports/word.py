@@ -31,7 +31,7 @@ MARKS = {
     "subscript": "Subscript",
     "superscript": "Superscript",
 }
-# As the PDF's page (print.css). Pandoc writes none, and Word then takes the American one.
+# As the PDF's page (print.css). Pandoc writes none; LibreOffice then took the American one.
 PAGE = (
     '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134"'
     ' w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>'
@@ -96,7 +96,7 @@ def document(
     def picture(attrs, room):
         shown = printed[attrs["picture"]]
         address = f"data:{shown.type};base64,{base64.b64encode(shown.content).decode()}"
-        width = min(shown.width, max(room, NARROW))  # Word cuts off what stands out of a cell
+        width = min(shown.width, max(room, NARROW))  # what stands out of a cell is cut off
         size = ["", [], [["width", f"{width:.2f}cm"]]]
         yield _para(_node("Image", [size, [_node("Str", attrs["alt"])], [address, ""]]))
         if attrs["labels"]:
