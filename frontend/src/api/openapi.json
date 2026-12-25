@@ -4394,6 +4394,41 @@
                 }
             }
         },
+        "/api/portal/children/{id}/observations/": {
+            "get": {
+                "operationId": "portal_children_observations_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildObservations"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/portal/children/{id}/report-cards/": {
             "get": {
                 "operationId": "portal_children_report_cards_list",
@@ -5413,6 +5448,186 @@
                 }
             }
         },
+        "/api/preschool/classes/{id}/observations/": {
+            "get": {
+                "operationId": "preschool_classes_observations_list",
+                "description": "What was noted in the class in a period, of the children who are still the member's to\nread: one who has left the class since is another's, or nobody's but the board's.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "First day (YYYY-MM-DD)",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Last day",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Observation"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ObservationQueryRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/classes/{id}/stages/": {
+            "get": {
+                "operationId": "preschool_classes_stages_list",
+                "description": "The stages of a class, the latest first, and a new one.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Stage"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "preschool_classes_stages_create",
+                "description": "The stages of a class, the latest first, and a new one.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Stage"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Stage"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Stage"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Stage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/preschool/collectors/{id}/end/": {
             "post": {
                 "operationId": "preschool_collectors_end_create",
@@ -5622,6 +5837,72 @@
                 }
             }
         },
+        "/api/preschool/observations/{id}/": {
+            "put": {
+                "operationId": "preschool_observations_update",
+                "description": "Changes a note: its writer alone, until 7 days after its day.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ObservationWords"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ObservationWords"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ObservationWords"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Observation"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ObservationRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/preschool/pickup-bars/{id}/document/": {
             "get": {
                 "operationId": "preschool_pickup_bars_document_retrieve",
@@ -5684,6 +5965,411 @@
                 "responses": {
                     "204": {
                         "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/preschool/settings/": {
+            "get": {
+                "operationId": "preschool_settings_retrieve",
+                "description": "Whether the School's stage assessments have marks. Turned off, those given stay, unseen.",
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PreschoolSetting"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "preschool_settings_update",
+                "description": "Whether the School's stage assessments have marks. Turned off, those given stay, unseen.",
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PreschoolSetting"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PreschoolSetting"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PreschoolSetting"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PreschoolSetting"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/stages/{id}/": {
+            "put": {
+                "operationId": "preschool_stages_update",
+                "description": "Changes the name and the days of a stage, or removes it, while nobody has written in it and\nit was never released.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeStage"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeStage"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeStage"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "preschool_stages_destroy",
+                "description": "Changes the name and the days of a stage, or removes it, while nobody has written in it and\nit was never released.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/stages/{id}/assessments/": {
+            "get": {
+                "operationId": "preschool_stages_assessments_retrieve",
+                "description": "GET the sheet of a stage; PUT some domains of one child, all or nothing, while the stage is\nnot released. Nothing a colleague wrote meanwhile is written over.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "preschool_stages_assessments_update",
+                "description": "GET the sheet of a stage; PUT some domains of one child, all or nothing, while the stage is\nnot released. Nothing a colleague wrote meanwhile is written over.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveAssessments"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveAssessments"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveAssessments"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssessmentsRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/stages/{id}/release/": {
+            "post": {
+                "operationId": "preschool_stages_release_create",
+                "description": "Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was\nreleased, withdrawn or given marks since. When a child of that day lacks a text, only\n`with_gaps`. A stage already released is returned as it is.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReleaseStage"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReleaseStage"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReleaseStage"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageReleaseRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/stages/{id}/withdraw/": {
+            "post": {
+                "operationId": "preschool_stages_withdraw_create",
+                "description": "Takes a released stage back from the Guardians, with a reason they do not read, so that it\ncan be changed. A stage that is not released is returned as it is.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WithdrawStage"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WithdrawStage"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WithdrawStage"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WithdrawRefused"
+                                }
+                            }
+                        },
+                        "description": ""
                     }
                 }
             }
@@ -5970,6 +6656,135 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/HealthNoteRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/students/{id}/observations/": {
+            "get": {
+                "operationId": "preschool_students_observations_list",
+                "description": "The notes of a child, and a new one, of today or one of the 7 days before. As the health\nrecord, those of a child who moved up are not for the teachers of another Level.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "First day (YYYY-MM-DD)"
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Last day"
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Observation"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ObservationQueryRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "preschool_students_observations_create",
+                "description": "The notes of a child, and a new one, of today or one of the 7 days before. As the health\nrecord, those of a child who moved up are not for the teachers of another Level.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Observation"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Observation"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Observation"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Observation"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ObservationRefused"
                                 }
                             }
                         },
@@ -15121,6 +15936,55 @@
                 "type": "string",
                 "description": "* `scored` - Scored\n* `comment_only` - Comment Only"
             },
+            "AssessmentError": {
+                "type": "object",
+                "properties": {
+                    "domain": {
+                        "$ref": "#/components/schemas/ObservationDomainEnum"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/DayMarkErrorCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "domain"
+                ]
+            },
+            "AssessmentInput": {
+                "type": "object",
+                "description": "`mark` is left out while the School does not use marks: what was given before stays.\n`expected` is the `at` of the assessment as the client last saw it (null without one).",
+                "properties": {
+                    "domain": {
+                        "$ref": "#/components/schemas/ObservationDomainEnum"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "mark": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StageMarkEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "expected": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "domain",
+                    "expected",
+                    "text"
+                ]
+            },
             "AssessmentProfileVersion": {
                 "type": "object",
                 "properties": {
@@ -15163,6 +16027,24 @@
                     "rules",
                     "source"
                 ]
+            },
+            "AssessmentsRefused": {
+                "type": "object",
+                "description": "Nothing was saved: the `assessments` a colleague changed, a field error of the body (a domain\nsent twice: `domain_twice`), or\n`constraint`: `stageassessment_` and `not_while_released`, `student_in_class`,\n`domain_of_the_profile`, `marks_are_used`.",
+                "properties": {
+                    "assessments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AssessmentError"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
             },
             "AttemptStatusEnum": {
                 "enum": [
@@ -16101,6 +16983,28 @@
                     "student"
                 ]
             },
+            "ChangeStage": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to_on": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "from_on",
+                    "name",
+                    "to_on"
+                ]
+            },
             "ChannelConsent": {
                 "type": "object",
                 "description": "Whether this member agreed to messages on a channel.",
@@ -16427,6 +17331,37 @@
                     "title"
                 ]
             },
+            "ChildAssessment": {
+                "type": "object",
+                "description": "`mark`: null also while the School does not use marks. `at`: what a save expects.",
+                "properties": {
+                    "domain": {
+                        "$ref": "#/components/schemas/ObservationDomainEnum"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "mark": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StageMarkEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "by_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "domain"
+                ]
+            },
             "ChildAverage": {
                 "type": "object",
                 "description": "A final average: `value` for a scored subject, `result` for a comment-only one.",
@@ -16744,6 +17679,56 @@
                     "month"
                 ]
             },
+            "ChildNote": {
+                "type": "object",
+                "properties": {
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "domains": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ObservationDomainEnum"
+                        }
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "by_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "domains",
+                    "on",
+                    "text"
+                ]
+            },
+            "ChildObservations": {
+                "type": "object",
+                "description": "What the School shows a child's Guardians: the notes marked for them and the released\nstages, the latest first. Nothing says that there is anything else.",
+                "properties": {
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildNote"
+                        }
+                    },
+                    "stages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildStage"
+                        }
+                    }
+                },
+                "required": [
+                    "notes",
+                    "stages"
+                ]
+            },
             "ChildPeriod": {
                 "type": "object",
                 "description": "A period of the child's class on the day, with the child's mark (null when not taken or not\nreadable). The mark's note is never returned (free text, Least data).",
@@ -16980,6 +17965,39 @@
                     "conduct",
                     "conduct_comment",
                     "learning"
+                ]
+            },
+            "ChildStage": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/StageKindEnum"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "assessments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildAssessment"
+                        }
+                    }
+                },
+                "required": [
+                    "assessments",
+                    "from_on",
+                    "kind",
+                    "name",
+                    "to_on"
                 ]
             },
             "ChildSubjectComment": {
@@ -22706,6 +23724,135 @@
                     null
                 ]
             },
+            "Observation": {
+                "type": "object",
+                "description": "A note as the staff read it. `can_edit`: the member wrote it and its day is still open.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "domains": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ObservationDomainEnum"
+                        },
+                        "maxItems": 5,
+                        "minItems": 1
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "for_family": {
+                        "type": "boolean"
+                    },
+                    "by_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "can_edit": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "can_edit",
+                    "domains",
+                    "for_family",
+                    "id",
+                    "on",
+                    "student",
+                    "student_name",
+                    "text"
+                ]
+            },
+            "ObservationDomainEnum": {
+                "enum": [
+                    "physical",
+                    "cognition",
+                    "language",
+                    "social",
+                    "aesthetic"
+                ],
+                "type": "string",
+                "description": "* `physical` - Physical\n* `cognition` - Cognition\n* `language` - Language\n* `social` - Social\n* `aesthetic` - Aesthetic"
+            },
+            "ObservationQueryRefused": {
+                "type": "object",
+                "description": "`from` and `to`: `required`, or no date; `school_class`: `not_preschool`.",
+                "properties": {
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "from": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "to": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ObservationRefused": {
+                "type": "object",
+                "description": "A field error of the body, or `constraint`: `observation_` and `not_in_the_future`,\n`open_for_7_days`, `student_in_class`, `preschool_class`, `inside_school_year`,\n`domains_of_the_profile`.",
+                "properties": {
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ObservationWords": {
+                "type": "object",
+                "description": "What the writer may change of a note.",
+                "properties": {
+                    "domains": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ObservationDomainEnum"
+                        },
+                        "maxItems": 5,
+                        "minItems": 1
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "for_family": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "domains",
+                    "for_family",
+                    "text"
+                ]
+            },
             "OnlineTest": {
                 "type": "object",
                 "description": "An online test as the lists show it.",
@@ -24505,6 +25652,17 @@
                     "school_class"
                 ]
             },
+            "PreschoolSetting": {
+                "type": "object",
+                "properties": {
+                    "uses_marks": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "uses_marks"
+                ]
+            },
             "PrimaryAwardInput": {
                 "type": "object",
                 "description": "`PUT class-results/award/`: give the award that is entered, or take it back. `expected` is\nthe student's `award_id` as the client last saw it (null without one).",
@@ -25132,6 +26290,21 @@
                 ],
                 "type": "string",
                 "description": "* `final` - final\n* `insufficient` - insufficient\n* `unavailable` - unavailable"
+            },
+            "ProfileDomain": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "$ref": "#/components/schemas/ObservationDomainEnum"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "name"
+                ]
             },
             "Promotion": {
                 "type": "object",
@@ -25932,6 +27105,29 @@
                     }
                 }
             },
+            "ReleaseStage": {
+                "type": "object",
+                "description": "`with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null) and\n`uses_marks`: as the sheet showed them.",
+                "properties": {
+                    "with_gaps": {
+                        "type": "boolean"
+                    },
+                    "last_release": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "uses_marks": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "last_release",
+                    "uses_marks",
+                    "with_gaps"
+                ]
+            },
             "ReleaseTestRefused": {
                 "type": "object",
                 "description": "`onlinetestrelease_window_open`, `onlinetestrelease_attempt_running`,\n`onlinetestrelease_unmarked`, or `onlinetestrelease_not_released` (nothing to withdraw).",
@@ -26603,6 +27799,27 @@
                 },
                 "required": [
                     "answers"
+                ]
+            },
+            "SaveAssessments": {
+                "type": "object",
+                "description": "`PUT stages/{id}/assessments/`: some domains of one child.",
+                "properties": {
+                    "student": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64"
+                    },
+                    "assessments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AssessmentInput"
+                        }
+                    }
+                },
+                "required": [
+                    "assessments",
+                    "student"
                 ]
             },
             "SaveCarried": {
@@ -28124,6 +29341,301 @@
                     "toilet"
                 ]
             },
+            "Stage": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/StageKindEnum"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "last_release": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StageRelease"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "from_on",
+                    "id",
+                    "kind",
+                    "last_release",
+                    "name",
+                    "to_on"
+                ]
+            },
+            "StageAssessment": {
+                "type": "object",
+                "description": "`mark`: null also while the School does not use marks. `at`: what a save expects.",
+                "properties": {
+                    "domain": {
+                        "$ref": "#/components/schemas/ObservationDomainEnum"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "mark": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/StageMarkEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "domain"
+                ]
+            },
+            "StageChild": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "in_class_at_end": {
+                        "type": "boolean"
+                    },
+                    "assessments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StageAssessment"
+                        }
+                    }
+                },
+                "required": [
+                    "assessments",
+                    "id",
+                    "in_class_at_end",
+                    "name"
+                ]
+            },
+            "StageGap": {
+                "type": "object",
+                "properties": {
+                    "student": {
+                        "type": "integer"
+                    },
+                    "domains": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ObservationDomainEnum"
+                        }
+                    }
+                },
+                "required": [
+                    "domains",
+                    "student"
+                ]
+            },
+            "StageKindEnum": {
+                "enum": [
+                    "theme",
+                    "month",
+                    "year_end"
+                ],
+                "type": "string",
+                "description": "* `theme` - Theme\n* `month` - Month\n* `year_end` - Year End"
+            },
+            "StageMarkEnum": {
+                "enum": [
+                    "reached",
+                    "developing",
+                    "needs_support"
+                ],
+                "type": "string",
+                "description": "* `reached` - Reached\n* `developing` - Developing\n* `needs_support` - Needs Support"
+            },
+            "StageRefused": {
+                "type": "object",
+                "description": "A field error of the body, `school_class` (`not_preschool`), or `constraint`: `stage_` and\n`inside_school_year`, `to_on_after_from_on`, `no_overlap`, `kind_of_the_profile`,\n`not_used_yet` (a change or removal: it has an assessment, or was released).",
+                "properties": {
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "StageRelease": {
+                "type": "object",
+                "description": "The last thing done to the stage: released to the Guardians, or withdrawn, with a reason.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "action": {
+                        "$ref": "#/components/schemas/StageReleaseActionEnum"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "by_name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "action",
+                    "by_name",
+                    "id"
+                ]
+            },
+            "StageReleaseActionEnum": {
+                "enum": [
+                    "release",
+                    "withdraw"
+                ],
+                "type": "string",
+                "description": "* `release` - Release\n* `withdraw` - Withdraw"
+            },
+            "StageReleaseRefused": {
+                "type": "object",
+                "description": "`last_release`, `uses_marks`: `changed_meanwhile`, not what the teacher saw; `gaps`: the\nchildren in the class on the last day without a text in these domains, when the release did not\nsay `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.",
+                "properties": {
+                    "last_release": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "uses_marks": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "gaps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StageGap"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "StageSheet": {
+                "type": "object",
+                "description": "A stage with every child who was in the class in it, each with what is written of them.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/StageKindEnum"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "last_release": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StageRelease"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "can_write": {
+                        "type": "boolean"
+                    },
+                    "uses_marks": {
+                        "type": "boolean"
+                    },
+                    "domains": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProfileDomain"
+                        }
+                    },
+                    "children": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StageChild"
+                        }
+                    }
+                },
+                "required": [
+                    "can_write",
+                    "children",
+                    "class_name",
+                    "domains",
+                    "from_on",
+                    "id",
+                    "kind",
+                    "last_release",
+                    "name",
+                    "school_class",
+                    "to_on",
+                    "uses_marks"
+                ]
+            },
             "StateEnum": {
                 "enum": [
                     "final",
@@ -29584,6 +31096,29 @@
                 },
                 "required": [
                     "file"
+                ]
+            },
+            "WithdrawRefused": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "WithdrawStage": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "reason"
                 ]
             },
             "WithdrawTest": {

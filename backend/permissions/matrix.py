@@ -193,6 +193,16 @@ MATRIX: dict[str, Row] = {
         principal_board=W(S.SCHOOL),
         homeroom_teacher=R(S.HOMEROOM_CLASS, "own class"),
     ),
+    "observation_write": row(
+        "Write a Preschool child's observations and stage assessments",
+        principal_board=R(S.SCHOOL),
+        homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
+        guardian=R(S.LINKED, "linked, once released", released=True),
+    ),
+    "observation_set_marks": row(
+        "Say whether stage assessments have marks",
+        principal_board=W(S.SCHOOL),
+    ),
     "attendance_view": row(
         "See attendance",
         principal_board=R(S.SCHOOL, "all"),
@@ -443,6 +453,8 @@ ACTIONS: dict[str, ActionDef] = {
     "pickup.record": _write("pickup_record"),
     "pickup.manage": _write("pickup_manage"),
     "pickup.bar": _write("pickup_bar"),
+    "observation.write": _write("observation_write"),
+    "observation.set_marks": _write("observation_set_marks"),
     "attendance.view": _read("attendance_view"),
     "leave_request.send": _write("leave_request_send"),
     "leave_request.approve": _write("leave_request_approve"),

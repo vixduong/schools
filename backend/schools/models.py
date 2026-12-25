@@ -620,7 +620,15 @@ class AssessmentProfileVersion(models.Model):
              {"code": "excellent", "name": "<text>", "rating": "excellent"},
              {..., "entered": true}]}        # needs the homeroom teacher's entry
 
-    Other Level kinds define their own shape under their own `schema` number."""
+    `rules` shape for Preschool (the curriculum, part G), whose values are in schools.0020; read
+    only through `observation_for`:
+
+        {"schema": 1,
+         "form": "observation",
+         "verified": "mirror",
+         "domains": [{"code": "physical", "name": "<text>"}, ...],
+         "stage_kinds": ["theme", "month", "year_end"],
+         "not_modelled": ["<what this shape does not capture yet>"]}"""
 
     level_kind = models.CharField(max_length=20, choices=Level.Kind)
     effective_from = models.DateField()
@@ -653,6 +661,19 @@ class AssessmentProfileVersion(models.Model):
 
     @classmethod
     def in_force_for(cls, school_class):
+        """The version by which the class is scored or rated, or None: Preschool has none, whose
+        form (`observation_for`) has no score, level or average to read."""
+        version = cls._in_force(school_class)
+        return None if version and version.form == "observation" else version
+
+    @classmethod
+    def observation_for(cls, school_class):
+        """The version by which a Preschool class is observed; None for any other class."""
+        version = cls._in_force(school_class)
+        return version if version and version.form == "observation" else None
+
+    @classmethod
+    def _in_force(cls, school_class):
         """The version of the class's Level kind in force on its school year's first day, or
         None."""
         starts_on = school_class.school_year.starts_on

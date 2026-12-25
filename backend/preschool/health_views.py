@@ -38,17 +38,18 @@ from .views import (
 )
 
 
-def reaches(request, action, child):
+def reaches(request, action, child, read=False):
     """As the principal board, or as a homeroom teacher of the Preschool class the child is in
     today: the record of a child who moved up is not for the teachers of another Level, and a
-    Guardian reads it in the portal."""
+    Guardian reads it in the portal. `read`: as `can`'s."""
     actor = Actor.of(request)
-    if can(actor, action, child, scope=Scope.SCHOOL):
+    if can(actor, action, child, read=read, scope=Scope.SCHOOL):
         return True
     in_preschool = Enrollment.objects.in_force().filter(
         student=child, school_class__grade__level__kind=Level.Kind.PRESCHOOL
     )
-    return can(actor, action, child, scope=Scope.HOMEROOM_CLASS) and in_preschool.exists()
+    may = can(actor, action, child, read=read, scope=Scope.HOMEROOM_CLASS)
+    return may and in_preschool.exists()
 
 
 def conditions_of(child):

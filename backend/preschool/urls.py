@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import health_views as health
+from . import observation_views as observation
 from . import pickup_views as pickup
 from . import views
 
@@ -53,5 +54,28 @@ urlpatterns = [
         "pickup-bars/<int:pk>/document/",
         pickup.PickupBarDocumentView.as_view(),
         name="pickup-bar-document",
+    ),
+    path("settings/", observation.PreschoolSettingView.as_view(), name="preschool-settings"),
+    path(
+        "students/<int:pk>/observations/",
+        observation.StudentObservationsView.as_view(),
+        name="student-observations",
+    ),
+    path("observations/<int:pk>/", observation.ObservationView.as_view(), name="observation"),
+    path(
+        "classes/<int:pk>/observations/",
+        observation.ClassObservationsView.as_view(),
+        name="class-observations",
+    ),
+    path("classes/<int:pk>/stages/", observation.ClassStagesView.as_view(), name="class-stages"),
+    path("stages/<int:pk>/", observation.ChangeStageView.as_view(), name="stage"),
+    path(
+        "stages/<int:pk>/assessments/",
+        observation.StageAssessmentsView.as_view(),
+        name="stage-assessments",
+    ),
+    path("stages/<int:pk>/release/", observation.ReleaseStageView.as_view(), name="stage-release"),
+    path(
+        "stages/<int:pk>/withdraw/", observation.WithdrawStageView.as_view(), name="stage-withdraw"
     ),
 ]

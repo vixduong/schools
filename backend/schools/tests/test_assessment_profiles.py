@@ -9,6 +9,8 @@ from django.apps import apps
 from django.db import IntegrityError, ProgrammingError, connection, transaction
 
 from schools.models import AssessmentProfileVersion
+from schools.tests.factories import make_class, make_preschool_class
+from tenancy.rls import school_scope
 
 D = date
 seed_migration = importlib.import_module(
@@ -24,6 +26,7 @@ traits_migration = importlib.import_module("schools.migrations.0016_primary_prof
 primary_ratings_migration = importlib.import_module(
     "schools.migrations.0017_primary_profile_ratings"
 )
+preschool_migration = importlib.import_module("schools.migrations.0020_preschool_profile")
 KINDS = ("lower_secondary", "upper_secondary")
 
 
@@ -254,6 +257,48 @@ def test_primary_is_seeded_from_circular_27_2020(seeded):
         (kind, "secondary") for kind in KINDS
     ]
     assert all("form" not in v.rules for v in others)
+
+
+def test_preschool_is_seeded_from_the_curriculum(seeded):
+    for _ in range(2):  # once, however often it runs
+        preschool_migration.seed(apps, None)
+    [version] = AssessmentProfileVersion.objects.filter(level_kind="preschool")
+    # The day Circular 51/2020, the last amendment of the curriculum, came into force.
+    assert (version.effective_from, version.effective_to) == (D(2021, 3, 31), None)
+    assert version.source == "Circular 17/2009/TT-BGDĐT, amended by 28/2016 and 51/2020"
+    assert version.form == "observation"
+    assert version.rules == {
+        "schema": 1,
+        "form": "observation",
+        "verified": "mirror",
+        "domains": [
+            {"code": "physical", "name": "Thể chất"},
+            {"code": "cognition", "name": "Nhận thức"},
+            {"code": "language", "name": "Ngôn ngữ"},
+            {"code": "social", "name": "Tình cảm và kỹ năng xã hội"},
+            {"code": "aesthetic", "name": "Thẩm mĩ"},
+        ],
+        "stage_kinds": ["theme", "month", "year_end"],
+        "not_modelled": ["expected outcomes per age", "the pilot curriculum of 2026"],
+    }
+
+
+def test_what_reads_scores_never_gets_the_observation_form(schools, seeded):
+    preschool_migration.seed(apps, None)
+    with school_scope(schools[0].pk):
+        nursery, secondary = make_preschool_class(schools[0]), make_class(schools[0])
+        found = {
+            klass.name: (
+                AssessmentProfileVersion.in_force_for(klass),
+                AssessmentProfileVersion.observation_for(klass),
+            )
+            for klass in (nursery, secondary)
+        }
+    scored, observed = found[nursery.name]
+    assert scored is None
+    assert observed.form == "observation"
+    scored, observed = found[secondary.name]
+    assert (scored.form, observed) == ("secondary", None)
 
 
 def test_a_school_year_before_the_first_version_finds_none(seeded):

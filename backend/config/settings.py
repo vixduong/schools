@@ -158,6 +158,12 @@ SPECTACULAR_SETTINGS = {
         "DayAttendanceStatusEnum": "preschool.models.DayAttendance.Status",
         "HealthConditionKindEnum": "preschool.models.HealthCondition.Kind",
         "MedicineRequestStatusEnum": "preschool.models.MedicineRequest.Status",
+        # A mark's, a daily log's and a stage assessment's.
+        "DayMarkErrorCodeEnum": ["changed_meanwhile"],
+        "ObservationDomainEnum": "preschool.models.Domain",
+        "StageKindEnum": "preschool.models.Stage.Kind",
+        "StageMarkEnum": "preschool.models.StageAssessment.Mark",
+        "StageReleaseActionEnum": "preschool.models.StageRelease.Action",
         "GradebookStatusEnum": "grades.models.Gradebook.Status",
         "GradebookStepActionEnum": "grades.models.GradebookStep.Action",
         "SemesterLockActionEnum": "grades.models.SemesterLockStep.Action",

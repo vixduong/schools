@@ -9,6 +9,15 @@ from django.utils import timezone
 from accounts.models import PHONE_PATTERN
 from schools.models import TenantModel, _daterange
 
+from .observation_models import (  # noqa: F401  (Django finds an app's models here)
+    Domain,
+    Observation,
+    PreschoolSetting,
+    Stage,
+    StageAssessment,
+    StageRelease,
+)
+
 
 class DayAttendance(TenantModel):
     """A Preschool child's attendance of one day: one mark per child and day, whatever the class.

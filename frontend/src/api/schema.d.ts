@@ -1549,6 +1549,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portal/children/{id}/observations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portal_children_observations_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/children/{id}/report-cards/": {
         parameters: {
             query?: never;
@@ -1854,6 +1870,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/preschool/classes/{id}/observations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description What was noted in the class in a period, of the children who are still the member's to
+         *     read: one who has left the class since is another's, or nobody's but the board's.
+         */
+        get: operations["preschool_classes_observations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/classes/{id}/stages/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The stages of a class, the latest first, and a new one. */
+        get: operations["preschool_classes_stages_list"];
+        put?: never;
+        /** @description The stages of a class, the latest first, and a new one. */
+        post: operations["preschool_classes_stages_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preschool/collectors/{id}/end/": {
         parameters: {
             query?: never;
@@ -1947,6 +2001,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/preschool/observations/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Changes a note: its writer alone, until 7 days after its day. */
+        put: operations["preschool_observations_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preschool/pickup-bars/{id}/document/": {
         parameters: {
             query?: never;
@@ -1978,6 +2049,113 @@ export interface paths {
         put?: never;
         /** @description Ends a bar, at once. One already ended stays so. */
         post: operations["preschool_pickup_bars_end_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whether the School's stage assessments have marks. Turned off, those given stay, unseen. */
+        get: operations["preschool_settings_retrieve"];
+        /** @description Whether the School's stage assessments have marks. Turned off, those given stay, unseen. */
+        put: operations["preschool_settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/stages/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Changes the name and the days of a stage, or removes it, while nobody has written in it and
+         *     it was never released.
+         */
+        put: operations["preschool_stages_update"];
+        post?: never;
+        /**
+         * @description Changes the name and the days of a stage, or removes it, while nobody has written in it and
+         *     it was never released.
+         */
+        delete: operations["preschool_stages_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/stages/{id}/assessments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the sheet of a stage; PUT some domains of one child, all or nothing, while the stage is
+         *     not released. Nothing a colleague wrote meanwhile is written over.
+         */
+        get: operations["preschool_stages_assessments_retrieve"];
+        /**
+         * @description GET the sheet of a stage; PUT some domains of one child, all or nothing, while the stage is
+         *     not released. Nothing a colleague wrote meanwhile is written over.
+         */
+        put: operations["preschool_stages_assessments_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/stages/{id}/release/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was
+         *     released, withdrawn or given marks since. When a child of that day lacks a text, only
+         *     `with_gaps`. A stage already released is returned as it is.
+         */
+        post: operations["preschool_stages_release_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/stages/{id}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Takes a released stage back from the Guardians, with a reason they do not read, so that it
+         *     can be changed. A stage that is not released is returned as it is.
+         */
+        post: operations["preschool_stages_withdraw_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2075,6 +2253,30 @@ export interface paths {
          *     puts right an earlier note of the child, once.
          */
         post: operations["preschool_students_health_notes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/students/{id}/observations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The notes of a child, and a new one, of today or one of the 7 days before. As the health
+         *     record, those of a child who moved up are not for the teachers of another Level.
+         */
+        get: operations["preschool_students_observations_list"];
+        put?: never;
+        /**
+         * @description The notes of a child, and a new one, of today or one of the 7 days before. As the health
+         *     record, those of a child who moved up are not for the teachers of another Level.
+         */
+        post: operations["preschool_students_observations_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5123,6 +5325,21 @@ export interface components {
          * @enum {string}
          */
         AssessmentEnum: "scored" | "comment_only";
+        AssessmentError: {
+            domain: components["schemas"]["ObservationDomainEnum"];
+            code: components["schemas"]["DayMarkErrorCodeEnum"];
+        };
+        /**
+         * @description `mark` is left out while the School does not use marks: what was given before stays.
+         *     `expected` is the `at` of the assessment as the client last saw it (null without one).
+         */
+        AssessmentInput: {
+            domain: components["schemas"]["ObservationDomainEnum"];
+            text: string;
+            mark?: (components["schemas"]["StageMarkEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: date-time */
+            expected: string | null;
+        };
         AssessmentProfileVersion: {
             readonly id: number;
             readonly level_kind: components["schemas"]["LevelKindEnum"];
@@ -5132,6 +5349,16 @@ export interface components {
             readonly effective_to: string | null;
             readonly source: string;
             readonly rules: unknown;
+        };
+        /**
+         * @description Nothing was saved: the `assessments` a colleague changed, a field error of the body (a domain
+         *     sent twice: `domain_twice`), or
+         *     `constraint`: `stageassessment_` and `not_while_released`, `student_in_class`,
+         *     `domain_of_the_profile`, `marks_are_used`.
+         */
+        AssessmentsRefused: {
+            assessments?: components["schemas"]["AssessmentError"][];
+            constraint?: string[];
         };
         /**
          * @description * `running` - Running
@@ -5453,6 +5680,13 @@ export interface components {
             result?: (components["schemas"]["ResultEnum"] | components["schemas"]["NullEnum"]) | null;
             expected: number | null;
         };
+        ChangeStage: {
+            name: string;
+            /** Format: date */
+            from_on: string;
+            /** Format: date */
+            to_on: string;
+        };
         /** @description Whether this member agreed to messages on a channel. */
         ChannelConsent: {
             channel: components["schemas"]["ChannelEnum"];
@@ -5558,6 +5792,13 @@ export interface components {
             sessions: components["schemas"]["Session"][];
             registration: components["schemas"]["ChildRegistration"] | null;
         };
+        /** @description `mark`: null also while the School does not use marks. `at`: what a save expects. */
+        ChildAssessment: {
+            domain: components["schemas"]["ObservationDomainEnum"];
+            text?: string;
+            mark?: (components["schemas"]["StageMarkEnum"] | components["schemas"]["NullEnum"]) | null;
+            by_name: string;
+        };
         /** @description A final average: `value` for a scored subject, `result` for a comment-only one. */
         ChildAverage: {
             subject_name: string;
@@ -5642,6 +5883,21 @@ export interface components {
             month: string;
             days: components["schemas"]["ChildDayLog"][];
         };
+        ChildNote: {
+            /** Format: date */
+            on: string;
+            domains: components["schemas"]["ObservationDomainEnum"][];
+            text: string;
+            by_name: string;
+        };
+        /**
+         * @description What the School shows a child's Guardians: the notes marked for them and the released
+         *     stages, the latest first. Nothing says that there is anything else.
+         */
+        ChildObservations: {
+            notes: components["schemas"]["ChildNote"][];
+            stages: components["schemas"]["ChildStage"][];
+        };
         /**
          * @description A period of the child's class on the day, with the child's mark (null when not taken or not
          *     readable). The mark's note is never returned (free text, Least data).
@@ -5707,6 +5963,15 @@ export interface components {
             conduct: (components["schemas"]["ConductLevelEnum"] | components["schemas"]["NullEnum"]) | null;
             conduct_comment: string;
             averages: components["schemas"]["ChildAverage"][];
+        };
+        ChildStage: {
+            kind: components["schemas"]["StageKindEnum"];
+            name: string;
+            /** Format: date */
+            from_on: string;
+            /** Format: date */
+            to_on: string;
+            assessments: components["schemas"]["ChildAssessment"][];
         };
         ChildSubjectComment: {
             subject_name: string;
@@ -7613,6 +7878,48 @@ export interface components {
         NoticeList: components["schemas"]["ReceivedNotice"] | components["schemas"]["SentNotice"];
         /** @enum {unknown} */
         NullEnum: null;
+        /** @description A note as the staff read it. `can_edit`: the member wrote it and its day is still open. */
+        Observation: {
+            readonly id: number;
+            readonly student: number;
+            readonly student_name: string;
+            /** Format: date */
+            on: string;
+            domains: components["schemas"]["ObservationDomainEnum"][];
+            text: string;
+            for_family: boolean;
+            readonly by_name: string;
+            readonly can_edit: boolean;
+        };
+        /**
+         * @description * `physical` - Physical
+         *     * `cognition` - Cognition
+         *     * `language` - Language
+         *     * `social` - Social
+         *     * `aesthetic` - Aesthetic
+         * @enum {string}
+         */
+        ObservationDomainEnum: "physical" | "cognition" | "language" | "social" | "aesthetic";
+        /** @description `from` and `to`: `required`, or no date; `school_class`: `not_preschool`. */
+        ObservationQueryRefused: {
+            school_class?: string[];
+            from?: string[];
+            to?: string[];
+        };
+        /**
+         * @description A field error of the body, or `constraint`: `observation_` and `not_in_the_future`,
+         *     `open_for_7_days`, `student_in_class`, `preschool_class`, `inside_school_year`,
+         *     `domains_of_the_profile`.
+         */
+        ObservationRefused: {
+            constraint?: string[];
+        };
+        /** @description What the writer may change of a note. */
+        ObservationWords: {
+            domains: components["schemas"]["ObservationDomainEnum"][];
+            text: string;
+            for_family: boolean;
+        };
         /** @description An online test as the lists show it. */
         OnlineTest: {
             id: number;
@@ -8286,6 +8593,9 @@ export interface components {
             can_record: boolean;
             children: components["schemas"]["PickupChild"][];
         };
+        PreschoolSetting: {
+            uses_marks: boolean;
+        };
         /**
          * @description `PUT class-results/award/`: give the award that is entered, or take it back. `expected` is
          *     the student's `award_id` as the client last saw it (null without one).
@@ -8506,6 +8816,10 @@ export interface components {
          * @enum {string}
          */
         PrimaryYearStateEnum: "final" | "insufficient" | "unavailable";
+        ProfileDomain: {
+            code: components["schemas"]["ObservationDomainEnum"];
+            name: string;
+        };
         /**
          * @description `result` is null until the year's learning and conduct are both final. `pending` ("chờ xét
          *     lại", never "held back") has every failing reason.
@@ -8801,6 +9115,16 @@ export interface components {
             constraint?: string[];
         };
         /**
+         * @description `with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null) and
+         *     `uses_marks`: as the sheet showed them.
+         */
+        ReleaseStage: {
+            with_gaps: boolean;
+            /** Format: int64 */
+            last_release: number | null;
+            uses_marks: boolean;
+        };
+        /**
          * @description `onlinetestrelease_window_open`, `onlinetestrelease_attempt_running`,
          *     `onlinetestrelease_unmarked`, or `onlinetestrelease_not_released` (nothing to withdraw).
          */
@@ -9027,6 +9351,12 @@ export interface components {
         /** @description `PUT my-attempts/{id}/answers/`. */
         SaveAnswers: {
             answers: components["schemas"]["SaveAnswer"][];
+        };
+        /** @description `PUT stages/{id}/assessments/`: some domains of one child. */
+        SaveAssessments: {
+            /** Format: int64 */
+            student: number;
+            assessments: components["schemas"]["AssessmentInput"][];
         };
         SaveCarried: {
             results: components["schemas"]["CarriedInput"][];
@@ -9508,6 +9838,101 @@ export interface components {
             by_name: string;
             corrected: boolean;
             sent: boolean;
+        };
+        Stage: {
+            readonly id: number;
+            kind: components["schemas"]["StageKindEnum"];
+            name: string;
+            /** Format: date */
+            from_on: string;
+            /** Format: date */
+            to_on: string;
+            readonly last_release: components["schemas"]["StageRelease"] | null;
+        };
+        /** @description `mark`: null also while the School does not use marks. `at`: what a save expects. */
+        StageAssessment: {
+            domain: components["schemas"]["ObservationDomainEnum"];
+            text?: string;
+            mark?: (components["schemas"]["StageMarkEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: date-time */
+            at?: string;
+            by_name: string;
+        };
+        StageChild: {
+            id: number;
+            name: string;
+            in_class_at_end: boolean;
+            assessments: components["schemas"]["StageAssessment"][];
+        };
+        StageGap: {
+            student: number;
+            domains: components["schemas"]["ObservationDomainEnum"][];
+        };
+        /**
+         * @description * `theme` - Theme
+         *     * `month` - Month
+         *     * `year_end` - Year End
+         * @enum {string}
+         */
+        StageKindEnum: "theme" | "month" | "year_end";
+        /**
+         * @description * `reached` - Reached
+         *     * `developing` - Developing
+         *     * `needs_support` - Needs Support
+         * @enum {string}
+         */
+        StageMarkEnum: "reached" | "developing" | "needs_support";
+        /**
+         * @description A field error of the body, `school_class` (`not_preschool`), or `constraint`: `stage_` and
+         *     `inside_school_year`, `to_on_after_from_on`, `no_overlap`, `kind_of_the_profile`,
+         *     `not_used_yet` (a change or removal: it has an assessment, or was released).
+         */
+        StageRefused: {
+            school_class?: string[];
+            constraint?: string[];
+        };
+        /** @description The last thing done to the stage: released to the Guardians, or withdrawn, with a reason. */
+        StageRelease: {
+            readonly id: number;
+            action: components["schemas"]["StageReleaseActionEnum"];
+            reason?: string;
+            /** Format: date-time */
+            at?: string;
+            by_name: string;
+        };
+        /**
+         * @description * `release` - Release
+         *     * `withdraw` - Withdraw
+         * @enum {string}
+         */
+        StageReleaseActionEnum: "release" | "withdraw";
+        /**
+         * @description `last_release`, `uses_marks`: `changed_meanwhile`, not what the teacher saw; `gaps`: the
+         *     children in the class on the last day without a text in these domains, when the release did not
+         *     say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.
+         */
+        StageReleaseRefused: {
+            last_release?: string[];
+            uses_marks?: string[];
+            gaps?: components["schemas"]["StageGap"][];
+            constraint?: string[];
+        };
+        /** @description A stage with every child who was in the class in it, each with what is written of them. */
+        StageSheet: {
+            readonly id: number;
+            kind: components["schemas"]["StageKindEnum"];
+            name: string;
+            /** Format: date */
+            from_on: string;
+            /** Format: date */
+            to_on: string;
+            readonly last_release: components["schemas"]["StageRelease"] | null;
+            school_class: number;
+            class_name: string;
+            can_write: boolean;
+            uses_marks: boolean;
+            domains: components["schemas"]["ProfileDomain"][];
+            children: components["schemas"]["StageChild"][];
         };
         /**
          * @description * `final` - final
@@ -10014,6 +10439,12 @@ export interface components {
         Upload: {
             /** Format: uri */
             file: string;
+        };
+        WithdrawRefused: {
+            reason?: string[];
+        };
+        WithdrawStage: {
+            reason: string;
         };
         /** @description `POST tests/{id}/withdraw/`: the reason is kept as the step's comment. */
         WithdrawTest: {
@@ -12538,6 +12969,27 @@ export interface operations {
             };
         };
     };
+    portal_children_observations_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildObservations"];
+                };
+            };
+        };
+    };
     portal_children_report_cards_list: {
         parameters: {
             query?: never;
@@ -13080,6 +13532,104 @@ export interface operations {
             };
         };
     };
+    preschool_classes_observations_list: {
+        parameters: {
+            query: {
+                /** @description First day (YYYY-MM-DD) */
+                from: string;
+                /** @description Last day */
+                to: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Observation"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationQueryRefused"];
+                };
+            };
+        };
+    };
+    preschool_classes_stages_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stage"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRefused"];
+                };
+            };
+        };
+    };
+    preschool_classes_stages_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Stage"];
+                "application/x-www-form-urlencoded": components["schemas"]["Stage"];
+                "multipart/form-data": components["schemas"]["Stage"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRefused"];
+                };
+            };
+        };
+    };
     preschool_collectors_end_create: {
         parameters: {
             query?: never;
@@ -13212,6 +13762,41 @@ export interface operations {
             };
         };
     };
+    preschool_observations_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ObservationWords"];
+                "application/x-www-form-urlencoded": components["schemas"]["ObservationWords"];
+                "multipart/form-data": components["schemas"]["ObservationWords"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Observation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationRefused"];
+                };
+            };
+        };
+    };
     preschool_pickup_bars_document_retrieve: {
         parameters: {
             query?: never;
@@ -13250,6 +13835,239 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    preschool_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreschoolSetting"];
+                };
+            };
+        };
+    };
+    preschool_settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreschoolSetting"];
+                "application/x-www-form-urlencoded": components["schemas"]["PreschoolSetting"];
+                "multipart/form-data": components["schemas"]["PreschoolSetting"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreschoolSetting"];
+                };
+            };
+        };
+    };
+    preschool_stages_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeStage"];
+                "application/x-www-form-urlencoded": components["schemas"]["ChangeStage"];
+                "multipart/form-data": components["schemas"]["ChangeStage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRefused"];
+                };
+            };
+        };
+    };
+    preschool_stages_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRefused"];
+                };
+            };
+        };
+    };
+    preschool_stages_assessments_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageSheet"];
+                };
+            };
+        };
+    };
+    preschool_stages_assessments_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAssessments"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaveAssessments"];
+                "multipart/form-data": components["schemas"]["SaveAssessments"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessmentsRefused"];
+                };
+            };
+        };
+    };
+    preschool_stages_release_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseStage"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReleaseStage"];
+                "multipart/form-data": components["schemas"]["ReleaseStage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageReleaseRefused"];
+                };
+            };
+        };
+    };
+    preschool_stages_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawStage"];
+                "application/x-www-form-urlencoded": components["schemas"]["WithdrawStage"];
+                "multipart/form-data": components["schemas"]["WithdrawStage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithdrawRefused"];
+                };
             };
         };
     };
@@ -13408,6 +14226,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthNoteRefused"];
+                };
+            };
+        };
+    };
+    preschool_students_observations_list: {
+        parameters: {
+            query?: {
+                /** @description First day (YYYY-MM-DD) */
+                from?: string;
+                /** @description Last day */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Observation"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationQueryRefused"];
+                };
+            };
+        };
+    };
+    preschool_students_observations_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Observation"];
+                "application/x-www-form-urlencoded": components["schemas"]["Observation"];
+                "multipart/form-data": components["schemas"]["Observation"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Observation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservationRefused"];
                 };
             };
         };

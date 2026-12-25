@@ -191,4 +191,5 @@ def ask():
     return request
 
 
+from .observation import observe, observed  # noqa: E402, F401
 from .pickup import door, lock_wait, rows, second_conn  # noqa: E402, F401
