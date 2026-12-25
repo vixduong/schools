@@ -1,5 +1,7 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef } from "react";
 import { Formula } from "@/components/content/formula";
+import { SubjectBlock } from "@/components/content/subject-block";
+import { isBlock } from "@/lib/blocks";
 import {
   type ContentDocument,
   type ContentNode,
@@ -52,6 +54,14 @@ function useScrollStops(document: ContentDocument) {
   return root;
 }
 
+/** Whether a block may be opened. In a question it is display only, so a test loads no library. */
+const Opened = createContext(false);
+
+/** In place of a document that this page does not know. */
+export const NotShown = () => (
+  <p className="italic text-ink-3">Nội dung này không hiển thị được. Tải lại trang để thử lại.</p>
+);
+
 /** Rich content to read, as React elements of the allow-list (`isKnown`). What it does not know it
  * shows none of: a question with a part missing would ask something else. */
 export function ContentView({
@@ -64,16 +74,13 @@ export function ContentView({
   className?: string;
 }) {
   const root = useScrollStops(document);
-  if (!isKnown(document, profile))
-    return (
-      <p className="italic text-ink-3">
-        Nội dung này không hiển thị được. Tải lại trang để thử lại.
-      </p>
-    );
+  if (!isKnown(document, profile, true)) return <NotShown />;
   return (
-    <div ref={root} className={cn("content", className)}>
-      {children(document)}
-    </div>
+    <Opened value={profile === "lesson"}>
+      <div ref={root} className={cn("content", className)}>
+        {children(document)}
+      </div>
+    </Opened>
   );
 }
 
@@ -148,6 +155,9 @@ function Node({ node, place }: { node: ContentNode; place: number }) {
 }
 
 function Unmarked({ node, place }: { node: ContentNode; place: number }) {
+  const opened = useContext(Opened);
+  if (isBlock(node.type))
+    return <SubjectBlock type={node.type} attrs={node.attrs ?? {}} opened={opened} />;
   switch (node.type) {
     case "text":
       return node.text;

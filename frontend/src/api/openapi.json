@@ -15928,6 +15928,24 @@
                     "school_class"
                 ]
             },
+            "AskedOption": {
+                "type": "object",
+                "description": "An option or a statement, as a student is given it.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "maxLength": 40
+                    },
+                    "content": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                },
+                "required": [
+                    "content",
+                    "id"
+                ]
+            },
             "AssessmentEnum": {
                 "enum": [
                     "scored",
@@ -23243,7 +23261,7 @@
                     "options": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/Option"
+                            "$ref": "#/components/schemas/AskedOption"
                         },
                         "nullable": true
                     },
@@ -30367,7 +30385,7 @@
                     "options": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/Option"
+                            "$ref": "#/components/schemas/AskedOption"
                         }
                     },
                     "points": {

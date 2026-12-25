@@ -5319,6 +5319,13 @@ export interface components {
         AskedClass: {
             school_class: number;
         };
+        /** @description An option or a statement, as a student is given it. */
+        AskedOption: {
+            id: string;
+            content: {
+                [key: string]: unknown;
+            };
+        };
         /**
          * @description * `scored` - Scored
          *     * `comment_only` - Comment Only
@@ -7723,7 +7730,7 @@ export interface components {
             content: {
                 [key: string]: unknown;
             } | null;
-            options: components["schemas"]["Option"][] | null;
+            options: components["schemas"]["AskedOption"][] | null;
             given: (string | {
                 [key: string]: boolean;
             }) | null;
@@ -10191,7 +10198,7 @@ export interface components {
             content: {
                 [key: string]: unknown;
             };
-            options: components["schemas"]["Option"][];
+            options: components["schemas"]["AskedOption"][];
             /** Format: decimal */
             points: string;
             given: (string | {

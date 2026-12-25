@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "3dmol": "^3.0.0",
     "@fontsource/be-vietnam-pro": "^5.3.0",
     "@fontsource/charm": "^5.3.1",
     "@radix-ui/react-slot": "^1.5.0",
@@ -31,6 +32,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.4.0",
+    "jsxgraph": "^1.14.4",
     "katex": "^0.19.1",
     "lucide-react": "^1.65.0",
     "openapi-fetch": "^0.17.0",

@@ -1,3 +1,5 @@
+import { BLOCK_ATTRIBUTES, isBlock, isKnownBlock, isShownBlock, storedUrl } from "@/lib/blocks";
+
 /** Rich content as the server keeps it (`backend/content/schema.py`, ADR 0005): JSON of listed nodes
  * and marks, never HTML. */
 export type ContentNode = {
@@ -16,7 +18,7 @@ export const MAX_LINK_LENGTH = 2000;
 export type Profile = "question" | "lesson";
 
 /** Every node, with the attributes it must have. */
-const NODES: Record<string, Record<string, "string" | "number">> = {
+const NODES: Record<string, Record<string, string>> = {
   doc: {},
   paragraph: {},
   text: {},
@@ -33,6 +35,7 @@ const NODES: Record<string, Record<string, "string" | "number">> = {
   image: { id: "number", alt: "string" },
   heading: { level: "number" },
   callout: { tone: "string" },
+  ...BLOCK_ATTRIBUTES,
 };
 const MARKS = new Set(["bold", "italic", "underline", "subscript", "superscript"]);
 
@@ -54,7 +57,7 @@ export function linkHost(href: unknown): string | undefined {
   return Number(port) > 65535 ? undefined : host;
 }
 
-export const imageUrl = (id: number) => `/api/content/images/${id}/`;
+export const imageUrl = (id: number) => storedUrl("images", id);
 
 export const blankDocument = (): ContentDocument => ({
   v: 1,
@@ -68,21 +71,34 @@ const isLessons = ({ type, attrs }: ContentNode) =>
     ? attrs?.level === 2 || attrs?.level === 3
     : type === "callout" && isTone(attrs?.tone);
 
-/** Everything in it is on the list; otherwise it was written by a newer version of this page. */
-export function isKnown(node: ContentNode, profile: Profile = "question"): boolean {
+/** Everything in it is on the list; otherwise it was written by a newer version of this page.
+ * `toRead`: a question's block may come without its source, which is never to be edited. */
+export function isKnown(node: ContentNode, profile: Profile = "question", toRead = false): boolean {
   const lesson = profile === "lesson";
+  const { type, attrs } = node;
   return (
     Object.hasOwn(NODES, node.type) &&
     (!["heading", "callout"].includes(node.type) || (lesson && isLessons(node))) &&
-    Object.entries(NODES[node.type] ?? {}).every(
-      ([name, type]) => typeof node.attrs?.[name] === type,
-    ) &&
+    (isBlock(type)
+      ? (toRead && !lesson ? isShownBlock : isKnownBlock)(type, attrs)
+      : Object.entries(NODES[type] ?? {}).every(([name, of]) => typeof attrs?.[name] === of)) &&
     (node.marks ?? []).every(
       (mark) =>
         MARKS.has(mark.type) ||
         (lesson && mark.type === "link" && typeof mark.attrs?.href === "string"),
     ) &&
-    (node.content ?? []).every((child) => isKnown(child, profile))
+    (node.content ?? []).every((child) => isKnown(child, profile, toRead))
+  );
+}
+
+/** A block's source with its keys in one order: the database gives them back in its own. */
+function ordered(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(ordered);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([key, inner]) => [key, ordered(inner)]),
   );
 }
 
@@ -91,7 +107,9 @@ function cleaned({ type, text, attrs, marks, content }: ContentNode): ContentNod
   const names = Object.keys(NODES[type] ?? {});
   return {
     type,
-    ...(names.length > 0 && { attrs: Object.fromEntries(names.map((n) => [n, attrs?.[n]])) }),
+    ...(names.length > 0 && {
+      attrs: Object.fromEntries(names.map((n) => [n, ordered(attrs?.[n])])),
+    }),
     ...(text !== undefined && { text }),
     ...(marks?.length && {
       marks: marks.map((mark) => ({
@@ -119,5 +137,6 @@ export function toDocument(root: ContentNode): ContentDocument {
 export const plainText = (node: ContentNode): string =>
   (node.text ?? String(node.attrs?.latex ?? "")) + (node.content ?? []).map(plainText).join(" ");
 
-export const isEmpty = (node: ContentNode): boolean =>
-  !plainText(node).trim() && !JSON.stringify(node).includes('"type":"image"');
+const hasPicture = ({ type, content }: ContentNode): boolean =>
+  type === "image" || isBlock(type) || (content ?? []).some(hasPicture);
+export const isEmpty = (node: ContentNode): boolean => !plainText(node).trim() && !hasPicture(node);

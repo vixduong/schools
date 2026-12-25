@@ -25,8 +25,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { type ContentNode, linkHost, MAX_LATEX_LENGTH, MAX_LINK_LENGTH } from "@/lib/content";
 import { FILE_REFUSED, MAX_IMAGE_BYTES } from "@/lib/content-failures";
 import { FormFailure } from "@/lib/messages";
+import { cn } from "@/lib/utils";
 
-type Props = {
+export type NodeDialogProps = {
   /** The node to change, or null to put a new one in. */
   node: ContentNode | null;
   onDone: (node: ContentNode) => void;
@@ -35,11 +36,12 @@ type Props = {
   onClosed: () => void;
 };
 
-function Frame({
+export function Frame({
   title,
   description,
   submit,
   pending = false,
+  wide = false,
   other,
   onSubmit,
   onClose,
@@ -50,6 +52,7 @@ function Frame({
   description: string;
   submit: string;
   pending?: boolean;
+  wide?: boolean;
   other?: ReactNode; // a third button
   onSubmit: () => void;
   onClose: () => void;
@@ -59,7 +62,10 @@ function Frame({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        className={cn(
+          "max-h-[calc(100dvh-2rem)] overflow-y-auto",
+          wide && "sm:max-w-[min(64rem,calc(100%-2rem))]",
+        )}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onClosed();
@@ -100,7 +106,7 @@ const EXAMPLES = [
   { name: "Hóa học", latex: "\\ce{H2SO4}" },
 ];
 
-export function FormulaDialog({ node, onDone, onClose, onClosed }: Props) {
+export function FormulaDialog({ node, onDone, onClose, onClosed }: NodeDialogProps) {
   const [latex, setLatex] = useState(String(node?.attrs?.latex ?? ""));
   const [block, setBlock] = useState(node?.type === "mathBlock");
   const [refused, setRefused] = useState(false);
@@ -199,7 +205,7 @@ export function LinkDialog({
   onRemove,
   onClose,
   onClosed,
-}: Pick<Props, "onClose" | "onClosed"> & {
+}: Pick<NodeDialogProps, "onClose" | "onClosed"> & {
   href: string | null; // of the link to change
   words: boolean;
   onDone: (href: string, text: string) => void;
@@ -262,7 +268,7 @@ export function LinkDialog({
   );
 }
 
-export function ImageDialog({ node, onDone, onClose, onClosed }: Props) {
+export function ImageDialog({ node, onDone, onClose, onClosed }: NodeDialogProps) {
   const [file, setFile] = useState<File>();
   const [alt, setAlt] = useState(String(node?.attrs?.alt ?? ""));
   const fields = useRef<HTMLDivElement>(null);

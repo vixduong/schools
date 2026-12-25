@@ -136,6 +136,7 @@ test("the toolbar is one tab stop, walked with the arrow keys, and every button 
     "Bảng",
     "Công thức",
     "Hình ảnh",
+    "Chèn hình",
   ]);
   const first = buttons[0] as HTMLElement;
   act(() => first.focus());

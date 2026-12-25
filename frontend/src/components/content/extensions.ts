@@ -5,6 +5,7 @@ import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table
 import { findWrapping } from "@tiptap/pm/transform";
 import StarterKit from "@tiptap/starter-kit";
 import { BAD_FORMULA, formulaBox, formulaHtml } from "@/components/content/formula";
+import { BLOCK_ATTRIBUTES, isBlock, isKnownBlock, type Label, snapshotUrl } from "@/lib/blocks";
 import { imageUrl, isTone, linkHost, type Profile, type Tone, TONES } from "@/lib/content";
 
 /** A formula: its LaTeX, drawn by KaTeX. Copied out it is the LaTeX as text. */
@@ -60,6 +61,59 @@ const Image = Node.create({
   renderHTML: ({ node }) => ["img", { src: imageUrl(node.attrs.id), alt: node.attrs.alt }],
 });
 
+/** The attributes that a figure carries, of this editor or of a page that shows it (`SubjectBlock`);
+ * null where they are no block's. */
+function attributesOf({ dataset: { block = "", attrs = "" } }: HTMLElement) {
+  try {
+    const read = JSON.parse(attrs);
+    return isBlock(block) && isKnownBlock(block, read) ? read : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A subject block: its picture here, its source beside it so that it can be cut and pasted whole. */
+const subjectBlock = (name: string) =>
+  Node.create({
+    name,
+    group: "block",
+    atom: true,
+    draggable: true,
+    addAttributes: () =>
+      Object.fromEntries(
+        // Not read each from the figure's own of that name, which nobody checked.
+        Object.keys(BLOCK_ATTRIBUTES[name] ?? {}).map((key) => [
+          key,
+          { rendered: false, parseHTML: () => null },
+        ]),
+      ),
+    parseHTML: () => [
+      {
+        tag: `figure[data-block="${name}"]`,
+        priority: 60, // before the picture in it
+        getAttrs: (element) => attributesOf(element) ?? false,
+      },
+    ],
+    renderHTML: ({ node: { attrs } }) => {
+      const labels: Label[] = attrs.labels ?? [];
+      return [
+        "figure",
+        { "data-block": name, "data-attrs": JSON.stringify(attrs) },
+        [
+          "div",
+          { class: "block-picture" },
+          ["img", { src: snapshotUrl(name, attrs), alt: attrs.alt }],
+          ...labels.map(({ x, y }, i) => [
+            "span",
+            { class: "block-mark", style: `left:${x * 100}%;top:${y * 100}%` },
+            String(i + 1),
+          ]),
+        ],
+        ...(labels.length ? [["ol", {}, ...labels.map(({ text }) => ["li", {}, text])]] : []),
+      ];
+    },
+  });
+
 /** No cell is merged or sized: a table's plugin needs the three, so they are always the defaults. */
 const plainCell = {
   addAttributes: () => ({
@@ -90,6 +144,7 @@ const common = [
   formula("mathInline", false),
   formula("mathBlock", true),
   Image,
+  ...Object.keys(BLOCK_ATTRIBUTES).map(subjectBlock),
 ];
 
 /** A lesson's document: headings and callouts are of a group of their own, so that no list, cell or
@@ -238,8 +293,15 @@ export function pasted(
   const math = [...body.querySelectorAll(MATH)];
   // A drawn formula holds its text two or three times over: none is better than all.
   for (const element of math) element.replaceChildren();
+  // A student's question shows a block without its source: its picture alone would be another thing.
+  const ours = (figure: HTMLElement | null) => isBlock(figure?.dataset.block ?? "");
+  const bare = [...body.querySelectorAll<HTMLElement>("figure[data-block]")].filter(
+    (figure) => ours(figure) && !attributesOf(figure),
+  );
+  for (const figure of bare) figure.remove();
   const stays = (element: Element) =>
     OURS.test(element.getAttribute("src") ?? "") ||
+    ours(element.closest<HTMLElement>("figure[data-block]")) ||
     (profile === "lesson" &&
       (element.matches(`${HEADINGS}, ${CALLOUTS}`)
         ? !inside && !element.parentElement?.closest(`li, td, th, ${CALLOUTS}`)
@@ -247,6 +309,7 @@ export function pasted(
   const leftOut = LEFT_OUT.filter(([selector]) =>
     [...body.querySelectorAll(selector)].some((element) => !stays(element)),
   ).map(([, name]) => name);
+  if (bare.length) leftOut.push("hình vẽ");
   // As they are they would break the table, list or callout they are in apart.
   const [lines = [], callouts = []] = [HEADINGS, CALLOUTS].map((selector) =>
     [...body.querySelectorAll(selector)].filter((element) => !stays(element)),
@@ -259,6 +322,6 @@ export function pasted(
   for (const callout of callouts) callout.replaceWith(...callout.childNodes);
   const tables = body.querySelectorAll("table");
   tables.forEach(splitMergedCells);
-  const changed = math.length || tables.length || lines.length || callouts.length;
+  const changed = bare.length || math.length || tables.length || lines.length || callouts.length;
   return { html: changed ? body.innerHTML : html, leftOut };
 }

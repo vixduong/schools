@@ -20,6 +20,7 @@ import {
   ListOrderedIcon,
   type LucideIcon,
   PinIcon,
+  ShapesIcon,
   SigmaIcon,
   StickyNoteIcon,
   SubscriptIcon,
@@ -28,10 +29,14 @@ import {
   UnderlineIcon,
 } from "lucide-react";
 import { Toolbar } from "radix-ui";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { BoardDialog } from "@/components/content/board-dialog";
 import { FormulaDialog, ImageDialog, LinkDialog } from "@/components/content/content-dialogs";
-import { ContentView } from "@/components/content/content-view";
+import { NotShown } from "@/components/content/content-view";
 import { extensions, pasted, toggleCallout } from "@/components/content/extensions";
+import { LabelledImageDialog } from "@/components/content/labelled-image-dialog";
+import { MoleculeDialog } from "@/components/content/molecule-dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   type ContentDocument,
   type ContentNode,
@@ -61,18 +66,34 @@ type Props = {
 
 export function ContentEditor(props: Props) {
   // The editor would drop what it does not know, and a save would then lose it.
-  if (!isKnown(props.initial, props.profile))
-    return <ContentView document={props.initial} profile={props.profile} />;
+  if (!isKnown(props.initial, props.profile)) return <NotShown />;
   return <Editing {...props} />;
 }
 
+/** The dialog of each kind of node. The structure of a molecule has none: `molecule` is kept as it
+ * is and shown by its picture (docs/slices/4-slice-2.md, Part B). */
+const DIALOGS = {
+  formula: FormulaDialog,
+  image: ImageDialog,
+  board: BoardDialog,
+  molecule3d: MoleculeDialog,
+  labelledImage: LabelledImageDialog,
+};
+type NodeKind = keyof typeof DIALOGS;
+/** What "Chèn hình" puts in. */
+const BLOCKS: [NodeKind, string][] = [
+  ["board", "Hình học và đồ thị"],
+  ["molecule3d", "Phân tử 3D"],
+  ["labelledImage", "Hình có chú thích"],
+];
+
 type Asked =
-  | { kind: "formula" | "image"; pos: number; node: EditorNode | null }
+  | { kind: NodeKind; pos: number; node: EditorNode | null }
   /** `href`: of the link the caret is in; `words`: some are chosen, to be the link. */
   | { kind: "link"; href: string | null; words: boolean };
 const FORMULAS = ["mathInline", "mathBlock"];
-const kindOf = (node: EditorNode) =>
-  node.type.name === "image" ? "image" : FORMULAS.includes(node.type.name) ? "formula" : null;
+const kindOf = ({ type: { name } }: EditorNode): NodeKind | null =>
+  FORMULAS.includes(name) ? "formula" : Object.hasOwn(DIALOGS, name) ? (name as NodeKind) : null;
 
 /** The caret after what is selected, which the next letter would replace. */
 const caretAfter = ({ tr }: CommandProps) =>
@@ -180,7 +201,7 @@ function Editing({
     setAsked(null);
   }
 
-  const Asking = asked?.kind === "image" ? ImageDialog : FormulaDialog;
+  const Asking = asked && asked.kind !== "link" ? DIALOGS[asked.kind] : null;
   const closed = () => !editor.isDestroyed && editor.commands.focus();
   return (
     <div className="grid min-w-0 gap-2">
@@ -228,7 +249,7 @@ function Editing({
           onClosed={closed}
         />
       )}
-      {asked && asked.kind !== "link" && (
+      {Asking && asked && asked.kind !== "link" && (
         <Asking
           node={asked.node?.toJSON() ?? null}
           onClose={() => setAsked(null)}
@@ -413,6 +434,7 @@ function Tools({
           onClick={() => onAsk("image")}
         />
       )}
+      {!noImages && !compact && <BlockMenu onAsk={onAsk} />}
       {lesson &&
         (Object.keys(TONES) as Tone[]).map((tone) => (
           <Tool
@@ -426,6 +448,49 @@ function Tools({
           />
         ))}
     </Toolbar.Root>
+  );
+}
+
+function BlockMenu({ onAsk }: { onAsk: (kind: NodeKind) => void }) {
+  const [open, setOpen] = useState(false);
+  const chosen = useRef(false);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        chosen.current = false;
+        setOpen(next);
+      }}
+    >
+      <Toolbar.Button asChild className={TOOL}>
+        <PopoverTrigger>
+          <ShapesIcon aria-hidden="true" className="size-4" />
+          Chèn hình
+        </PopoverTrigger>
+      </Toolbar.Button>
+      <PopoverContent
+        align="start"
+        aria-label="Chèn hình"
+        className="grid w-fit p-2"
+        // The dialog that opens takes the focus.
+        onCloseAutoFocus={(event) => chosen.current && event.preventDefault()}
+      >
+        {BLOCKS.map(([kind, name]) => (
+          <button
+            key={kind}
+            type="button"
+            className={cn(TOOL, "justify-start")}
+            onClick={() => {
+              chosen.current = true;
+              setOpen(false);
+              onAsk(kind);
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
   );
 }
 

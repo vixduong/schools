@@ -899,6 +899,7 @@ OPEN = {
         "running",
         "released",
     },
+    "AskedOptionSerializer": {"id", "content"},
     "TakeItemSerializer": {"id", "kind", "content", "options", "points", "given", "seq"},
     "TakeSerializer": {
         "id",

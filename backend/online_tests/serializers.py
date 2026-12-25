@@ -5,6 +5,7 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from content.blocks import ATTRIBUTES as BLOCK_ATTRIBUTES
 from content.checks import MAX_ID
 from content.schema import uses
 from content.serializers import DocumentField
@@ -627,6 +628,31 @@ class ClassAttemptsSerializer(OnlineTestClassSerializer):
 # difficulty or chapter, nor how others did.
 
 STUDENT_TEST_STATES = ["upcoming", "open", "done"]
+# Of a subject block its picture and its words. The rest is its source (the function of a graph, the
+# name in a molecule), which can hold the answer; it is not even shown, for a question opens none.
+SHOWN_OF_BLOCK = {"v", "snapshot", "image", "labels", "alt"}
+
+
+def without_sources(node: dict) -> dict:
+    if node["type"] in BLOCK_ATTRIBUTES:
+        shown = {name: node["attrs"][name] for name in SHOWN_OF_BLOCK & node["attrs"].keys()}
+        return {**node, "attrs": shown}
+    if "content" in node:
+        return {**node, "content": [without_sources(child) for child in node["content"]]}
+    return node
+
+
+class AskedDocumentField(DocumentField):
+    """Every document of a question that a student is given."""
+
+    def to_representation(self, value):
+        return without_sources(super().to_representation(value))
+
+
+class AskedOptionSerializer(OptionSerializer):
+    """An option or a statement, as a student is given it."""
+
+    content = AskedDocumentField()
 
 
 class MyTestSerializer(serializers.Serializer):
@@ -652,8 +678,8 @@ class TakeItemSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(
         source="question_version.kind", choices=QuestionVersion.Kind.choices
     )
-    content = DocumentField(source="question_version.content")
-    options = OptionSerializer(many=True)  # in this student's order
+    content = AskedDocumentField(source="question_version.content")
+    options = AskedOptionSerializer(many=True)  # in this student's order
     points = serializers.DecimalField(max_digits=5, decimal_places=2)
     given = GivenField(allow_null=True)  # what the student answered so far
     seq = serializers.IntegerField()  # of that answer; the next one's is higher
@@ -733,11 +759,11 @@ class MyResultItemSerializer(serializers.Serializer):
     points = serializers.DecimalField(max_digits=5, decimal_places=2)
     earned = serializers.DecimalField(max_digits=7, decimal_places=4)
     comment = serializers.CharField()
-    content = DocumentField(allow_null=True)
-    options = OptionSerializer(many=True, allow_null=True)
+    content = AskedDocumentField(allow_null=True)
+    options = AskedOptionSerializer(many=True, allow_null=True)
     given = GivenField(allow_null=True)
     key = AnswerField(allow_null=True)
-    solution = DocumentField(allow_null=True)
+    solution = AskedDocumentField(allow_null=True)
 
 
 class MyResultSerializer(serializers.Serializer):
