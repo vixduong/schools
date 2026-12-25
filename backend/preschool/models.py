@@ -207,6 +207,125 @@ class HealthNote(TenantModel):
         return f"{self.student_id} {self.on}"
 
 
+class HealthCondition(TenantModel):
+    """An allergy, a condition or a diet of a Preschool child, in force until it is ended, which
+    counts at once and is written once. Its words never change: a correction is a new row naming the
+    one it takes the place of. One a Guardian wrote is `proposed` until staff accept it, and shown
+    all the same: an allergy is never held back (trigger `healthcondition_rules`). Its words and the
+    child are never in the audit log, a notice, an error or a log line."""
+
+    class Kind(models.TextChoices):
+        ALLERGY = "allergy"
+        CONDITION = "condition"
+        DIET = "diet"
+
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    kind = models.CharField(max_length=10, choices=Kind)
+    what = models.CharField(max_length=200)
+    what_to_do = models.CharField(max_length=1000, blank=True, default="")
+    from_on = models.DateField()
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    accepted_by = models.ForeignKey(  # staff's own row: its writer
+        "accounts.Membership",
+        on_delete=models.PROTECT,
+        db_constraint=False,
+        null=True,
+        related_name="+",
+    )
+    ended_on = models.DateField(null=True)  # the first day it no longer counts
+    ended_by = models.ForeignKey(
+        "accounts.Membership",
+        on_delete=models.PROTECT,
+        db_constraint=False,
+        null=True,
+        related_name="+",
+    )
+    corrects = models.ForeignKey(
+        "self", on_delete=models.PROTECT, db_constraint=False, null=True, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="healthcondition_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "corrects"], name="healthcondition_corrected_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=["allergy", "condition", "diet"]),
+                name="healthcondition_kind_is_known",
+            ),
+            models.CheckConstraint(
+                condition=~Q(what__regex=r"^\s*$"), name="healthcondition_what_not_blank"
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True, ended_by__isnull=True)
+                | Q(ended_on__isnull=False, ended_by__isnull=False),
+                name="healthcondition_ended_by_whom",
+            ),
+        ]
+        indexes = [models.Index(fields=["school", "student"], name="healthcondition_student")]
+
+    def __str__(self):
+        return f"{self.student_id} {self.pk}"
+
+    @property
+    def proposed(self):
+        return self.accepted_by_id is None
+
+
+class Growth(TenantModel):
+    """A child's height and weight on a day, as measured: no index and no judgement. Only ever
+    added: a correction is a new row of the same child and day naming the one it corrects, once, and
+    the one nothing corrects counts. A correction without figures takes a measurement back, one of
+    another child or day (trigger `growth_rules`). The figures and the child are never in the audit
+    log, a notice or a log line."""
+
+    student = models.ForeignKey("schools.Student", on_delete=models.PROTECT, db_constraint=False)
+    on = models.DateField()
+    height_cm = models.DecimalField(max_digits=4, decimal_places=1, null=True)
+    weight_kg = models.DecimalField(max_digits=4, decimal_places=1, null=True)
+    corrects = models.ForeignKey(
+        "self", on_delete=models.PROTECT, db_constraint=False, null=True, related_name="+"
+    )
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="growth_school_id_key"),
+            models.UniqueConstraint(
+                fields=["school", "student", "on"],
+                condition=Q(corrects__isnull=True),
+                name="growth_once_per_student_day",
+            ),
+            models.UniqueConstraint(fields=["school", "corrects"], name="growth_corrected_once"),
+            models.CheckConstraint(
+                condition=Q(height_cm__isnull=True) | Q(height_cm__gte=30, height_cm__lte=150),
+                name="growth_height_30_to_150_cm",
+            ),
+            models.CheckConstraint(
+                condition=Q(weight_kg__isnull=True) | Q(weight_kg__gte=2, weight_kg__lte=80),
+                name="growth_weight_2_to_80_kg",
+            ),
+            models.CheckConstraint(
+                condition=Q(height_cm__isnull=False, weight_kg__isnull=False)
+                | Q(height_cm__isnull=True, weight_kg__isnull=True, corrects__isnull=False),
+                name="growth_has_both_figures",
+            ),
+        ]
+        indexes = [models.Index(fields=["school", "student", "on"], name="growth_student_day")]
+
+    def __str__(self):
+        return f"{self.student_id} {self.on}"
+
+    @property
+    def corrected(self):
+        return self.corrects_id is not None
+
+
 class MedicineRequest(TenantModel):
     """A Guardian asks the School to give a child a medicine, on each day of a period. Its words
     never change: a mistake is withdrawn and sent again."""

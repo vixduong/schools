@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import health_portal_views as health
 from . import pickup_portal_views as pickup
 from . import portal_views as views
 
@@ -14,6 +15,16 @@ urlpatterns = [
         "children/<int:pk>/medicine/<int:medicine>/withdraw/",
         views.WithdrawMedicineView.as_view(),
         name="portal-child-medicine-withdraw",
+    ),
+    path(
+        "children/<int:pk>/health/",
+        health.ChildHealthRecordView.as_view(),
+        name="portal-child-health",
+    ),
+    path(
+        "children/<int:pk>/conditions/",
+        health.ProposeConditionView.as_view(),
+        name="portal-child-conditions",
     ),
     path(
         "children/<int:pk>/collectors/",

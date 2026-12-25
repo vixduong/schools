@@ -125,6 +125,7 @@ def test_a_teacher_writes_the_class_and_reads_it_back(family, log):
                 "attendance": attendance,
                 "log": None,
                 "health_notes": [],
+                "conditions": [],
             }
             for key, name, attendance in (
                 ("bong", "Bông", "present"),

@@ -83,7 +83,7 @@ def test_a_teacher_takes_the_day_and_reads_it_back(schools, n, day, rows):
         "on": str(TODAY),
         "can_take": True,
         "students": [
-            {"id": n[key].pk, "name": name, "mark": None, "leave": None}
+            {"id": n[key].pk, "name": name, "mark": None, "leave": None, "conditions": []}
             for key, name in (("bong", "Bông"), ("cun", "Cún"), ("dau", "Dâu"))
         ],
     }

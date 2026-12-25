@@ -1384,6 +1384,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portal/children/{id}/conditions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A Guardian tells the School of an allergy, a condition or a diet. The class sees it at once,
+         *     as not accepted yet; staff accept it or end it.
+         */
+        post: operations["portal_children_conditions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/children/{id}/day-permissions/": {
         parameters: {
             query?: never;
@@ -1461,6 +1481,22 @@ export interface paths {
          *     correct alike.
          */
         get: operations["portal_children_handovers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/health/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portal_children_health_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1792,6 +1828,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/preschool/classes/{id}/growth/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Measuring a Preschool class: GET its children of a day with each one's measurement; PUT those
+         *     of any of them, all or nothing, up to 7 days after it. A change is a correction. A child who has
+         *     left the class since is another's, and not on the sheet.
+         */
+        get: operations["preschool_classes_growth_retrieve"];
+        /**
+         * @description Measuring a Preschool class: GET its children of a day with each one's measurement; PUT those
+         *     of any of them, all or nothing, up to 7 days after it. A change is a correction. A child who has
+         *     left the class since is another's, and not on the sheet.
+         */
+        put: operations["preschool_classes_growth_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preschool/collectors/{id}/end/": {
         parameters: {
             query?: never;
@@ -1822,6 +1884,43 @@ export interface paths {
         get: operations["preschool_collectors_photo_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/conditions/{id}/accept/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Staff accept what a Guardian said. One already accepted stays as it is. */
+        post: operations["preschool_conditions_accept_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/conditions/{id}/end/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Ends a condition, at once and for good; it stays on the record with who ended it. One already
+         *     ended stays as it is.
+         */
+        post: operations["preschool_conditions_end_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1896,6 +1995,66 @@ export interface paths {
         put?: never;
         /** @description A homeroom teacher puts somebody on a child's list on a Guardian's word, from tomorrow on. */
         post: operations["preschool_students_collectors_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/students/{id}/conditions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Writes an allergy, a condition or a diet of a child, on the class's screens from that moment.
+         *     One with `corrects` takes the place of one in force.
+         */
+        post: operations["preschool_students_conditions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/students/{id}/growth/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Writes a child's height and weight of a day, up to 7 days after it. One with `corrects`
+         *     replaces the measurement of that day, however long ago.
+         */
+        post: operations["preschool_students_growth_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/students/{id}/health/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The whole record of a child. Every read is logged, of an empty one too: an entry does not say
+         *     whether there is something in it.
+         */
+        get: operations["preschool_students_health_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5415,6 +5574,21 @@ export interface components {
             qualities_comment: string;
             competencies_comment: string;
         };
+        /**
+         * @description A condition for the child's Guardians, without which of them wrote it. `ended_on` is the
+         *     first day it no longer counts (null: in force).
+         */
+        ChildCondition: {
+            readonly id: number;
+            kind: components["schemas"]["HealthConditionKindEnum"];
+            what: string;
+            what_to_do: string;
+            /** Format: date */
+            from_on: string;
+            readonly proposed: boolean;
+            /** Format: date */
+            readonly ended_on: string | null;
+        };
         ChildDay: {
             /** Format: date */
             on: string;
@@ -5440,6 +5614,10 @@ export interface components {
             subject_name: string;
             class_name: string;
             columns: components["schemas"]["ReleasedCell"][];
+        };
+        ChildHealth: {
+            conditions: components["schemas"]["ChildCondition"][];
+            growth: components["schemas"]["Growth"][];
         };
         /**
          * @description A request for the child, without which Guardian sent it, and each time it was given.
@@ -6090,6 +6268,7 @@ export interface components {
             name: string;
             mark: components["schemas"]["DayMark"] | null;
             leave: components["schemas"]["SheetLeave"] | null;
+            conditions: components["schemas"]["HealthMark"][] | null;
         };
         /** @description `.../approve/`: the comment is optional. */
         DecideLeaveRequest: {
@@ -6361,6 +6540,70 @@ export interface components {
          */
         GradebookStepActionEnum: "submit" | "withdraw" | "return" | "approve" | "reopen";
         /**
+         * @description A child's measurement of a day as it stands. `corrected`: it replaces an earlier one; then
+         *     without figures it says that the child was not measured after all.
+         */
+        Growth: {
+            readonly id: number;
+            /** Format: date */
+            on: string;
+            /** Format: decimal */
+            height_cm: string | null;
+            /** Format: decimal */
+            weight_kg: string | null;
+            readonly corrected: boolean;
+            readonly by_name: string;
+        };
+        /** @description `POST students/{id}/growth/`: `corrects` is the measurement of the same day it replaces. */
+        GrowthInput: {
+            readonly id: number;
+            /** Format: date */
+            on: string;
+            /** Format: decimal */
+            height_cm: string | null;
+            /** Format: decimal */
+            weight_kg: string | null;
+            readonly corrected: boolean;
+            readonly by_name: string;
+            /** Format: int64 */
+            corrects: number | null;
+        };
+        /**
+         * @description A field error of the body, or `constraint`: `growth_` and `has_both_figures`,
+         *     `not_in_the_future`, `open_for_7_days`, `student_in_class`, `preschool_class`,
+         *     `inside_school_year`, `once_per_student_day`; of a correction `corrects_the_days`,
+         *     `corrected_once`.
+         */
+        GrowthRefused: {
+            constraint?: string[];
+        };
+        /** @description A Preschool class on a day, each child with their measurement or null. */
+        GrowthSheet: {
+            school_class: number;
+            class_name: string;
+            /** Format: date */
+            on: string;
+            can_write: boolean;
+            students: components["schemas"]["GrowthSheetStudent"][];
+        };
+        /**
+         * @description Nothing was saved: `school_class` and `on` as of day attendance, the children who are
+         *     `extra`, the `measurements` another teacher changed, a field error of the body (of a child's
+         *     figures under `measurements`, by its place in the list), or `constraint`.
+         */
+        GrowthSheetRefused: {
+            school_class?: string[];
+            on?: string[];
+            students?: components["schemas"]["DayMisfit"];
+            measurements?: components["schemas"]["DayMarkError"][];
+            constraint?: string[];
+        };
+        GrowthSheetStudent: {
+            id: number;
+            name: string;
+            measured: components["schemas"]["Growth"] | null;
+        };
+        /**
          * @description A Guardian's link to a student. End it with `valid_to`; to link again later, create a new
          *     one. Never deleted. The relation can be corrected until the link has ended. `may_collect` says
          *     whether the Guardian collects a Preschool child and names who else does; a new link goes on with
@@ -6429,6 +6672,48 @@ export interface components {
             student?: string[];
             constraint?: string[];
         };
+        /** @description A condition for staff. One written with `corrects` takes the place of one in force. */
+        HealthCondition: {
+            readonly id: number;
+            kind: components["schemas"]["HealthConditionKindEnum"];
+            what: string;
+            what_to_do: string;
+            /** Format: date */
+            from_on: string;
+            readonly proposed: boolean;
+            /** Format: date */
+            readonly ended_on: string | null;
+            /** Format: int64 */
+            corrects: number | null;
+            readonly by_name: string;
+            readonly accepted_by_name: string | null;
+            readonly ended_by_name: string | null;
+        };
+        /**
+         * @description * `allergy` - Allergy
+         *     * `condition` - Condition
+         *     * `diet` - Diet
+         * @enum {string}
+         */
+        HealthConditionKindEnum: "allergy" | "condition" | "diet";
+        /**
+         * @description A field error of the body, or `constraint`: `healthcondition_` and `not_in_the_future`,
+         *     `student_in_class`, `preschool_class`, `inside_school_year`; of a correction
+         *     `corrects_one_in_force`; of a Guardian's `guardian_is_linked`; of an acceptance
+         *     `ended_once`.
+         */
+        HealthConditionRefused: {
+            constraint?: string[];
+        };
+        /**
+         * @description What stands beside a child's name on the class's screens. `proposed`: a Guardian says so and
+         *     staff have not accepted it yet.
+         */
+        HealthMark: {
+            kind: components["schemas"]["HealthConditionKindEnum"];
+            what: string;
+            proposed: boolean;
+        };
         /** @description `corrected`: a later note, which may be of another day, corrects this one. */
         HealthNote: {
             readonly id: number;
@@ -6449,6 +6734,14 @@ export interface components {
          */
         HealthNoteRefused: {
             constraint?: string[];
+        };
+        /** @description All of a child's conditions, those in force first, and their measurements by day. */
+        HealthRecord: {
+            id: number;
+            name: string;
+            can_write: boolean;
+            conditions: components["schemas"]["HealthCondition"][];
+            growth: components["schemas"]["Growth"][];
         };
         /** @description A period the class held on a day, and whether its sheet was taken. */
         HeldPeriod: {
@@ -6906,6 +7199,7 @@ export interface components {
             attendance: (components["schemas"]["DayAttendanceStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             log: components["schemas"]["StaffLog"] | null;
             health_notes: components["schemas"]["HealthNote"][];
+            conditions: components["schemas"]["HealthMark"][] | null;
         };
         Login: {
             identifier: string;
@@ -6990,6 +7284,20 @@ export interface components {
          * @enum {string}
          */
         MealEnum: "all" | "most" | "some" | "none";
+        /**
+         * @description A child's measurement to save. `expected` is the `id` of the one the client last saw (null
+         *     without one). Without figures: not measured, which takes back the one there was.
+         */
+        MeasurementInput: {
+            /** Format: int64 */
+            student: number;
+            /** Format: decimal */
+            height_cm: string | null;
+            /** Format: decimal */
+            weight_kg: string | null;
+            /** Format: int64 */
+            expected: number | null;
+        };
         /**
          * @description A giving as it stands. `corrected`: it replaces an earlier row, `corrects`; only then
          *     `was_given` may be false, for one recorded by mistake.
@@ -8731,6 +9039,10 @@ export interface components {
         /** @description `PUT classes/{id}/days/{on}/attendance/`: a mark for every child in the class that day. */
         SaveDay: {
             marks: components["schemas"]["DayMarkInput"][];
+        };
+        /** @description `PUT classes/{id}/growth/?on=`: the measurements of some children of the class. */
+        SaveGrowth: {
+            measurements: components["schemas"]["MeasurementInput"][];
         };
         /**
          * @description `PUT classes/{id}/days/{on}/log/`: the logs of some children of the class. `sent`: whether
@@ -11954,6 +12266,41 @@ export interface operations {
             };
         };
     };
+    portal_children_conditions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChildCondition"];
+                "application/x-www-form-urlencoded": components["schemas"]["ChildCondition"];
+                "multipart/form-data": components["schemas"]["ChildCondition"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildCondition"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthConditionRefused"];
+                };
+            };
+        };
+    };
     portal_children_day_permissions_list: {
         parameters: {
             query?: never;
@@ -12080,6 +12427,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HandOver"][];
+                };
+            };
+        };
+    };
+    portal_children_health_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildHealth"];
                 };
             };
         };
@@ -12634,6 +13002,76 @@ export interface operations {
             };
         };
     };
+    preschool_classes_growth_retrieve: {
+        parameters: {
+            query?: {
+                /** @description default today */
+                on?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthSheetRefused"];
+                };
+            };
+        };
+    };
+    preschool_classes_growth_update: {
+        parameters: {
+            query?: {
+                /** @description default today */
+                on?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveGrowth"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaveGrowth"];
+                "multipart/form-data": components["schemas"]["SaveGrowth"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthSheetRefused"];
+                };
+            };
+        };
+    };
     preschool_collectors_end_create: {
         parameters: {
             query?: never;
@@ -12671,6 +13109,62 @@ export interface operations {
                 };
                 content: {
                     "image/*": string;
+                };
+            };
+        };
+    };
+    preschool_conditions_accept_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthConditionRefused"];
+                };
+            };
+        };
+    };
+    preschool_conditions_end_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthConditionRefused"];
                 };
             };
         };
@@ -12780,6 +13274,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PickupRefused"];
+                };
+            };
+        };
+    };
+    preschool_students_conditions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HealthCondition"];
+                "application/x-www-form-urlencoded": components["schemas"]["HealthCondition"];
+                "multipart/form-data": components["schemas"]["HealthCondition"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthCondition"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthConditionRefused"];
+                };
+            };
+        };
+    };
+    preschool_students_growth_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrowthInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["GrowthInput"];
+                "multipart/form-data": components["schemas"]["GrowthInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Growth"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthRefused"];
+                };
+            };
+        };
+    };
+    preschool_students_health_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthRecord"];
                 };
             };
         };

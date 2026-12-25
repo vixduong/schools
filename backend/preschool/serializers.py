@@ -3,7 +3,25 @@ from rest_framework import serializers
 from notices.serializers import MAX_ID
 from timetable.serializers import SheetLeaveSerializer
 
-from .models import DayAttendance, DayLog, HealthNote, MedicineGiven, MedicineRequest
+from .models import (
+    DayAttendance,
+    DayLog,
+    HealthCondition,
+    HealthNote,
+    MedicineGiven,
+    MedicineRequest,
+)
+
+
+class HealthMarkSerializer(serializers.ModelSerializer):
+    """What stands beside a child's name on the class's screens. `proposed`: a Guardian says so and
+    staff have not accepted it yet."""
+
+    proposed = serializers.BooleanField()
+
+    class Meta:
+        model = HealthCondition
+        fields = ["kind", "what", "proposed"]
 
 
 class DayMarkSerializer(serializers.Serializer):
@@ -17,6 +35,8 @@ class DaySheetStudentSerializer(serializers.Serializer):
     name = serializers.CharField()
     mark = DayMarkSerializer(allow_null=True)
     leave = SheetLeaveSerializer(allow_null=True)
+    # Null: not the member's to read, a child who has left the class. That is not "no allergy".
+    conditions = HealthMarkSerializer(many=True, allow_null=True)
 
 
 class DaySheetSerializer(serializers.Serializer):
@@ -121,6 +141,7 @@ class LogSheetStudentSerializer(serializers.Serializer):
     attendance = serializers.ChoiceField(DayAttendance.Status.choices, allow_null=True)
     log = StaffLogSerializer(allow_null=True)
     health_notes = HealthNoteSerializer(many=True)
+    conditions = HealthMarkSerializer(many=True, allow_null=True)  # null as on DaySheetStudent
 
 
 class DaySentSerializer(serializers.Serializer):

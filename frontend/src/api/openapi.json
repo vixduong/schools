@@ -3913,6 +3913,72 @@
                 }
             }
         },
+        "/api/portal/children/{id}/conditions/": {
+            "post": {
+                "operationId": "portal_children_conditions_create",
+                "description": "A Guardian tells the School of an allergy, a condition or a diet. The class sees it at once,\nas not accepted yet; staff accept it or end it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChildCondition"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChildCondition"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChildCondition"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildCondition"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthConditionRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/portal/children/{id}/day-permissions/": {
             "get": {
                 "operationId": "portal_children_day_permissions_list",
@@ -4138,6 +4204,41 @@
                                     "items": {
                                         "$ref": "#/components/schemas/HandOver"
                                     }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/health/": {
+            "get": {
+                "operationId": "portal_children_health_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildHealth"
                                 }
                             }
                         },
@@ -5184,6 +5285,134 @@
                 }
             }
         },
+        "/api/preschool/classes/{id}/growth/": {
+            "get": {
+                "operationId": "preschool_classes_growth_retrieve",
+                "description": "Measuring a Preschool class: GET its children of a day with each one's measurement; PUT those\nof any of them, all or nothing, up to 7 days after it. A change is a correction. A child who has\nleft the class since is another's, and not on the sheet.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "on",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default today"
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GrowthSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GrowthSheetRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "preschool_classes_growth_update",
+                "description": "Measuring a Preschool class: GET its children of a day with each one's measurement; PUT those\nof any of them, all or nothing, up to 7 days after it. A change is a correction. A child who has\nleft the class since is another's, and not on the sheet.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "on",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "default today"
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveGrowth"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveGrowth"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveGrowth"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GrowthSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GrowthSheetRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/preschool/collectors/{id}/end/": {
             "post": {
                 "operationId": "preschool_collectors_end_create",
@@ -5241,6 +5470,84 @@
                                 "schema": {
                                     "type": "string",
                                     "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/conditions/{id}/accept/": {
+            "post": {
+                "operationId": "preschool_conditions_accept_create",
+                "description": "Staff accept what a Guardian said. One already accepted stays as it is.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthConditionRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/conditions/{id}/end/": {
+            "post": {
+                "operationId": "preschool_conditions_end_create",
+                "description": "Ends a condition, at once and for good; it stays on the record with who ended it. One already\nended stays as it is.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthConditionRefused"
                                 }
                             }
                         },
@@ -5429,6 +5736,174 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/PickupRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/students/{id}/conditions/": {
+            "post": {
+                "operationId": "preschool_students_conditions_create",
+                "description": "Writes an allergy, a condition or a diet of a child, on the class's screens from that moment.\nOne with `corrects` takes the place of one in force.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HealthCondition"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HealthCondition"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HealthCondition"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthCondition"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthConditionRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/students/{id}/growth/": {
+            "post": {
+                "operationId": "preschool_students_growth_create",
+                "description": "Writes a child's height and weight of a day, up to 7 days after it. One with `corrects`\nreplaces the measurement of that day, however long ago.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GrowthInput"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GrowthInput"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GrowthInput"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Growth"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GrowthRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/students/{id}/health/": {
+            "get": {
+                "operationId": "preschool_students_health_retrieve",
+                "description": "The whole record of a child. Every read is logged, of an empty one too: an entry does not say\nwhether there is something in it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthRecord"
                                 }
                             }
                         },
@@ -16009,6 +16484,50 @@
                     "qualities_comment"
                 ]
             },
+            "ChildCondition": {
+                "type": "object",
+                "description": "A condition for the child's Guardians, without which of them wrote it. `ended_on` is the\nfirst day it no longer counts (null: in force).",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/HealthConditionKindEnum"
+                    },
+                    "what": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "what_to_do": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "proposed": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "ended_on": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "ended_on",
+                    "from_on",
+                    "id",
+                    "kind",
+                    "proposed",
+                    "what",
+                    "what_to_do"
+                ]
+            },
             "ChildDay": {
                 "type": "object",
                 "properties": {
@@ -16117,6 +16636,27 @@
                     "columns",
                     "form",
                     "subject_name"
+                ]
+            },
+            "ChildHealth": {
+                "type": "object",
+                "properties": {
+                    "conditions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildCondition"
+                        }
+                    },
+                    "growth": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Growth"
+                        }
+                    }
+                },
+                "required": [
+                    "conditions",
+                    "growth"
                 ]
             },
             "ChildMedicine": {
@@ -18166,9 +18706,17 @@
                             }
                         ],
                         "nullable": true
+                    },
+                    "conditions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HealthMark"
+                        },
+                        "nullable": true
                     }
                 },
                 "required": [
+                    "conditions",
                     "id",
                     "leave",
                     "mark",
@@ -18998,6 +19546,199 @@
                 "type": "string",
                 "description": "* `submit` - Submit\n* `withdraw` - Withdraw\n* `return` - Return\n* `approve` - Approve\n* `reopen` - Reopen"
             },
+            "Growth": {
+                "type": "object",
+                "description": "A child's measurement of a day as it stands. `corrected`: it replaces an earlier one; then\nwithout figures it says that the child was not measured after all.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "height_cm": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,1})?$",
+                        "nullable": true
+                    },
+                    "weight_kg": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,1})?$",
+                        "nullable": true
+                    },
+                    "corrected": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "by_name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "corrected",
+                    "height_cm",
+                    "id",
+                    "on",
+                    "weight_kg"
+                ]
+            },
+            "GrowthInput": {
+                "type": "object",
+                "description": "`POST students/{id}/growth/`: `corrects` is the measurement of the same day it replaces.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "height_cm": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,1})?$",
+                        "nullable": true
+                    },
+                    "weight_kg": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,1})?$",
+                        "nullable": true
+                    },
+                    "corrected": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "by_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "corrects": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64",
+                        "writeOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "by_name",
+                    "corrected",
+                    "corrects",
+                    "height_cm",
+                    "id",
+                    "on",
+                    "weight_kg"
+                ]
+            },
+            "GrowthRefused": {
+                "type": "object",
+                "description": "A field error of the body, or `constraint`: `growth_` and `has_both_figures`,\n`not_in_the_future`, `open_for_7_days`, `student_in_class`, `preschool_class`,\n`inside_school_year`, `once_per_student_day`; of a correction `corrects_the_days`,\n`corrected_once`.",
+                "properties": {
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "GrowthSheet": {
+                "type": "object",
+                "description": "A Preschool class on a day, each child with their measurement or null.",
+                "properties": {
+                    "school_class": {
+                        "type": "integer"
+                    },
+                    "class_name": {
+                        "type": "string"
+                    },
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "can_write": {
+                        "type": "boolean"
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/GrowthSheetStudent"
+                        }
+                    }
+                },
+                "required": [
+                    "can_write",
+                    "class_name",
+                    "on",
+                    "school_class",
+                    "students"
+                ]
+            },
+            "GrowthSheetRefused": {
+                "type": "object",
+                "description": "Nothing was saved: `school_class` and `on` as of day attendance, the children who are\n`extra`, the `measurements` another teacher changed, a field error of the body (of a child's\nfigures under `measurements`, by its place in the list), or `constraint`.",
+                "properties": {
+                    "school_class": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "on": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "students": {
+                        "$ref": "#/components/schemas/DayMisfit"
+                    },
+                    "measurements": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DayMarkError"
+                        }
+                    },
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "GrowthSheetStudent": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "measured": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Growth"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "measured",
+                    "name"
+                ]
+            },
             "GuardianLink": {
                 "type": "object",
                 "description": "A Guardian's link to a student. End it with `valid_to`; to link again later, create a new\none. Never deleted. The relation can be corrected until the link has ended. `may_collect` says\nwhether the Guardian collects a Preschool child and names who else does; a new link goes on with\nthe last one's, unless it is sent. A student's own sign-in is no Guardian.",
@@ -19177,6 +19918,116 @@
                     }
                 }
             },
+            "HealthCondition": {
+                "type": "object",
+                "description": "A condition for staff. One written with `corrects` takes the place of one in force.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/HealthConditionKindEnum"
+                    },
+                    "what": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "what_to_do": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "proposed": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "ended_on": {
+                        "type": "string",
+                        "format": "date",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "corrects": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "by_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "accepted_by_name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "ended_by_name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "accepted_by_name",
+                    "by_name",
+                    "corrects",
+                    "ended_by_name",
+                    "ended_on",
+                    "from_on",
+                    "id",
+                    "kind",
+                    "proposed",
+                    "what",
+                    "what_to_do"
+                ]
+            },
+            "HealthConditionKindEnum": {
+                "enum": [
+                    "allergy",
+                    "condition",
+                    "diet"
+                ],
+                "type": "string",
+                "description": "* `allergy` - Allergy\n* `condition` - Condition\n* `diet` - Diet"
+            },
+            "HealthConditionRefused": {
+                "type": "object",
+                "description": "A field error of the body, or `constraint`: `healthcondition_` and `not_in_the_future`,\n`student_in_class`, `preschool_class`, `inside_school_year`; of a correction\n`corrects_one_in_force`; of a Guardian's `guardian_is_linked`; of an acceptance\n`ended_once`.",
+                "properties": {
+                    "constraint": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "HealthMark": {
+                "type": "object",
+                "description": "What stands beside a child's name on the class's screens. `proposed`: a Guardian says so and\nstaff have not accepted it yet.",
+                "properties": {
+                    "kind": {
+                        "$ref": "#/components/schemas/HealthConditionKindEnum"
+                    },
+                    "what": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "proposed": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "kind",
+                    "proposed",
+                    "what"
+                ]
+            },
             "HealthNote": {
                 "type": "object",
                 "description": "`corrected`: a later note, which may be of another day, corrects this one.",
@@ -19233,6 +20084,40 @@
                         }
                     }
                 }
+            },
+            "HealthRecord": {
+                "type": "object",
+                "description": "All of a child's conditions, those in force first, and their measurements by day.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "can_write": {
+                        "type": "boolean"
+                    },
+                    "conditions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HealthCondition"
+                        }
+                    },
+                    "growth": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Growth"
+                        }
+                    }
+                },
+                "required": [
+                    "can_write",
+                    "conditions",
+                    "growth",
+                    "id",
+                    "name"
+                ]
             },
             "HeldPeriod": {
                 "type": "object",
@@ -20568,10 +21453,18 @@
                         "items": {
                             "$ref": "#/components/schemas/HealthNote"
                         }
+                    },
+                    "conditions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HealthMark"
+                        },
+                        "nullable": true
                     }
                 },
                 "required": [
                     "attendance",
+                    "conditions",
                     "health_notes",
                     "id",
                     "log",
@@ -20842,6 +21735,43 @@
                 ],
                 "type": "string",
                 "description": "* `all` - All\n* `most` - Most\n* `some` - Some\n* `none` - None"
+            },
+            "MeasurementInput": {
+                "type": "object",
+                "description": "A child's measurement to save. `expected` is the `id` of the one the client last saw (null\nwithout one). Without figures: not measured, which takes back the one there was.",
+                "properties": {
+                    "student": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64"
+                    },
+                    "height_cm": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,1})?$",
+                        "nullable": true
+                    },
+                    "weight_kg": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,1})?$",
+                        "nullable": true
+                    },
+                    "expected": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "minimum": 1,
+                        "format": "int64",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "expected",
+                    "height_cm",
+                    "student",
+                    "weight_kg"
+                ]
             },
             "MedicineGiven": {
                 "type": "object",
@@ -25736,6 +26666,21 @@
                 },
                 "required": [
                     "marks"
+                ]
+            },
+            "SaveGrowth": {
+                "type": "object",
+                "description": "`PUT classes/{id}/growth/?on=`: the measurements of some children of the class.",
+                "properties": {
+                    "measurements": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MeasurementInput"
+                        }
+                    }
+                },
+                "required": [
+                    "measurements"
                 ]
             },
             "SaveLogs": {

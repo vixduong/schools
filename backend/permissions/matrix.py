@@ -159,15 +159,19 @@ MATRIX: dict[str, Row] = {
     ),
     # No School admin and no other teacher: a child's health (docs/phase-6.md, M3).
     "child_health_view": row(
-        "See a Preschool child's health notes and medicine",
+        "See a Preschool child's health: notes, medicine, allergies, conditions, growth",
         principal_board=R(S.SCHOOL, "all"),
         homeroom_teacher=R(S.HOMEROOM_CLASS, "own class"),
         guardian=R(S.LINKED, "linked"),
     ),
     "child_health_write": row(
-        "Write a health note, record medicine given",
+        "Write a health note, an allergy, a condition or a measurement, record medicine given",
         principal_board=W(S.SCHOOL),
         homeroom_teacher=W(S.HOMEROOM_CLASS, "own class"),
+    ),
+    "child_health_propose": row(
+        "Tell the School of a Preschool child's allergy, condition or diet",
+        guardian=W(S.LINKED, "linked"),
     ),
     "medicine_request": row(
         "Ask for a medicine to be given",
@@ -434,6 +438,7 @@ ACTIONS: dict[str, ActionDef] = {
     "day_log.write": _write("day_log_write"),
     "child_health.view": _read("child_health_view"),
     "child_health.write": _write("child_health_write"),
+    "child_health.propose": _write("child_health_propose"),
     "medicine.request": _write("medicine_request"),
     "pickup.record": _write("pickup_record"),
     "pickup.manage": _write("pickup_manage"),

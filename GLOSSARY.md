@@ -82,6 +82,14 @@ _Avoid_: Releasing (of scores or results), publishing (that is an Online test's)
 What happened to a Preschool child's health on a day, at a time, seen by the Guardians at once. Never edited or deleted: a correction is another one, naming the one it corrects.
 _Avoid_: Incident, medical record
 
+**Health condition**:
+An allergy, a condition or a diet of a Preschool child, in force until a homeroom teacher or the principal board ends it. Its words never change: a correction is another one, which takes its place. One a Guardian says is **proposed** until staff accept it, and shown to the class all the same.
+_Avoid_: Diagnosis, medical history, Health note (that is what happened on one day)
+
+**Growth**:
+A Preschool child's height and weight on a day, as measured. No index, no judgement and no comparison with other children. Never edited: a correction is another one, of the same child and day; one without figures takes the measurement back.
+_Avoid_: BMI, growth chart, development (that is what a teacher observes)
+
 **Medicine request**:
 A Guardian's request that the School give a child one medicine once a day, over at most 14 days, in the Guardian's words. Its words never change: a mistake is withdrawn and sent again. Each giving is recorded with who gave it and when; one recorded by mistake is corrected by a new one.
 _Avoid_: Prescription, medicine order
