@@ -15,7 +15,7 @@ Context: multi-tenant SaaS sold by subscription (a commercial use), React SPA + 
 | Chemical formulas and equations | KaTeX `mhchem` (`\ce{}`) | KaTeX MIT; mhchem MIT per KaTeX contrib (not verified separately, see 3.4) | none |
 | Geometry and function graphs | JSXGraph (one library for both) | MIT OR LGPL-3.0 (choose MIT) | GeoGebra, Desmos |
 | Physics | JSXGraph diagrams and graphs now; PhET only after a written licence | see 3.6 | Embedding live PhET sims in v1 |
-| Chemical structures | Ketcher (editor) + SVG snapshot | Apache-2.0 | ChemDoodle Web (GPLv3 or paid), Kekule.js (optional alternative) |
+| Chemical structures | OpenChemLib JS (editor) + PNG snapshot; *changed 2026-12-25 from Ketcher, see 3.5* | BSD-3-Clause | ChemDoodle Web (GPLv3 or paid), Kekule.js (optional alternative) |
 | Biology | Images/SVG with label overlays; 3Dmol.js only for 3D molecules | 3Dmol BSD-3-Clause | Mol*, tldraw, whiteboards |
 
 Rule used: pick the smallest set where every item can be stored as portable JSON in Postgres, rendered statically for print, and reused in the exam bank.
@@ -96,7 +96,9 @@ Rules that make later reuse cheap:
 - Accessibility: KaTeX output includes MathML for screen readers by default (not verified for 0.19 in docs I read).
 - MathLive adds a virtual keyboard useful on tablets; it is optional. If the team wants fewer parts, a plain LaTeX field with live KaTeX preview is smaller.
 
-### 3.5 Chemistry structures: Ketcher recommended; ChemDoodle and Kekule.js not chosen
+### 3.5 Chemistry structures: OpenChemLib JS (was Ketcher); ChemDoodle and Kekule.js not chosen
+
+*Changed 2026-12-25.* Ketcher needs `'wasm-unsafe-eval'` in the content security policy, and its WebAssembly alone is 11.9 MB. `openchemlib` 9.26.0 has an editor too (`CanvasEditor`), reads and writes molfiles and SMILES, and in Chrome drew with a mouse and by touch under `script-src 'self'`, with no `eval` and no WebAssembly; 344 kB gzip. What follows is the comparison of 2026-10-31. The choice is in ADR 0005, what was built in `docs/slices/4-slice-2.md`.
 
 | Tool | Latest | Licence | Notes |
 |---|---|---|---|
@@ -136,7 +138,7 @@ No dedicated biology library was needed. Teachers upload labelled images/SVG; ad
 
 - A question is a Tiptap JSON document using the same node types (stem, options, answer, explanation). Because math, chemistry and figures are nodes holding source plus snapshot, a lesson block can be copied into a question without conversion.
 - Store the question body as `jsonb` and index separately: subject, grade, topic, difficulty, the list of node types used, and a plain-text extraction (LaTeX included) for search.
-- Auto-gradable answers should not depend on the widget. Store numeric/choice/LaTeX answers as plain fields. Interactive widgets (JSXGraph board, Ketcher drawing) stay display-only in exams in v1.
+- Auto-gradable answers should not depend on the widget. Store numeric/choice/LaTeX answers as plain fields. Interactive widgets (JSXGraph board, structure drawing) stay display-only in exams in v1.
 - Keep every node's `v` and a snapshot so an exam printed in 2027 renders the same after library upgrades.
 
 ## 5. Print, PDF and Word export
@@ -150,7 +152,7 @@ No dedicated biology library was needed. Teachers upload labelled images/SVG; ad
 
 ## 6. Vietnamese and accessibility checklist (all unverified by test)
 
-- Test Vietnamese diacritics in: KaTeX `\text{}`, mhchem labels, JSXGraph labels, Ketcher text, SVG export fonts (embed a font such as Noto Sans/Be Vietnam Pro in the PDF pipeline).
+- Test Vietnamese diacritics in: KaTeX `\text{}`, mhchem labels, JSXGraph labels, SVG export fonts (embed a font such as Noto Sans/Be Vietnam Pro in the PDF pipeline).
 - Every figure node requires `alt` text; every formula needs a MathML/LaTeX text alternative.
 
 ## 7. Open items for planning
@@ -172,6 +174,7 @@ No dedicated biology library was needed. Teachers upload labelled images/SVG; ad
 - ChemDoodle: https://web.chemdoodle.com/installation/license , https://web.chemdoodle.com/store/proprietary-licensing
 - PhET: https://phet.colorado.edu/en/licensing/html , https://phet.colorado.edu/en/help-center/getting-started
 - Ketcher: https://github.com/epam/ketcher
+- OpenChemLib JS: https://github.com/cheminfo/openchemlib-js ; the Java library it is made from: https://github.com/Actelion/openchemlib
 - KaTeX: https://github.com/KaTeX/KaTeX (LICENSE, contrib/mhchem/README.md)
 - MathLive: https://github.com/arnog/mathlive
 - Kekule.js: https://github.com/partridgejiang/Kekule.js

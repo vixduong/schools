@@ -60,6 +60,11 @@ export const MOLECULE: ContentNode = {
     snapshot: 12,
   },
 };
+/** A structure drawn here: its molfile is its whole source. */
+export const STRUCTURE: ContentNode = {
+  type: "molecule",
+  attrs: { v: 1, molfile: "ethanol", alt: "Công thức cấu tạo của etanol", snapshot: 16 },
+};
 export const MOLECULE_3D: ContentNode = {
   type: "molecule3d",
   attrs: {
@@ -84,4 +89,4 @@ export const LABELLED: ContentNode = {
     alt: "Tế bào động vật",
   },
 };
-export const EVERY_BLOCK = [BOARD, MOLECULE, MOLECULE_3D, LABELLED];
+export const EVERY_BLOCK = [BOARD, MOLECULE, STRUCTURE, MOLECULE_3D, LABELLED];

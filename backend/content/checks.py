@@ -59,13 +59,13 @@ def check_choice(value, choices: set[str]) -> None:
         raise InvalidDocument("malformed")
 
 
-def check_keys(value, keys: set[str]) -> None:
-    """An object with every one of these keys and no other."""
+def check_keys(value, keys: set[str], optional: frozenset[str] = frozenset()) -> None:
+    """An object with every one of these keys and no other than the `optional` ones."""
     if not isinstance(value, dict):
         raise InvalidDocument("malformed")
-    if value.keys() - keys:
+    if value.keys() - keys - optional:
         raise InvalidDocument("unknown_attribute")
-    if value.keys() != keys:
+    if keys - value.keys():
         raise InvalidDocument("malformed")
 
 

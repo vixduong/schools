@@ -4,18 +4,46 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ContentEditor } from "@/components/content/content-editor";
 import type { Board } from "@/lib/blocks";
 import type { ContentDocument, ContentNode } from "@/lib/content";
-import { BOARD, LABELLED, MOLECULE, MOLECULE_3D, SPEC } from "./block-fixtures";
+import { FormFailure } from "@/lib/messages";
+import { BOARD, LABELLED, MOLECULE, MOLECULE_3D, SPEC, STRUCTURE } from "./block-fixtures";
 
-const drawing = vi.hoisted(() => ({ boardFigure: vi.fn(), moleculePicture: vi.fn() }));
+const drawing = vi.hoisted(() => ({
+  boardFigure: vi.fn(),
+  moleculePicture: vi.fn(),
+  editStructure: vi.fn(),
+  structurePicture: vi.fn(),
+}));
 // Watched and not replaced: of two imports at the same time Vitest replaces one only.
 vi.mock("@/components/content/board-drawing", { spy: true });
 vi.mock("@/components/content/molecule-drawing", () => ({
   moleculePicture: drawing.moleculePicture,
 }));
+const structureDrawing = () => ({
+  editStructure: drawing.editStructure,
+  structurePicture: drawing.structurePicture,
+});
+vi.mock("@/components/content/structure-drawing", () => structureDrawing());
 
 beforeAll(async () => {
   drawing.boardFigure = vi.mocked((await import("@/components/content/board-drawing")).boardFigure);
 });
+
+/** The library's drawing: what is in it, and how it tells that a person changed it. */
+type Canvas = {
+  listener: { onChange: () => void; onPaste: (text: string) => void };
+  drawn: string;
+  freed: boolean;
+};
+let canvas: Canvas;
+const refuseStructure = (words: string): never => {
+  throw new FormFailure(undefined, { "structure-text": words });
+};
+/** A person draws. */
+const draw = (molfile: string) =>
+  act(() => {
+    canvas.drawn = molfile;
+    canvas.listener.onChange();
+  });
 
 type Sent = { path: string; file?: string };
 let sent: Sent[];
@@ -27,6 +55,21 @@ beforeEach(() => {
   drawing.moleculePicture.mockImplementation(
     async (...source: string[]) => new Blob([source.join("|")], { type: "image/png" }),
   );
+  drawing.structurePicture.mockImplementation(
+    async (molfile: string) => new Blob([`picture of ${molfile}`], { type: "image/png" }),
+  );
+  drawing.editStructure.mockImplementation((_host, _label, listener: Canvas["listener"]) => {
+    canvas = { listener, drawn: "", freed: false };
+    return {
+      put: (text: string) => {
+        if (text.startsWith("bad")) refuseStructure("Chưa đọc được.");
+        canvas.drawn = text;
+        return `formula of ${text}`;
+      },
+      read: () => canvas.drawn || refuseStructure("Chưa có hình."),
+      free: () => void (canvas.freed = true),
+    };
+  });
   URL.createObjectURL = () => "blob:picture";
   URL.revokeObjectURL = () => {};
   document.cookie = "csrftoken=t0ken";
@@ -112,12 +155,12 @@ test("the menu has the blocks that can be made here", async () => {
     within(menu)
       .getAllByRole("button")
       .map((b) => b.textContent),
-  ).toEqual(["Hình học và đồ thị", "Phân tử 3D", "Hình có chú thích"]);
+  ).toEqual(["Hình học và đồ thị", "Công thức cấu tạo", "Phân tử 3D", "Hình có chú thích"]);
   // The first is on the way at once, without a mouse.
   await waitFor(() => expect(within(menu).getAllByRole("button")[0]).toHaveFocus());
 });
 
-test.each(["Hình học và đồ thị", "Phân tử 3D", "Hình có chú thích"])(
+test.each(["Hình học và đồ thị", "Công thức cấu tạo", "Phân tử 3D", "Hình có chú thích"])(
   "%s: who writes the description is told that students read it during the test",
   async (name) => {
     open();
@@ -132,14 +175,6 @@ test("there is no block where the server takes no picture", () => {
   open(undefined, { noImages: true });
   expect(screen.getByRole("button", { name: "Công thức" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Chèn hình" })).not.toBeInTheDocument();
-});
-
-test("a structure is kept and not opened: its editor is not in the app", () => {
-  const { box, editor, said } = open(documentOf(MOLECULE));
-  act(() => void editor.commands.setNodeSelection(0));
-  fireEvent.keyDown(box, { key: "Enter" });
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  for (const document of said) expect(document.content).toContainEqual(MOLECULE);
 });
 
 // --- a board ------------------------------------------------------------------------------------
@@ -308,6 +343,7 @@ test("an element that another is made of is not removed under it", async () => {
 
 test.each([
   ["board", BOARD],
+  ["structure", STRUCTURE],
   ["molecule", MOLECULE_3D],
   ["labelled image", LABELLED],
 ])("a %s without a description is not saved", async (_, node) => {
@@ -333,6 +369,246 @@ test("a molecule or a labelled image whose picture does not arrive is not saved"
   press("Sửa");
   expect(await screen.findByRole("alert")).toHaveTextContent(/Không kết nối được máy chủ/);
   unchanged(image.said, LABELLED);
+});
+
+// --- a structure --------------------------------------------------------------------------------
+
+const structure = (attrs: Record<string, unknown> = {}): ContentNode => ({
+  type: "molecule",
+  attrs: { ...STRUCTURE.attrs, ...attrs },
+});
+const opening = () => waitFor(() => expect(drawing.editStructure).toHaveBeenCalled());
+/** The stored structure in its dialog, its drawing there. */
+async function changeStructure(node = STRUCTURE) {
+  const opened = await change(node);
+  await opening();
+  await waitFor(() => expect(canvas.drawn).toBe(node.attrs?.molfile));
+  return opened;
+}
+const TEXT = "SMILES hoặc molfile";
+
+test("a structure that is drawn is saved with the picture of just that", async () => {
+  const { last } = open();
+  await insert("Công thức cấu tạo");
+  await opening();
+  draw("methane");
+  draw("methanol");
+  type("Mô tả hình", " Metanol ");
+  press("Chèn");
+  await closed();
+  expect(last()).toEqual([
+    { type: "molecule", attrs: { v: 1, molfile: "methanol", alt: "Metanol", snapshot: 101 } },
+  ]);
+  expect(sent).toEqual([{ path: "/api/content/images/", file: "picture of methanol" }]);
+  expect(canvas.freed).toBe(true);
+});
+
+test("without a pointer a SMILES is put in the drawing, and said", async () => {
+  const { last } = open();
+  await insert("Công thức cấu tạo");
+  await opening();
+  type(TEXT, "CCO");
+  press("Đưa vào khung vẽ");
+  expect(screen.getByRole("status")).toHaveTextContent("Đã đưa vào khung vẽ: formula of CCO.");
+  expect(screen.getByLabelText(TEXT)).toHaveValue("");
+  type("Mô tả hình", "Etanol");
+  press("Chèn");
+  await closed();
+  expect(last()?.[0]?.attrs).toMatchObject({ molfile: "CCO", snapshot: 101 });
+});
+
+test("a text that is typed and not yet in the drawing is what is saved, not the drawing before it", async () => {
+  const { last } = await changeStructure();
+  type(TEXT, "CCO");
+  press("Sửa");
+  await closed();
+  expect(last()?.[0]?.attrs).toMatchObject({ molfile: "CCO", snapshot: 101 });
+  expect(sent[0]?.file).toBe("picture of CCO");
+});
+
+test("a molfile is opened, and one pasted on the drawing is read the same way", async () => {
+  open();
+  await insert("Công thức cấu tạo");
+  await opening();
+  const file = new File(["from a file"], "a.mol");
+  fireEvent.change(screen.getByLabelText(/^Hoặc mở tệp/), { target: { files: [file] } });
+  await waitFor(() => expect(canvas.drawn).toBe("from a file"));
+  act(() => canvas.listener.onPaste("pasted"));
+  expect(canvas.drawn).toBe("pasted");
+  act(() => canvas.listener.onPaste("bad"));
+  expect(screen.getByLabelText(TEXT)).toHaveAccessibleDescription(/Chưa đọc được/);
+  expect(canvas.drawn).toBe("pasted");
+});
+
+test("a file too large to be a structure is not read", async () => {
+  open();
+  await insert("Công thức cấu tạo");
+  await opening();
+  const file = new File(["x".repeat(50_001)], "a.sdf");
+  const read = vi.spyOn(file, "text");
+  fireEvent.change(screen.getByLabelText(/^Hoặc mở tệp/), { target: { files: [file] } });
+  expect(await screen.findByText(/lớn quá 50 kB/)).toBeVisible();
+  expect(read).not.toHaveBeenCalled();
+});
+
+test.each(["Đưa vào khung vẽ", "Sửa"])(
+  "a text that is no structure is said under its field, and nothing is saved (%s)",
+  async (button) => {
+    const { said } = await changeStructure();
+    type(TEXT, "bad");
+    press(button);
+    const field = screen.getByLabelText(TEXT);
+    await waitFor(() => expect(field).toHaveAccessibleDescription(/Chưa đọc được/));
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveValue("bad");
+    expect(sent).toEqual([]);
+    unchanged(said, STRUCTURE);
+    type(TEXT, "CCO");
+    press("Đưa vào khung vẽ");
+    expect(field).not.toHaveAttribute("aria-invalid");
+  },
+);
+
+test("an empty drawing is not saved, new or in place of another", async () => {
+  open();
+  await insert("Công thức cấu tạo");
+  await opening();
+  type("Mô tả hình", "Etanol");
+  press("Chèn");
+  expect(await screen.findByText(/Chưa có hình/)).toBeVisible();
+  cleanup();
+  const { said } = await changeStructure();
+  draw("");
+  press("Sửa");
+  expect(await screen.findByText(/Chưa có hình/)).toBeVisible();
+  expect(sent).toEqual([]);
+  unchanged(said, STRUCTURE);
+});
+
+test.each([
+  ["drawn here", STRUCTURE],
+  ["drawn in Ketcher", MOLECULE],
+])(
+  "a structure %s that is opened and closed, or described anew, keeps its source",
+  async (_, node) => {
+    const closedAgain = await changeStructure(node);
+    press("Huỷ");
+    await closed();
+    unchanged(closedAgain.said, node);
+    cleanup();
+    const { last } = await changeStructure(node);
+    type("Mô tả hình", "Một rượu");
+    press("Sửa");
+    await closed();
+    expect(last()?.[0]?.attrs).toEqual({ ...node.attrs, alt: "Một rượu" });
+    expect(sent).toEqual([]);
+  },
+);
+
+test("a structure of Ketcher that is drawn anew has no source of the drawing before", async () => {
+  const { last } = await changeStructure(MOLECULE);
+  draw("methanol");
+  press("Sửa");
+  await closed();
+  expect(last()?.[0]?.attrs).toEqual({
+    v: 1,
+    molfile: "methanol",
+    alt: MOLECULE.attrs?.alt,
+    snapshot: 101,
+  });
+});
+
+test("of two structures the one that is opened is changed", async () => {
+  const { box, editor, last } = open(
+    documentOf(STRUCTURE, structure({ alt: "Hai", snapshot: 17 })),
+  );
+  act(() => void editor.commands.setNodeSelection(1));
+  fireEvent.keyDown(box, { key: "Enter" });
+  await opening();
+  draw("methanol");
+  press("Sửa");
+  await closed();
+  expect(last()).toEqual([
+    STRUCTURE,
+    structure({ alt: "Hai", molfile: "methanol", snapshot: 101 }),
+  ]);
+});
+
+test.each([
+  ["is lost", () => Promise.reject(new TypeError("network")), /Không kết nối được máy chủ/],
+  ["is refused", () => Response.json({ file: ["too_large"] }, { status: 400 }), /lớn hơn 5 MB/],
+])("a structure whose picture %s is not saved, and it is said", async (_, answer, words) => {
+  answers["/api/content/images/"] = answer;
+  const { said } = await changeStructure();
+  draw("methanol");
+  press("Sửa");
+  expect(await screen.findByRole("alert")).toHaveTextContent(words);
+  expect(canvas.drawn).toBe("methanol");
+  unchanged(said, STRUCTURE);
+});
+
+test("a structure whose picture cannot be made is not saved, and it is said", async () => {
+  drawing.structurePicture.mockRejectedValue(new Error("no canvas"));
+  const { said } = await changeStructure();
+  draw("methanol");
+  press("Sửa");
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Chưa vẽ được hình/);
+  expect(sent).toEqual([]);
+  unchanged(said, STRUCTURE);
+});
+
+test("while the picture is on its way the drawing cannot be changed", async () => {
+  let answer: (response: Response) => void = () => {};
+  answers["/api/content/images/"] = () => new Promise((resolve) => void (answer = resolve));
+  const { last } = await changeStructure();
+  const host = drawing.editStructure.mock.calls[0]?.[0] as HTMLElement;
+  expect(host).not.toHaveAttribute("inert");
+  draw("methanol");
+  press("Sửa");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(host).toHaveAttribute("inert");
+  expect(screen.getByLabelText(TEXT)).toBeDisabled();
+  await act(async () => answer(Response.json({ id: 7 }, { status: 201 })));
+  await closed();
+  expect(last()?.[0]?.attrs).toEqual({ ...STRUCTURE.attrs, molfile: "methanol", snapshot: 7 });
+});
+
+test("a stored structure that the library cannot read keeps its picture, and it is said", async () => {
+  const node = structure({ molfile: "bad" });
+  const { last } = await change(node);
+  expect(await screen.findByText(/^Không đọc được hình đã lưu/)).toBeVisible();
+  expect(screen.getAllByRole("img", { name: String(node.attrs?.alt) }).length).toBeGreaterThan(0);
+  type("Mô tả hình", "Etanol");
+  press("Sửa");
+  await closed();
+  expect(last()?.[0]?.attrs).toEqual({ ...node.attrs, alt: "Etanol" });
+});
+
+test("where the library is not loaded it is said, the picture stays and its description can change", async () => {
+  vi.doMock("@/components/content/structure-drawing", () => {
+    throw new Error("Failed to fetch dynamically imported module");
+  });
+  open();
+  await insert("Công thức cấu tạo");
+  expect(await screen.findByText(/^Không mở được khung vẽ/)).toBeVisible();
+  type("Mô tả hình", "Etanol");
+  type(TEXT, "CCO");
+  press("Chèn");
+  expect(await screen.findByText(/Chưa vẽ được hình/)).toBeVisible();
+  cleanup();
+  const { last } = await change(STRUCTURE);
+  const dialog = await screen.findByRole("dialog");
+  expect(await screen.findByText(/^Không mở được khung vẽ/)).toBeVisible();
+  expect(within(dialog).getByRole("img", { name: String(STRUCTURE.attrs?.alt) })).toHaveAttribute(
+    "src",
+    "/api/content/images/16/",
+  );
+  type("Mô tả hình", "Etanol");
+  press("Sửa");
+  await closed();
+  expect(last()?.[0]?.attrs).toEqual({ ...STRUCTURE.attrs, alt: "Etanol" });
+  expect(sent).toEqual([]);
+  vi.doMock("@/components/content/structure-drawing", structureDrawing);
 });
 
 // --- a molecule ---------------------------------------------------------------------------------

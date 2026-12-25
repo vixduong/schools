@@ -36,6 +36,7 @@ import { NotShown } from "@/components/content/content-view";
 import { extensions, pasted, toggleCallout } from "@/components/content/extensions";
 import { LabelledImageDialog } from "@/components/content/labelled-image-dialog";
 import { MoleculeDialog } from "@/components/content/molecule-dialog";
+import { StructureDialog } from "@/components/content/structure-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   type ContentDocument,
@@ -70,12 +71,12 @@ export function ContentEditor(props: Props) {
   return <Editing {...props} />;
 }
 
-/** The dialog of each kind of node. The structure of a molecule has none: `molecule` is kept as it
- * is and shown by its picture (docs/slices/4-slice-2.md, Part B). */
+/** The dialog of each kind of node. */
 const DIALOGS = {
   formula: FormulaDialog,
   image: ImageDialog,
   board: BoardDialog,
+  molecule: StructureDialog,
   molecule3d: MoleculeDialog,
   labelledImage: LabelledImageDialog,
 };
@@ -83,6 +84,7 @@ type NodeKind = keyof typeof DIALOGS;
 /** What "Chèn hình" puts in. */
 const BLOCKS: [NodeKind, string][] = [
   ["board", "Hình học và đồ thị"],
+  ["molecule", "Công thức cấu tạo"],
   ["molecule3d", "Phân tử 3D"],
   ["labelledImage", "Hình có chú thích"],
 ];

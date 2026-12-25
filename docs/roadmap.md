@@ -77,7 +77,7 @@ Shipped in two releases inside the pilot's first term.
 
 ## Phase 4: Lessons
 
-- Lesson authoring on the Phase 3 editor, adding JSXGraph boards (our own JSON spec), Ketcher structures, 3Dmol.js molecules, labelled images.
+- Lesson authoring on the Phase 3 editor, adding JSXGraph boards (our own JSON spec), OpenChemLib structures, 3Dmol.js molecules, labelled images.
 - Publishing to classes; a shared library per subject group.
 - Print and Word export (Pandoc or `docx`), PDF.
 

@@ -57,7 +57,7 @@ CHILDREN: dict[str, set[str]] = {
     "tableHeader": BLOCKS,
     "tableCell": BLOCKS,
 }
-# Every one is required. Of the marks only a link has any.
+# Every one is required, but for `blocks.OPTIONAL`. Of the marks only a link has any.
 ATTRIBUTES = {
     "mathInline": {"latex"},
     "mathBlock": {"latex"},
@@ -123,7 +123,7 @@ def _check_link(href: str) -> None:
 
 
 def _check_attributes(kind: str, attrs) -> None:
-    check_keys(attrs, ATTRIBUTES[kind])
+    check_keys(attrs, ATTRIBUTES[kind], blocks.OPTIONAL.get(kind, frozenset()))
     if kind in blocks.ATTRIBUTES:
         blocks.check_block(kind, attrs)
         return

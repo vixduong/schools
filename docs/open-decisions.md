@@ -9,7 +9,6 @@ Phases 1b to 6 were built on defaults where the owner had not decided. Each line
 | The Ministry export (phase 1b slice 9) needs the Ministry's Excel templates. They are only behind a School's own sign-in; a letter to send is ready | `research/ministry-templates-2026-12.md` |
 | No real signing provider is connected (recommended: ask VNPT SmartCA first). The report card's XML follows no official schema: the last one ended on 2026-09-01 and no successor was found | `research/providers-and-licences-2026-12.md` |
 | No real Zalo or SMS provider is connected (recommended: Zalo ZNS, then SMS brandname). Before the first one: verify Guardians' phone numbers | `research/providers-and-licences-2026-12.md` |
-| Drawing chemical structures (Ketcher) needs `'wasm-unsafe-eval'` in the content security policy; left out until decided | `slices/4-slice-2.md` |
 | Pandoc is GPL and runs as a separate program on our server. Counsel is needed before an image with it is given to a customer | `research/providers-and-licences-2026-12.md` |
 
 ## Defaults to confirm
@@ -32,5 +31,6 @@ Phases 1b to 6 were built on defaults where the owner had not decided. Each line
 - Two hundred students starting one test at the same moment has not been load-tested.
 - A few writes can still deadlock with a student import, and the loser gets an error to try again: scores, traits, awards, carried results, leave requests, making report cards (`slices/6-slice-1.md`).
 - Uploaded pictures have no quota per School.
+- The toolbar for drawing a chemical structure has small buttons without names, and its dialog for another element is in English; a SMILES can be typed instead (`slices/4-slice-2.md`).
 - No Word file from an export has been opened in Word itself.
 - Migration `online_tests/0005_grading` cannot be undone once a key was corrected.

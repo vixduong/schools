@@ -128,9 +128,10 @@ export type MoleculeFormat = "pdb" | "sdf";
 /** A block of a version this page knows, whose source has the parts that its screens read. What is
  * in them the server has checked, and each library's own module checks again. */
 export function isKnownBlock(type: string, attrs: Attributes = {}): boolean {
-  if (!has(attrs, BLOCK_ATTRIBUTES[type] ?? {}) || attrs.v !== 1) return false;
+  // `ket` is the source of a structure drawn in Ketcher: one drawn here has its molfile alone.
+  if (!has({ ket: null, ...attrs }, BLOCK_ATTRIBUTES[type] ?? {}) || attrs.v !== 1) return false;
   if (type === "board") return isBoard(attrs.spec);
-  if (type === "molecule") return isObject(attrs.ket);
+  if (type === "molecule") return attrs.ket == null || isObject(attrs.ket);
   if (type === "molecule3d")
     return Object.hasOwn(STYLES, attrs.style as string) && /^(pdb|sdf)$/.test(String(attrs.format));
   return (

@@ -18,6 +18,16 @@ export const MOLECULE_REFUSED: Record<string, string> = {
   too_large: "Tệp phân tử lớn hơn 1 MB. Chọn tệp nhỏ hơn.",
   unsupported_type: "Đây không phải tệp PDB hoặc SDF, hoặc tệp đã hỏng.",
 };
+export const MAX_STRUCTURE_BYTES = 50_000; // of the server
+export const STRUCTURE_REFUSED = {
+  empty: "Chưa có hình. Vẽ công thức, hoặc nhập SMILES hay molfile.",
+  unreadable: "Chưa đọc được. Cần một SMILES như CCO, hoặc cả nội dung của tệp molfile (V2000).",
+  v3000: "Molfile kiểu V3000 chưa đọc được. Lưu lại thành kiểu V2000 rồi thử lại.",
+  smiles_too_long: "SMILES dài quá 500 ký tự. Vẽ công thức ngắn hơn.",
+  too_large: "Tệp lớn quá 50 kB. Chọn tệp chỉ có một công thức.",
+  too_many_atoms: "Công thức có quá 200 nguyên tử. Vẽ công thức nhỏ hơn.",
+  bad_label: "Nhãn của một nguyên tử có ký tự không dùng được. Dùng chữ không dấu, không có < > &.",
+};
 export const FIGURE_REFUSED: Record<string, string> = {
   too_large: "Hình quá nặng nên không lưu được. Bớt hình vẽ rồi thử lại.",
   too_complex: "Hình có quá nhiều nét nên không lưu được. Bớt hình vẽ rồi thử lại.",

@@ -104,7 +104,8 @@ function ordered(value: unknown): unknown {
 
 /** With the listed attributes only, always in one order, so that two can be compared as text. */
 function cleaned({ type, text, attrs, marks, content }: ContentNode): ContentNode {
-  const names = Object.keys(NODES[type] ?? {});
+  // The editor holds null for what a block may be without.
+  const names = Object.keys(NODES[type] ?? {}).filter((name) => attrs?.[name] != null);
   return {
     type,
     ...(names.length > 0 && {

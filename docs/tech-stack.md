@@ -41,7 +41,7 @@ One repository, two apps: `backend/` (Django) and `frontend/` (React). The contr
 | Forms | TanStack Form + Zod (Standard Schema validators; Zod 3.24 or later) |
 | API client | types generated with `openapi-typescript` from the backend schema |
 | Dates | shadcn `Calendar` (react-day-picker), `vi` locale, weeks from Monday, `dd/MM/yyyy` |
-| Content editor (phases 3 and 4) | Tiptap (MIT) storing JSON in `jsonb`; KaTeX + mhchem, MathLive; later JSXGraph, Ketcher, 3Dmol.js; each subject node keeps its source and an SVG snapshot (ADR 0005) |
+| Content editor (phases 3 and 4) | Tiptap (MIT) storing JSON in `jsonb`; KaTeX + mhchem, MathLive; JSXGraph, OpenChemLib, 3Dmol.js; each subject node keeps its source and an SVG snapshot (ADR 0005) |
 | Mobile | responsive PWA; no native app in the plan |
 
 ## Auth

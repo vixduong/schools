@@ -14,7 +14,15 @@ import {
 } from "@/lib/content";
 import { documentRefused } from "@/lib/content-failures";
 import { blankQuestion, versionBody } from "@/lib/questions";
-import { BOARD, EVERY_BLOCK, LABELLED, MOLECULE, MOLECULE_3D, SPEC } from "./block-fixtures";
+import {
+  BOARD,
+  EVERY_BLOCK,
+  LABELLED,
+  MOLECULE,
+  MOLECULE_3D,
+  SPEC,
+  STRUCTURE,
+} from "./block-fixtures";
 
 const drawing = vi.hoisted(() => ({
   drawBoard: vi.fn(),
@@ -134,7 +142,7 @@ test.each(["question", "lesson"] as const)(
 
 test("a block that came without its source is not pasted, and it is said", () => {
   const { box, last } = open(documentOf(paragraph("Trước")));
-  pasteRead(box, [paragraph("Sau"), ...ASKED.slice(0, 3)], "question");
+  pasteRead(box, [paragraph("Sau"), ...ASKED.slice(0, 4)], "question");
   expect(last()).toEqual(documentOf(paragraph("SauTrước")));
   expect(screen.getByRole("status")).toHaveTextContent("Khi dán đã bỏ: hình vẽ.");
 });
@@ -237,6 +245,7 @@ test.each([
     { ...BOARD, attrs: { ...BOARD.attrs, spec: { ...SPEC, elements: [{ kind: "angle" }] } } },
   ],
   ["a style not known", { ...MOLECULE_3D, attrs: { ...MOLECULE_3D.attrs, style: "ribbon" } }],
+  ["a source that is no object", { ...MOLECULE, attrs: { ...MOLECULE.attrs, ket: "{}" } }],
   ["labels that are none", { ...LABELLED, attrs: { ...LABELLED.attrs, labels: [{ x: 1 }] } }],
 ])("a block with %s is not known, so it is never saved without it", (_, node) => {
   expect(isKnown(documentOf(BOARD))).toBe(true);
@@ -254,6 +263,7 @@ function shownIn(root: HTMLElement) {
 test.each([
   [BOARD, "Tam giác ABC vuông tại A", "/api/content/figures/11/"],
   [MOLECULE, "Công thức cấu tạo của một rượu", "/api/content/images/12/"],
+  [STRUCTURE, "Công thức cấu tạo của etanol", "/api/content/images/16/"],
   [MOLECULE_3D, "Phân tử nước", "/api/content/images/14/"],
   [LABELLED, "Tế bào động vật", "/api/content/images/15/"],
 ] as const)("%# a block shows its picture with its description", (node, alt, src) => {
@@ -294,6 +304,7 @@ const without = (node: ContentNode, ...source: string[]): ContentNode => ({
 const ASKED = [
   without(BOARD, "spec"),
   without(MOLECULE, "ket", "molfile"),
+  without(STRUCTURE, "molfile"),
   without(MOLECULE_3D, "file", "format", "style", "spin"),
   LABELLED,
 ];
@@ -307,7 +318,7 @@ test.each(ASKED.map((node, i) => [node.type, node, EVERY_BLOCK[i] as ContentNode
   },
 );
 
-test.each(ASKED.slice(0, 3).map((node) => [node.type, node] as const))(
+test.each(ASKED.slice(0, 4).map((node) => [node.type, node] as const))(
   "a %s without its source is not opened in a lesson, nor to be edited",
   (_, node) => {
     expect(show(node).textContent).toMatch(/^Nội dung này không hiển thị được/);
@@ -323,10 +334,21 @@ test.each([
   expect(show({ type: "board", attrs }, "question").textContent).toMatch(/^Nội dung này không/);
 });
 
-test("a lesson's structure shows nothing of its source", () => {
-  expect(shownIn(show(MOLECULE))).not.toContain("Dap an");
+test.each([MOLECULE, STRUCTURE])("%# a lesson's structure shows nothing of its source", (node) => {
+  expect(shownIn(show(node))).not.toMatch(/Dap an|ethanol/);
   expect(screen.getByRole("img")).toBeInTheDocument();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("a structure drawn here is sent without the source it does not have", () => {
+  const { editor, last } = open(documentOf(paragraph("Trước"), STRUCTURE));
+  act(() => void editor.commands.insertContentAt(1, "Chữ "));
+  expect(Object.keys(last()?.content?.[1]?.attrs ?? {})).toEqual([
+    "v",
+    "molfile",
+    "alt",
+    "snapshot",
+  ]);
 });
 
 const openIt = () => fireEvent.click(screen.getByRole("button", { name: "Mở hình tương tác" }));

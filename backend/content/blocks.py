@@ -22,10 +22,12 @@ from .files import FORMATS, is_molfile
 VERSION = 1
 ATTRIBUTES = {
     "board": {"v", "spec", "alt", "snapshot"},
-    "molecule": {"v", "ket", "molfile", "alt", "snapshot"},
+    "molecule": {"v", "molfile", "alt", "snapshot"},
     "molecule3d": {"v", "file", "format", "style", "spin", "alt", "snapshot"},
     "labelledImage": {"v", "image", "labels", "alt"},  # the image is its snapshot
 }
+# A structure drawn in Ketcher has its source as `ket` too; OpenChemLib gives the molfile alone.
+OPTIONAL = {"molecule": frozenset({"ket"})}
 # Which attributes are the id of what is stored apart: a `ContentImage`, a `ContentFigure` or a
 # `ContentFile`.
 USES = {
@@ -224,7 +226,8 @@ def check_block(kind: str, attrs: dict) -> None:
     if kind == "board":
         _check_board(attrs["spec"])
     elif kind == "molecule":
-        _check_ket(attrs["ket"])
+        if "ket" in attrs:
+            _check_ket(attrs["ket"])
         _check_molfile(attrs["molfile"])
     elif kind == "molecule3d":
         check_choice(attrs["format"], set(FORMATS))

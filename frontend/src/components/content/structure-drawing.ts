@@ -1,0 +1,149 @@
+import { CanvasEditor, Molecule } from "openchemlib";
+import { MAX_STRUCTURE_BYTES, STRUCTURE_REFUSED } from "@/lib/content-failures";
+import { FormFailure } from "@/lib/messages";
+
+/** The one place that loads OpenChemLib, by `import()` only. `registerCustomElement` is not used: it
+ * puts a `<style>` in the page, which a strict `style-src` refuses. */
+
+const MAX_SMILES_LENGTH = 500;
+/** The library writes no more than 999 to be read again, and its drawing time grows with them. */
+const MAX_ATOMS = 200;
+const COUNTS = /^([ \d]{3})[ \d]{3}.*V2000 *$/;
+
+/** Under the field of the text: the canvas takes no message of its own. */
+function refuse(why: keyof typeof STRUCTURE_REFUSED): never {
+  throw new FormFailure(undefined, { "structure-text": STRUCTURE_REFUSED[why] });
+}
+
+/** What stands in a molfile, under a heading of ours: a title can name the answer. */
+function molfileBody(text: string): string[] | undefined {
+  const lines = text.split(/\r\n?|\n/);
+  const start = lines.findIndex((line) => COUNTS.test(line));
+  const end = lines.indexOf("M  END", start);
+  return start >= 0 && end > start ? lines.slice(start, end + 1) : undefined;
+}
+const withHeading = (body: string[]) => ["", "", "", ...body, ""].join("\n");
+
+/** A molecule of a text from anywhere, looked at before the library reads it: a V3000 file of a few
+ * lines can ask for all the memory there is. */
+function readStructure(text: string): Molecule {
+  if (text.length > MAX_STRUCTURE_BYTES) refuse("too_large");
+  if (text.includes("V3000")) refuse("v3000");
+  const body = molfileBody(text);
+  const smiles = text.trim();
+  if (!body && smiles.length > MAX_SMILES_LENGTH) refuse("smiles_too_long");
+  const counted = body && Number(COUNTS.exec(body[0] ?? "")?.[1]);
+  if (counted && counted > MAX_ATOMS) refuse("too_many_atoms");
+  let molecule: Molecule | undefined;
+  try {
+    molecule = body ? Molecule.fromMolfile(withHeading(body)) : Molecule.fromSmiles(smiles);
+  } catch {
+    // said below
+  }
+  const atoms = molecule?.getAllAtoms();
+  // The library also gives what it could read of a text, down to nothing.
+  const whole = body ? atoms === counted : smiles.split("(").length === smiles.split(")").length;
+  if (!molecule || !atoms || !whole) refuse("unreadable");
+  if (atoms > MAX_ATOMS) refuse("too_many_atoms");
+  return molecule;
+}
+
+/** Its own questions (another element, a charge) would open where the page was before it scrolled,
+ * and the drawing would not become narrower with its box. */
+function sheet() {
+  const rules = new CSSStyleSheet();
+  rules.replaceSync(`
+    dialog { position: fixed !important; inset: 0 !important; margin: auto !important; }
+    div { min-width: 0; }
+  `);
+  return rules;
+}
+
+/** Put the library's editor in an empty box on the page. `onChange`: a person changed the drawing.
+ * `onPaste`: a text was pasted on it, to be `put`. `put` gives the formula of what it read. */
+export function editStructure(
+  host: HTMLElement,
+  label: string,
+  { onChange, onPaste }: { onChange: () => void; onPaste: (text: string) => void },
+) {
+  const editor = new CanvasEditor(host);
+  editor.setOnChangeListener(
+    ({ type, isUserEvent }) => type === "molecule" && isUserEvent && onChange(),
+  );
+  const shadow = host.firstElementChild?.shadowRoot;
+  shadow?.adoptedStyleSheets.push(sheet());
+  const canvas = shadow?.querySelector("div > canvas");
+  canvas?.setAttribute("aria-label", label);
+  const press = (key: string) => canvas?.dispatchEvent(new KeyboardEvent("keydown", { key }));
+  // The library reads whatever is pasted, of any size.
+  const paste = (event: ClipboardEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onPaste(event.clipboardData?.getData("text") ?? "");
+  };
+  // Escape ends a letter or a question of the library: the dialog round it would close, and lose the
+  // drawing. The dialog listens on the document, so this is before it.
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !event.composedPath().includes(host)) return;
+    event.stopPropagation();
+    if (event.composedPath()[0] === canvas) press("Escape");
+  };
+  host.addEventListener("paste", paste, true);
+  window.addEventListener("keydown", escape, true);
+  return {
+    put: (text: string) => {
+      const molecule = readStructure(text);
+      const { formula } = molecule.getMolecularFormula();
+      editor.setMolecule(molecule);
+      return formula;
+    },
+    /** The molfile of what is drawn, as the server takes it. */
+    read: () => {
+      press("Enter"); // a letter typed over an atom is not yet in the molecule
+      const molecule = editor.getMolecule();
+      const atoms = molecule.getAllAtoms();
+      if (atoms === 0) refuse("empty");
+      if (atoms > MAX_ATOMS) refuse("too_many_atoms");
+      const written = molecule.toMolfile({ includeCustomAtomLabelsAsALines: true });
+      const molfile = withHeading(molfileBody(written) ?? []);
+      if (!/^[\n !-%'-;=?-~]+$/.test(molfile)) refuse("bad_label");
+      if (molfile.length > MAX_STRUCTURE_BYTES) refuse("too_large");
+      return molfile;
+    },
+    free: () => {
+      host.removeEventListener("paste", paste, true);
+      window.removeEventListener("keydown", escape, true);
+      editor.destroy();
+    },
+  };
+}
+export type StructureEditor = ReturnType<typeof editStructure>;
+
+const SCALE = 2; // for paper
+
+/** The picture of a molfile: drawn from the text that is saved, never from the editor. */
+export async function structurePicture(molfile: string): Promise<Blob> {
+  const svg = readStructure(molfile).toSVG(640, 480, undefined, {
+    autoCrop: true,
+    autoCropMargin: 12,
+    // What names the structure would answer a question on it.
+    suppressChiralText: true,
+    suppressCIPParity: true,
+    suppressESR: true,
+    noStereoProblem: true,
+  });
+  const image = new Image();
+  image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth * SCALE;
+  canvas.height = image.naturalHeight * SCALE;
+  const paint = canvas.getContext("2d");
+  if (!paint) throw new Error("no canvas");
+  paint.fillStyle = "white";
+  paint.fillRect(0, 0, canvas.width, canvas.height);
+  paint.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no picture")))),
+  );
+}
