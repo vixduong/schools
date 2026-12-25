@@ -28,7 +28,7 @@ Phases 1b to 6 were built on defaults where the owner had not decided. Each line
 ## Known limits
 
 - `end_attempts`, `resume_sends` and `tend_exports` must run every five minutes, and exports need a worker of their own (`backend/README.md`).
-- Two hundred students starting one test at the same moment was measured on a laptop only, where it holds with four workers or more and not with two (`research/online-test-load.md`). No server program for production (Gunicorn, say) is chosen in `tech-stack.md`.
+- Two hundred students starting one test at the same moment was measured on a laptop only, where it held with 4 Gunicorn workers of 4 threads, 9 of 1 and 9 of 2; 2 of 1 was slow and refused connections, but lost nothing (`research/online-test-load.md`). No server program for production (Gunicorn, say) is chosen in `tech-stack.md`.
 - Uploaded pictures have no quota per School.
 - The toolbar for drawing a chemical structure has small buttons without names, and its dialog for another element is in English; a SMILES can be typed instead (`slices/4-slice-2.md`).
 - The Word files of an export were opened in LibreOffice, not in Microsoft Word itself (`slices/4-slice-4.md`, "The Word file looked at"). LibreOffice 7.4 shows question marks in some formulas, `\ce{H+}` among them; 26.8 did not.

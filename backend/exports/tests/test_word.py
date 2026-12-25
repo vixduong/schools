@@ -7,6 +7,7 @@ import re
 import sys
 import tempfile
 import zipfile
+from xml.etree import ElementTree
 
 import pytest
 from PIL import Image
@@ -29,6 +30,8 @@ from .samples import (
     formula,
     paragraph,
 )
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
 @pytest.fixture
@@ -149,24 +152,38 @@ def test_a_picture_in_a_table_is_no_wider_than_its_cell():
     shown = {"type": "picture", "attrs": {"alt": "", "labels": [], "picture": 0}}
     listed = {"type": "bulletList", "content": [{"type": "listItem", "content": [shown]}]}
     cell = {"type": "tableCell", "content": [shown, listed]}
-    table = {"type": "table", "content": [{"type": "tableRow", "content": [cell, cell]}]}
     large, small = (word.Picture(b"x", "image/png", width, 1) for width in (16, 3))
 
-    def widths(picture):
+    def widths(picture, cells):
+        table = {"type": "table", "content": [{"type": "tableRow", "content": cells}]}
         given = str(word.document(papers.Paper("", "", [shown, table]), [], [picture], set()))
         return [float(width) for width in re.findall(r"'width', '([\d.]+)cm'", given)]
 
-    body, *cells = widths(large)
+    body, *cells = widths(large, [cell, cell])
     assert body == 16 and len(cells) == 4
     assert cells[0] < 8.5 and cells[1] < cells[0] - 1  # a list is indented
-    assert widths(small) == [3] * 5
+    assert widths(small, [cell, cell]) == [3] * 5
+    # Nine columns leave a list in a cell no room: Word opens no picture of no width.
+    narrow = widths(large, [cell] * 9)[1:]
+    assert len(narrow) == 18 and min(narrow) >= 0.5
 
 
 def test_the_page_is_a4_and_the_language_vietnamese(pandoc):
     """As the PDF's page; Pandoc names no size, and English as what the spelling is checked by."""
-    made = parts(word.build(papers.Paper("Đề", "Hoá học")))
-    page = made["word/document.xml"].decode().partition("<w:sectPr")[2]
-    assert '<w:pgSz w:w="11906" w:h="16838"/>' in page
+    cell = {"type": "tableCell", "content": [papers.paragraph(papers.text("Nước"))]}
+    table = {"type": "table", "content": [{"type": "tableRow", "content": [cell] * 3}]}
+    made = parts(word.build(papers.Paper("Đề", "Hoá học", [table])))
+    document = ElementTree.fromstring(made["word/document.xml"])
+    (page,) = document.iter(f"{W}sectPr")
+    # In the order of the schema: Word may refuse a file with another.
+    order = ("footnotePr", "pgSz", "pgMar", "cols", "docGrid")
+    names = [child.tag.removeprefix(W) for child in page]
+    assert names == [name for name in order if name in names] and {"pgSz", "pgMar"} <= {*names}
+    size, margins = page.find(f"{W}pgSz"), page.find(f"{W}pgMar")
+    assert (size.get(f"{W}w"), size.get(f"{W}h")) == ("11906", "16838")  # twentieths of a point
+    assert {margins.get(f"{W}{side}") for side in ("top", "right", "bottom", "left")} == {"1134"}
+    columns = [int(column.get(f"{W}w")) for column in document.iter(f"{W}gridCol")]
+    assert len(columns) == 3 and abs(sum(columns) - (11906 - 2 * 1134)) <= 3
     assert re.findall(r'<w:lang w:val="([^"]*)"', made["word/styles.xml"].decode()) == ["vi-VN"]
 
 

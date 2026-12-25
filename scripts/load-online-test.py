@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from datetime import timedelta
 from pathlib import Path
 
-if os.environ.get("DB_PORT", "5432") == "5432":
+if os.environ.get("DB_PORT", "") in ("", "5432"):  # libpq takes an empty one for 5432
     sys.exit("DB_PORT must name a throwaway database, not 5432 (backend/README.md)")
 # As in production, whatever .env says; this process writes the School as the tables' owner.
 os.environ.update(DJANGO_DEBUG="0", SECURE_COOKIES="true", TRUST_PROXY_HTTPS="true")
@@ -66,7 +66,7 @@ PORT = 8040
 QUESTIONS = 20
 LEAD = 20  # seconds until the window opens: the list is read meanwhile, and warms the workers
 LENGTH = 60  # of the test and of its window, so everyone has the same deadline
-PATIENCE = 15  # as the page's (frontend/src/lib/attempts.ts, LIMIT)
+PATIENCE = 15  # as the page's (frontend/src/lib/attempts.ts, LIMIT); a saving has its own
 CSRF = "a" * 32
 ANSWERS = {
     "single_choice": lambda rng, ids: rng.choice(ids),
@@ -168,12 +168,18 @@ class Pupil(threading.Thread):
         self.attempt, self.taken, self.refused = None, {}, 0  # taken: {(item, seq): answer}
 
     def call(self, kind, method, path, body=None, due=None):
-        """The reply. Sent again a second later until there is one; timed from when it was first
-        `due`, so that failures and waiting for the one before count."""
+        """The reply. Sent again until there is one: a saving as the page does it, the others a
+        second later, as if the student pressed again. Timed from when it was first `due`, so that
+        failures and waiting for the one before count."""
+        sent = None if body is None else json.dumps(body)
         first = due = due or time.monotonic()
         while time.monotonic() < self.opens + LENGTH + 30:
             time.sleep(max(0, due - time.monotonic()))
-            line = http.client.HTTPConnection("127.0.0.1", PORT, timeout=PATIENCE)
+            patience, pause = PATIENCE, 1
+            if kind == "save":
+                left = max(0, self.opens + LENGTH - time.monotonic())
+                patience, pause = min(8 + len(sent) / 5000, left + 2.5), 3 if left else 1
+            line = http.client.HTTPConnection("127.0.0.1", PORT, timeout=patience)
             try:
                 headers = {
                     "Host": self.host,
@@ -184,7 +190,6 @@ class Pupil(threading.Thread):
                     "X-CSRFToken": CSRF,
                     "Content-Type": "application/json",
                 }
-                sent = None if body is None else json.dumps(body)
                 line.request(method, f"/api/online-tests/{path}", sent, headers)
                 reply = line.getresponse()
                 said, outcome = reply.read(), reply.status
@@ -195,7 +200,7 @@ class Pupil(threading.Thread):
             self.took.append((kind, outcome, time.monotonic() - first))
             if outcome in (200, 201):
                 return json.loads(said)
-            due = time.monotonic() + 1
+            due = time.monotonic() + pause
         raise TimeoutError(f"{kind}: no answer until 30 s after the deadline")
 
     def start_attempt(self, due):
@@ -217,7 +222,7 @@ class Pupil(threading.Thread):
         while due < last:
             changed, waiting = waiting[:2], waiting[2:]
             self.save(pk, changed or rng.sample(items, 2), seqs, due)
-            due = max(time.monotonic(), due + rng.uniform(3, 5))
+            due += rng.uniform(3, 5)
         self.save(pk, waiting or rng.sample(items, 2), seqs, last)
         self.call("hand in", "POST", f"my-attempts/{pk}/submit/", {"unanswered_ok": False})
         self.call("list", "GET", "my-tests/")
@@ -316,6 +321,10 @@ def main():
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--threads", type=int, default=4)  # 1: Gunicorn's sync worker
     asked = parser.parse_args()
+    base = settings.DATABASES["default"]
+    print(f"database: {base['HOST']}, port {base['PORT']}, {base['NAME']}", flush=True)
+    if School.objects.exclude(subdomain__startswith="load-").exists():
+        sys.exit("This database has a School that is not of a load test: nothing written")
     took, most, stop = [], Counter(), threading.Event()
     size = ["--workers", str(asked.workers), "--threads", str(asked.threads)]
     print(f"{asked.students} students, gunicorn {' '.join(size)}, {os.cpu_count()} processors")

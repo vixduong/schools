@@ -39,6 +39,8 @@ PAGE = (
 # In cm: the width of that page within its margins, what is left empty at the sides of a cell (and
 # of a picture, by LibreOffice) and before a list, and the narrowest a picture gets.
 ROOM, CELL, INDENT, NARROW = 17, 0.8, 1.3, 0.5
+# In twentieths of a point: that width, and the one Pandoc divides among the columns of a table.
+LINE, PANDOC_LINE = 11906 - 2 * 1134, 7920
 BORDERS = "".join(
     f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>'
     for side in ("top", "left", "bottom", "right", "insideH", "insideV")
@@ -174,13 +176,18 @@ def convert(tree: dict) -> tuple[bytes, set[str]]:
 
 def _finished(made: bytes) -> bytes:
     """Pandoc writes the whole of a picture a second time, as the description of where it was, its
-    tables have no lines and its page has no size."""
+    tables have no lines and are as wide as a page of its own, and its page has no size."""
+
+    def column(found):
+        return b'<w:gridCol w:w="%d"' % (int(found[1]) * LINE // PANDOC_LINE)
+
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(made)) as before, zipfile.ZipFile(out, "w") as after:
         for part in before.infolist():
             data = before.read(part)
             if part.filename == "word/document.xml":
                 data = re.sub(rb'descr="data:[^"]*"', b'descr=""', data)
+                data = re.sub(rb'<w:gridCol w:w="(\d+)"', column, data)
                 data = data.replace(b"</w:sectPr>", f"{PAGE}</w:sectPr>".encode())
             if part.filename == "word/styles.xml":
                 head, table, tail = data.partition(b'w:styleId="Table"')
