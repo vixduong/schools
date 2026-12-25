@@ -2132,8 +2132,8 @@ export interface paths {
         put?: never;
         /**
          * @description Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was
-         *     released, withdrawn or given marks since. When a child of that day lacks a text, only
-         *     `with_gaps`. A stage already released is returned as it is.
+         *     released, withdrawn, written in or given marks since. When a child of that day lacks a text,
+         *     only `with_gaps`. A stage already released is returned as it is.
          */
         post: operations["preschool_stages_release_create"];
         delete?: never;
@@ -2153,7 +2153,8 @@ export interface paths {
         put?: never;
         /**
          * @description Takes a released stage back from the Guardians, with a reason they do not read, so that it
-         *     can be changed. A stage that is not released is returned as it is.
+         *     can be changed: the release the teacher saw, not a later one. A stage that is not released is
+         *     returned as it is.
          */
         post: operations["preschool_stages_withdraw_create"];
         delete?: never;
@@ -5337,12 +5338,12 @@ export interface components {
             code: components["schemas"]["DayMarkErrorCodeEnum"];
         };
         /**
-         * @description `mark` is left out while the School does not use marks: what was given before stays.
+         * @description `text` or `mark` left out stays as it is; `mark` is, while the School does not use marks.
          *     `expected` is the `at` of the assessment as the client last saw it (null without one).
          */
         AssessmentInput: {
             domain: components["schemas"]["ObservationDomainEnum"];
-            text: string;
+            text?: string;
             mark?: (components["schemas"]["StageMarkEnum"] | components["schemas"]["NullEnum"]) | null;
             /** Format: date-time */
             expected: string | null;
@@ -9135,14 +9136,15 @@ export interface components {
             constraint?: string[];
         };
         /**
-         * @description `with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null) and
-         *     `uses_marks`: as the sheet showed them.
+         * @description `with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null),
+         *     `uses_marks` and `texts`: as the sheet showed them.
          */
         ReleaseStage: {
             with_gaps: boolean;
             /** Format: int64 */
             last_release: number | null;
             uses_marks: boolean;
+            texts: string;
         };
         /**
          * @description `onlinetestrelease_window_open`, `onlinetestrelease_attempt_running`,
@@ -9927,13 +9929,14 @@ export interface components {
          */
         StageReleaseActionEnum: "release" | "withdraw";
         /**
-         * @description `last_release`, `uses_marks`: `changed_meanwhile`, not what the teacher saw; `gaps`: the
-         *     children in the class on the last day without a text in these domains, when the release did not
-         *     say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.
+         * @description `last_release`, `uses_marks`, `texts`: `changed_meanwhile`, not what the teacher saw;
+         *     `gaps`: the children in the class on the last day without a text in these domains, when the
+         *     release did not say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.
          */
         StageReleaseRefused: {
             last_release?: string[];
             uses_marks?: string[];
+            texts?: string[];
             gaps?: components["schemas"]["StageGap"][];
             constraint?: string[];
         };
@@ -9951,6 +9954,7 @@ export interface components {
             class_name: string;
             can_write: boolean;
             uses_marks: boolean;
+            texts: string;
             domains: components["schemas"]["ProfileDomain"][];
             children: components["schemas"]["StageChild"][];
         };
@@ -10460,11 +10464,16 @@ export interface components {
             /** Format: uri */
             file: string;
         };
+        /** @description `last_release`: `changed_meanwhile`, released again since. */
         WithdrawRefused: {
+            last_release?: string[];
             reason?: string[];
         };
+        /** @description `last_release`: the id of the release to take back, as the sheet showed it. */
         WithdrawStage: {
             reason: string;
+            /** Format: int64 */
+            last_release: number | null;
         };
         /** @description `POST tests/{id}/withdraw/`: the reason is kept as the step's comment. */
         WithdrawTest: {

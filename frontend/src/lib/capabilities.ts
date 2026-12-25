@@ -13,6 +13,16 @@ export const reachesStudent = (me: Me, action: string, student: number) =>
     .find((c) => c.action === action)
     ?.scopes.some((s) => s.access === "write" && s.students?.includes(student));
 
+/** Whether the member may do an action in one class: one who may read in the whole School may write
+ * in the class of their own alone. */
+export const writesClass = (me: Me, action: string, schoolClass: number) =>
+  !!me.capabilities
+    .find((c) => c.action === action)
+    ?.scopes.some(
+      (s) =>
+        s.access === "write" && (s.kind === "school" || s.school_classes?.includes(schoolClass)),
+    );
+
 /** Whether lessons are given to the member to read: to a student, through their class. */
 export const readsLessons = (me: Me) =>
   !!me.capabilities

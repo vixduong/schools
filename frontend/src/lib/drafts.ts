@@ -3,11 +3,11 @@ import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 
 
 /** Unsaved gradebook cells, conduct and trait ratings, questions, online tests, the answers to them,
  * lessons, the attendance of a Preschool day or an activity, the daily log and the measurements of a
- * Preschool class kept in this browser, so a crash or an expired session loses nothing. One entry per
- * member and gradebook, or class and term (an Account has one Membership per School, and the host is
- * the School). A part leaves the draft when the server confirms it, also after its screen has gone; a
- * draft untouched for a week is dropped; an explicit sign-out removes the member's drafts (school
- * computers are shared). */
+ * Preschool class and the assessments of a stage kept in this browser, so a crash or an expired session
+ * loses nothing. One entry per member and gradebook, or class and term (an Account has one Membership
+ * per School, and the host is the School). A part leaves the draft when the server confirms it, also
+ * after its screen has gone; a draft untouched for a week is dropped; an explicit sign-out removes the
+ * member's drafts (school computers are shared). */
 export type DraftEdit = { text: string; expected: number | null }; // typed text; the entry last seen
 
 const PREFIX = "gradebook-draft";
@@ -51,6 +51,10 @@ export const logDraftKey = (account: number, schoolClass: number, on: string) =>
 /** A Preschool class's unsaved heights and weights of a day, a part per child: figures, no name. */
 export const growthDraftKey = (account: number, schoolClass: number, on: string) =>
   `${prefixOf(account)}growth-${schoolClass}-${on}`;
+
+/** The unsaved assessments of a Preschool stage, a part per child and domain. */
+export const stageDraftKey = (account: number, stage: number) =>
+  `${prefixOf(account)}stage-${stage}`;
 
 /** An online test's unsaved fields, questions and classes, each a part of its own. */
 export const testDraftKey = (account: number, test: number) => `${prefixOf(account)}test-${test}`;
@@ -338,9 +342,14 @@ export const countSessionDrafts = (account: number) =>
 
 /** The daily logs among them, which the sign-out warning counts by child: how many parts they
  * hold, and of how many children. */
-export function countLogDrafts(account: number) {
+export const countLogDrafts = (account: number) => countByChild(account, "log-");
+
+/** The assessments of stages among them, counted as well by child. */
+export const countStageDrafts = (account: number) => countByChild(account, "stage-");
+
+function countByChild(account: number, kind: string) {
   const parts = draftKeysOf(account)
-    .filter((k) => k.startsWith(`${prefixOf(account)}log-`))
+    .filter((k) => k.startsWith(`${prefixOf(account)}${kind}`))
     .flatMap((k) => Object.keys(readDraft(k) ?? {}));
   return { parts: parts.length, children: new Set(parts.map(studentOf)).size };
 }
@@ -384,6 +393,7 @@ export const unsavedText = (
   participants = 0,
   logged = 0,
   measured = 0,
+  assessed = 0,
 ) =>
   new Intl.ListFormat("vi").format(
     [
@@ -399,6 +409,7 @@ export const unsavedText = (
       participants && `điểm danh hoạt động của ${participants} học sinh`,
       logged && `nhật ký của ${logged} trẻ`,
       measured && `số đo của ${measured} trẻ`,
+      assessed && `nhận xét giai đoạn của ${assessed} trẻ`,
     ].filter((named) => typeof named === "string"),
   );
 

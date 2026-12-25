@@ -77,6 +77,8 @@ export async function renderApp(path: string, handler: Handler) {
     if (!reply && pathname === "/api/portal/children/") reply = { status: 200, body: [] };
     if (!reply && pathname === "/api/portal/channels/") reply = { status: 200, body: [] };
     if (!reply && pathname.endsWith("/test-results/")) reply = { status: 200, body: [] };
+    if (!reply && /^\/api\/portal\/children\/\d+\/observations\/$/.test(pathname))
+      reply = { status: 200, body: { notes: [], stages: [] } };
     // The header asks a teacher's page for these too.
     if (!reply && pathname === "/api/setup/activities/") reply = { status: 200, body: [] };
     if (!reply && pathname === "/api/auth/csrf/") {

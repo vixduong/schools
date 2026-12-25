@@ -19,6 +19,8 @@ export type ChildDayLog = components["schemas"]["ChildDayLog"];
 export type ChildCondition = components["schemas"]["ChildCondition"];
 export type ChildMedicine = components["schemas"]["ChildMedicine"];
 export type ChannelConsent = components["schemas"]["ChannelConsent"];
+export type ChildNote = components["schemas"]["ChildNote"];
+export type ChildStage = components["schemas"]["ChildStage"];
 export type Collector = components["schemas"]["Collector"];
 export type DayPermission = components["schemas"]["DayPermission"];
 
@@ -146,6 +148,20 @@ export const childMedicineQuery = (id: number) =>
         api.GET("/api/portal/children/{id}/medicine/", { params: { path: { id } } }),
         "child medicine",
       ),
+  });
+
+/** What the School shows of a Preschool child's observations: the notes marked for the family and
+ * the released stages, the latest first. */
+export const childObservationsQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "observations", id],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/observations/", { params: { path: { id } } }),
+        "child observations",
+      ),
+    retry: whenDisconnected,
+    gcTime: 0, // a stage may be withdrawn before the page is opened again
   });
 
 /** Null when the School does not let this Guardian collect the child, which is an answer: it says
