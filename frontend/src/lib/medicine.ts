@@ -114,7 +114,7 @@ const REQUEST_RULES: Rules = {
   ],
   medicinerequest_not_sent_twice: [
     undefined,
-    "Yêu cầu giống hệt đã có trong những ngày này. Xem trong danh sách bên dưới.",
+    "Yêu cầu giống hệt đã có trong những ngày này. Xem trong danh sách các yêu cầu đã gửi.",
   ],
 };
 

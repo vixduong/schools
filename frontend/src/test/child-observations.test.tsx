@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { components } from "@/api/schema";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { TODAY } from "./class-day-fixtures";
-import { goOffline, ME, renderApp } from "./render-app";
+import { chooseChild, goOffline, ME, renderApp } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -46,9 +46,9 @@ function portal(shown: Record<number, Shown>) {
       return {
         status: 200,
         body: [
-          { id: 11, name: "Bông", class_name: "Mầm", left: false },
-          { id: 12, name: "Cún", class_name: "Chồi", left: false },
-          { id: 13, name: "Tí", class_name: "2A", left: false },
+          { id: 11, name: "Bông", form: "preschool", class_name: "Mầm", left: false },
+          { id: 12, name: "Cún", form: "preschool", class_name: "Chồi", left: false },
+          { id: 13, name: "Tí", form: "primary", class_name: "2A", left: false },
         ],
       };
     const id = Number(path.split("/")[4]);
@@ -56,13 +56,16 @@ function portal(shown: Record<number, Shown>) {
       const day_attendance = id === 13 ? null : { status: "present", arrived_at: null };
       return { status: 200, body: { on: TODAY, periods: [], day_attendance } };
     }
+    if (path.endsWith("/attendance/")) {
+      const days = [{ on: TODAY, status: "present", arrived_at: null }];
+      return { status: 200, body: { year: 1, years: [], days } };
+    }
     if (path.endsWith("/observations/"))
       return held.fail ? { status: 500 } : { status: 200, body: answerOf(held.shown[id] ?? NONE) };
   };
   return { held, handler };
 }
 const block = () => screen.findByRole("region", { name: "Quan sát và đánh giá" });
-const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
 
 test("a Guardian reads the notes marked for them and the released stages, in words", async () => {
   const { handler } = portal({
@@ -78,7 +81,7 @@ test("a Guardian reads the notes marked for them and the released stages, in wor
       ],
     },
   });
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=observations", handler);
   const region = await block();
   await within(region).findByText("Kể lại chuyện");
   for (const text of [
@@ -100,25 +103,25 @@ test("one child's notes and stages are not shown for another", async () => {
     11: { notes: [noteOf("Của Bông")], stages: [stageOf("Chủ đề của Bông")] },
     12: { notes: [], stages: [stageOf("Chủ đề của Cún")] },
   });
-  const { queryClient } = await renderApp("/guardian", handler);
+  const { queryClient } = await renderApp("/guardian?part=observations", handler);
   await within(await block()).findByText("Của Bông");
-  choose("Cún");
+  await chooseChild("Cún");
   // At once too, before the other child's are read.
   expect(await block()).not.toHaveTextContent("Bông");
   await within(await block()).findByText("Chủ đề của Cún");
   expect(await block()).not.toHaveTextContent("Bông");
   // Not kept for later either: by then a stage may have been withdrawn.
   await waitFor(() =>
-    expect(queryClient.getQueryData(["portal", "observations", 11])).toBeUndefined(),
+    expect(queryClient.getQueryData(["portal", "observations", 11, undefined])).toBeUndefined(),
   );
-  choose("Bông");
+  await chooseChild("Bông");
   await within(await block()).findByText("Chủ đề của Bông");
   expect(await block()).not.toHaveTextContent("Cún");
 });
 
 test("with nothing to read, nothing says that there is more", async () => {
   const { handler } = portal({});
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=observations", handler);
   const region = await block();
   expect(await within(region).findByText("Chưa có quan sát hay đánh giá nào.")).toBeInTheDocument();
   expect(region).not.toHaveTextContent(/công bố|thu hồi|chờ|giai đoạn/i);
@@ -126,7 +129,7 @@ test("with nothing to read, nothing says that there is more", async () => {
 
 test("a stage withdrawn since does not stay on the page when it cannot be read again", async () => {
   const { handler, held } = portal({ 11: { notes: [], stages: [stageOf("Chủ đề Gia đình")] } });
-  const { queryClient } = await renderApp("/guardian", handler);
+  const { queryClient } = await renderApp("/guardian?part=observations", handler);
   await within(await block()).findByText("Chủ đề Gia đình");
   held.fail = true;
   await queryClient.invalidateQueries({ queryKey: ["portal", "observations"] });
@@ -144,7 +147,7 @@ test("a stage withdrawn since does not stay on the page when it cannot be read a
 
 test("without a connection a stage that may be withdrawn does not stay either", async () => {
   const { handler } = portal({ 11: { notes: [], stages: [stageOf("Chủ đề Gia đình")] } });
-  const { queryClient } = await renderApp("/guardian", handler);
+  const { queryClient } = await renderApp("/guardian?part=observations", handler);
   await within(await block()).findByText("Chủ đề Gia đình");
   act(() => {
     goOffline();
@@ -161,7 +164,7 @@ test("the latest are shown first, and the rest on a press", async () => {
       stages: ["Tháng 12", "Tháng 11"].map((name) => stageOf(name)),
     },
   });
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=observations", handler);
   const region = await block();
   await within(region).findByText("Ba");
   expect(within(region).queryByText("Bốn")).not.toBeInTheDocument();
@@ -176,9 +179,9 @@ test("the latest are shown first, and the rest on a press", async () => {
 
 test("a child who is not in Preschool has no such block", async () => {
   const { handler } = portal({});
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=observations", handler);
   await block();
-  choose("Tí");
+  await chooseChild("Tí");
   await screen.findByRole("region", { name: "Điểm mới" });
   expect(screen.queryByRole("region", { name: "Quan sát và đánh giá" })).not.toBeInTheDocument();
 });

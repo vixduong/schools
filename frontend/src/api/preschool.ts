@@ -21,6 +21,10 @@ export type PickupSheet = components["schemas"]["PickupSheet"];
 export type PickupChild = components["schemas"]["PickupChild"];
 export type PickupBar = components["schemas"]["PickupBar"];
 export type HandOver = components["schemas"]["HandOver"];
+export type MenuWeek = components["schemas"]["MenuWeek"];
+export type MenuMeal = components["schemas"]["Meal"];
+
+export type StaffMenuWeek = components["schemas"]["StaffMenuWeek"];
 
 /** Only a lost connection (what `fetch` throws) is worth another try. */
 export const whenDisconnected = (count: number, error: Error) =>
@@ -124,3 +128,13 @@ export const asForm = (fields: Record<string, string | File | undefined>) => () 
   for (const [name, value] of Object.entries(fields)) if (value) form.set(name, value);
   return form;
 };
+
+/** The School's menu of the week of `week`. */
+export const readMenu = (week: string) =>
+  ok(api.GET("/api/preschool/menu/", { params: { query: { week } } }), "menu");
+export const menuQuery = (week: string) =>
+  queryOptions({
+    queryKey: ["preschool", "menu", week],
+    queryFn: () => readMenu(week),
+    retry: whenDisconnected,
+  });

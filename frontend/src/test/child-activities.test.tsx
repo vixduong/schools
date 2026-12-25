@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { type ChildActivity, childActivitiesQuery } from "@/api/portal";
 import { schoolClock } from "@/lib/timetable";
-import { goOffline, ME, renderApp, stallReads } from "./render-app";
+import { chooseChild, goOffline, ME, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -418,12 +418,12 @@ test("another child has another block: no dialog or message goes with the choice
   await renderApp("/guardian", handler);
   await item();
   // Both lists are read before, so that no loading in between clears the block.
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   await item();
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn An" }));
+  await chooseChild("Nguyễn An");
   fireEvent.click(within(await item()).getByRole("button", { name: /^Đăng ký/ }));
   expect(await within(await item()).findByRole("alert")).toHaveTextContent("Đã hết hạn đăng ký.");
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   await item();
   expect(within(await block()).queryByRole("alert")).not.toBeInTheDocument();
 });
@@ -443,7 +443,7 @@ test("each child has their own attendance and points", async () => {
     });
   await renderApp("/guardian", family({ 11: [of(2, 5)], 12: [of(1, 0)] }).handler);
   expect(await item()).toHaveTextContent("Có mặt 2/3 buổi, 5 điểm hoạt động.");
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   await waitFor(async () =>
     expect(await item()).toHaveTextContent("Có mặt 1/3 buổi, 0 điểm hoạt động."),
   );

@@ -29,6 +29,12 @@ export const readsLessons = (me: Me) =>
     .find((c) => c.action === "lessons.view")
     ?.scopes.some((s) => s.kind === "latest_class");
 
+/** Whether the School's menu is open to a member of staff: the matrix lets every homeroom teacher
+ * read it, the server only those of a Preschool class. */
+export const readsMenu = (me: Me): boolean =>
+  reach(me, "menu.write") === "write" ||
+  me.role_assignments.some((r) => r.role === "homeroom_teacher" && r.level_kind === "preschool");
+
 /** Whether the member teaches in Preschool classes alone, and so has no gradebook and no periods. */
 export const preschoolOnly = ({ role_assignments: roles }: Me): boolean =>
   roles.length > 0 && roles.every((r) => r.level_kind === "preschool");

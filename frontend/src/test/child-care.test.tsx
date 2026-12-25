@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ChildDayLog, ChildMedicine } from "@/api/portal";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { BLANK, healthNote, TODAY } from "./class-day-fixtures";
-import { ME, type Reply, renderApp, stallReads } from "./render-app";
+import { chooseChild, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -10,8 +10,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const BONG = { id: 11, name: "Bông", class_name: "Mầm", left: false };
-const CUN = { id: 12, name: "Cún", class_name: "Chồi", left: false };
+const BONG = { id: 11, name: "Bông", form: "preschool", class_name: "Mầm", left: false };
+const CUN = { id: 12, name: "Cún", form: "preschool", class_name: "Chồi", left: false };
 const GUARDIAN = {
   ...ME,
   capabilities: [
@@ -107,7 +107,7 @@ const medicine = () => screen.findByRole("region", { name: "Nhờ trường cho 
 async function seeBoth() {
   await medicine();
   for (const name of ["Cún", "Bông"]) {
-    fireEvent.click(screen.getByRole("radio", { name }));
+    await chooseChild(name);
     await screen.findByRole("button", { name: `Gửi yêu cầu cho ${name}` });
   }
 }
@@ -186,7 +186,7 @@ test("another child, another month: the days are of the one chosen", async () =>
   expect(within(region).queryByRole("button", { name: "Tháng sau" })).not.toBeInTheDocument();
   fireEvent.click(within(region).getByRole("button", { name: "Tháng trước" }));
   expect(await within(region).findByText("Tháng trước", { selector: "p" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
+  await chooseChild("Cún");
   const cun = await days();
   expect(await within(cun).findByText(/Chưa có nhật ký nào/)).toBeInTheDocument();
   expect(cun).not.toHaveTextContent("Ăn hết suất");
@@ -239,7 +239,7 @@ test("a request is sent for the child on the screen, once a day, and is then in 
   const { handler, writes } = careApi();
   await renderApp("/guardian", handler);
   await medicine();
-  fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
+  await chooseChild("Cún");
   const region = await medicine();
   expect(region).toHaveTextContent("Mỗi yêu cầu được cho một lần mỗi ngày.");
   fill(region, "Tên thuốc", "Hạ sốt");
@@ -269,15 +269,15 @@ test("a request typed for one child does not go over to the other", async () => 
   fill(await medicine(), "Tên thuốc", "Hạ sốt");
   const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
   fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
-  expect(ask).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
   expect(screen.getByRole("radio", { name: "Bông" })).toBeChecked();
   expect(within(await medicine()).getByLabelText("Tên thuốc")).toHaveValue("Hạ sốt");
   ask.mockReturnValue(true);
-  fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
+  await chooseChild("Cún");
   expect(screen.getByRole("radio", { name: "Cún" })).toBeChecked();
   expect(within(await medicine()).getByLabelText("Tên thuốc")).toHaveValue("");
   // What was typed is gone with it: going back does not ask.
-  fireEvent.click(screen.getByRole("radio", { name: "Bông" }));
+  await chooseChild("Bông");
   expect(ask).toHaveBeenCalledTimes(2);
 });
 
@@ -413,9 +413,12 @@ test("the refused day has the focus once it can be chosen again", async () => {
 
 test("a child of another Level has neither the days nor the medicine", async () => {
   const { handler } = careApi();
-  const { calls } = await renderApp("/guardian", (r) =>
-    r.url.includes("/today/") ? { status: 200, body: { on: TODAY, periods: [] } } : handler(r),
-  );
+  const { calls } = await renderApp("/guardian", (r) => {
+    if (r.url.endsWith("/portal/children/"))
+      return { status: 200, body: [{ ...BONG, form: "primary" }] };
+    if (r.url.includes("/today/")) return { status: 200, body: { on: TODAY, periods: [] } };
+    return handler(r);
+  });
   expect(await screen.findByText("Hôm nay không có tiết học nào.")).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Nhật ký ở lớp" })).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Nhờ trường cho thuốc" })).not.toBeInTheDocument();

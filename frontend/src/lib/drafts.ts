@@ -261,11 +261,15 @@ export function useDraftedEdits({
 }
 
 /** Asks before text that no draft keeps is left behind: on leaving the page, and by the returned
- * function, true when it may go. */
-export function useUnkeptText(typed: boolean, message: string) {
+ * function, true when it may go. `keeps`: whether the text stays at another address. */
+export function useUnkeptText(
+  typed: boolean,
+  message: string,
+  keeps: (next: { pathname: string; search: unknown }) => boolean = () => false,
+) {
   const mayGo = () => !typed || window.confirm(message);
   useBlocker({
-    shouldBlockFn: ({ next }) => next.pathname !== "/login" && !mayGo(),
+    shouldBlockFn: ({ next }) => next.pathname !== "/login" && !keeps(next) && !mayGo(),
     enableBeforeUnload: typed,
     disabled: !typed,
   });

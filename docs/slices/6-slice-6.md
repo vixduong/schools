@@ -48,3 +48,20 @@ Messages between Guardian and teacher; photo albums; an app; meal booking and fe
 - A child in another Level keeps the Preschool years: `years` of `observations/` is not empty for them, and says so without another request.
 - A child who left has `form` and `left`: with the form `preschool` ask only for `observations/` and `attendance/`, with another for neither.
 - `capabilities` gives `menu.write` to every homeroom teacher and Guardian, whatever the Level, as for the daily log.
+
+## Deviations (Part B)
+
+### For the owner to confirm
+
+- **The page of a Primary or secondary child gains one block**, "Những năm học mầm non", for a child who has such years. To know, the page of every such child who has not left sends one more request (`observations/`), and says so when it fails. Nothing else on it changes.
+- **Two people who write one meal**: the page reads the week again before it saves and asks about a meal somebody else changed meanwhile. The API takes no `expected`, so a save in the moment between the two requests is still written over.
+
+### Choices
+
+- **Eight tabs** in the page of a Preschool child: Hôm nay, Đánh giá, Sức khỏe, Đón trẻ, Thực đơn, Thông báo, Xin nghỉ, Hoạt động; two rows of four on a phone. The child and the part are in the address (`/guardian?child=&part=`), for every Level the child.
+- **"Cần xem hôm nay"** stands above the tabs in every part: a medicine of today not recorded as given, a health note of today, a hand-over put right today, a pick-up permission not used, an activity that waits for consent, unread notices; and each of these that could not be read. It asks for permissions, activities and notices with the first screen, beside the four of Hôm nay.
+- **Hand-over**: Hôm nay has the one of today; the list of 30 days stays in Đón trẻ.
+- **Attendance by year** is in Đánh giá, under the year chosen there.
+- **After leaving**: no tabs; Đánh giá for a Preschool child, and notices.
+- **Typed text**: a medicine request and a leave request stay while the part changes. The page asks before a medicine request is lost with the child or the page; a leave request is lost without a question, as before this slice.
+- **The menu page** is `/setup/menu?week=`: for the principal board under Thiết lập, for Preschool homeroom teachers a link on the first page, to read. What is typed is not kept as a draft: the page asks before it is left.

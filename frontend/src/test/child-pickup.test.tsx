@@ -4,7 +4,7 @@ import { File as NodeFile } from "node:buffer";
 import type { components } from "@/api/schema";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { TODAY } from "./class-day-fixtures";
-import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
+import { chooseChild, goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 type Collector = components["schemas"]["Collector"];
 type DayPermission = components["schemas"]["DayPermission"];
@@ -17,8 +17,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const BONG = { id: 11, name: "Bông", class_name: "Mầm", left: false };
-const CUN = { id: 12, name: "Cún", class_name: "Chồi", left: false };
+const BONG = { id: 11, name: "Bông", form: "preschool", class_name: "Mầm", left: false };
+const CUN = { id: 12, name: "Cún", form: "preschool", class_name: "Chồi", left: false };
 const GUARDIAN = {
   ...ME,
   capabilities: [
@@ -144,7 +144,7 @@ test("today and the days before say who collected the child, and who wrote it", 
     handed(),
     handed({ id: 79, on: yesterday, kind: "guardian", name: "Chị Hoa" }),
   ];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const region = await block();
   const today = (await within(region).findByText(/^Hôm nay/)).closest("li")!;
   expect(today).toHaveTextContent("Bà Sáu (trong danh sách) đã đón. Cô Mai ghi lúc 16:05.");
@@ -157,7 +157,7 @@ test("today and the days before say who collected the child, and who wrote it", 
 
 test("a child without a record is said to have none, not to be left", async () => {
   const { handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const today = (await within(await block()).findByText(/^Hôm nay/)).closest("li")!;
   // The teacher may write it down later.
   expect(today).toHaveTextContent("Chưa ghi ai đón.");
@@ -177,7 +177,7 @@ test("one taken back says first that the child is not collected, then what was a
     }),
     handed(),
   ];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const today = (await within(await block()).findByText(/^Hôm nay/)).closest("li")!;
   expect(today.textContent).toMatch(/^Hôm nay.*Chưa ghi ai đón\./);
   expect(today).toHaveTextContent(
@@ -192,7 +192,7 @@ test("one put right names who did collect the child", async () => {
     handed({ id: 82, time: "16:20:00", kind: "guardian", name: "Chị Hoa", corrects: 80 }),
     handed(),
   ];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const today = (await within(await block()).findByText(/^Hôm nay/)).closest("li")!;
   expect(today).toHaveTextContent("Chị Hoa (phụ huynh) đã đón. Cô Mai ghi lúc 16:20.");
   expect(today).toHaveTextContent("Lần ghi lúc 16:05 (Bà Sáu đón) là ghi nhầm");
@@ -202,9 +202,9 @@ test("one put right names who did collect the child", async () => {
 
 test("a permission is given for the child and the day read back", async () => {
   const { handler, writes } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   await block();
-  fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
+  await chooseChild("Cún");
   const dialog = await dialogOf(ONE_DAY);
   expect(dialog).toHaveAccessibleName("Cho người khác đón Cún một ngày");
   type(dialog, "Họ tên", "Chú Tư");
@@ -232,7 +232,7 @@ test("a permission is given for the child and the day read back", async () => {
 
 test("only today and the 14 days after it can be chosen", async () => {
   const { handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const on = within(await dialogOf(ONE_DAY)).getByLabelText("Ngày đón");
   expect(on).toHaveValue(TODAY);
   expect(on).toHaveAttribute("min", TODAY);
@@ -241,7 +241,7 @@ test("only today and the 14 days after it can be chosen", async () => {
 
 test("one saved that does not count says to ask the School, never that they may come", async () => {
   const { home, handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(ONE_DAY);
   type(dialog, "Họ tên", "Anh Ba");
   type(dialog, "Số điện thoại", "0912000006");
@@ -262,7 +262,7 @@ test("one saved that does not count says to ask the School, never that they may 
 
 test("a permission that was not sent keeps what was typed; one that was, unanswered, is not given twice", async () => {
   const { home, handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(ONE_DAY);
   type(dialog, "Họ tên", "Chú Tư");
   type(dialog, "Số điện thoại", "0987654322");
@@ -285,7 +285,7 @@ test("a permission that was not sent keeps what was typed; one that was, unanswe
 
 test("a typed permission does not go without a question", async () => {
   const { handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(ONE_DAY);
   type(dialog, "Họ tên", "Chú Tư");
   const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -300,7 +300,7 @@ test("a typed permission does not go without a question", async () => {
 test("a permission is withdrawn when the server says so, by an answer without a body", async () => {
   const { home, handler, writes } = homeApi();
   home.permissions[11] = [permission()];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(/^Rút giấy phép, Chú Tư/);
   expect(dialog).toHaveTextContent("Chú Tư, số điện thoại 0987654322, đón Bông hôm nay");
   expect(dialog).toHaveTextContent("Nếu có tên trong danh sách người đón thì vẫn đón được.");
@@ -327,7 +327,7 @@ test("a permission is withdrawn when the server says so, by an answer without a 
 test("a withdrawal whose answer was lost is read again", async () => {
   const { home, handler, writes } = homeApi();
   home.permissions[11] = [permission()];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(/^Rút giấy phép/);
   home.answer = () => {
     home.permissions[11] = [];
@@ -343,7 +343,7 @@ test("one that left the list because its day is over is not said to be withdrawn
   const { home, handler } = homeApi();
   home.permissions[11] = [permission()];
   vi.useFakeTimers({ now: new Date(`${TODAY}T09:00:00Z`), toFake: ["Date"] });
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(/^Rút giấy phép/);
   vi.setSystemTime(new Date(`${shiftDay(TODAY, 1)}T01:00:00Z`));
   fireEvent(document, new Event("visibilitychange"));
@@ -358,7 +358,7 @@ test("one that left the list because its day is over is not said to be withdrawn
 test("one used meanwhile is not withdrawn, and who collected the child is read", async () => {
   const { home, handler } = homeApi();
   home.permissions[11] = [permission()];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(/^Rút giấy phép/);
   home.answer = () => {
     home.permissions[11] = [permission({ used: true })];
@@ -385,7 +385,7 @@ test("one used meanwhile is not withdrawn, and who collected the child is read",
 test("one used since the list was read says so as the question opens", async () => {
   const { home, handler, writes } = homeApi();
   home.permissions[11] = [permission()];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   await button(/^Rút giấy phép/);
   home.permissions[11] = [permission({ used: true })];
   const dialog = await dialogOf(/^Rút giấy phép/);
@@ -405,7 +405,7 @@ test("who is on the list, who added them, and what no longer holds", async () =>
     collector({ id: 54, name: "Ông Mười", ask_the_school: true }),
     collector({ id: 55, name: "Bác Một", from_on: TOMORROW, has_photo: false }),
   ];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const region = await block();
   const item = async (name: string) => (await within(region).findByText(name)).closest("li")!;
   expect(within(await item("Bà Sáu")).getByRole("img", { name: "Ảnh của Bà Sáu" })).toHaveAttribute(
@@ -422,7 +422,7 @@ test("who is on the list, who added them, and what no longer holds", async () =>
 
 test("somebody is put on the list of the child on the screen, with a photo", async () => {
   const { handler, writes } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf("Thêm người đón");
   expect(dialog).toHaveAccessibleName("Thêm người đón Bông");
   expect(within(dialog).getByLabelText("Được đón từ ngày")).toHaveValue(TODAY);
@@ -447,7 +447,7 @@ test.each([
   [{ constraint: ["collector_once_on_the_list"] }, "Số này đã có trong danh sách của trẻ"],
 ])("a refused addition (%j) is said at its field, the text kept", async (body, words) => {
   const { home, handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf("Thêm người đón");
   type(dialog, "Họ tên", "Bác Tám");
   type(dialog, "Quan hệ với trẻ", "Bác");
@@ -460,7 +460,7 @@ test.each([
 
 test("the refused field has the focus once it can be typed in again", async () => {
   const { home, handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(ONE_DAY);
   type(dialog, "Họ tên", "Chú Tư");
   type(dialog, "Số điện thoại", "12");
@@ -478,7 +478,7 @@ test("the refused field has the focus once it can be typed in again", async () =
 
 test("a later reading does not send the focus back from another field gone to since the refusal", async () => {
   const { home, handler } = homeApi();
-  const { queryClient } = await renderApp("/guardian", handler);
+  const { queryClient } = await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(ONE_DAY);
   type(dialog, "Họ tên", "Chú Tư");
   type(dialog, "Số điện thoại", "12");
@@ -500,7 +500,7 @@ test("a later reading does not send the focus back from another field gone to si
 
 test("the focus goes back to the button that was pressed", async () => {
   const { handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   for (const name of [ONE_DAY, "Thêm người đón"]) {
     (await button(name)).focus();
     press(await dialogOf(name), "Đóng");
@@ -511,7 +511,7 @@ test("the focus goes back to the button that was pressed", async () => {
 
 test("a photo that did not load is asked for again with the lists", async () => {
   const { handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const region = await block();
   fireEvent.error(await within(region).findByRole("img", { name: "Ảnh của Bà Sáu" }));
   expect(within(region).getByText("Không tải được ảnh")).toBeInTheDocument();
@@ -521,7 +521,7 @@ test("a photo that did not load is asked for again with the lists", async () => 
 
 test("somebody is taken off the list", async () => {
   const { handler, writes } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf("Bỏ khỏi danh sách, Bà Sáu");
   expect(dialog).toHaveAccessibleName("Bỏ Bà Sáu khỏi danh sách đón Bông?");
   // Off the list is not the same as may not collect.
@@ -535,7 +535,7 @@ test("somebody is taken off the list", async () => {
 test("a page left open since the morning says when it was read and that it may be old", async () => {
   const { home, handler } = homeApi();
   vi.useFakeTimers({ now: new Date(`${TODAY}T02:00:00Z`), toFake: ["Date"] });
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const region = await block();
   await waitFor(() => expect(region).toHaveTextContent("Đọc lúc 09:00."));
   expect(region).not.toHaveTextContent("có thể đã cũ");
@@ -551,7 +551,7 @@ test("a page left open since the morning says when it was read and that it may b
 
 test("without a connection a permission is not sent later by itself, and what was typed stays", async () => {
   const { handler, writes } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(ONE_DAY);
   type(dialog, "Họ tên", "Chú Tư");
   type(dialog, "Số điện thoại", "0987654322");
@@ -574,7 +574,7 @@ test("without a connection a permission is not sent later by itself, and what wa
 test("a Guardian the School does not let collect is told to ask it, and reads nothing", async () => {
   const { home, handler } = homeApi();
   home.barred = true;
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const region = await block();
   expect(await within(region).findByText(/Hãy hỏi nhà trường/)).toBeInTheDocument();
   expect(within(region).queryByRole("button")).not.toBeInTheDocument();
@@ -583,7 +583,7 @@ test("a Guardian the School does not let collect is told to ask it, and reads no
 
 test("a bar entered while the page is open takes the list away", async () => {
   const { home, handler } = homeApi();
-  const { queryClient } = await renderApp("/guardian", handler);
+  const { queryClient } = await renderApp("/guardian?part=pickup", handler);
   await within(await block()).findByText("Bà Sáu");
   home.barred = true;
   await act(() => queryClient.invalidateQueries());
@@ -596,7 +596,7 @@ test("a bar entered while the page is open takes the list away", async () => {
 test("what cannot be read is said, never shown as none", async () => {
   const { home, handler } = homeApi();
   home.fail = true;
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const region = await block();
   expect(await within(region).findByRole("alert")).toHaveTextContent("Không tải được");
   expect(region).not.toHaveTextContent(/Chưa được đón|Chưa có ai/);
@@ -604,7 +604,7 @@ test("what cannot be read is said, never shown as none", async () => {
 
 test("without a connection the page says that what it shows may be old", async () => {
   const { handler } = homeApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=pickup", handler);
   const region = await block();
   await within(region).findByText("Bà Sáu");
   act(() => void goOffline());
@@ -613,9 +613,12 @@ test("without a connection the page says that what it shows may be old", async (
 
 test("a child of another Level has no pick-up", async () => {
   const { handler } = homeApi();
-  const { calls } = await renderApp("/guardian", (r) =>
-    r.url.includes("/today/") ? { status: 200, body: { on: TODAY, periods: [] } } : handler(r),
-  );
+  const { calls } = await renderApp("/guardian?part=pickup", (r) => {
+    if (r.url.endsWith("/portal/children/"))
+      return { status: 200, body: [{ ...BONG, form: "primary" }] };
+    if (r.url.includes("/today/")) return { status: 200, body: { on: TODAY, periods: [] } };
+    return handler(r);
+  });
   expect(await screen.findByText("Hôm nay không có tiết học nào.")).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Đón trẻ" })).not.toBeInTheDocument();
   expect(calls.some((r) => /collectors|permissions|handovers/.test(r.url))).toBe(false);
@@ -623,7 +626,7 @@ test("a child of another Level has no pick-up", async () => {
 
 test("what is typed of another person is kept in no storage, title or address", async () => {
   const { handler } = homeApi();
-  const { calls, history } = await renderApp("/guardian", handler);
+  const { calls, history } = await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(ONE_DAY);
   type(dialog, "Họ tên", "Chú Tư");
   type(dialog, "Số điện thoại", "0987654322");

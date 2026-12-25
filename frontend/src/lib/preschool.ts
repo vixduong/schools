@@ -4,6 +4,24 @@ import { DRF_DENIED } from "@/lib/grades";
 import { FormFailure, refusal } from "@/lib/messages";
 import { hhmm } from "@/lib/timetable";
 
+/** The parts of a Preschool child's page for the family, as the address names them. */
+export const CHILD_PARTS = {
+  today: "Hôm nay",
+  observations: "Đánh giá",
+  health: "Sức khỏe",
+  pickup: "Đón trẻ",
+  menu: "Thực đơn",
+  notices: "Thông báo",
+  leave: "Xin nghỉ",
+  activities: "Hoạt động",
+};
+export type ChildPart = keyof typeof CHILD_PARTS;
+/** The address of a part; today's has the child alone. */
+export const partSearch = (child: number, part: ChildPart) => ({
+  child,
+  ...(part !== "today" && { part }),
+});
+
 /** What a teacher sets for a child: `arrived_at` only when present. */
 export type Entry = Pick<DayMark, "status" | "arrived_at">;
 

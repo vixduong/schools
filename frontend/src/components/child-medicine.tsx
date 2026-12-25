@@ -59,7 +59,6 @@ export function ChildMedicineBlock({
       <h2 id="child-medicine" tabIndex={-1} className="font-serif text-2xl font-bold outline-none">
         Nhờ trường cho thuốc
       </h2>
-      {asks && <RequestForm child={child} today={today} onTyped={onTyped} />}
       {requests.isPending && <p className="italic text-ink-3">Đang tải…</p>}
       {requests.isError && (
         <p role="alert" className="text-destructive">
@@ -88,6 +87,8 @@ export function ChildMedicineBlock({
           Xem thêm {list.length - SHOWN} yêu cầu
         </Button>
       )}
+      {/* After the list: what is given today is what a family looks for first. */}
+      {asks && <RequestForm child={child} today={today} onTyped={onTyped} />}
       {withdrawing && (
         <WithdrawDialog
           child={child}
