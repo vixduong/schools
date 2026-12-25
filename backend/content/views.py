@@ -181,7 +181,7 @@ class FigureView(StoredView):
 
 
 class FileView(StoredView):
-    """The text of a molecule, a PDB or SDF file; to whom an image is given."""
+    """The text of a molecule, a PDB or SDF file; to a student only through a lesson."""
 
     kind = "file"
 

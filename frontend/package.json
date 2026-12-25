@@ -13,7 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "3dmol": "^3.0.0",
+    "3dmol": "3.0.0",
     "@fontsource/be-vietnam-pro": "^5.3.0",
     "@fontsource/charm": "^5.3.1",
     "@radix-ui/react-slot": "^1.5.0",

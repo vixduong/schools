@@ -170,7 +170,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The text of a molecule, a PDB or SDF file; to whom an image is given. */
+        /** @description The text of a molecule, a PDB or SDF file; to a student only through a lesson. */
         get: operations["content_files_retrieve"];
         put?: never;
         post?: never;

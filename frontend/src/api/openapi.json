@@ -273,7 +273,7 @@
         "/api/content/files/{id}/": {
             "get": {
                 "operationId": "content_files_retrieve",
-                "description": "The text of a molecule, a PDB or SDF file; to whom an image is given.",
+                "description": "The text of a molecule, a PDB or SDF file; to a student only through a lesson.",
                 "parameters": [
                     {
                         "in": "path",
