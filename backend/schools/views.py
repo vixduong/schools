@@ -406,10 +406,12 @@ class EnrollmentViewSet(SetupViewSet):
         # NO KEY UPDATE as in `StudentViewSet._hold`.
         Student.objects.select_for_update(no_key=True).get(pk=enrollment.student_id)
 
-    def perform_update(self, serializer):
+    def update(self, request, *args, **kwargs):
+        # Read again under the locks, then checked and saved: closing the year or a move that it
+        # waited for may have ended the period.
         with self._database_rules():
-            self._hold(serializer.instance)
-            serializer.save()
+            self._hold(self.get_object())
+            return super().update(request, *args, **kwargs)
 
     @extend_schema(
         request=serializers.EnrollmentMoveSerializer,

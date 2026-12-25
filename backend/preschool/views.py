@@ -61,7 +61,7 @@ def lock_day(klass, students):
     list(SchoolYear.objects.raw(year, [klass.school_year_id]))
     # Two saves of a class take turns: what is read next is what the other committed.
     SchoolClass.objects.select_for_update(no_key=True).get(pk=klass.pk)
-    # FOR SHARE: a class change holds the enrollment and then takes the student so.
+    # FOR SHARE, as the triggers take them (`preschool_child_refusal`).
     children = "SELECT * FROM schools_student WHERE id = ANY(%s) ORDER BY id FOR SHARE"
     list(Student.objects.raw(children, [students]))
 

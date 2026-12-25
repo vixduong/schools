@@ -1217,6 +1217,52 @@ def test_no_change_of_an_enrollment_deadlocks_with(
     assert response.status_code == 200, response.json()
 
 
+@pytest.mark.parametrize("reason", ["year_end", "class_change"])
+def test_a_change_that_waited_checks_the_enrollment_as_it_is(
+    admin,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+    reason,
+):
+    """Closing the year, or a class move, ends the period meanwhile: it is not opened again."""
+    a, _ = schools
+    with school_scope(a.pk):
+        klass, other = make_class(a), make_class(a, name="7B")
+        student = make_student(a)
+    row = enroll_via_api(admin, student.pk, klass, start=timezone.localdate()).json()
+    ends_on = klass.school_year.ends_on
+    first = {
+        "year_end": (
+            "SELECT 1 FROM schools_schoolyear WHERE id = %s FOR UPDATE",
+            row["school_year"],
+        ),
+        "class_change": (
+            "SELECT 1 FROM schools_student WHERE id = %s FOR NO KEY UPDATE",
+            student.pk,
+        ),
+    }[reason]
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        first[0],
+        [first[1]],
+        lambda: patch(admin, A, "enrollments", row["id"], {"school_class": other.pk}),
+        then=(
+            "UPDATE schools_enrollment SET valid_to = %s, reason_ended = %s WHERE id = %s",
+            [ends_on, reason, row["id"]],
+        ),
+    )
+    now = get(admin, A, "enrollments", row["id"]).json()
+    assert (now["school_class"], now["valid_to"], now["reason_ended"]) == (
+        klass.pk,
+        str(ends_on),
+        reason,
+    )
+    assert (response.status_code, response.json()) == (400, {"school_class": ["use_move"]})
+
+
 def test_a_continuing_student_can_leave_and_cancel_during_the_break(admin, schools, monkeypatch):
     a, _ = schools
     with school_scope(a.pk):
