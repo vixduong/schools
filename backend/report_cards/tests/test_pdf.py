@@ -13,6 +13,8 @@ import pytest
 from fontTools.ttLib import TTFont
 
 from accounts.models import Account
+from content.images import RefusedImage, re_encode
+from content.tests.pictures import picture
 from report_cards import pdf
 from report_cards.tests.conftest import BOARD
 from report_cards.tests.test_xml import cases, with_snapshot
@@ -37,6 +39,12 @@ def renderer():
         return pdf.weasyprint()
     except pdf.Unavailable:
         need("Pango")
+
+
+def test_loading_the_renderer_leaves_cut_pictures_refused(renderer):
+    """WeasyPrint makes Pillow take cut pictures, for the whole process: an upload would pass."""
+    with pytest.raises(RefusedImage):
+        re_encode(io.BytesIO(picture("PNG")[:60]))
 
 
 @pytest.fixture

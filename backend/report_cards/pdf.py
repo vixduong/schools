@@ -13,6 +13,7 @@ from pathlib import Path
 
 from django.template import Context, Engine
 from django.utils import timezone
+from PIL import ImageFile
 
 from .models import SignatureStep
 from .wording import (
@@ -63,6 +64,8 @@ def weasyprint():
             import weasyprint
     except (ImportError, OSError):
         raise Unavailable from None
+    # It makes Pillow take cut pictures in the whole process; an upload must still be refused.
+    ImageFile.LOAD_TRUNCATED_IMAGES = False
     return weasyprint
 
 
