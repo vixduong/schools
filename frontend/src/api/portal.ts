@@ -127,6 +127,16 @@ export const childMonthQuery = (id: number, month: string) =>
       ),
   });
 
+/** The allergies, conditions, diets and measurements of a Preschool child. */
+export const readChildHealth = (id: number) =>
+  ok(api.GET("/api/portal/children/{id}/health/", { params: { path: { id } } }), "child health");
+export const childHealthQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "health", id],
+    queryFn: () => readChildHealth(id),
+    retry: whenDisconnected,
+  });
+
 /** The medicine asked for a Preschool child, newest first, and each time it was given. */
 export const childMedicineQuery = (id: number) =>
   queryOptions({

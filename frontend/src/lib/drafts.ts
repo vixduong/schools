@@ -2,12 +2,12 @@ import { useBlocker } from "@tanstack/react-router";
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 
 /** Unsaved gradebook cells, conduct and trait ratings, questions, online tests, the answers to them,
- * lessons, the attendance of a Preschool day or an activity, the daily log and the heights and weights of a Preschool day kept in
- * this browser, so a crash or an expired
- * session loses nothing. One entry per member and gradebook, or class and term (an Account has one
- * Membership per School, and the host is the School). A part leaves the draft when the server
- * confirms it, also after its screen has gone; a draft untouched for a week is dropped; an explicit
- * sign-out removes the member's drafts (school computers are shared). */
+ * lessons, the attendance of a Preschool day or an activity, the daily log and the measurements of a
+ * Preschool class kept in this browser, so a crash or an expired session loses nothing. One entry per
+ * member and gradebook, or class and term (an Account has one Membership per School, and the host is
+ * the School). A part leaves the draft when the server confirms it, also after its screen has gone; a
+ * draft untouched for a week is dropped; an explicit sign-out removes the member's drafts (school
+ * computers are shared). */
 export type DraftEdit = { text: string; expected: number | null }; // typed text; the entry last seen
 
 const PREFIX = "gradebook-draft";

@@ -223,3 +223,56 @@ test("no word of it is in the address, the title or the device, nor after signin
   expect(queryClient.getQueryCache().findAll({ queryKey: ["preschool"] })).toHaveLength(0);
   await waitFor(() => expect(document.body).not.toHaveTextContent("trứng"));
 });
+
+test("the list of who goes home has the allergies beside the children too", async () => {
+  const me = {
+    ...TEACHER,
+    capabilities: [
+      ...TEACHER.capabilities,
+      {
+        action: "pickup.record",
+        scopes: [{ kind: "homeroom_class", access: "write", school_classes: [5] }],
+      },
+    ],
+  };
+  const { handler } = classDayApi([allergic()], me);
+  const child = {
+    id: 11,
+    name: "Bông",
+    status: "present",
+    hand_over: null,
+    taken_back: null,
+    guardians: [],
+    collectors: [],
+    permissions: [],
+    bars: [],
+  };
+  await renderApp(PAGE, async (r) =>
+    r.url.endsWith("/pickup/")
+      ? {
+          status: 200,
+          body: {
+            school_class: 5,
+            class_name: "Mầm",
+            on: TODAY,
+            is_today: true,
+            can_record: true,
+            children: [child],
+          },
+        }
+      : handler(r),
+  );
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Đón trẻ" }));
+  const list = await screen.findByRole("list", { name: "Đón từng trẻ" });
+  expect(await within(list).findByText("Dị ứng: trứng")).toBeInTheDocument();
+});
+
+test("a device that has lost its connection says so before the next read is due", async () => {
+  const { handler } = classDayApi([kid(12, "Cún")]);
+  await renderApp(PAGE, handler);
+  await attendanceRow("Cún");
+  goOffline();
+  await waitFor(async () =>
+    expect(await attendanceRow("Cún")).toHaveTextContent("có thể có dị ứng mới"),
+  );
+});

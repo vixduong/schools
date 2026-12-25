@@ -63,7 +63,8 @@ export function ConditionsSection({
   children,
 }: {
   list: Condition[];
-  empty: string;
+  /** What to say of an empty list; nothing while it is not known to be empty. */
+  empty?: string;
   /** What may be done with one in force. */
   actions?: (row: Condition) => ReactNode;
   children?: ReactNode;
@@ -74,7 +75,7 @@ export function ConditionsSection({
         Dị ứng, bệnh và chế độ ăn
       </h2>
       {children}
-      {list.length === 0 && <p className="italic text-ink-3">{empty}</p>}
+      {list.length === 0 && empty && <p className="italic text-ink-3">{empty}</p>}
       {list.length > 0 && (
         <ul className="divide-y divide-border">
           {list.map((row) => (

@@ -437,7 +437,9 @@ test("offline a save fails at once and what was typed is offered on the next vis
   forAll("Tâm trạng", "Vui");
   goOffline();
   save();
-  expect(await screen.findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
+  // Above the tabs the page says that the allergies may be old.
+  const form = (await row("Bông")).closest("form")!;
+  expect(await within(form).findByRole("alert")).toHaveTextContent("Không kết nối được máy chủ.");
   expect(countDrafts(ME.account.id)).toBe(1);
 });
 

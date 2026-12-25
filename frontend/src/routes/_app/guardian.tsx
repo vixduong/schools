@@ -22,6 +22,7 @@ import { meQuery } from "@/api/queries";
 import { ActivitiesBlock } from "@/components/activities-block";
 import { Field } from "@/components/auth-page";
 import { ChildDaysBlock } from "@/components/child-days";
+import { ChildHealthBlock } from "@/components/child-health";
 import { ChildMedicineBlock } from "@/components/child-medicine";
 import { ChannelConsents } from "@/components/channel-consents";
 import { ChildPickupBlock } from "@/components/child-pickup";
@@ -128,6 +129,7 @@ function Screen() {
               <Today child={child} />
               {preschool && <ChildPickupBlock key={`pickup-${child.id}`} child={child} />}
               {preschool && <ChildDaysBlock key={`days-${child.id}`} child={child} />}
+              {preschool && <ChildHealthBlock key={`health-${child.id}`} child={child} />}
               {!preschool && (
                 <>
                   <Scores child={child} />

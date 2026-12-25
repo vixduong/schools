@@ -7,6 +7,7 @@ import { reach } from "@/lib/capabilities";
 import { conditionText } from "@/lib/health";
 import { momentOn } from "@/lib/medicine";
 import { useNow } from "@/lib/use-now";
+import { useOnline } from "@/lib/use-online";
 
 const READ_AGAIN_MS = 5 * 60_000;
 
@@ -36,6 +37,7 @@ export function ClassHealthMarks({
 }) {
   const { data: me } = useSuspenseQuery(meQuery);
   const now = useNow().getTime();
+  const online = useOnline();
   const day = useQuery({ ...dayQuery(classId, on), refetchInterval: READ_AGAIN_MS });
   const log = useQuery({ ...logQuery(classId, on), enabled: false }); // read by its own tab
   const logIsLater = log.dataUpdatedAt > day.dataUpdatedAt;
@@ -44,7 +46,7 @@ export function ClassHealthMarks({
     ? [log.data?.students, day.data?.sheet?.students]
     : [day.data?.sheet?.students, log.data?.students];
   const hidden = !reach(me, "child_health.view");
-  const unread = day.isError || day.isPaused || now - readAt > 3 * READ_AGAIN_MS;
+  const unread = !online || day.isError || day.isPaused || now - readAt > 3 * READ_AGAIN_MS;
   const of = (child: number) =>
     (latest?.find((s) => s.id === child) ?? before?.find((s) => s.id === child))?.conditions ??
     null;

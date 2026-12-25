@@ -59,3 +59,22 @@ WHO charts, BMI; vaccination; files from a doctor; a nurse role; health records 
 - **A child in no Preschool class today** (before the first day, or between two school years) gets no new condition; what there is stays.
 - **Two readings of one person at the same moment** can both be the first of the day, and leave two entries.
 - **For Part B**: `can_write` on the record is the member's right alone: for a child who has left or moved up the board has it, and a new condition is refused all the same. `capabilities` gives `child_health.*` to every homeroom teacher and `child_health.propose` to every Guardian, whatever the Level, as for the daily log.
+
+## Deviations (Part B)
+
+### For the owner to confirm
+
+- **Saving a class's sheet opens the record of each child measured**, once each, to compare with the last measurement: the sheet has only the figures of its day. Every opening is an entry in the log of reads (`child_health.view`), so measuring a class of 30 leaves 30. A `last` measurement on the class sheet would close this; that is a change of the API.
+- **When a figure is asked about** ("Xem lại số vừa nhập"): a height more than 1 cm below the last one, or more than 3 cm and 1 cm a month above it; a weight away by more than 0.5 kg plus 10%, with 0.3 kg a month more when it rises. These bounds are ours, meant to catch slips (98 for 89, pounds, another child's row), not from a medical source. The screen asks, says nothing of the child's growth, and a second press saves. A child with no measurement before is not asked about.
+- **A Guardian cannot take back what they told the School**: the API has no way to. The dialog says so before sending, and that the class sees it at once.
+
+### Choices
+
+- **Two pages**: `/classes/<id>/growth/<day>` (measuring the class) and `/students/<id>/health` (the record). The class's day page leads to the first, and the first to each record. No menu does, so the board has no way in the app to the record of a child who has left but the address.
+- **A first measurement is written on the class sheet alone**; the record corrects or takes back.
+- **The marks are on the pick-up tab and in the dialog that records a medicine too.** They are not on the sheet of measurements.
+- **How old the marks are**: the day's page says when they were read and reads them again every 5 minutes and when the dialog of a medicine opens. A failed reading, no connection, or 15 minutes without one is said in words. A child whose `conditions` is null, or a member who may not read them, is told apart from "no allergy".
+- **An empty record is not "no allergy"**: it says that the School has written nothing and that the child may still have one.
+- **After an end or an acceptance the record is read again**: the 204 does not tell whether anything changed.
+- **Typed figures are kept in a draft, by the child's number**, and counted at sign-out; typed words of health are in no draft, and closing asks first.
+- **The lines** have one ink, their range in words, and the table under them; a measurement taken back is in the table alone.
