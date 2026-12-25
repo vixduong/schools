@@ -38,7 +38,6 @@ def empty_tables(self):
     triggers off, those of the foreign keys too. VACUUM gives the emptied files back, so that the
     next test's rows lie in the order they are written, as after TRUNCATE."""
     names = connection.introspection.django_table_names(only_existing=True, include_views=False)
-    tables = [connection.ops.quote_name(name) for name in names if name not in KEPT]
     close_connections()
     d = connection.settings_dict
     with psycopg.connect(
@@ -49,11 +48,15 @@ def empty_tables(self):
         password=os.environ["DB_SUPERUSER_PASSWORD"],
         autocommit=True,  # VACUUM runs outside a transaction
     ) as conn:
-        conn.execute("SET session_replication_role = replica")
-        deleted = conn.execute(";".join(f"DELETE FROM {table}" for table in tables)).results()
-        filled = [table for table, result in zip(tables, deleted, strict=True) if result.rowcount]
+        filled = conn.execute(
+            "SELECT quote_ident(relname) FROM pg_class WHERE relnamespace = 'public'::regnamespace"
+            " AND relname = ANY (%s) AND pg_relation_size(oid) > 0",  # rolled back rows too
+            [[name for name in names if name not in KEPT]],
+        ).fetchall()
         if filled:
-            conn.execute(f"VACUUM {', '.join(filled)}")
+            conn.execute("SET session_replication_role = replica")
+            conn.execute(";".join(f"DELETE FROM {table}" for (table,) in filled))
+            conn.execute(f"VACUUM {', '.join(table for (table,) in filled)}")
 
 
 TransactionTestCase._fixture_teardown = empty_tables

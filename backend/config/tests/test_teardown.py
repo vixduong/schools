@@ -2,9 +2,10 @@
 of Django's flush) and no connection (testing.db_role)."""
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TransactionTestCase
 
+from accounts.models import Account
 from testing import make_account, owner_role
 
 KEPT = {"django_content_type", "auth_permission"}
@@ -49,6 +50,17 @@ def test_every_table_is_emptied_but_what_migrate_makes_from_the_models(schools, 
     assert content_types() == before  # kept, not made again
     assert sizes() == {0}  # as new: rows in space freed by others would come back in any order
     make_account("after@example.com")  # and the database still works
+
+
+def test_a_row_that_was_rolled_back_leaves_no_space_either(transactional_db):
+    with pytest.raises(ZeroDivisionError), transaction.atomic():
+        Account.objects.create(email="never@example.com", display_name="Never")
+        assert sizes() != {0}
+        raise ZeroDivisionError
+
+    TransactionTestCase()._fixture_teardown()
+
+    assert sizes() == {0}
 
 
 def ask(sql):
