@@ -8,7 +8,10 @@ import { FormFailure } from "@/lib/messages";
 const MAX_SMILES_LENGTH = 500;
 /** The library writes no more than 999 to be read again, and its drawing time grows with them. */
 const MAX_ATOMS = 200;
-const COUNTS = /^([ \d]{3})[ \d]{3}.*V2000 *$/;
+/** Every bond beyond a tree closes a ring, so this limits the bonds too. The time to lay out rings
+ * that share atoms grows many times over: 2 seconds for 20, 19 for 31, no end seen for 36. */
+const MAX_RINGS = 20;
+const COUNTS = /^([ \d]{3})([ \d]{3}).*V2000 *$/;
 
 /** Under the field of the text: the canvas takes no message of its own. */
 function refuse(why: keyof typeof STRUCTURE_REFUSED): never {
@@ -19,10 +22,30 @@ function refuse(why: keyof typeof STRUCTURE_REFUSED): never {
 function molfileBody(text: string): string[] | undefined {
   const lines = text.split(/\r\n?|\n/);
   const start = lines.findIndex((line) => COUNTS.test(line));
-  const end = lines.indexOf("M  END", start);
-  return start >= 0 && end > start ? lines.slice(start, end + 1) : undefined;
+  const end = lines.findIndex((line, i) => i > start && line.trimEnd() === "M  END");
+  return start >= 0 && end > start ? [...lines.slice(start, end), "M  END"] : undefined;
 }
 const withHeading = (body: string[]) => ["", "", "", ...body, ""].join("\n");
+
+const paired = (text: string, open: string, close: string) =>
+  text.split(open).length === text.split(close).length;
+
+/** How many bonds join two atoms that others join already. */
+function ringsOf([counts = "", ...lines]: string[]): number {
+  const [atoms = 0, bonds = 0] = (COUNTS.exec(counts)?.slice(1) ?? []).map(Number);
+  const group = Array.from({ length: atoms + 1 }, (_, atom) => atom);
+  let rings = 0;
+  for (const line of lines.slice(atoms, atoms + bonds)) {
+    const from = group[Number(line.slice(0, 3))] ?? 0;
+    const to = group[Number(line.slice(3, 6))] ?? 0;
+    if (from === to) rings++;
+    else group.forEach((one, atom) => one === from && (group[atom] = to));
+  }
+  return rings;
+}
+/** In a SMILES a number stands at both ends of the bond that closes a ring. */
+const ringsOfSmiles = (smiles: string) =>
+  (smiles.replace(/\[[^\]]*\]/g, "").match(/%\(\d+\)|%\d\d|\d/g)?.length ?? 0) / 2;
 
 /** A molecule of a text from anywhere, looked at before the library reads it: a V3000 file of a few
  * lines can ask for all the memory there is. */
@@ -31,9 +54,12 @@ function readStructure(text: string): Molecule {
   if (text.includes("V3000")) refuse("v3000");
   const body = molfileBody(text);
   const smiles = text.trim();
+  // The library stops reading at a space, and says nothing of a bracket or a "%" with nothing after.
+  if (!body && (/\s|%(?!\d\d|\()/.test(smiles) || !paired(smiles, "[", "]"))) refuse("unreadable");
   if (!body && smiles.length > MAX_SMILES_LENGTH) refuse("smiles_too_long");
   const counted = body && Number(COUNTS.exec(body[0] ?? "")?.[1]);
   if (counted && counted > MAX_ATOMS) refuse("too_many_atoms");
+  if ((body ? ringsOf(body) : ringsOfSmiles(smiles)) > MAX_RINGS) refuse("too_many_rings");
   let molecule: Molecule | undefined;
   try {
     molecule = body ? Molecule.fromMolfile(withHeading(body)) : Molecule.fromSmiles(smiles);
@@ -42,7 +68,7 @@ function readStructure(text: string): Molecule {
   }
   const atoms = molecule?.getAllAtoms();
   // The library also gives what it could read of a text, down to nothing.
-  const whole = body ? atoms === counted : smiles.split("(").length === smiles.split(")").length;
+  const whole = body ? atoms === counted : paired(smiles, "(", ")");
   if (!molecule || !atoms || !whole) refuse("unreadable");
   if (atoms > MAX_ATOMS) refuse("too_many_atoms");
   return molecule;
@@ -72,11 +98,19 @@ export function editStructure(
   );
   const shadow = host.firstElementChild?.shadowRoot;
   shadow?.adoptedStyleSheets.push(sheet());
+  // The library focuses its canvas when the pointer comes over it: a word typed in a field of ours
+  // would go on as letters over an atom.
+  shadow?.addEventListener(
+    "pointerenter",
+    (event) => shadow.activeElement || event.stopPropagation(),
+    true,
+  );
   const canvas = shadow?.querySelector("div > canvas");
   canvas?.setAttribute("aria-label", label);
   const press = (key: string) => canvas?.dispatchEvent(new KeyboardEvent("keydown", { key }));
-  // The library reads whatever is pasted, of any size.
+  // The library reads whatever is pasted, of any size. Not so in a field of its own questions.
   const paste = (event: ClipboardEvent) => {
+    if (event.composedPath()[0] instanceof HTMLInputElement) return;
     event.preventDefault();
     event.stopPropagation();
     onPaste(event.clipboardData?.getData("text") ?? "");
@@ -111,7 +145,9 @@ export function editStructure(
       if (atoms === 0) refuse("empty");
       if (atoms > MAX_ATOMS) refuse("too_many_atoms");
       const written = molecule.toMolfile({ includeCustomAtomLabelsAsALines: true });
-      const molfile = withHeading(molfileBody(written) ?? []);
+      const body = molfileBody(written) ?? [];
+      if (ringsOf(body) > MAX_RINGS) refuse("too_many_rings");
+      const molfile = withHeading(body);
       if (!/^[\n !-%'-;=?-~]+$/.test(molfile)) refuse("bad_label");
       if (molfile.length > MAX_STRUCTURE_BYTES) refuse("too_large");
       return molfile;
@@ -129,7 +165,9 @@ const SCALE = 2; // for paper
 
 /** The picture of a molfile: drawn from the text that is saved, never from the editor. */
 export async function structurePicture(molfile: string): Promise<Blob> {
-  const svg = readStructure(molfile).toSVG(640, 480, undefined, {
+  // Without the chiral flag a wedge can mean either form, and `suppressESR` then leaves it out.
+  const flagged = molfile.replace(/^(.{12})[ \d]{3}(?=.*V2000)/m, "$1  1");
+  const svg = readStructure(flagged).toSVG(640, 480, undefined, {
     autoCrop: true,
     autoCropMargin: 12,
     // What names the structure would answer a question on it.

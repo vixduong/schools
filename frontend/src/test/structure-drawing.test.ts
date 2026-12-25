@@ -5,12 +5,19 @@ import { FormFailure } from "@/lib/messages";
 /** The library's own editor needs a canvas: this one has its elements, and holds a molecule. */
 const made = vi.hoisted(() => ({ editor: undefined as unknown }));
 type Listener = (event: { type: string; isUserEvent: boolean }) => void;
-type Fake = { molecule: Molecule; canvas: HTMLCanvasElement; tell: Listener; pasted: number };
+type Fake = {
+  molecule: Molecule;
+  canvas: HTMLCanvasElement;
+  question: HTMLInputElement;
+  tell: Listener;
+  pasted: number;
+};
 vi.mock("openchemlib", async (original) => {
   const library = await original<typeof import("openchemlib")>();
   class CanvasEditor {
     molecule = new library.Molecule(0, 0);
     canvas = document.createElement("canvas");
+    question = document.createElement("input"); // of its own dialog
     pasted = 0;
     tell: Listener = () => {};
     constructor(host: HTMLElement) {
@@ -20,8 +27,10 @@ vi.mock("openchemlib", async (original) => {
       shadow.adoptedStyleSheets = [];
       const area = document.createElement("div");
       area.append(this.canvas);
+      this.canvas.tabIndex = 0;
+      this.canvas.addEventListener("pointerenter", () => this.canvas.focus());
       area.addEventListener("paste", () => this.pasted++);
-      shadow.append(document.createElement("canvas"), area);
+      shadow.append(document.createElement("canvas"), area, this.question);
       host.append(root);
     }
     setMolecule(molecule: Molecule) {
@@ -71,13 +80,15 @@ const refusalOf = (act: () => unknown) => {
 };
 const atomLine = (x = 0, symbol = "C") =>
   `${x.toFixed(4).padStart(10)}    0.0000    0.0000 ${symbol.padEnd(3)} 0  0`;
-const fileOf = (atoms: string[], counted = atoms.length, title = "") =>
+const three = (value: number) => String(value).padStart(3);
+const fileOf = (atoms: string[], counted = atoms.length, title = "", bonds: number[][] = []) =>
   [
     title,
     "  ChemDraw12252600002D",
     "",
-    `${String(counted).padStart(3)}  0  0  0  0  0            999 V2000`,
+    `${three(counted)}${three(bonds.length)}  0  0  0  0            999 V2000`,
     ...atoms,
+    ...bonds.map((bond) => bond.map(three).join("")),
     "M  END",
     "",
   ].join("\n");
@@ -116,6 +127,39 @@ test("a file of too many atoms is refused before the library reads it", () => {
   read.mockRestore();
 });
 
+test("a file with spaces after its last line is read, and written without them", () => {
+  editor.put(fileOf([atomLine()]).replace("M  END", "M  END  "));
+  expect(editor.read().split("\n").slice(-2)).toEqual(["M  END", ""]);
+});
+
+/** Every atom of a few with every other, and a chain of more atoms from them. */
+const denseFile = (core: number, atoms: number) =>
+  fileOf(
+    Array.from({ length: atoms }, () => atomLine()),
+    atoms,
+    "",
+    Array.from({ length: atoms }, (_, to) =>
+      Array.from({ length: to }, (_, from) => [from + 1, to + 1, 1, 0]).filter(
+        ([from = 0]) => to < core || from === to,
+      ),
+    ).flat(),
+  );
+test("of rings no more are read than the library can lay out while a page waits", () => {
+  const read = vi.spyOn(Molecule, "fromMolfile");
+  const smiles = vi.spyOn(Molecule, "fromSmiles");
+  // Ten atoms and 45 bonds, without places, take it minutes.
+  for (const text of [denseFile(10, 10), denseFile(10, 200), `C${"1".repeat(42)}`])
+    expect(refusalOf(() => editor.put(text))).toMatch(/quá 20 vòng/);
+  expect(read).not.toHaveBeenCalled();
+  expect(smiles).not.toHaveBeenCalled();
+  read.mockRestore();
+  smiles.mockRestore();
+  expect(editor.put(denseFile(7, 200))).toMatch(/^C200/); // 15 rings
+  expect(editor.put(`${"C1CC1".repeat(20)}[13CH4]`)).toMatch(/^C61/);
+  fake.molecule = Molecule.fromSmiles("C1CC1".repeat(21));
+  expect(refusalOf(() => editor.read())).toMatch(/quá 20 vòng/);
+});
+
 test("of a file of many structures the first is read", () => {
   const file = fileOf([atomLine()]);
   expect(editor.put(`${file}$$$$\n${fileOf([atomLine(0, "O")])}`)).toBe("CH4");
@@ -138,6 +182,10 @@ test.each([
   ["a name", "etanol", /^Chưa đọc được/],
   ["a SMILES cut short", "CC(=O", /^Chưa đọc được/],
   ["brackets of nothing", "(((((", /^Chưa đọc được/],
+  ["a SMILES cut in an atom", "CC[", /^Chưa đọc được/],
+  ["a SMILES cut in a ring's number", "CC%", /^Chưa đọc được/],
+  ["a SMILES with more after it", "CC CO", /^Chưa đọc được/],
+  ["lines that are no molfile", "etanol\n".repeat(100), /^Chưa đọc được/],
   ["a reaction", "CCO>>CC=O", /^Chưa đọc được/],
   ["a SMILES of 501 letters", "C".repeat(501), /^SMILES dài quá 500/],
   ["201 atoms", fileOf(Array.from({ length: 201 }, (_, i) => atomLine(i))), /quá 200 nguyên tử/],
@@ -202,6 +250,25 @@ test("what is pasted on the drawing does not reach the library unread", () => {
   expect(onPaste).toHaveBeenCalledExactlyOnceWith(V3000);
 });
 
+test("what is pasted in a question of the library is for that question alone", () => {
+  const event = new Event("paste", { bubbles: true, composed: true, cancelable: true });
+  fake.question.dispatchEvent(Object.assign(event, { clipboardData: { getData: () => "Li" } }));
+  expect(event.defaultPrevented).toBe(false);
+  expect(onPaste).not.toHaveBeenCalled();
+  expect(fake.pasted).toBe(0);
+});
+
+test("a pointer that comes over the drawing takes the keyboard from no field", () => {
+  const field = document.createElement("input");
+  document.body.append(field);
+  field.focus();
+  fake.canvas.dispatchEvent(new Event("pointerenter"));
+  expect(field).toHaveFocus();
+  fake.question.focus();
+  fake.canvas.dispatchEvent(new Event("pointerenter"));
+  expect(fake.canvas.getRootNode()).toHaveProperty("activeElement", fake.canvas);
+});
+
 test("Escape in the drawing is the library's: the dialog round it is not closed", () => {
   const dialog = vi.fn();
   const library = vi.fn();
@@ -223,7 +290,8 @@ test("the drawing has a name", () => {
   expect(fake.canvas).toHaveAttribute("aria-label", "Khung vẽ");
 });
 
-test("the picture says no more of a structure than was drawn: not whether it is R or S", async () => {
+/** The SVG that the picture is made from: jsdom has no canvas to go on with. */
+async function drawnOf(molfile: string) {
   let drawn = "";
   vi.stubGlobal(
     "Image",
@@ -234,8 +302,30 @@ test("the picture says no more of a structure than was drawn: not whether it is 
       decode = () => Promise.reject(new Error("seen"));
     },
   );
+  await expect(structurePicture(molfile)).rejects.toThrow("seen");
+  return drawn;
+}
+
+test.each([0, 1])(
+  "a wedge is in the picture whatever the file's chiral flag is (%i)",
+  async (flag) => {
+    const atoms = [atomLine(), atomLine(1.5), atomLine(3, "O"), atomLine(1.5, "N")];
+    atoms[3] = atoms[3]?.replace("    0.0000", "    1.5000") ?? "";
+    const bonds = [
+      [2, 1, 1, 0],
+      [2, 3, 1, 0],
+      [2, 4, 1, 1],
+    ];
+    const file = fileOf(atoms, 4, "", bonds);
+    editor.put(file.replace(/^( {2}4 {2}3 {2}0 {2}0) {2}0/m, `$1  ${flag}`));
+    expect(editor.read()).toMatch(/^ {2}2 {2}4 {2}1 {2}1/m);
+    expect(await drawnOf(editor.read())).toContain("<polygon");
+  },
+);
+
+test("the picture says no more of a structure than was drawn: not whether it is R or S", async () => {
   editor.put("C[C@H](N)C(=O)O");
-  await expect(structurePicture(editor.read())).rejects.toThrow("seen");
+  let drawn = await drawnOf(editor.read());
   const words = new DOMParser().parseFromString(
     drawn.slice(drawn.indexOf("<svg")),
     "image/svg+xml",
@@ -248,6 +338,6 @@ test("the picture says no more of a structure than was drawn: not whether it is 
     [...new Set(drawn.match(/rgb\([^)]*\)/g))].map((colour) => colour.replace(/ /g, "")).sort();
   const known = colours();
   editor.put("CC(N)C(=O)O");
-  await expect(structurePicture(editor.read())).rejects.toThrow("seen");
+  drawn = await drawnOf(editor.read());
   expect(colours()).toEqual(known);
 });

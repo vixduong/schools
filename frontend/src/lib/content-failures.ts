@@ -26,6 +26,7 @@ export const STRUCTURE_REFUSED = {
   smiles_too_long: "SMILES dài quá 500 ký tự. Vẽ công thức ngắn hơn.",
   too_large: "Tệp lớn quá 50 kB. Chọn tệp chỉ có một công thức.",
   too_many_atoms: "Công thức có quá 200 nguyên tử. Vẽ công thức nhỏ hơn.",
+  too_many_rings: "Công thức có quá 20 vòng. Vẽ công thức nhỏ hơn.",
   bad_label: "Nhãn của một nguyên tử có ký tự không dùng được. Dùng chữ không dấu, không có < > &.",
 };
 export const FIGURE_REFUSED: Record<string, string> = {
