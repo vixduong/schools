@@ -21,6 +21,17 @@ def rows():
         return dict(cursor.fetchall())
 
 
+def sizes():
+    """The sizes of the emptied tables."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT DISTINCT pg_relation_size(oid) FROM pg_class WHERE relkind = 'r'"
+            " AND relnamespace = 'public'::regnamespace AND relname <> ALL (%s)",
+            [[*KEPT, "django_migrations"]],
+        )
+        return {size for (size,) in cursor.fetchall()}
+
+
 def content_types():
     with connection.cursor() as cursor:
         cursor.execute("SELECT id, app_label, model FROM django_content_type ORDER BY id")
@@ -36,6 +47,7 @@ def test_every_table_is_emptied_but_what_migrate_makes_from_the_models(schools, 
 
     assert {table for table, count in rows().items() if count > 0} == KEPT | {"django_migrations"}
     assert content_types() == before  # kept, not made again
+    assert sizes() == {0}  # as new: rows in space freed by others would come back in any order
     make_account("after@example.com")  # and the database still works
 
 
