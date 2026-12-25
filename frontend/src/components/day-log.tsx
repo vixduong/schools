@@ -17,6 +17,7 @@ import {
 import { meQuery } from "@/api/queries";
 import { Field, FormError, formMessage } from "@/components/auth-page";
 import { ConflictChoice, DraftBanner, GoneNote } from "@/components/draft-controls";
+import { HealthMarks } from "@/components/health-marks";
 import { HealthNoteDialog, HealthNotes } from "@/components/health-notes";
 import { type Edits, keyOf, LevelRadios, studentsIn } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
@@ -559,6 +560,7 @@ function Row({
             )}
           </span>
         </div>
+        <HealthMarks child={id} name={name} />
         {isBlank(values) ? (
           <p className="text-sm italic text-ink-3">Chưa ghi gì</p>
         ) : (

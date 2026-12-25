@@ -51,10 +51,12 @@ import { Route as AppClassesClassIdResultsRouteImport } from './routes/_app/clas
 import { Route as AppClassesClassIdTraitsRouteImport } from './routes/_app/classes.$classId.traits'
 import { Route as AppLessonsLibraryLessonIdRouteImport } from './routes/_app/lessons.library.$lessonId'
 import { Route as AppMyTestsAttemptsAttemptIdRouteImport } from './routes/_app/my-tests.attempts.$attemptId'
+import { Route as AppStudentsStudentIdHealthRouteImport } from './routes/_app/students.$studentId_.health'
 import { Route as AppTestsTestIdMarkingRouteImport } from './routes/_app/tests.$testId_.marking'
 import { Route as AppTestsTestIdResultsRouteImport } from './routes/_app/tests.$testId_.results'
 import { Route as AppActivitiesActivityIdSessionsSessionIdRouteImport } from './routes/_app/activities.$activityId_.sessions.$sessionId'
 import { Route as AppClassesClassIdDaysOnRouteImport } from './routes/_app/classes.$classId.days.$on'
+import { Route as AppClassesClassIdGrowthOnRouteImport } from './routes/_app/classes.$classId.growth.$on'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -271,6 +273,12 @@ const AppMyTestsAttemptsAttemptIdRoute =
     path: '/my-tests/attempts/$attemptId',
     getParentRoute: () => AppRoute,
   } as any)
+const AppStudentsStudentIdHealthRoute =
+  AppStudentsStudentIdHealthRouteImport.update({
+    id: '/students/$studentId_/health',
+    path: '/students/$studentId/health',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppTestsTestIdMarkingRoute = AppTestsTestIdMarkingRouteImport.update({
   id: '/tests/$testId_/marking',
   path: '/tests/$testId/marking',
@@ -292,6 +300,12 @@ const AppClassesClassIdDaysOnRoute = AppClassesClassIdDaysOnRouteImport.update({
   path: '/classes/$classId/days/$on',
   getParentRoute: () => AppRoute,
 } as any)
+const AppClassesClassIdGrowthOnRoute =
+  AppClassesClassIdGrowthOnRouteImport.update({
+    id: '/classes/$classId/growth/$on',
+    path: '/classes/$classId/growth/$on',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -335,10 +349,12 @@ export interface FileRoutesByFullPath {
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/lessons/library/$lessonId': typeof AppLessonsLibraryLessonIdRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
+  '/students/$studentId/health': typeof AppStudentsStudentIdHealthRoute
   '/tests/$testId/marking': typeof AppTestsTestIdMarkingRoute
   '/tests/$testId/results': typeof AppTestsTestIdResultsRoute
   '/activities/$activityId/sessions/$sessionId': typeof AppActivitiesActivityIdSessionsSessionIdRoute
   '/classes/$classId/days/$on': typeof AppClassesClassIdDaysOnRoute
+  '/classes/$classId/growth/$on': typeof AppClassesClassIdGrowthOnRoute
 }
 export interface FileRoutesByTo {
   '/activate': typeof ActivateRoute
@@ -382,10 +398,12 @@ export interface FileRoutesByTo {
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/lessons/library/$lessonId': typeof AppLessonsLibraryLessonIdRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
+  '/students/$studentId/health': typeof AppStudentsStudentIdHealthRoute
   '/tests/$testId/marking': typeof AppTestsTestIdMarkingRoute
   '/tests/$testId/results': typeof AppTestsTestIdResultsRoute
   '/activities/$activityId/sessions/$sessionId': typeof AppActivitiesActivityIdSessionsSessionIdRoute
   '/classes/$classId/days/$on': typeof AppClassesClassIdDaysOnRoute
+  '/classes/$classId/growth/$on': typeof AppClassesClassIdGrowthOnRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -431,10 +449,12 @@ export interface FileRoutesById {
   '/_app/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/_app/lessons/library/$lessonId': typeof AppLessonsLibraryLessonIdRoute
   '/_app/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
+  '/_app/students/$studentId_/health': typeof AppStudentsStudentIdHealthRoute
   '/_app/tests/$testId_/marking': typeof AppTestsTestIdMarkingRoute
   '/_app/tests/$testId_/results': typeof AppTestsTestIdResultsRoute
   '/_app/activities/$activityId_/sessions/$sessionId': typeof AppActivitiesActivityIdSessionsSessionIdRoute
   '/_app/classes/$classId/days/$on': typeof AppClassesClassIdDaysOnRoute
+  '/_app/classes/$classId/growth/$on': typeof AppClassesClassIdGrowthOnRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -480,10 +500,12 @@ export interface FileRouteTypes {
     | '/classes/$classId/traits'
     | '/lessons/library/$lessonId'
     | '/my-tests/attempts/$attemptId'
+    | '/students/$studentId/health'
     | '/tests/$testId/marking'
     | '/tests/$testId/results'
     | '/activities/$activityId/sessions/$sessionId'
     | '/classes/$classId/days/$on'
+    | '/classes/$classId/growth/$on'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/activate'
@@ -527,10 +549,12 @@ export interface FileRouteTypes {
     | '/classes/$classId/traits'
     | '/lessons/library/$lessonId'
     | '/my-tests/attempts/$attemptId'
+    | '/students/$studentId/health'
     | '/tests/$testId/marking'
     | '/tests/$testId/results'
     | '/activities/$activityId/sessions/$sessionId'
     | '/classes/$classId/days/$on'
+    | '/classes/$classId/growth/$on'
   id:
     | '__root__'
     | '/_app'
@@ -575,10 +599,12 @@ export interface FileRouteTypes {
     | '/_app/classes/$classId/traits'
     | '/_app/lessons/library/$lessonId'
     | '/_app/my-tests/attempts/$attemptId'
+    | '/_app/students/$studentId_/health'
     | '/_app/tests/$testId_/marking'
     | '/_app/tests/$testId_/results'
     | '/_app/activities/$activityId_/sessions/$sessionId'
     | '/_app/classes/$classId/days/$on'
+    | '/_app/classes/$classId/growth/$on'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -883,6 +909,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMyTestsAttemptsAttemptIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/students/$studentId_/health': {
+      id: '/_app/students/$studentId_/health'
+      path: '/students/$studentId/health'
+      fullPath: '/students/$studentId/health'
+      preLoaderRoute: typeof AppStudentsStudentIdHealthRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/tests/$testId_/marking': {
       id: '/_app/tests/$testId_/marking'
       path: '/tests/$testId/marking'
@@ -909,6 +942,13 @@ declare module '@tanstack/react-router' {
       path: '/classes/$classId/days/$on'
       fullPath: '/classes/$classId/days/$on'
       preLoaderRoute: typeof AppClassesClassIdDaysOnRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/classes/$classId/growth/$on': {
+      id: '/_app/classes/$classId/growth/$on'
+      path: '/classes/$classId/growth/$on'
+      fullPath: '/classes/$classId/growth/$on'
+      preLoaderRoute: typeof AppClassesClassIdGrowthOnRouteImport
       parentRoute: typeof AppRoute
     }
   }
@@ -954,10 +994,12 @@ interface AppRouteChildren {
   AppClassesClassIdTraitsRoute: typeof AppClassesClassIdTraitsRoute
   AppLessonsLibraryLessonIdRoute: typeof AppLessonsLibraryLessonIdRoute
   AppMyTestsAttemptsAttemptIdRoute: typeof AppMyTestsAttemptsAttemptIdRoute
+  AppStudentsStudentIdHealthRoute: typeof AppStudentsStudentIdHealthRoute
   AppTestsTestIdMarkingRoute: typeof AppTestsTestIdMarkingRoute
   AppTestsTestIdResultsRoute: typeof AppTestsTestIdResultsRoute
   AppActivitiesActivityIdSessionsSessionIdRoute: typeof AppActivitiesActivityIdSessionsSessionIdRoute
   AppClassesClassIdDaysOnRoute: typeof AppClassesClassIdDaysOnRoute
+  AppClassesClassIdGrowthOnRoute: typeof AppClassesClassIdGrowthOnRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -1000,11 +1042,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppClassesClassIdTraitsRoute: AppClassesClassIdTraitsRoute,
   AppLessonsLibraryLessonIdRoute: AppLessonsLibraryLessonIdRoute,
   AppMyTestsAttemptsAttemptIdRoute: AppMyTestsAttemptsAttemptIdRoute,
+  AppStudentsStudentIdHealthRoute: AppStudentsStudentIdHealthRoute,
   AppTestsTestIdMarkingRoute: AppTestsTestIdMarkingRoute,
   AppTestsTestIdResultsRoute: AppTestsTestIdResultsRoute,
   AppActivitiesActivityIdSessionsSessionIdRoute:
     AppActivitiesActivityIdSessionsSessionIdRoute,
   AppClassesClassIdDaysOnRoute: AppClassesClassIdDaysOnRoute,
+  AppClassesClassIdGrowthOnRoute: AppClassesClassIdGrowthOnRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

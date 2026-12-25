@@ -22,6 +22,7 @@ import { DayLog } from "@/components/day-log";
 import { DayMedicineList } from "@/components/day-medicine";
 import { DayPickup } from "@/components/day-pickup";
 import { ConflictChoice, DraftBanner, GoneNote } from "@/components/draft-controls";
+import { ClassHealthMarks, HealthMarks } from "@/components/health-marks";
 import { PageHead } from "@/components/page-head";
 import { type Edits, keyOf, LevelRadios } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
@@ -105,7 +106,7 @@ function ClassDay({ sheet, today }: { sheet: DaySheet; today: string }) {
   const writesHealth =
     reach(me, "child_health.write") === "write" && on <= today && on >= shiftDay(today, -7);
   return (
-    <>
+    <ClassHealthMarks classId={classId} on={on} today={today}>
       {readsHealth && <DayMedicineList sheet={sheet} today={today} editable={writesHealth} />}
       {!reach(me, "day_log.write") ? (
         <Sheet sheet={sheet} today={today} />
@@ -143,7 +144,7 @@ function ClassDay({ sheet, today }: { sheet: DaySheet; today: string }) {
           )}
         </Tabs>
       )}
-    </>
+    </ClassHealthMarks>
   );
 }
 
@@ -291,7 +292,10 @@ function Sheet({ sheet, today }: { sheet: DaySheet; today: string }) {
         <ol aria-label="Trẻ trong lớp" className="divide-y divide-border">
           {students.map((student) => (
             <li key={student.id} className="grid gap-x-4 py-3 sm:grid-cols-2">
-              <Name student={student} />
+              <div className="grid content-start gap-1">
+                <Name student={student} />
+                <HealthMarks child={student.id} name={student.name} />
+              </div>
               <span className={cn(!student.mark && "italic text-ink-3")}>
                 {markText(student.mark)}
               </span>
@@ -428,42 +432,48 @@ function Row({
         className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-4"
       >
         <legend className="sr-only">{name}</legend>
-        <div className="flex min-h-11 items-center justify-between gap-2 sm:min-h-9">
-          <Name student={student} />
-          {entry.status === "present" && (
-            <span className="flex shrink-0 items-center gap-2">
-              {(!isToday || typing || entry.arrived_at) && (
-                <Input
-                  type="time"
-                  aria-label={`Giờ đến, ${name}`}
-                  className="w-28 tabular-nums max-sm:h-11"
-                  value={hhmm(entry.arrived_at ?? "")}
-                  onChange={(e) => {
-                    setTyping(true);
-                    onChange({ ...entry, arrived_at: e.target.value || null });
-                  }}
-                />
-              )}
-              {isToday && (
-                // One button for both, so that the focus stays where it is.
-                <Button
-                  type="button"
-                  variant="quiet"
-                  className="w-22 max-sm:h-11"
-                  aria-label={`${entry.arrived_at ? "Bỏ giờ" : "Đến lúc này"}, ${name}`}
-                  onClick={() => {
-                    // Past midnight on a page left open, the time now is not of this day.
-                    const now = schoolClock(new Date());
-                    const late = !entry.arrived_at && now.day !== on;
-                    setTyping(late);
-                    onChange({ ...entry, arrived_at: entry.arrived_at || late ? null : now.time });
-                  }}
-                >
-                  {entry.arrived_at ? "Bỏ giờ" : "Đến lúc này"}
-                </Button>
-              )}
-            </span>
-          )}
+        <div className="grid min-w-0 gap-1">
+          <div className="flex min-h-11 items-center justify-between gap-2 sm:min-h-9">
+            <Name student={student} />
+            {entry.status === "present" && (
+              <span className="flex shrink-0 items-center gap-2">
+                {(!isToday || typing || entry.arrived_at) && (
+                  <Input
+                    type="time"
+                    aria-label={`Giờ đến, ${name}`}
+                    className="w-28 tabular-nums max-sm:h-11"
+                    value={hhmm(entry.arrived_at ?? "")}
+                    onChange={(e) => {
+                      setTyping(true);
+                      onChange({ ...entry, arrived_at: e.target.value || null });
+                    }}
+                  />
+                )}
+                {isToday && (
+                  // One button for both, so that the focus stays where it is.
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    className="w-22 max-sm:h-11"
+                    aria-label={`${entry.arrived_at ? "Bỏ giờ" : "Đến lúc này"}, ${name}`}
+                    onClick={() => {
+                      // Past midnight on a page left open, the time now is not of this day.
+                      const now = schoolClock(new Date());
+                      const late = !entry.arrived_at && now.day !== on;
+                      setTyping(late);
+                      onChange({
+                        ...entry,
+                        arrived_at: entry.arrived_at || late ? null : now.time,
+                      });
+                    }}
+                  >
+                    {entry.arrived_at ? "Bỏ giờ" : "Đến lúc này"}
+                  </Button>
+                )}
+              </span>
+            )}
+          </div>
+          <HealthMarks child={id} name={name} />
         </div>
         <div className="text-sm max-sm:[&_[role=radiogroup]]:w-full max-sm:[&_label]:flex-auto max-sm:[&_label]:py-3 max-sm:[&_label]:text-center">
           <LevelRadios

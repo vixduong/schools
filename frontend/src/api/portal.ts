@@ -16,6 +16,7 @@ export type ChildTransferConsent = components["schemas"]["ChildTransferConsent"]
 export type ChildReportCard = components["schemas"]["ChildReportCard"];
 export type ChildActivity = components["schemas"]["ChildActivity"];
 export type ChildDayLog = components["schemas"]["ChildDayLog"];
+export type ChildCondition = components["schemas"]["ChildCondition"];
 export type ChildMedicine = components["schemas"]["ChildMedicine"];
 export type ChannelConsent = components["schemas"]["ChannelConsent"];
 export type Collector = components["schemas"]["Collector"];
