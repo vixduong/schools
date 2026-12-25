@@ -82,5 +82,6 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 
 ### Known limits
 
+- **A page loaded before `seen_gaps`** (as before `texts`) cannot release: it is refused each time, and says in its own words that the stage has just changed, not that it must be reloaded. Reloading it helps.
 - **The principal board has no link to a class's stages** from its own pages; it reads them by address.
 - **Outside the School year** the day page has no sheet, so the way in and the class's name are missing; the stages open by address, without "Thêm giai đoạn".
