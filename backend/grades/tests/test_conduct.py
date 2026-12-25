@@ -921,6 +921,34 @@ END_SQL = (
 )
 
 
+# What each takes first, and then: the import its students in the order of their ids, and their
+# enrollments; closing the year the year, and its enrollments.
+beside = pytest.mark.parametrize(
+    ("first", "then"),
+    [
+        (
+            "SELECT 1 FROM schools_student WHERE id = %(an)s FOR UPDATE",
+            "SELECT 1 FROM schools_student s JOIN schools_enrollment e ON e.student_id = s.id"
+            " WHERE s.id IN (%(an)s, %(bao)s) FOR UPDATE",
+        ),
+        (
+            "SELECT 1 FROM schools_schoolyear WHERE id = %(year)s FOR UPDATE",
+            "SELECT 1 FROM schools_enrollment WHERE school_year_id = %(year)s FOR UPDATE",
+        ),
+    ],
+    ids=["a student import", "closing the year"],
+)
+
+
+@beside
+def test_a_save_never_deadlocks_with(schools, w, put, row, app_conn, lock_wait, first, then):
+    ids = {key: w[key].pk for key in ("an", "bao", "year")}
+    assert ids["an"] < ids["bao"]
+    save = lambda: put(row("bao"), row("an"))  # noqa: E731
+    response = behind(app_conn, lock_wait, schools[0], first, ids, save, then=(then, ids))
+    assert response.status_code == 200, response.json()
+
+
 def refusal(school, make):
     """The constraint that refuses `make()`, for a thread; None when it is written."""
     try:
@@ -946,6 +974,15 @@ def test_an_exception_that_waited_behind_an_unlock_is_refused(
     ids = [a.pk, w["year"].pk, w["hk2"].pk, w["7A"].pk, w["t1"].pk]
     response = behind(app_conn, lock_wait, a, UNLOCK_SQL, ids, except_)
     assert (response.status_code, response.json()) == (400, {"status": ["semester_open"]})
+
+
+@beside
+def test_an_exception_never_deadlocks_with(
+    schools, w, failed_year, board_member, except_, app_conn, lock_wait, first, then
+):
+    ids = {key: w[key].pk for key in ("an", "bao", "year")}
+    response = behind(app_conn, lock_wait, schools[0], first, ids, except_, then=(then, ids))
+    assert response.status_code == 201, response.json()
 
 
 def test_an_exception_insert_waits_for_an_unlock_in_progress(

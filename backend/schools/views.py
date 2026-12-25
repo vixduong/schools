@@ -22,6 +22,7 @@ from permissions.drf import Can
 from permissions.engine import can, visible_students
 
 from . import imports, serializers
+from .locks import hold_year
 from .models import (
     AssessmentProfileVersion,
     Enrollment,
@@ -399,11 +400,15 @@ class EnrollmentViewSet(SetupViewSet):
     def move(self, request, pk=None):
         """Move the student to another class of the same year: the current period ends the day
         before `on` (`class_change`) and a new one starts on `on`, in one transaction."""
-        self.get_object()  # 404 for another School's row
+        found = self.get_object()  # 404 for another School's row
         move = serializers.EnrollmentMoveSerializer(data=request.data)
         move.is_valid(raise_exception=True)
         klass, on = move.validated_data["school_class"], move.validated_data["on"]
         with self._database_rules():
+            # The year and the student before the enrollment (CODING_STANDARDS.md, "Invariants");
+            # NO KEY UPDATE as in `leave`.
+            hold_year(found.school_year_id)
+            Student.objects.select_for_update(no_key=True).get(pk=found.student_id)
             row = Enrollment.objects.select_for_update().get(pk=pk)
             if row.valid_to is not None:
                 raise ValidationError({"enrollment": ["already_ended"]})

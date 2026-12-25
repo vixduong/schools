@@ -11,6 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from accounts.models import Membership, RoleAssignment
+from grades.tests.conftest import behind, lock_wait, second_conn  # noqa: F401
 from schools.models import (
     AssessmentProfileVersion,
     Enrollment,
@@ -959,6 +960,28 @@ def test_moving_class_mid_year_ends_one_row_and_starts_the_next(admin, schools):
     assert class_list(other, move_on - timedelta(days=1)) == []
     assert class_list(other, move_on) == [student.pk]
     assert get(admin, A, "enrollments", suffix="?on=not-a-date").status_code == 400
+
+
+@pytest.mark.parametrize("first", ["student", "schoolyear"], ids=["an import", "closing the year"])
+def test_a_class_move_never_deadlocks_with(admin, schools, app_conn, lock_wait, first):  # noqa: F811
+    """Each holds its first row, which the move waits for, and then takes the enrollment."""
+    a, _ = schools
+    with school_scope(a.pk):
+        klass, other = make_class(a), make_class(a, name="7B")
+        student = make_student(a)
+    row = enroll_via_api(admin, student.pk, klass).json()
+    held = {"student": student.pk, "schoolyear": klass.school_year_id}
+    body = {"school_class": other.pk, "on": str(timezone.localdate())}
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        f"SELECT 1 FROM schools_{first} WHERE id = %s FOR UPDATE",
+        [held[first]],
+        lambda: post_to(admin, f"{url('enrollments', row['id'])}move/", **body),
+        then=("SELECT 1 FROM schools_enrollment WHERE id = %s FOR UPDATE", [row["id"]]),
+    )
+    assert response.status_code == 201, response.json()
 
 
 def leave_url(student, suffix="leave/"):

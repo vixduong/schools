@@ -922,6 +922,47 @@ def test_a_registration_beside_a_student_import_does_not_deadlock(
     assert states(activity) == {"An": "accepted"}
 
 
+HOLD_STUDENT = "SELECT 1 FROM schools_student WHERE id = %s FOR UPDATE"
+
+
+@pytest.fixture
+def by_id(p):
+    """An, Bao and Eve in the order of their ids, which is the import's."""
+    return sorted(("an", "bao", "eve"), key=lambda student: p[student].pk)
+
+
+def test_a_fill_beside_a_student_import_does_not_deadlock(
+    p, make_activity, ask, race, states, by_id
+):
+    """The queue is in the other order: who has the highest id asked first."""
+    activity = make_activity(capacity=1)
+    ask(activity, by_id[1], by_id[2], by_id[0])
+    race(
+        HOLD_STUDENT,
+        [p[by_id[0]].pk],
+        lambda: Activity.objects.filter(pk=activity.pk).update(capacity=3),
+        then=(HOLD_STUDENT, [p[by_id[2]].pk]),
+    )
+    assert set(states(activity).values()) == {"accepted"}
+
+
+def test_a_registration_that_moves_the_queue_beside_a_student_import_does_not_deadlock(
+    p, make_activity, ask, raw_ask, leave, race, states, by_id
+):
+    """Asking holds the own student before the queue moves: the first in it has a lower id."""
+    activity = make_activity(capacity=1)
+    ask(activity, by_id[1], by_id[0])
+    leave(by_id[1])
+    race(
+        HOLD_STUDENT,
+        [p[by_id[0]].pk],
+        lambda: raw_ask(activity, by_id[2]),
+        then=(HOLD_STUDENT, [p[by_id[2]].pk]),
+    )
+    first, left, last = (student.capitalize() for student in by_id)
+    assert states(activity) == {first: "accepted", left: "withdrawn", last: "waiting"}
+
+
 # Closing takes the year FOR UPDATE, then ends its enrollments (`SchoolYearViewSet`), here one
 # student's after another's.
 CLOSE_FOR_ONE = """

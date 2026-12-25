@@ -16,6 +16,7 @@ from accounts.permissions import HasMembership
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can
+from schools.locks import hold_students, hold_year
 from schools.models import AssessmentProfileVersion, Enrollment, SchoolClass, Student, Term
 from schools.views import database_rules
 
@@ -283,9 +284,11 @@ class ConductView(AskedMixin, GenericAPIView):
         term, klass = given["term"], given["school_class"]
         check_class(klass, term)
         with database_rules():
+            hold_year(klass.school_year_id)
             # Saves of a class take turns with each other and with a lock step: what is read
             # next is what the other committed.
             SchoolClass.objects.select_for_update(no_key=True).get(pk=klass.pk)
+            hold_students(rating["student"] for rating in given["ratings"])
             if semester_is_locked(klass.school_id, klass.pk, term.pk):
                 raise ValidationError({"status": ["semester_locked"]})
             errors, rows = self.check(request, term, klass, given["ratings"])
@@ -391,7 +394,9 @@ class ConductExceptionView(AskedMixin, GenericAPIView):
         klass, student = given["school_class"], given["student"]
         check_class(klass)
         with database_rules():
+            hold_year(klass.school_year_id)
             SchoolClass.objects.select_for_update(no_key=True).get(pk=klass.pk)
+            hold_students([student])
             terms = year_terms(klass.school_year_id)
             if not terms or not semester_is_locked(klass.school_id, klass.pk, terms[-1].pk):
                 raise ValidationError({"status": ["semester_open"]})
