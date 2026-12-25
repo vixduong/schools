@@ -63,5 +63,5 @@ Messages between Guardian and teacher; photo albums; an app; meal booking and fe
 - **Hand-over**: Hôm nay has the one of today; the list of 30 days stays in Đón trẻ.
 - **Attendance by year** is in Đánh giá, under the year chosen there.
 - **After leaving**: no tabs; Đánh giá for a Preschool child, and notices.
-- **Typed text**: a medicine request and a leave request stay while the part changes. The page asks before a medicine request is lost with the child or the page; a leave request is lost without a question, as before this slice.
+- **Typed text**: a medicine request and a leave request stay while the part changes. The forms of Sức khỏe and Đón trẻ do not stay: the page asks before they go. It asks too before a medicine request is lost with the child or the page; a leave request is lost without a question, as before this slice.
 - **The menu page** is `/setup/menu?week=`: for the principal board under Thiết lập, for Preschool homeroom teachers a link on the first page, to read. What is typed is not kept as a draft: the page asks before it is left.

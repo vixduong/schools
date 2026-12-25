@@ -242,7 +242,7 @@ function PreschoolChild({ child, part }: { child: Child; part?: string }) {
             }
           />
         </TabsContent>
-        <TabsContent value="observations">
+        <TabsContent value="observations" className="max-w-xl">
           <ChildObservationsBlock child={child} />
         </TabsContent>
         <TabsContent value="health">

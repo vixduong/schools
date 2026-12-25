@@ -315,6 +315,29 @@ test("typed text stays on changing part without a question, and goes with no oth
   expect(await screen.findByLabelText("Lý do")).toHaveValue("");
 });
 
+test.each([
+  ["Sức khỏe", "Báo dị ứng, bệnh hoặc chế độ ăn", "Cụ thể là gì"],
+  ["Đón trẻ", "Cho người khác đón một ngày", "Họ tên"],
+  ["Đón trẻ", "Thêm người đón", "Họ tên"],
+])("leaving %s asks before what is typed in “%s” goes", async (part, button, label) => {
+  const { handler } = homeApi();
+  const { history } = await renderApp("/guardian", handler);
+  await open(part);
+  fireEvent.click(await screen.findByRole("button", { name: button }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText(label), { target: { value: "sữa bò" } });
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+  // The dialog covers the tabs: this is the browser's Back. (The history of the tests blocks a push alone.)
+  history.push("/guardian?child=11");
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  expect(within(dialog).getByLabelText(label)).toHaveValue("sữa bò");
+  expect(history.location.search).toContain("part=");
+  ask.mockReturnValue(true);
+  history.push("/guardian?child=11");
+  expect(await screen.findByText("Nhật ký của Bông")).toBeVisible();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
 // --- what needs the family today -------------------------------------------------------------------
 
 const signs = () => screen.findByRole("region", { name: "Cần xem hôm nay" });
