@@ -3,7 +3,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { makeApp } from "@/router";
 
-export type Reply = { status: number; body?: unknown };
+export type Reply = { status: number; body?: unknown; headers?: Record<string, string> };
 export type Handler = (request: Request) => Reply | undefined | Promise<Reply | undefined>;
 
 export const ME = {
@@ -98,7 +98,7 @@ export async function renderApp(path: string, handler: Handler) {
       ? new Response(null, { status: reply.status })
       : new Response(JSON.stringify(body), {
           status: reply.status,
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...reply.headers },
         });
   });
   const history = createMemoryHistory({ initialEntries: [path] });

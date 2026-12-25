@@ -6,6 +6,7 @@ import { FormError, formMessage } from "@/components/auth-page";
 import { Button } from "@/components/ui/button";
 import { cardFailure, noFile } from "@/lib/report-cards";
 import { FormFailure } from "@/lib/messages";
+import { saveFile } from "@/lib/save-file";
 
 /** Said once above the list; every XML button is described by it. */
 const XML_NOTE = "xml-not-accepted";
@@ -47,13 +48,7 @@ export function Download({
         throw new FormFailure(missing, {});
       }
       if (!data) throw cardFailure(response.status, error);
-      const url = URL.createObjectURL(data as Blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = name;
-      link.click();
-      // Not at once: some browsers read the address only after the click has returned.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveFile(data as Blob, name);
     },
     onSettled: () => {
       sending.current = false;

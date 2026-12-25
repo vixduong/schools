@@ -27,6 +27,7 @@ import {
   useFocusRefused,
 } from "@/components/auth-page";
 import { ContentOutline, ContentView } from "@/components/content/content-view";
+import { Downloads } from "@/components/downloads";
 import { UnsureSaved } from "@/components/draft-controls";
 import { PageHead } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ import {
 import { NativeSelect } from "@/components/ui/native-select";
 import { reach } from "@/lib/capabilities";
 import { aboutShared, copyFailure } from "@/lib/lessons";
+import { notRead } from "@/lib/exports";
 import { FormFailure } from "@/lib/messages";
 import { GRADES } from "@/lib/questions";
 
@@ -52,6 +54,16 @@ function Screen() {
 }
 
 type Where = { subject: number; grade_number: number };
+
+/** The number of the version shared, for who also reads the later ones: an export that names none
+ * would be of the latest. A colleague is told no number, and is given the one that is shared. */
+async function sharedVersion(id: number): Promise<number | undefined> {
+  const { data, response } = await api.GET("/api/lessons/{id}/", { params: { path: { id } } });
+  if (response.status === 404) return undefined;
+  if (!data) throw new Error("lesson");
+  if (data.shared_version === null) throw notRead();
+  return data.shared_version;
+}
 
 /** A colleague's lesson in the version they share, to read and to copy. */
 function SharedLesson({ id }: { id: number }) {
@@ -161,6 +173,17 @@ function SharedLesson({ id }: { id: number }) {
             ? "Không tải được bài giảng. Kiểm tra mạng rồi tải lại trang."
             : "Bài giảng này không có, hoặc không còn được chia sẻ với bạn."}
         </p>
+      )}
+      {lesson && (
+        <Downloads
+          kinds={["lesson"]}
+          of={{
+            id,
+            stamp: lesson.shared_at,
+            queryKey: libraryLessonQuery(id).queryKey,
+            version: () => sharedVersion(id),
+          }}
+        />
       )}
       {lesson && (
         <article className="grid max-w-2xl gap-6 [&>*]:min-w-0">

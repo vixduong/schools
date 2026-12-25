@@ -3,6 +3,7 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { api } from "@/api/client";
 import { type Lesson, LESSONS_KEY, lessonQuery } from "@/api/lessons";
 import { FormError, formMessage } from "@/components/auth-page";
+import { Downloads } from "@/components/downloads";
 import { LessonClasses } from "@/components/lesson-classes";
 import { LessonForm, useLessonDraft } from "@/components/lesson-form";
 import { LessonSharing } from "@/components/lesson-sharing";
@@ -70,6 +71,17 @@ function LessonPage({ lesson, isFetching }: { lesson: Lesson; isFetching: boolea
         <div className="grid content-start gap-8">
           <LessonClasses lesson={lesson} unsaved={unsaved} />
           <LessonSharing lesson={lesson} unsaved={unsaved} isFetching={isFetching} />
+          <Downloads
+            kinds={["lesson"]}
+            of={{
+              id: lesson.id,
+              stamp: lesson.number,
+              queryKey: lessonQuery(lesson.id).queryKey,
+              about: `bản ${lesson.number}`,
+              version: async () => lesson.number,
+            }}
+            unsaved={unsaved}
+          />
         </div>
       </div>
     </>
