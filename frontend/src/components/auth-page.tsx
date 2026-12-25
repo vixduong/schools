@@ -81,7 +81,15 @@ export function invalidProps(error: Error | null, name: string) {
  * land in the refused field. */
 export function useFocusRefused(form: RefObject<HTMLElement | null>, error: Error | null) {
   const submittedIn = useRef<Element | null>(null); // the field of an Enter, until typed in again
+  const refused = useRef<Error | null>(null);
+  const owed = useRef(false); // the field of the refusal is still to have the focus
+  const goneOn = useRef(false); // to another field since the refusal
   useEffect(() => {
+    const refusedField = () => form.current?.querySelector('[aria-invalid="true"]');
+    const onField = ({ target }: Event) => {
+      if ((target as Element).matches("input, select, textarea") && target !== refusedField())
+        goneOn.current = true;
+    };
     const onSubmit = () => {
       submittedIn.current = document.activeElement;
     };
@@ -90,18 +98,24 @@ export function useFocusRefused(form: RefObject<HTMLElement | null>, error: Erro
     };
     document.addEventListener("submit", onSubmit, true);
     document.addEventListener("input", onInput, true);
+    document.addEventListener("focusin", onField);
     return () => {
       document.removeEventListener("submit", onSubmit, true);
       document.removeEventListener("input", onInput, true);
+      document.removeEventListener("focusin", onField);
     };
-  }, []);
-  const answered = useRef<Error | null>(null); // the refusal that was given the focus already
+  }, [form]);
   useEffect(() => {
+    if (error !== refused.current) {
+      refused.current = error;
+      owed.current = !!error;
+      goneOn.current = false;
+    }
     const field = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
     // Held while a list is read again: a disabled field takes no focus, and loses the one it has.
-    if (error && field?.matches(":disabled")) answered.current = null;
-    else if (error !== answered.current) {
-      answered.current = error;
+    if (error && field?.matches(":disabled")) owed.current = true;
+    else if (owed.current) {
+      owed.current = false;
       const at = document.activeElement;
       // A button that is disabled while it saves leaves the focus on the page or the dialog.
       const free =
@@ -109,7 +123,8 @@ export function useFocusRefused(form: RefObject<HTMLElement | null>, error: Erro
         at === submittedIn.current ||
         at.contains(form.current) ||
         at.matches('[type="submit"]');
-      if (error && free) field?.focus();
+      if (!free) goneOn.current = true;
+      if (!goneOn.current) field?.focus();
     }
   });
 }

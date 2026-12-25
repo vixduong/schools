@@ -43,7 +43,7 @@ import {
   warningsOf,
 } from "@/lib/pickup";
 import { markText } from "@/lib/preschool";
-import { hhmm, schoolClock } from "@/lib/timetable";
+import { hhmm } from "@/lib/timetable";
 import { useFocusBack } from "@/lib/use-focus-back";
 import { useNow } from "@/lib/use-now";
 import { useOnline } from "@/lib/use-online";
@@ -102,11 +102,8 @@ export function DayPickup({ classId, on, today }: { classId: number; on: string;
     setSaid(words);
     setAsked(undefined);
   };
-  // Once its day is over the server sends the lists empty, before this page has seen the hour.
-  const live =
-    schoolClock(new Date()).day === on
-      ? children.find((child) => child.id === asked?.child.id)
-      : undefined;
+  // Once its day is over the server sends the lists empty, whatever this device's clock says.
+  const live = sheet?.is_today ? children.find((child) => child.id === asked?.child.id) : undefined;
   const dialog = asked && {
     queryKey,
     rowId: rowOf(asked.child),

@@ -8282,6 +8282,7 @@ export interface components {
             class_name: string;
             /** Format: date */
             on: string;
+            is_today: boolean;
             can_record: boolean;
             children: components["schemas"]["PickupChild"][];
         };

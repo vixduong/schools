@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { TODAY } from "./class-day-fixtures";
-import { ME, type Reply, renderApp, stallReads } from "./render-app";
+import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -13,7 +13,7 @@ const link = (id: number, student: number, over = {}) => ({
   relation: "mother",
   may_collect: true,
   valid_from: "2000-01-01",
-  valid_to: null,
+  valid_to: null as string | null,
   ...over,
 });
 
@@ -91,13 +91,23 @@ async function openMam(handler: Parameters<typeof renderApp>[1]) {
   fireEvent.change(screen.getByLabelText("Lớp"), { target: { value: "21" } });
   return childOf("Nguyễn Bông");
 }
+const UNBAR = "Bỏ chặn Anh Ba đón Nguyễn Bông ở trang này";
+/** Once the links were read again. */
+async function pressReady(button: HTMLElement) {
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+}
 
 test("each child of a Preschool class has its Guardians, with who may not collect in words", async () => {
   const { handler } = guardiansApi("write");
   const bong = await openMam(handler);
   const [mother, father, ...others] = within(bong).getAllByRole("listitem");
-  expect(mother).toHaveTextContent("Chị HoaMẹĐược đón");
+  expect(mother).toHaveTextContent("Chị HoaMẹKhông bị chặn ở trang này");
   expect(father).toHaveTextContent("Anh BaBốKhông được đón");
+  expect(document.body).not.toHaveTextContent("Được đón"); // the board may bar them elsewhere
+  expect(screen.getByText(/Hỏi ban giám hiệu trước khi trả lời phụ huynh\.$/)).toHaveTextContent(
+    "Trang này chỉ ghi phụ huynh bị chặn ở đây. Ban giám hiệu có thể chặn thêm người trong mục Đón trẻ của lớp; trang này không cho biết điều đó.",
+  );
   expect(others).toHaveLength(0); // a link that has ended is no Guardian of today
   expect(await childOf("Trần Cún")).toHaveTextContent("Chưa có phụ huynh nào.");
   const pick = screen.getByLabelText("Lớp");
@@ -114,7 +124,9 @@ test("the School admin says that a Guardian may not collect the child, and what 
   fireEvent.click(within(bong).getByRole("button", { name: "Không cho Chị Hoa đón Nguyễn Bông" }));
   const dialog = await screen.findByRole("dialog", { name: "Không cho Chị Hoa đón Nguyễn Bông" });
   expect(dialog).toHaveTextContent("Hệ thống từ chối ghi là Chị Hoa đã đón Nguyễn Bông");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Không cho đón" }));
+  const send = within(dialog).getByRole("button", { name: "Không cho đón" });
+  expect(send).toHaveAccessibleDescription("Chị Hoa (Mẹ) · Nguyễn Bông, lớp Mầm");
+  await pressReady(send);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(setup.writes).toEqual([["/api/setup/guardian-links/1/", { may_collect: false }]]);
   expect(screen.getByRole("status")).toHaveTextContent("Chị Hoa không được đón Nguyễn Bông nữa.");
@@ -123,15 +135,75 @@ test("the School admin says that a Guardian may not collect the child, and what 
   );
 });
 
-test("a Guardian is let collect again, a bar of the board apart", async () => {
+test("a Guardian is unbarred on this page, which is not leave to collect", async () => {
   const { setup, handler } = guardiansApi("write");
   const bong = await openMam(handler);
-  fireEvent.click(within(bong).getByRole("button", { name: "Cho Anh Ba đón Nguyễn Bông" }));
-  const dialog = await screen.findByRole("dialog");
-  expect(dialog).toHaveTextContent("Nếu ban giám hiệu còn chặn Anh Ba");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Cho đón" }));
+  fireEvent.click(within(bong).getByRole("button", { name: UNBAR }));
+  const dialog = await screen.findByRole("dialog", { name: UNBAR });
+  expect(dialog).toHaveTextContent(
+    "Chỉ bỏ chặn ở trang này. Nếu ban giám hiệu còn chặn Anh Ba trong mục Đón trẻ của lớp thì Anh Ba vẫn không đón được.",
+  );
+  const send = within(dialog).getByRole("button", { name: "Bỏ chặn" });
+  expect(send).toHaveAccessibleDescription("Anh Ba (Bố) · Nguyễn Bông, lớp Mầm");
+  await pressReady(send);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(setup.writes).toEqual([["/api/setup/guardian-links/2/", { may_collect: true }]]);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Đã bỏ chặn Anh Ba ở trang này. Nếu ban giám hiệu còn chặn thì Anh Ba vẫn không đón được Nguyễn Bông.",
+  );
+});
+
+test("the question waits for the links read after the press", async () => {
+  const { setup, handler } = guardiansApi("write");
+  const bong = await openMam(handler);
+  const release = stallReads();
+  fireEvent.click(within(bong).getByRole("button", { name: UNBAR }));
+  const send = within(await screen.findByRole("dialog")).getByRole("button", { name: "Bỏ chặn" });
+  expect(send).toBeDisabled();
+  release();
+  await pressReady(send);
+  await waitFor(() => expect(setup.writes).toHaveLength(1));
+});
+
+test("a link that has ended since is not asked about", async () => {
+  const { setup, handler } = guardiansApi("write");
+  const bong = await openMam(handler);
+  setup.links = setup.links.map((one) => (one.id === 2 ? { ...one, valid_to: "2001-01-01" } : one));
+  fireEvent.click(within(bong).getByRole("button", { name: UNBAR }));
+  await waitFor(() =>
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Anh Ba không còn là phụ huynh của Nguyễn Bông ở trường nên không đổi được ở trang này.",
+    ),
+  );
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(bong).not.toHaveTextContent("Anh Ba");
+  expect(setup.writes).toHaveLength(0);
+});
+
+test("a change whose answer was lost is found in the links, not sent twice", async () => {
+  const { setup, handler } = guardiansApi("write");
+  const bong = await openMam(handler);
+  setup.answer = () => {
+    setup.links = setup.links.map((one) => (one.id === 1 ? { ...one, may_collect: false } : one));
+    return { status: 502 };
+  };
+  fireEvent.click(within(bong).getByRole("button", { name: "Không cho Chị Hoa đón Nguyễn Bông" }));
+  const dialog = await screen.findByRole("dialog");
+  await pressReady(within(dialog).getByRole("button", { name: "Không cho đón" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("status")).toHaveTextContent("Chị Hoa không được đón Nguyễn Bông nữa.");
+  expect(setup.writes).toHaveLength(1);
+});
+
+test("without a connection the page and the question say so, and nothing can be sent", async () => {
+  const { handler } = guardiansApi("write");
+  const bong = await openMam(handler);
+  goOffline();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không có mạng.");
+  fireEvent.click(within(bong).getByRole("button", { name: UNBAR }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("Không có mạng nên chưa đổi được.");
+  expect(within(dialog).getByRole("button", { name: "Bỏ chặn" })).toBeDisabled();
 });
 
 test("a change that was refused is not shown as made", async () => {
@@ -140,9 +212,9 @@ test("a change that was refused is not shown as made", async () => {
   const bong = await openMam(handler);
   fireEvent.click(within(bong).getByRole("button", { name: "Không cho Chị Hoa đón Nguyễn Bông" }));
   const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Không cho đón" }));
+  await pressReady(within(dialog).getByRole("button", { name: "Không cho đón" }));
   expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
-  expect(bong).toHaveTextContent("Chị HoaMẹĐược đón"); // behind the question
+  expect(bong).toHaveTextContent("Chị HoaMẹKhông bị chặn ở trang này"); // behind the question
 });
 
 test("the board reads who may collect without a way to change it", async () => {

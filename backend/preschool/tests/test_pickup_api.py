@@ -75,6 +75,7 @@ def test_the_sheet_shows_who_may_collect_each_child_today(schools, door, rows, p
         "school_class": door["Mầm"].pk,
         "class_name": "Mầm",
         "on": str(TODAY),
+        "is_today": True,
         "can_record": True,
     }
     assert [(c["name"], c["status"]) for c in body["children"]] == [
@@ -343,7 +344,7 @@ def test_another_day_shows_who_collected_and_no_phone(schools, door, rows, picku
         rows.collector(), rows.permission(on=TODAY + DAY), rows.bar()
     for on in (TODAY - DAY, TODAY + DAY):
         sheet = ok(pickup(co1, on))
-        assert sheet["can_record"] is False
+        assert (sheet["is_today"], sheet["can_record"]) == (False, False)
         for found in sheet["children"]:
             for key in ("guardians", "collectors", "permissions", "bars"):
                 assert found[key] == [], key

@@ -24483,6 +24483,9 @@
                         "type": "string",
                         "format": "date"
                     },
+                    "is_today": {
+                        "type": "boolean"
+                    },
                     "can_record": {
                         "type": "boolean"
                     },
@@ -24497,6 +24500,7 @@
                     "can_record",
                     "children",
                     "class_name",
+                    "is_today",
                     "on",
                     "school_class"
                 ]

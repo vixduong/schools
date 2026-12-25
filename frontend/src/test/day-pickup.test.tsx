@@ -130,6 +130,7 @@ function doorApi(children: Child[], me: unknown = LAN, on = TODAY) {
     children,
     answer: undefined as (() => Reply | Promise<Reply>) | undefined,
     fail: false,
+    over: false, // the server is past midnight, whatever the device's clock says
     reads: 0,
   };
   const writes: { path: string; body: any }[] = [];
@@ -145,7 +146,8 @@ function doorApi(children: Child[], me: unknown = LAN, on = TODAY) {
           school_class: 5,
           class_name: "Mầm",
           on,
-          can_record: me === LAN && on === TODAY,
+          is_today: on === TODAY && !door.over,
+          can_record: me === LAN && on === TODAY && !door.over,
           children: door.children,
         },
       };
@@ -590,19 +592,16 @@ test.each([
   "the empty lists of a day that is over do not say that it was done (%s)",
   async (name, me, done) => {
     const { handler, door, writes } = doorApi([child(11, "Bông", { bars: [BAR] })], me);
-    vi.useFakeTimers({ now: new Date(`${TODAY}T09:00:00Z`), toFake: ["Date"] });
     const { queryClient } = await renderApp(PAGE, handler);
     await openTab();
     fireEvent.click(within(await openChild("Bông")).getByRole("button", { name }));
     await screen.findByRole("dialog");
-    // The server is past midnight; the page has not looked at the clock yet.
-    vi.setSystemTime(new Date(`${shiftDay(TODAY, 1)}T01:00:00Z`));
+    door.over = true; // the device's clock is behind, and still says today
     const none = { bars: [], guardians: [], collectors: [], permissions: [] };
     door.children = [child(11, "Bông", none)];
     await act(() => queryClient.invalidateQueries());
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    fireEvent(document, new Event("visibilitychange"));
     await pause();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(done);
     expect(writes).toHaveLength(0);
   },

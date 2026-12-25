@@ -70,7 +70,7 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 ### For the owner to confirm
 
 - **A bar in words stops nobody, and the screen says so** ("Máy không tự chặn người này"): on the card and again beside the button that records the hand-over. It has only its words (`who`), a document and perhaps a Guardian: no field for the reason and no photo of the person, so the board writes the reason into the words.
-- **`GuardianLink.may_collect` is set on a page of its own**, "Phụ huynh đón trẻ" under "Thiết lập" (`/setup/guardians`): the app had no screen with a student's Guardians. It lists the children of a Preschool class of this year with their Guardians of today; the School admin changes it, the board reads it. It does not show the bars of the board, and says so.
+- **`GuardianLink.may_collect` is set on a page of its own**, "Phụ huynh đón trẻ" under "Thiết lập" (`/setup/guardians`): the app had no screen with a student's Guardians. It lists the children of a Preschool class of this year with their Guardians of today; the School admin changes it, the board reads it. The School admin cannot read the bars of the board, so the page never says that somebody may collect: a Guardian not barred there is "Không bị chặn ở trang này". Each press reads the links again, and a link that has ended is not asked about.
 - **Typed names and phones are kept in no draft**: they are of people who do not know the app, and the phone may be shared. Closing asks first; a session that ends loses them.
 
 ### Choices
@@ -80,7 +80,7 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 - **A hand-over waits for a reading made after the press.** The child, the person and the warnings stay as they were pressed; when the reading says anything else of them, nothing can be confirmed: the question is closed and the list is looked at again.
 - **A lost answer is read again**, never sent again by itself: it counts as recorded only when the list holds that hand-over or bar. While the list cannot be read, a second press reads it and sends nothing.
 - **A Guardian barred by their link is warned of as one barred by a bar**: the same marker, warning and hold on the hand-over. One whose link has ended is in the sheet's `guardians` (`former`) while the School bars them, so that the teacher sees the name. A Guardian named like somebody barred is marked like the others.
-- **The question of a day that is over stays open**: the server sends that day's lists empty, which does not show that something was taken off them.
+- **The question of a day that is over stays open**: the server says whether the day is today (`is_today`), not the device's clock, and sends another day's lists empty, which does not show that something was taken off them.
 - **Who does what on the card**: homeroom teachers add and end Collectors, the board adds and ends bars. No other screen has them.
 - **"Ghi lúc"**: the hour of a hand-over is that of the record, corrections too, so the words are "ghi lúc" and not "đón lúc".
 - **Off the list and may not collect are two things**: somebody can be on the list and hold a permission for the day, so each question says what the other one still allows.

@@ -168,6 +168,7 @@ class PickupSheetSerializer(serializers.Serializer):
     school_class = serializers.IntegerField()
     class_name = serializers.CharField()
     on = serializers.DateField()
+    is_today = serializers.BooleanField()  # on another day nobody's list is sent
     can_record = serializers.BooleanField()  # the member may, and it is today
     children = PickupChildSerializer(many=True)
 

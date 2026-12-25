@@ -81,8 +81,7 @@ function homeApi() {
     if (path === "/api/portal/children/") return { status: 200, body: [BONG, CUN] };
     if (path === "/api/setup/leave-requests/children/") return { status: 200, body: [] };
     if (path === "/api/setup/notices/") return { status: 200, body: [] };
-    if (path.endsWith("/activities/") || path.endsWith("/medicine/"))
-      return { status: 200, body: [] };
+    if (/\/(activities|medicine|channels)\/$/.test(path)) return { status: 200, body: [] };
     if (path.endsWith("/days/"))
       return { status: 200, body: { month: TODAY.slice(0, 7), days: [] } };
     if (path.endsWith("/today/"))
@@ -475,6 +474,28 @@ test("the refused field has the focus once it can be typed in again", async () =
   release();
   await waitFor(() => expect(phone).toBeEnabled());
   expect(phone).toHaveFocus();
+});
+
+test("a later reading does not send the focus back from another field gone to since the refusal", async () => {
+  const { home, handler } = homeApi();
+  const { queryClient } = await renderApp("/guardian", handler);
+  const dialog = await dialogOf(ONE_DAY);
+  type(dialog, "Họ tên", "Chú Tư");
+  type(dialog, "Số điện thoại", "12");
+  home.answer = () => ({ status: 400, body: { phone: ["invalid_phone"] } });
+  press(dialog, "Cho phép đón");
+  const phone = within(dialog).getByLabelText("Số điện thoại");
+  await waitFor(() => expect(phone).toBeInvalid());
+  await waitFor(() => expect(phone).toHaveFocus());
+  const name = within(dialog).getByLabelText("Họ tên");
+  name.focus();
+  const release = stallReads();
+  void queryClient.invalidateQueries();
+  await waitFor(() => expect(phone).toBeDisabled());
+  name.blur(); // as a browser does with a disabled field
+  release();
+  await waitFor(() => expect(phone).toBeEnabled());
+  expect(phone).not.toHaveFocus();
 });
 
 test("the focus goes back to the button that was pressed", async () => {

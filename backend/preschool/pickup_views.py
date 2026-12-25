@@ -206,6 +206,7 @@ class PickupView(ClassDayView):
             "school_class": klass.pk,
             "class_name": klass.name,
             "on": on,
+            "is_today": is_today,
             "can_record": is_today and can(Actor.of(request), "pickup.record", klass),
             "children": children.values(),
         }

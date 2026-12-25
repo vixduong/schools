@@ -1,4 +1,4 @@
-import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { api } from "@/api/client";
@@ -16,13 +16,18 @@ import { reach } from "@/lib/capabilities";
 import { RELATIONS } from "@/lib/pickup";
 import { schoolClock } from "@/lib/timetable";
 import { useNow } from "@/lib/use-now";
+import { useOnline } from "@/lib/use-online";
 
 export const Route = createFileRoute("/_app/setup/guardians")({ component: Screen });
 
 type GuardianLink = components["schemas"]["GuardianLink"];
-type Asked = { link: GuardianLink; guardian: string; child: string };
+/** As they were on the screen: a later reading does not change what is being asked. */
+type Asked = { link: GuardianLink; guardian: string; child: string; schoolClass: string };
 
 const HEADING = "guardians-heading";
+
+const inForce = ({ valid_from, valid_to }: GuardianLink, today: string) =>
+  valid_from <= today && (!valid_to || valid_to >= today);
 
 const linksQuery = queryOptions({
   queryKey: ["setup", "guardian-links"],
@@ -61,6 +66,8 @@ function Screen() {
 /** The Guardians of each child of a Preschool class, and whether the School lets them collect it. */
 function Guardians({ canEdit }: { canEdit: boolean }) {
   const today = schoolClock(useNow()).day;
+  const online = useOnline();
+  const queryClient = useQueryClient();
   const years = useQuery(yearsQuery);
   const grades = useQuery(gradesQuery);
   const allClasses = useQuery(classesQuery);
@@ -77,6 +84,7 @@ function Guardians({ canEdit }: { canEdit: boolean }) {
     ?.filter((one) => one.school_year === year && ageGroups?.includes(one.grade))
     .sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const classId = picked ?? classes?.[0]?.id;
+  const schoolClass = classes?.find((one) => one.id === classId)?.name ?? "";
   const pupils = useQuery({ ...pupilsQuery(classId ?? 0, today), enabled: classId !== undefined });
   const queries = [years, grades, allClasses, students, members, links, pupils];
   const failed = queries.some((one) => one.isError);
@@ -85,12 +93,7 @@ function Guardians({ canEdit }: { canEdit: boolean }) {
     ?.map(({ student }) => ({
       id: student,
       name: students.data?.find((one) => one.id === student)?.full_name ?? "",
-      links: (links.data ?? []).filter(
-        (one) =>
-          one.student === student &&
-          one.valid_from <= today &&
-          (!one.valid_to || one.valid_to >= today),
-      ),
+      links: (links.data ?? []).filter((one) => one.student === student && inForce(one, today)),
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "vi"));
 
@@ -100,16 +103,19 @@ function Guardians({ canEdit }: { canEdit: boolean }) {
         title="Phụ huynh đón trẻ"
         lead={
           <>
-            Phụ huynh nào cũng đón được con mình, trừ người nhà trường không cho đón. Trang này
-            không ghi những người ban giám hiệu chặn trong mục Đón trẻ của lớp.
-            {!canEdit && " Chỉ để xem."}
+            {!canEdit && "Chỉ để xem. "}
+            Trang này chỉ ghi phụ huynh bị chặn ở đây. Ban giám hiệu có thể chặn thêm người trong
+            mục Đón trẻ của lớp; trang này không cho biết điều đó. Hỏi ban giám hiệu trước khi trả
+            lời phụ huynh.
           </>
         }
         art="subjects"
       />
-      {failed && (
+      {(failed || !online) && (
         <p role="alert" className="text-destructive">
-          Không tải được dữ liệu. Kiểm tra mạng rồi tải lại trang.
+          {online
+            ? "Không tải được dữ liệu. Kiểm tra mạng rồi tải lại trang."
+            : "Không có mạng. Những gì đang hiện có thể đã cũ."}
         </p>
       )}
       {classes?.length === 0 && years.data && grades.data && (
@@ -141,7 +147,9 @@ function Guardians({ canEdit }: { canEdit: boolean }) {
       <p role="status" className="font-semibold empty:hidden">
         {said}
       </p>
-      {!ready && classes?.length !== 0 && !failed && <p className="italic text-ink-3">Đang tải…</p>}
+      {!ready && classes?.length !== 0 && !failed && online && (
+        <p className="italic text-ink-3">Đang tải…</p>
+      )}
       {ready && children?.length === 0 && (
         <p className="italic text-ink-3">Hôm nay lớp này chưa có trẻ nào.</p>
       )}
@@ -162,6 +170,7 @@ function Guardians({ canEdit }: { canEdit: boolean }) {
               {child.links.map((link) => {
                 const guardian =
                   members.data?.find((one) => one.id === link.membership)?.display_name ?? "";
+                const asks = { link, guardian, child: child.name, schoolClass };
                 return (
                   <li
                     key={link.id}
@@ -174,20 +183,22 @@ function Guardians({ canEdit }: { canEdit: boolean }) {
                       <p
                         className={link.may_collect ? "text-sm" : "font-semibold text-destructive"}
                       >
-                        {link.may_collect ? "Được đón" : "Không được đón"}
+                        {link.may_collect ? "Không bị chặn ở trang này" : "Không được đón"}
                       </p>
                     </div>
                     {canEdit && (
                       <Button
                         variant="secondary"
                         className="max-sm:h-11"
-                        aria-label={titleOf({ link, guardian, child: child.name })}
+                        aria-label={titleOf(asks)}
                         onClick={() => {
                           setSaid("");
-                          setAsked({ link, guardian, child: child.name });
+                          // Before the question opens: a reading on its way is from before the press.
+                          void queryClient.invalidateQueries({ queryKey: linksQuery.queryKey });
+                          setAsked(asks);
                         }}
                       >
-                        {link.may_collect ? "Không cho đón" : "Cho đón"}
+                        {link.may_collect ? "Không cho đón" : "Bỏ chặn"}
                       </Button>
                     )}
                   </li>
@@ -199,13 +210,9 @@ function Guardians({ canEdit }: { canEdit: boolean }) {
       {asked && (
         <MayCollectDialog
           asked={asked}
-          now={links.data?.find((one) => one.id === asked.link.id)}
-          onDone={() => {
-            setSaid(
-              asked.link.may_collect
-                ? `${asked.guardian} không được đón ${asked.child} nữa.`
-                : `Đã lưu: nhà trường lại cho ${asked.guardian} đón ${asked.child}.`,
-            );
+          now={links.data?.find((one) => one.id === asked.link.id && inForce(one, today))}
+          onDone={(words) => {
+            setSaid(words);
             setAsked(undefined);
           }}
           onClose={() => setAsked(undefined)}
@@ -216,7 +223,9 @@ function Guardians({ canEdit }: { canEdit: boolean }) {
 }
 
 const titleOf = ({ link, guardian, child }: Asked) =>
-  `${link.may_collect ? "Không cho" : "Cho"} ${guardian} đón ${child}`;
+  link.may_collect
+    ? `Không cho ${guardian} đón ${child}`
+    : `Bỏ chặn ${guardian} đón ${child} ở trang này`;
 
 function MayCollectDialog({
   asked,
@@ -225,12 +234,24 @@ function MayCollectDialog({
   onClose,
 }: {
   asked: Asked;
+  /** The link as it was last read; none once it has ended. */
   now?: GuardianLink;
-  onDone: () => void;
+  onDone: (words: string) => void;
   onClose: () => void;
 }) {
-  const { link, guardian, child } = asked;
+  const { link, guardian, child, schoolClass } = asked;
   const stops = link.may_collect;
+  const links = useQuery(linksQuery);
+  const online = useOnline();
+  const waits = !links.isFetchedAfterMount || links.isFetching;
+  let blocked: string | undefined;
+  if (!online) blocked = "Không có mạng nên chưa đổi được.";
+  else if (links.isError && !links.isFetching)
+    blocked = "Không đọc lại được danh sách nên chưa đổi được. Đóng lại rồi thử lại.";
+  let saved = `Đã bỏ chặn ${guardian} ở trang này. Nếu ban giám hiệu còn chặn thì ${guardian} vẫn không đón được ${child}.`;
+  if (!now)
+    saved = `${guardian} không còn là phụ huynh của ${child} ở trường nên không đổi được ở trang này.`;
+  else if (stops) saved = `${guardian} không được đón ${child} nữa.`;
   return (
     <PickupDialog
       queryKey={linksQuery.queryKey}
@@ -240,19 +261,31 @@ function MayCollectDialog({
       lead={
         stops
           ? `Hệ thống từ chối ghi là ${guardian} đã đón ${child}, kể cả người do ${guardian} thêm hoặc cho phép đón. Giáo viên của lớp thấy cảnh báo. ${guardian} chỉ thấy dòng nhắc hỏi nhà trường.`
-          : `${guardian} và những người do ${guardian} thêm lại đón được ${child}. Nếu ban giám hiệu còn chặn ${guardian} trong mục Đón trẻ của lớp thì vẫn không đón được.`
+          : `Chỉ bỏ chặn ở trang này. Nếu ban giám hiệu còn chặn ${guardian} trong mục Đón trẻ của lớp thì ${guardian} vẫn không đón được.`
       }
-      label={stops ? "Không cho đón" : "Cho đón"}
+      label={stops ? "Không cho đón" : "Bỏ chặn"}
+      describedBy="guardian-asked"
       destructive={stops}
-      done={!!now && now.may_collect !== link.may_collect}
+      done={now?.may_collect !== link.may_collect}
+      waits={waits}
+      blocked={blocked}
       send={() =>
         api.PATCH("/api/setup/guardian-links/{id}/", {
           params: { path: { id: link.id } },
           body: { may_collect: !stops },
         })
       }
-      onDone={onDone}
+      onDone={() => onDone(saved)}
       onClose={onClose}
-    />
+    >
+      {() => (
+        <>
+          <p id="guardian-asked" className="font-semibold wrap-anywhere">
+            {guardian} ({RELATIONS[link.relation]}) · {child}, lớp {schoolClass}
+          </p>
+          {waits && !blocked && <p className="italic text-ink-3">Đang đọc lại danh sách…</p>}
+        </>
+      )}
+    </PickupDialog>
   );
 }

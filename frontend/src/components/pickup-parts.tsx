@@ -72,6 +72,7 @@ export function PickupDialog<T>({
   typed = false,
   queryKey,
   done = false,
+  waits = false,
   blocked,
   send,
   onDone,
@@ -92,6 +93,8 @@ export function PickupDialog<T>({
   queryKey: QueryKey;
   /** The list says so already, whoever did it. */
   done?: boolean;
+  /** The list is still to be read again, as the press asked. */
+  waits?: boolean;
   /** Why it cannot be done any more. */
   blocked?: string;
   /** Throws a `FormFailure` for what is refused before sending. */
@@ -173,7 +176,7 @@ export function PickupDialog<T>({
               type="submit"
               variant={destructive ? "destructive" : "default"}
               className="max-sm:h-11"
-              disabled={busy || !!blocked}
+              disabled={busy || waits || !!blocked}
               aria-describedby={describedBy}
             >
               {label}
