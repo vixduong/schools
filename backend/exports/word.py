@@ -1,0 +1,212 @@
+"""The Word file of a `Paper`: Pandoc is given its own document tree as JSON, never HTML or LaTeX to
+read, and runs with `--sandbox` (it can then read no file and no address). Formulas become Word's
+equations; one that Pandoc cannot read is printed as its source with a note."""
+
+import base64
+import io
+import json
+import re
+import shutil
+import tempfile
+import zipfile
+from pathlib import Path
+
+from django.conf import settings
+
+from . import formulas, pictures, programs
+from .formulas import Formula
+from .papers import BAD_FORMULA, TONES, Paper, by_link, numbered
+from .pdf import render
+from .pictures import CM, Picture
+
+API_VERSION = [1, 23, 1]  # of Pandoc 3's document tree
+NOT_IN_WORD = "Word không ghi được công thức này: "
+DPI = 200  # of an SVG as pixels
+PDFTOPPM_MEMORY = 1024**3
+PLAIN = ["", [], []]  # no id, classes or attributes
+MARKS = {
+    "bold": "Strong",
+    "italic": "Emph",
+    "underline": "Underline",
+    "subscript": "Subscript",
+    "superscript": "Superscript",
+}
+BORDERS = "".join(
+    f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>'
+    for side in ("top", "left", "bottom", "right", "insideH", "insideV")
+)
+
+
+def available() -> bool:
+    return bool(shutil.which(settings.PANDOC_PATH) and shutil.which("pdftoppm"))
+
+
+def _node(kind: str, content=None) -> dict:
+    return {"t": kind} if content is None else {"t": kind, "c": content}
+
+
+def _para(*content: dict) -> dict:
+    return _node("Para", list(content))
+
+
+def document(
+    paper: Paper, read: list[Formula | None], printed: list[Picture], unread: set[str]
+) -> dict:
+    """The tree for `convert`. `unread`: the formulas, as `Formula.tex`, that Pandoc could not
+    read."""
+
+    def formula(node):
+        latex, found = node["attrs"]["latex"], read[node["attrs"]["formula"]]
+        if found is None or found.tex in unread:
+            note = NOT_IN_WORD if found else BAD_FORMULA
+            return [_node("Str", note), _node("Code", [PLAIN, latex])]
+        kind = "DisplayMath" if node["type"] == "mathBlock" else "InlineMath"
+        return [_node("Math", [_node(kind), found.tex])]
+
+    def marked(node):
+        match node["type"]:
+            case "text":
+                shown = [_node("Str", node["text"])]
+            case "hardBreak":
+                shown = [_node("LineBreak")]
+            case _:
+                shown = formula(node)
+        for mark in node.get("marks", []):
+            if name := MARKS.get(mark["type"]):
+                shown = [_node(name, shown)]
+        return shown
+
+    def inline(content):
+        made = []
+        for href, host, run in by_link(content):
+            words = [shown for node in run for shown in marked(node)]
+            if href:
+                words = [_node("Link", [PLAIN, words, [href, ""]]), _node("Str", f" ({host})")]
+            made += words
+        return made
+
+    def picture(attrs):
+        shown = printed[attrs["picture"]]
+        address = f"data:{shown.type};base64,{base64.b64encode(shown.content).decode()}"
+        size = ["", [], [["width", f"{shown.width:.2f}cm"]]]
+        yield _para(_node("Image", [size, [_node("Str", attrs["alt"])], [address, ""]]))
+        if attrs["labels"]:
+            yield _para(_node("Str", numbered(attrs["labels"])))
+
+    def table(rows):
+        columns = max(len(row["content"]) for row in rows)
+        widths = [[_node("AlignDefault"), _node("ColWidth", 1 / columns)]] * columns
+        body = [[PLAIN, [cell(node) for node in row["content"]]] for row in rows]
+        return _node(
+            "Table",
+            [PLAIN, [None, []], widths, [PLAIN, []], [[PLAIN, 0, [], body]], [PLAIN, []]],
+        )
+
+    def cell(node):
+        held = blocks(node["content"])
+        if node["type"] == "tableHeader":
+            held = [
+                _para(_node("Strong", block["c"])) if block["t"] == "Para" else block
+                for block in held
+            ]
+        return [PLAIN, _node("AlignDefault"), 1, 1, held]
+
+    def block(node):
+        content = node.get("content", [])
+        match node["type"]:
+            case "paragraph":
+                yield _para(*inline(content))
+            case "heading":
+                yield _node("Header", [node["attrs"]["level"], PLAIN, inline(content)])
+            case "mathBlock":
+                yield _para(*formula(node))
+            case "picture":
+                yield from picture(node["attrs"])
+            case "bulletList":
+                yield _node("BulletList", [blocks(item["content"]) for item in content])
+            case "orderedList":
+                order = [1, _node("Decimal"), _node("Period")]
+                items = [blocks(item["content"]) for item in content]
+                yield _node("OrderedList", [order, items])
+            case "table":
+                yield table(content)
+            case "callout":
+                tone = _para(_node("Strong", [_node("Str", TONES[node["attrs"]["tone"]])]))
+                yield _node("BlockQuote", [tone, *blocks(content)])
+
+    def blocks(content):
+        return [made for node in content for made in block(node)]
+
+    title = {"title": _node("MetaInlines", [_node("Str", paper.title)])}
+    return {"meta": title, "blocks": [_para(_node("Str", paper.about)), *blocks(paper.body)]}
+
+
+def convert(tree: dict) -> tuple[bytes, set[str]]:
+    """The DOCX, and the formulas that Pandoc could not read."""
+    asked = json.dumps({"pandoc-api-version": API_VERSION, **tree}).encode()
+    command = [settings.PANDOC_PATH, "+RTS", "-M512M", "-RTS", "--sandbox"]
+    with tempfile.TemporaryDirectory() as here:
+        made = programs.run(
+            [*command, "--from=json", "--to=docx", "--log=log.json", "--output=-"], asked, here
+        )
+        said = json.loads((Path(here) / "log.json").read_bytes())
+    return made, {e["contents"] for e in said if e["type"] == "CouldNotConvertTeXMath"}
+
+
+def _finished(made: bytes) -> bytes:
+    """Pandoc writes the whole of a picture a second time, as the description of where it was, and
+    its tables have no lines."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(made)) as before, zipfile.ZipFile(out, "w") as after:
+        for part in before.infolist():
+            data = before.read(part)
+            if part.filename == "word/document.xml":
+                data = re.sub(rb'descr="data:[^"]*"', b'descr=""', data)
+            if part.filename == "word/styles.xml":
+                head, table, tail = data.partition(b'w:styleId="Table"')
+                lines = f"<w:tblBorders>{BORDERS}</w:tblBorders><w:tblCellMar>".encode()
+                data = head + table + tail.replace(b"<w:tblCellMar>", lines, 1)
+            after.writestr(part, data, zipfile.ZIP_DEFLATED)
+    return out.getvalue()
+
+
+def _as_pixels(printed: list[Picture]) -> list[Picture]:
+    """Each SVG as a PNG: older Words do not open one. Drawn by the renderer of the PDFs, a page
+    each."""
+    drawn = [n for n, picture in enumerate(printed) if picture.type == "image/svg+xml"]
+    if not drawn:
+        return printed
+    page = "<style>body { margin: 0 } img { display: block }"
+    for n in drawn:
+        width, height = printed[n].width * CM + 1, printed[n].height * CM + 1
+        page += f"@page p{n} {{ size: {width:.2f}px {height:.2f}px; margin: 0 }}"
+        page += f"#p{n} {{ page: p{n} }}"
+    # The fonts of an SVG are those of the page.
+    page += "".join(
+        f'@font-face {{ font-family: "{pictures.FONT_FAMILY}"; font-weight: {weight};'
+        f" src: url(font:{weight}) }}"
+        for weight in (400, 700)
+    )
+    page += "</style>" + "".join(f'<div id="p{n}"><img src="picture:{n}"></div>' for n in drawn)
+    pages = render(page, {f"picture:{n}": (printed[n].content, printed[n].type) for n in drawn})
+    with tempfile.TemporaryDirectory() as here:
+        programs.run(
+            ["pdftoppm", "-r", str(DPI), "-png", "-", "p"], pages, here, memory=PDFTOPPM_MEMORY
+        )
+        made = [path.read_bytes() for path in sorted(Path(here).glob("p-*.png"))]
+    if len(made) != len(drawn):
+        raise programs.Failed("failed")
+    pixels = dict(zip(drawn, made, strict=True))
+    return [
+        picture._replace(content=pixels[n], type="image/png") if n in pixels else picture
+        for n, picture in enumerate(printed)
+    ]
+
+
+def build(paper: Paper) -> bytes:
+    read = formulas.read(paper.formulas)
+    printed = _as_pixels(pictures.all_printed(paper.pictures))
+    made, unread = convert(document(paper, read, printed, set()))
+    if unread:
+        made, _ = convert(document(paper, read, printed, unread))
+    return _finished(made)

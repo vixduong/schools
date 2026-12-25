@@ -334,6 +334,16 @@ _Avoid_: Widget, embed, applet
 The still picture of a Subject block made when it is saved: shown first, printed, and shown when its library cannot be.
 _Avoid_: Snapshot (alone: that is a Report card's), preview, thumbnail
 
+### Exports
+
+**Export**:
+A PDF or a Word file of one Lesson version or one Online test, made for the staff member who asked and downloaded by them alone, for seven days and only while they may still read what it is of.
+_Avoid_: Download, print, Report card file, transfer document
+
+**Test paper** (Đề):
+An Export of an Online test without its answers and solutions. With them (Đề kèm đáp án) it is another Export, built apart.
+_Avoid_: Exam, answer sheet
+
 ### Activities
 
 **Activity**:

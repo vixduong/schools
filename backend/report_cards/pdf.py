@@ -75,13 +75,13 @@ def available() -> bool:
 
 
 @functools.cache
-def font(weight, family="be-vietnam-pro") -> bytes:
+def font(weight, family="be-vietnam-pro", style="normal") -> bytes:
     """The bundled subsets of a family's weight as one font. As several, the PDF shows the text
     right but its characters can be neither searched nor copied."""
     from fontTools.merge import Merger  # weasyprint's own dependency
 
     parts = [
-        str(HERE / "fonts" / f"{family}-{subset}-{weight}-normal.woff")
+        str(HERE / "fonts" / f"{family}-{subset}-{weight}-{style}.woff")
         for subset in SUBSETS[family]
     ]
     merged = Merger().merge(parts)

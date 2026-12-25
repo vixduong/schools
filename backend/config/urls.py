@@ -21,4 +21,5 @@ urlpatterns = [
     path("api/online-tests/", include("online_tests.urls")),
     path("api/preschool/", include("preschool.urls")),
     path("api/", include("lessons.urls")),
+    path("api/", include("exports.urls")),
 ]

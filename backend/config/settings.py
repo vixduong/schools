@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "content",
     "online_tests",
     "lessons",
+    "exports",
     "activities",
     "channels",
     "preschool",
@@ -206,6 +207,10 @@ SPECTACULAR_SETTINGS = {
         "ActivityStatusEnum": "activities.models.Activity.Status",
         "RegistrationStatusEnum": "activities.models.Registration.Status",
         "ChannelSendStatusEnum": "channels.models.ChannelSend.Status",
+        "FormatEnum": "content.files.FORMATS",  # of a molecule, as it was before exports
+        "ExportKindEnum": "exports.models.Export.Kind",
+        "ExportFormatEnum": "exports.models.Export.Format",
+        "ExportStatusEnum": "exports.models.Export.Status",
     },
 }
 
@@ -226,6 +231,10 @@ CHANNEL_PROVIDERS = {
     "sms": os.environ.get("CHANNEL_PROVIDER_SMS", ""),
 }
 CHANNEL_PROVIDER_PACKAGES = ("channels.adapters.",)
+
+# Word files (exports/word.py): the pandoc program, run apart (docs/phase-4.md L4). Unset or
+# missing, asking for one answers 409 `no_word_export`.
+PANDOC_PATH = os.environ.get("PANDOC_PATH", "")
 
 # Email (notices): the provider is a deploy setting. Development prints to the console; Django's
 # test runner forces the in-memory backend whatever EMAIL_BACKEND says.

@@ -35,6 +35,13 @@ jobs:
       - run: make db-up # backend-check needs the compose database; `make` creates .env from .env.example
       # For the report card PDFs and their tests (backend/README.md).
       - run: sudo apt-get update -q && sudo apt-get install -y -q libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 poppler-utils
+      # For the Word files: the official release, as a distribution's package may not run --sandbox.
+      - run: |
+          curl -sSfLo "$RUNNER_TEMP/pandoc.deb" https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-1-amd64.deb
+          echo "dedb81f20345b76d7168ba551d90abceb707977fece789a79874094fe3833915  $RUNNER_TEMP/pandoc.deb" | sha256sum --check
+          sudo apt-get install -y -q "$RUNNER_TEMP/pandoc.deb"
       - run: make check
         env:
           REPORT_CARD_PDF_REQUIRED: "1" # a skipped PDF test fails
+          PANDOC_PATH: /usr/bin/pandoc
+          PANDOC_REQUIRED: "1" # and a skipped Word test
