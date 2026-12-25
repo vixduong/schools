@@ -5,7 +5,7 @@ Phase 4 of `docs/roadmap.md`, cut into slices as `docs/phase-3.md`, whose conten
 | # | Slice | Done when |
 |---|---|---|
 | 1 | **Lessons**: written by a subject teacher for a subject and Grade, with versions; published to classes they teach, on a day or at once; read by the students of those classes; withdrawn | a teacher publishes a lesson to 7A, a 7A student reads it on a phone, a 7B student gets 404, and a later edit reaches students only when published again |
-| 2 | **Subject blocks**: JSXGraph boards from our own JSON spec, Ketcher structures, 3Dmol.js molecules, labelled images; each with its source, an SVG or PNG snapshot and a text alternative; usable in questions too, as display | each block is written, shown, and shown again from its snapshot with its library blocked; a board with script in it is refused |
+| 2 | **Subject blocks**: JSXGraph boards from our own JSON spec, OpenChemLib structures, 3Dmol.js molecules, labelled images; each with its source, an SVG or PNG snapshot and a text alternative; usable in questions too, as display | each block is written, shown, and shown again from its snapshot with its library blocked; a board with script in it is refused |
 | 3 | **Group library**: a lesson shared with the subject group, found by subject, Grade, chapter and words, copied into one's own | a colleague copies a shared lesson and edits the copy; the original does not change |
 | 4 | **Print and export**: PDF and Word of a lesson, and of a test with or without its answers, built as tasks | a Word file opens with editable formulas and a PDF with every block, Vietnamese intact |
 

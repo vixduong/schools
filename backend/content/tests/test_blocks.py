@@ -122,6 +122,12 @@ def ket(**keys):
     return molecule(ket={**KET, **keys})
 
 
+def drawn(**attrs):
+    """A structure as OpenChemLib gives it: its molfile alone."""
+    given = {"v": 1, "molfile": MOLFILE, "alt": "Etanol", "snapshot": 4}
+    return {"type": "molecule", "attrs": {**given, **attrs}}
+
+
 def molecule3d(**attrs):
     given = {"file": 5, "format": "pdb", "style": "stick", "spin": False}
     return {
@@ -139,7 +145,13 @@ def labelled(*labels, **attrs):
     return {"type": "labelledImage", "attrs": {**given, **attrs}}
 
 
-BLOCKS = [board(*ELEMENTS), molecule(), molecule3d(), labelled(label(0, 1), label(1, 0.25))]
+BLOCKS = [
+    board(*ELEMENTS),
+    molecule(),
+    drawn(),
+    molecule3d(),
+    labelled(label(0, 1), label(1, 0.25)),
+]
 
 
 @pytest.mark.parametrize("profile", ["question", "lesson"])
@@ -172,7 +184,7 @@ def test_the_blocks_count_with_the_images():
 
 @pytest.mark.parametrize("block", BLOCKS, ids=lambda b: b["type"])
 def test_a_block_has_its_attributes_and_no_other(block):
-    for name in block["attrs"]:
+    for name in block["attrs"].keys() - {"ket"}:  # a structure drawn in OpenChemLib has none
         attrs = {k: v for k, v in block["attrs"].items() if k != name}
         assert code_of(doc({**block, "attrs": attrs})) == "malformed", name
     for extra in ("html", "onload", "src", "class", "__proto__"):
