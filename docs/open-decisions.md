@@ -31,5 +31,5 @@ Phases 1b to 6 were built on defaults where the owner had not decided. Each line
 - Two hundred students starting one test at the same moment has not been load-tested.
 - Uploaded pictures have no quota per School.
 - The toolbar for drawing a chemical structure has small buttons without names, and its dialog for another element is in English; a SMILES can be typed instead (`slices/4-slice-2.md`).
-- No Word file from an export has been opened in Word itself.
+- The Word files of an export were opened in LibreOffice, not in Microsoft Word itself (`slices/4-slice-4.md`, "The Word file looked at"). LibreOffice 7.4 shows question marks in some formulas, `\ce{H+}` among them; 26.8 did not.
 - Migration `online_tests/0005_grading` cannot be undone once a key was corrected.

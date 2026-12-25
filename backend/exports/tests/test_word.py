@@ -144,6 +144,33 @@ def test_a_picture_shown_too_often_is_too_large(monkeypatch):
         word.build(paper)
 
 
+def test_a_picture_in_a_table_is_no_wider_than_its_cell():
+    """Word cuts off what stands out of a cell; the page is 17 cm within its margins."""
+    shown = {"type": "picture", "attrs": {"alt": "", "labels": [], "picture": 0}}
+    listed = {"type": "bulletList", "content": [{"type": "listItem", "content": [shown]}]}
+    cell = {"type": "tableCell", "content": [shown, listed]}
+    table = {"type": "table", "content": [{"type": "tableRow", "content": [cell, cell]}]}
+    large, small = (word.Picture(b"x", "image/png", width, 1) for width in (16, 3))
+
+    def widths(picture):
+        given = str(word.document(papers.Paper("", "", [shown, table]), [], [picture], set()))
+        return [float(width) for width in re.findall(r"'width', '([\d.]+)cm'", given)]
+
+    body, *cells = widths(large)
+    assert body == 16 and len(cells) == 4
+    assert cells[0] < 8.5 and cells[1] < cells[0] - 1  # a list is indented
+    assert widths(small) == [3] * 5
+
+
+def test_the_page_is_a4_and_the_language_vietnamese(pandoc):
+    """As the PDF's page; without a size Word takes the American one. In another language Word
+    underlines every word as wrong."""
+    made = parts(word.build(papers.Paper("Đề", "Hoá học")))
+    page = made["word/document.xml"].decode().partition("<w:sectPr")[2]
+    assert '<w:pgSz w:w="11906" w:h="16838"/>' in page
+    assert re.findall(r'<w:lang w:val="([^"]*)"', made["word/styles.xml"].decode()) == ["vi-VN"]
+
+
 def test_a_formula_that_pandoc_still_cannot_read_fails_the_build(monkeypatch):
     monkeypatch.setattr(word, "convert", lambda tree: (b"", {"x"}))
     monkeypatch.setattr(word, "_finished", lambda made: made)

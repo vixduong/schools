@@ -31,6 +31,14 @@ MARKS = {
     "subscript": "Subscript",
     "superscript": "Superscript",
 }
+# As the PDF's page (print.css). Pandoc writes none, and Word then takes the American one.
+PAGE = (
+    '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134"'
+    ' w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>'
+)
+# In cm: the width of that page within its margins, what is left empty at the sides of a cell (and
+# of a picture, by LibreOffice) and before a list, and the narrowest a picture gets.
+ROOM, CELL, INDENT, NARROW = 17, 0.8, 1.3, 0.5
 BORDERS = "".join(
     f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>'
     for side in ("top", "left", "bottom", "right", "insideH", "insideV")
@@ -85,25 +93,27 @@ def document(
             made += words
         return made
 
-    def picture(attrs):
+    def picture(attrs, room):
         shown = printed[attrs["picture"]]
         address = f"data:{shown.type};base64,{base64.b64encode(shown.content).decode()}"
-        size = ["", [], [["width", f"{shown.width:.2f}cm"]]]
+        width = min(shown.width, max(room, NARROW))  # Word cuts off what stands out of a cell
+        size = ["", [], [["width", f"{width:.2f}cm"]]]
         yield _para(_node("Image", [size, [_node("Str", attrs["alt"])], [address, ""]]))
         if attrs["labels"]:
             yield _para(_node("Str", numbered(attrs["labels"])))
 
-    def table(rows):
+    def table(rows, room):
         columns = max(len(row["content"]) for row in rows)
+        room = room / columns - CELL
         widths = [[_node("AlignDefault"), _node("ColWidth", 1 / columns)]] * columns
-        body = [[PLAIN, [cell(node) for node in row["content"]]] for row in rows]
+        body = [[PLAIN, [cell(node, room) for node in row["content"]]] for row in rows]
         return _node(
             "Table",
             [PLAIN, [None, []], widths, [PLAIN, []], [[PLAIN, 0, [], body]], [PLAIN, []]],
         )
 
-    def cell(node):
-        held = blocks(node["content"])
+    def cell(node, room):
+        held = blocks(node["content"], room)
         if node["type"] == "tableHeader":
             held = [
                 _para(_node("Strong", block["c"])) if block["t"] == "Para" else block
@@ -111,7 +121,7 @@ def document(
             ]
         return [PLAIN, _node("AlignDefault"), 1, 1, held]
 
-    def block(node):
+    def block(node, room):
         content = node.get("content", [])
         match node["type"]:
             case "paragraph":
@@ -121,24 +131,29 @@ def document(
             case "mathBlock":
                 yield _para(*formula(node))
             case "picture":
-                yield from picture(node["attrs"])
+                yield from picture(node["attrs"], room)
             case "bulletList":
-                yield _node("BulletList", [blocks(item["content"]) for item in content])
+                yield _node(
+                    "BulletList", [blocks(item["content"], room - INDENT) for item in content]
+                )
             case "orderedList":
                 order = [1, _node("Decimal"), _node("Period")]
-                items = [blocks(item["content"]) for item in content]
+                items = [blocks(item["content"], room - INDENT) for item in content]
                 yield _node("OrderedList", [order, items])
             case "table":
-                yield table(content)
+                yield table(content, room)
             case "callout":
                 tone = _para(_node("Strong", [_node("Str", TONES[node["attrs"]["tone"]])]))
-                yield _node("BlockQuote", [tone, *blocks(content)])
+                yield _node("BlockQuote", [tone, *blocks(content, room - INDENT)])
 
-    def blocks(content):
-        return [made for node in content for made in block(node)]
+    def blocks(content, room):
+        return [made for node in content for made in block(node, room)]
 
-    title = {"title": _node("MetaInlines", [_node("Str", paper.title)])}
-    return {"meta": title, "blocks": [_para(_node("Str", paper.about)), *blocks(paper.body)]}
+    meta = {
+        "title": _node("MetaInlines", [_node("Str", paper.title)]),
+        "lang": _node("MetaInlines", [_node("Str", "vi-VN")]),  # what Word checks the spelling by
+    }
+    return {"meta": meta, "blocks": [_para(_node("Str", paper.about)), *blocks(paper.body, ROOM)]}
 
 
 def convert(tree: dict) -> tuple[bytes, set[str]]:
@@ -158,14 +173,15 @@ def convert(tree: dict) -> tuple[bytes, set[str]]:
 
 
 def _finished(made: bytes) -> bytes:
-    """Pandoc writes the whole of a picture a second time, as the description of where it was, and
-    its tables have no lines."""
+    """Pandoc writes the whole of a picture a second time, as the description of where it was, its
+    tables have no lines and its page has no size."""
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(made)) as before, zipfile.ZipFile(out, "w") as after:
         for part in before.infolist():
             data = before.read(part)
             if part.filename == "word/document.xml":
                 data = re.sub(rb'descr="data:[^"]*"', b'descr=""', data)
+                data = data.replace(b"</w:sectPr>", f"{PAGE}</w:sectPr>".encode())
             if part.filename == "word/styles.xml":
                 head, table, tail = data.partition(b'w:styleId="Table"')
                 lines = f"<w:tblBorders>{BORDERS}</w:tblBorders><w:tblCellMar>".encode()
