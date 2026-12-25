@@ -191,29 +191,32 @@ class AssessmentsRefusedSerializer(serializers.Serializer):
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
 
 
-class ReleaseStageSerializer(serializers.Serializer):
-    """`with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null),
-    `uses_marks` and `texts`: as the sheet showed them."""
-
-    with_gaps = serializers.BooleanField()
-    last_release = serializers.IntegerField(max_value=MAX_ID, allow_null=True)
-    uses_marks = serializers.BooleanField()
-    texts = serializers.CharField()
-
-
 class StageGapSerializer(serializers.Serializer):
     student = serializers.IntegerField()
     domains = serializers.ListField(child=serializers.ChoiceField(Domain.choices))
 
 
+class ReleaseStageSerializer(serializers.Serializer):
+    """`with_gaps`: the teacher releases though some lack a text. `last_release` (its id, or null),
+    `uses_marks`, `texts` and `seen_gaps` (the children in the class on the last day without a text,
+    and in which domains; empty for none): as the sheet showed them."""
+
+    with_gaps = serializers.BooleanField()
+    last_release = serializers.IntegerField(max_value=MAX_ID, allow_null=True)
+    uses_marks = serializers.BooleanField()
+    texts = serializers.CharField()
+    seen_gaps = StageGapSerializer(many=True)
+
+
 class StageReleaseRefusedSerializer(serializers.Serializer):
-    """`last_release`, `uses_marks`, `texts`: `changed_meanwhile`, not what the teacher saw;
-    `gaps`: the children in the class on the last day without a text in these domains, when the
+    """`last_release`, `uses_marks`, `texts`, `seen_gaps`: `changed_meanwhile`, not what the teacher
+    saw; `gaps`: the children in the class on the last day without a text in these domains, when the
     release did not say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`."""
 
     last_release = serializers.ListField(child=serializers.CharField(), required=False)
     uses_marks = serializers.ListField(child=serializers.CharField(), required=False)
     texts = serializers.ListField(child=serializers.CharField(), required=False)
+    seen_gaps = serializers.ListField(child=serializers.CharField(), required=False)
     gaps = StageGapSerializer(many=True, required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
 

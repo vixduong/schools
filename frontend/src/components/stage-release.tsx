@@ -24,17 +24,25 @@ class ChangedMeanwhile extends FormFailure {}
 /** What a release shows the family has changed since `seen`, in words; undefined when it has not. */
 function changeSince(seen: StageSheet, now: StageSheet): string | undefined {
   if (seen.uses_marks !== now.uses_marks) return "trường vừa bật hoặc tắt đánh dấu";
-  const said = (sheet: StageSheet) =>
+  const rows = (sheet: StageSheet) =>
     new Map(sheet.children.map((c) => [c.id, JSON.stringify([c.in_class_at_end, c.assessments])]));
-  const [before, after] = [said(seen), said(now)];
+  const [before, after] = [rows(seen), rows(now)];
+  const atEnd = (sheet: StageSheet) => sheet.children.filter((c) => c.in_class_at_end);
+  const there = new Set(atEnd(seen).map(({ id }) => id));
+  const came = new Set(atEnd(now).flatMap(({ id }) => (there.has(id) ? [] : id)));
   const ids = [...new Set([...before.keys(), ...after.keys()])];
-  const changed = ids.filter((id) => before.get(id) !== after.get(id));
+  const changed = ids.filter((id) => !came.has(id) && before.get(id) !== after.get(id));
   const people = [...now.children, ...seen.children.filter((c) => !after.has(c.id))];
-  if (changed.length)
-    return `nhận xét của ${childrenOf(
-      changed.map((student) => ({ student })),
+  const who = (some: Iterable<number>) =>
+    childrenOf(
+      [...some].map((student) => ({ student })),
       people,
-    )} vừa thay đổi`;
+    );
+  const said = [
+    came.size > 0 && `${who(came)} vừa vào lớp`,
+    changed.length > 0 && `nhận xét của ${who(changed)} vừa thay đổi`,
+  ].filter(Boolean);
+  if (said.length) return said.join("; ");
   return seen.last_release?.id === now.last_release?.id &&
     stageDays(seen) === stageDays(now) &&
     seen.name === now.name
@@ -108,6 +116,10 @@ export function StageReleaseDialog({
                 last_release: seen.last_release?.id ?? null,
                 uses_marks: seen.uses_marks,
                 texts: seen.texts,
+                seen_gaps: gaps.map(({ child, domains }) => ({
+                  student: child.id,
+                  domains: domains.map(({ code }) => code),
+                })),
               },
             })
       ).catch(() => undefined);

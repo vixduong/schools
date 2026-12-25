@@ -128,11 +128,12 @@ class ExportFileView(ActorView):
             pk=pk,
             status=Export.Status.READY,
         )
-        # shortcut: a correction still being saved as the build began has an earlier time than the
-        # build and is missed; keep the correction's id on the export if that ever happens.
-        corrected = KeyCorrection.objects.filter(item__test=export.test, at__gte=export.started_at)
-        if export.kind == Export.Kind.TEST_WITH_ANSWERS and corrected.exists():
-            raise KeyCorrected
+        if export.kind == Export.Kind.TEST_WITH_ANSWERS:
+            later = {"pk__gt": export.correction_read}
+            if export.correction_read is None:  # from before this was kept: only times tell
+                later = {"at__gte": export.started_at}
+            if KeyCorrection.objects.filter(item__test=export.test, **later).exists():
+                raise KeyCorrected
         try:
             content = export.file.open("rb")
         except (FileNotFoundError, ValueError):  # deleted: it expired as this was asked

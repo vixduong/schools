@@ -115,8 +115,21 @@ class Calls:
             "last_release": (seen.get("last_release") or {}).get("id"),
             "uses_marks": seen.get("uses_marks", False),
             "texts": seen.get("texts", "unseen"),
+            "seen_gaps": self.gaps(seen),
         }
         return self.ask(client, f"preschool/stages/{stage['id']}/release/", body, host=host)
+
+    @staticmethod
+    def gaps(seen):
+        """Who lacks a text on the sheet, as the screen finds them."""
+        found = []
+        for one in seen.get("children", []):
+            has = {a["domain"] for a in one["assessments"] if a["text"]}
+            if one["in_class_at_end"] and not has.issuperset(DOMAINS):
+                found.append(
+                    {"student": one["id"], "domains": [d for d in DOMAINS if d not in has]}
+                )
+        return found
 
     def withdraw(self, client, stage, reason="Viết nhầm", seen=None, host=A):
         """The release that the sheet `seen` showed, or shows now."""
@@ -566,7 +579,7 @@ def test_a_release_is_of_the_stage_as_it_was_seen(schools, api):
     assert told(api.family(mother)) == NOTHING
     path = f"preschool/stages/{stage['id']}/release/"
     left_out = api.ask(co1, path, {"with_gaps": True})
-    wanted = {"last_release", "uses_marks", "texts"}
+    wanted = {"last_release", "uses_marks", "texts", "seen_gaps"}
     assert (left_out.status_code, set(left_out.json())) == (400, wanted)
     ok(api.release(co1, stage))
     assert told(api.family(mother))["stages"]
@@ -584,6 +597,27 @@ def test_a_release_is_of_the_texts_as_they_were_seen(api):
         refusal(api.release(co1, stage, with_gaps, seen=seen), {"texts": ["changed_meanwhile"]})
     assert told(api.family(mother)) == NOTHING
     ok(api.release(co1, stage))
+
+
+def test_a_release_is_of_the_gaps_as_they_were_seen(schools, observed, api):
+    """A child who joined meanwhile, with days before the stage's end, does not go out unseen."""
+    co1, mother = sign_in(A, CO1), sign_in(A, MOTHER)
+    stage = ok(api.stage(co1), 201)
+    seen = ok(api.assess(co1, stage, {"language": "Nói rõ câu"}))
+    with school_scope(schools[0].pk):
+        enroll(schools[0], make_student(schools[0], "Hoa"), observed["Mầm"])
+    changed = {"seen_gaps": ["changed_meanwhile"]}
+    for with_gaps in (True, False):  # before it asks for the gaps
+        refusal(api.release(co1, stage, with_gaps, seen=seen), changed)
+    now = ok(api.sheet(co1, stage))
+    assert "Hoa" in [one["name"] for one in now["children"]]
+    fewer = {**now, "children": now["children"][:-1]}
+    refusal(api.release(co1, stage, seen=fewer), changed)
+    assert told(api.family(mother)) == NOTHING
+    with school_scope(schools[0].pk):
+        assert not StageRelease.objects.exists()
+    turned = {**now, "children": now["children"][::-1]}
+    ok(api.release(co1, stage, seen=turned))  # the same ones, in whatever order
 
 
 @pytest.mark.parametrize(

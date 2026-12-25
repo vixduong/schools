@@ -47,6 +47,7 @@ class Paper:
     formulas: list[tuple[str, bool]] = field(default_factory=list)
     # Each with the labels to number on it.
     pictures: list[tuple[ContentImage | ContentFigure, list[dict]]] = field(default_factory=list)
+    correction_read: int | None = None  # `Export.correction_read`
 
 
 def nodes(node: dict):
@@ -159,7 +160,7 @@ def of_test(test: OnlineTest, with_answers: bool) -> Paper:
     about = _about(test.subject.name, f"Lớp {test.grade_number}", f"{test.minutes} phút")
     body = list((test.instructions or {}).get("content", []))
     items = OnlineTestItem.objects.filter(test=test)
-    answers = _answers(items) if with_answers else {}
+    answers, correction_read = _answers(items) if with_answers else ({}, None)
     asked = items.order_by("position").values_list(
         "pk",
         "points",
@@ -174,21 +175,23 @@ def of_test(test: OnlineTest, with_answers: bool) -> Paper:
             body += led(_letter(kind, position), option["content"]["content"])
         if pk in answers:
             body += _answer(kind, options, *answers[pk])
-    return _collected(Paper(test.title, about, body))
+    return _collected(Paper(test.title, about, body, correction_read=correction_read))
 
 
 def _letter(kind: str, position: int) -> str:
     return f"{chr(97 + position)})" if kind == Kind.TRUE_FALSE else f"{chr(65 + position)}."
 
 
-def _answers(items) -> dict[int, tuple[dict, dict | None]]:
-    """item -> the key in force and the solution."""
+def _answers(items) -> tuple[dict[int, tuple[dict, dict | None]], int]:
+    """item -> the key in force and the solution; and the latest correction, of the same read as the
+    keys. Its id tells: corrections of a test take turns (`grading_views.hold`)."""
     rows = items.values_list("pk", "question_version__answer", "question_version__solution")
     corrected = corrections(items.values("pk"))
-    return {
+    answers = {
         pk: (corrected[pk].answer if pk in corrected else answer, solution)
         for pk, answer, solution in rows
     }
+    return answers, max((row.pk for row in corrected.values()), default=0)
 
 
 def _answer(kind: str, options: list[dict], key: dict, solution: dict | None) -> list[dict]:

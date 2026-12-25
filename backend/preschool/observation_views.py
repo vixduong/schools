@@ -462,10 +462,14 @@ def gaps(stage):
     return [child for child in found if child["domains"]]
 
 
+def each_gap(found):
+    return {(child["student"], domain) for child in found for domain in child["domains"]}
+
+
 class ReleaseStageView(StageView):
     """Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was
-    released, withdrawn, written in or given marks since. When a child of that day lacks a text,
-    only `with_gaps`. A stage already released is returned as it is."""
+    released, withdrawn, written in or given marks since, nor when others lack a text now. When a
+    child of that day lacks one, only `with_gaps`. A stage already released is returned as it is."""
 
     serializer_class = serializers.ReleaseStageSerializer
 
@@ -491,7 +495,10 @@ class ReleaseStageView(StageView):
             if not is_released(stage):
                 if stage.to_on > timezone.localdate():
                     raise ValidationError({"constraint": ["stagerelease_from_its_last_day"]})
-                if not seen["with_gaps"] and (lacking := gaps(stage)):
+                lacking = gaps(stage)
+                if each_gap(seen["seen_gaps"]) != each_gap(lacking):
+                    raise ValidationError({"seen_gaps": ["changed_meanwhile"]})
+                if lacking and not seen["with_gaps"]:
                     return Response({"gaps": lacking}, status=status.HTTP_400_BAD_REQUEST)
                 release = StageRelease.objects.create(
                     school=request.school,

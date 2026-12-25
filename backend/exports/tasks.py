@@ -52,10 +52,11 @@ def build_export(school_id: int, export_id: int) -> None:
             return
     code, letters = "failed", ""
     try:
-        content = BUILDERS[export.format](_paper(export))
+        paper = _paper(export)
+        content = BUILDERS[export.format](paper)
         export.file.storage.save(export.file.name, ContentFile(content))
         with _as_asker(export):
-            if _claimed(export).update(status=Status.READY):
+            if _claimed(export).update(status=Status.READY, correction_read=paper.correction_read):
                 return
     except Failed as error:
         code, letters = str(error), error.letters
