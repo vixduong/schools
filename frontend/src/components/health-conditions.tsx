@@ -8,6 +8,7 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
+import { FormDialog } from "@/components/form-dialog";
 import { LevelRadios } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -241,107 +242,90 @@ export function ConditionDialog({
   const focusBack = useFocusBack(corrects ? rowOf(corrects) : CONDITIONS, HEADING);
   const close = () => !busy && mayGo() && onClose();
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        showCloseButton={false}
-        onCloseAutoFocus={focusBack}
-      >
-        <form
-          ref={form}
-          noValidate
-          autoComplete="off"
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submitWords();
-          }}
+    <FormDialog
+      ref={form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        submitWords();
+      }}
+      busy={busy}
+      onClose={close}
+      onCloseAutoFocus={focusBack}
+      submit={
+        <Button
+          type="submit"
+          className="max-sm:h-11"
+          disabled={busy || (!!corrects && sameWords(words as Words, corrects))}
         >
-          <DialogHeader>
-            <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2 text-sm">
-            <LevelRadios
-              label="Loại"
-              name="kind"
-              options={KINDS}
-              value={typed.kind}
-              disabled={busy}
-              onChange={(kind) => setTyped({ ...typed, kind: kind as Words["kind"] })}
-              {...invalidProps(refused, "kind")}
-            />
-            {kindError && (
-              <p id="kind-error" className="text-destructive">
-                {kindError}
-              </p>
-            )}
-          </div>
-          <Field id="what" label="Cụ thể là gì" error={fieldError(refused, "what")}>
-            <Input
-              id="what"
-              autoComplete="off"
-              maxLength={200}
-              className="max-sm:h-11"
-              value={typed.what}
-              disabled={busy}
-              onChange={(event) => setTyped({ ...typed, what: event.target.value })}
-              {...invalidProps(refused, "what")}
-            />
-          </Field>
-          <Field id="what-to-do" label="Cần làm gì (không bắt buộc)">
-            <Textarea
-              id="what-to-do"
-              autoComplete="off"
-              maxLength={1000}
-              value={typed.what_to_do}
-              disabled={busy}
-              onChange={(event) => setTyped({ ...typed, what_to_do: event.target.value })}
-            />
-          </Field>
-          <Field id="from_on" label="Từ ngày" error={fieldError(refused, "from_on")}>
-            <Input
-              id="from_on"
-              type="date"
-              lang="vi"
-              max={today()}
-              className="w-44 max-sm:h-11"
-              value={typed.from_on}
-              disabled={busy}
-              onChange={(event) => setTyped({ ...typed, from_on: event.target.value })}
-              {...invalidProps(refused, "from_on")}
-            />
-          </Field>
-          {words.kind && words.what && (
-            <p className="border-y border-border py-3 wrap-anywhere">
-              Cạnh tên trẻ sẽ ghi:{" "}
-              <span className="font-semibold">
-                {conditionText({ kind: words.kind, what: words.what })}
-              </span>
-            </p>
-          )}
-          <FormError message={saved ? undefined : formMessage(refused)} />
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="secondary"
-              className="max-sm:h-11"
-              disabled={busy}
-              onClick={close}
-            >
-              Đóng
-            </Button>
-            <Button
-              type="submit"
-              className="max-sm:h-11"
-              disabled={busy || (!!corrects && sameWords(words as Words, corrects))}
-            >
-              {submit}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          {submit}
+        </Button>
+      }
+    >
+      <DialogHeader>
+        <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-2 text-sm">
+        <LevelRadios
+          label="Loại"
+          name="kind"
+          options={KINDS}
+          value={typed.kind}
+          disabled={busy}
+          onChange={(kind) => setTyped({ ...typed, kind: kind as Words["kind"] })}
+          {...invalidProps(refused, "kind")}
+        />
+        {kindError && (
+          <p id="kind-error" className="text-destructive">
+            {kindError}
+          </p>
+        )}
+      </div>
+      <Field id="what" label="Cụ thể là gì" error={fieldError(refused, "what")}>
+        <Input
+          id="what"
+          autoComplete="off"
+          maxLength={200}
+          className="max-sm:h-11"
+          value={typed.what}
+          disabled={busy}
+          onChange={(event) => setTyped({ ...typed, what: event.target.value })}
+          {...invalidProps(refused, "what")}
+        />
+      </Field>
+      <Field id="what-to-do" label="Cần làm gì (không bắt buộc)">
+        <Textarea
+          id="what-to-do"
+          autoComplete="off"
+          maxLength={1000}
+          value={typed.what_to_do}
+          disabled={busy}
+          onChange={(event) => setTyped({ ...typed, what_to_do: event.target.value })}
+        />
+      </Field>
+      <Field id="from_on" label="Từ ngày" error={fieldError(refused, "from_on")}>
+        <Input
+          id="from_on"
+          type="date"
+          lang="vi"
+          max={today()}
+          className="w-44 max-sm:h-11"
+          value={typed.from_on}
+          disabled={busy}
+          onChange={(event) => setTyped({ ...typed, from_on: event.target.value })}
+          {...invalidProps(refused, "from_on")}
+        />
+      </Field>
+      {words.kind && words.what && (
+        <p className="border-y border-border py-3 wrap-anywhere">
+          Cạnh tên trẻ sẽ ghi:{" "}
+          <span className="font-semibold">
+            {conditionText({ kind: words.kind, what: words.what })}
+          </span>
+        </p>
+      )}
+      <FormError message={saved ? undefined : formMessage(refused)} />
+    </FormDialog>
   );
 }
 

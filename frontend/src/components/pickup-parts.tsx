@@ -8,15 +8,9 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
+import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { asForm } from "@/api/preschool";
 import { FILE_REFUSED, MAX_IMAGE_BYTES } from "@/lib/content-failures";
@@ -141,50 +135,35 @@ export function PickupDialog<T>({
   const focusBack = useFocusBack(rowId, otherwiseId);
   const close = () => !busy && mayGo() && onClose();
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        showCloseButton={false}
-        onCloseAutoFocus={focusBack}
-      >
-        <form
-          ref={form}
-          autoComplete="off"
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            press();
-          }}
+    <FormDialog
+      ref={form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        press();
+      }}
+      noValidate={false} // the browser asks for what is required, and holds the dates
+      busy={busy}
+      onClose={close}
+      onCloseAutoFocus={focusBack}
+      submit={
+        <Button
+          type="submit"
+          variant={destructive ? "destructive" : "default"}
+          className="max-sm:h-11"
+          disabled={busy || waits || !!blocked}
+          aria-describedby={describedBy}
         >
-          <DialogHeader>
-            <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
-            <DialogDescription>{lead}</DialogDescription>
-          </DialogHeader>
-          {children?.(save.error, busy)}
-          <FormError message={blocked ?? formMessage(save.error)} />
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="secondary"
-              className="max-sm:h-11"
-              disabled={busy}
-              onClick={close}
-            >
-              Đóng
-            </Button>
-            <Button
-              type="submit"
-              variant={destructive ? "destructive" : "default"}
-              className="max-sm:h-11"
-              disabled={busy || waits || !!blocked}
-              aria-describedby={describedBy}
-            >
-              {label}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          {label}
+        </Button>
+      }
+    >
+      <DialogHeader>
+        <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
+        <DialogDescription>{lead}</DialogDescription>
+      </DialogHeader>
+      {children?.(save.error, busy)}
+      <FormError message={blocked ?? formMessage(save.error)} />
+    </FormDialog>
   );
 }
 

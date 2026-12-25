@@ -16,17 +16,11 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
+import { FormDialog } from "@/components/form-dialog";
 import { HealthMarks, HealthMarksReadAgain } from "@/components/health-marks";
 import { LevelRadios } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { viDate } from "@/lib/attendance";
 import { useUnkeptText } from "@/lib/drafts";
@@ -330,98 +324,81 @@ function GivingDialog({
   const focusBack = useFocusBack(rowOf(asked), "medicine");
   const close = () => !busy && mayGo() && onClose();
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        showCloseButton={false}
-        onCloseAutoFocus={focusBack}
-      >
-        <form
-          ref={form}
-          noValidate
-          autoComplete="off"
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (busy) return;
-            setTime(time); // as sent, whatever is read meanwhile
-            save.mutate();
-          }}
+    <FormDialog
+      ref={form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy) return;
+        setTime(time); // as sent, whatever is read meanwhile
+        save.mutate();
+      }}
+      busy={busy}
+      onClose={close}
+      onCloseAutoFocus={focusBack}
+      submit={
+        <Button
+          type="submit"
+          className="max-sm:h-11"
+          disabled={busy || !!other || unchanged}
+          aria-describedby="given-said"
         >
-          <DialogHeader>
-            <DialogTitle>{shown ? "Sửa lần cho thuốc" : "Ghi đã cho thuốc"}</DialogTitle>
-            <DialogDescription>
-              {isToday ? `Hôm nay, ${date}` : `Ngày ${viDate(day)}, không phải hôm nay`}. Lớp{" "}
-              {className}.
-            </DialogDescription>
-          </DialogHeader>
-          <HealthMarksReadAgain child={asked.student} name={asked.student_name} />
-          {shown && (
-            <LevelRadios
-              label="Có cho thuốc không"
-              name="was-given"
-              options={[
-                { value: "yes", label: "Đã cho" },
-                { value: "no", label: "Không cho, ghi nhầm" },
-              ]}
-              value={wasGiven ? "yes" : "no"}
-              disabled={busy}
-              onChange={(value) => setWasGiven(value === "yes")}
-            />
-          )}
-          {wasGiven && (
-            <Field id="time" label="Giờ cho" error={fieldError(save.error, "time")}>
-              <Input
-                id="time"
-                type="time"
-                autoComplete="off"
-                className="w-32 tabular-nums max-sm:h-11"
-                value={time}
-                disabled={busy}
-                onChange={(event) => setTime(event.target.value)}
-                {...invalidProps(save.error, "time")}
-              />
-            </Field>
-          )}
-          <Field id="given-note" label="Ghi chú cho phụ huynh (không bắt buộc)">
-            <Input
-              id="given-note"
-              autoComplete="off"
-              maxLength={500}
-              className="max-sm:h-11"
-              value={note}
-              disabled={busy}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </Field>
-          <p
-            id="given-said"
-            className="border-y border-border py-3 text-lg font-semibold wrap-anywhere"
-          >
-            {said}
-          </p>
-          <FormError message={warning ?? (saved ? undefined : formMessage(save.error))} />
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="secondary"
-              className="max-sm:h-11"
-              disabled={busy}
-              onClick={close}
-            >
-              Đóng
-            </Button>
-            <Button
-              type="submit"
-              className="max-sm:h-11"
-              disabled={busy || !!other || unchanged}
-              aria-describedby="given-said"
-            >
-              {shown ? "Lưu, phụ huynh thấy ngay" : "Xác nhận đã cho"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          {shown ? "Lưu, phụ huynh thấy ngay" : "Xác nhận đã cho"}
+        </Button>
+      }
+    >
+      <DialogHeader>
+        <DialogTitle>{shown ? "Sửa lần cho thuốc" : "Ghi đã cho thuốc"}</DialogTitle>
+        <DialogDescription>
+          {isToday ? `Hôm nay, ${date}` : `Ngày ${viDate(day)}, không phải hôm nay`}. Lớp{" "}
+          {className}.
+        </DialogDescription>
+      </DialogHeader>
+      <HealthMarksReadAgain child={asked.student} name={asked.student_name} />
+      {shown && (
+        <LevelRadios
+          label="Có cho thuốc không"
+          name="was-given"
+          options={[
+            { value: "yes", label: "Đã cho" },
+            { value: "no", label: "Không cho, ghi nhầm" },
+          ]}
+          value={wasGiven ? "yes" : "no"}
+          disabled={busy}
+          onChange={(value) => setWasGiven(value === "yes")}
+        />
+      )}
+      {wasGiven && (
+        <Field id="time" label="Giờ cho" error={fieldError(save.error, "time")}>
+          <Input
+            id="time"
+            type="time"
+            autoComplete="off"
+            className="w-32 tabular-nums max-sm:h-11"
+            value={time}
+            disabled={busy}
+            onChange={(event) => setTime(event.target.value)}
+            {...invalidProps(save.error, "time")}
+          />
+        </Field>
+      )}
+      <Field id="given-note" label="Ghi chú cho phụ huynh (không bắt buộc)">
+        <Input
+          id="given-note"
+          autoComplete="off"
+          maxLength={500}
+          className="max-sm:h-11"
+          value={note}
+          disabled={busy}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </Field>
+      <p
+        id="given-said"
+        className="border-y border-border py-3 text-lg font-semibold wrap-anywhere"
+      >
+        {said}
+      </p>
+      <FormError message={warning ?? (saved ? undefined : formMessage(save.error))} />
+    </FormDialog>
   );
 }

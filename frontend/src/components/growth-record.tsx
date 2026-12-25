@@ -10,16 +10,10 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
+import { FormDialog } from "@/components/form-dialog";
 import { LevelRadios } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -306,87 +300,70 @@ export function GrowthDialog({
   const focusBack = useFocusBack(rowOf(row), HEADING);
   const close = () => !busy && mayGo() && onClose();
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        showCloseButton={false}
-        onCloseAutoFocus={focusBack}
-      >
-        <form
-          ref={form}
-          noValidate
-          autoComplete="off"
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
+    <FormDialog
+      ref={form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+      busy={busy}
+      onClose={close}
+      onCloseAutoFocus={focusBack}
+      submit={
+        <Button
+          type="submit"
+          className="max-sm:h-11"
+          disabled={busy || !!other || (was === isMeasured(row) && same(figures, row))}
+          // The second press of a double click is no answer to the question.
+          onClick={(event) => event.detail > 1 && event.preventDefault()}
         >
-          <DialogHeader>
-            <DialogTitle className="wrap-anywhere">Sửa số đo của {child.name}</DialogTitle>
-            <DialogDescription>
-              Ngày {viDate(row.on)}, đang ghi: {isMeasured(row) ? figuresText(row) : "không đo"}.
-              Phụ huynh thấy ngay khi lưu, kèm chữ đã sửa lại.
-            </DialogDescription>
-          </DialogHeader>
-          <LevelRadios
-            label="Có đo không"
-            name="was-measured"
-            options={[
-              { value: "yes", label: "Có đo" },
-              { value: "no", label: "Không đo, ghi nhầm" },
-            ]}
-            value={was ? "yes" : "no"}
-            disabled={busy}
-            onChange={(value) => setWas(value === "yes")}
-          />
-          {was && (
-            <div className="grid grid-cols-2 items-start gap-4">
-              {FIGURES.map(({ name, what, unit }) => (
-                <Field
-                  key={name}
-                  id={name}
-                  label={`${what} (${unit})`}
-                  error={fieldError(refused, name)}
-                >
-                  <Input
-                    id={name}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    className="tabular-nums max-sm:h-11"
-                    value={typed[name]}
-                    disabled={busy}
-                    onChange={(event) => setTyped({ ...typed, [name]: event.target.value })}
-                    {...invalidProps(refused, name)}
-                  />
-                </Field>
-              ))}
-            </div>
-          )}
-          {question && <Question id={QUESTION}>{question}</Question>}
-          <FormError message={warning ?? (saved ? undefined : formMessage(refused))} />
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="secondary"
-              className="max-sm:h-11"
-              disabled={busy}
-              onClick={close}
+          {question ? "Số đo đúng, lưu" : "Lưu, phụ huynh thấy ngay"}
+        </Button>
+      }
+    >
+      <DialogHeader>
+        <DialogTitle className="wrap-anywhere">Sửa số đo của {child.name}</DialogTitle>
+        <DialogDescription>
+          Ngày {viDate(row.on)}, đang ghi: {isMeasured(row) ? figuresText(row) : "không đo"}. Phụ
+          huynh thấy ngay khi lưu, kèm chữ đã sửa lại.
+        </DialogDescription>
+      </DialogHeader>
+      <LevelRadios
+        label="Có đo không"
+        name="was-measured"
+        options={[
+          { value: "yes", label: "Có đo" },
+          { value: "no", label: "Không đo, ghi nhầm" },
+        ]}
+        value={was ? "yes" : "no"}
+        disabled={busy}
+        onChange={(value) => setWas(value === "yes")}
+      />
+      {was && (
+        <div className="grid grid-cols-2 items-start gap-4">
+          {FIGURES.map(({ name, what, unit }) => (
+            <Field
+              key={name}
+              id={name}
+              label={`${what} (${unit})`}
+              error={fieldError(refused, name)}
             >
-              Đóng
-            </Button>
-            <Button
-              type="submit"
-              className="max-sm:h-11"
-              disabled={busy || !!other || (was === isMeasured(row) && same(figures, row))}
-              // The second press of a double click is no answer to the question.
-              onClick={(event) => event.detail > 1 && event.preventDefault()}
-            >
-              {question ? "Số đo đúng, lưu" : "Lưu, phụ huynh thấy ngay"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+              <Input
+                id={name}
+                inputMode="decimal"
+                autoComplete="off"
+                className="tabular-nums max-sm:h-11"
+                value={typed[name]}
+                disabled={busy}
+                onChange={(event) => setTyped({ ...typed, [name]: event.target.value })}
+                {...invalidProps(refused, name)}
+              />
+            </Field>
+          ))}
+        </div>
+      )}
+      {question && <Question id={QUESTION}>{question}</Question>}
+      <FormError message={warning ?? (saved ? undefined : formMessage(refused))} />
+    </FormDialog>
   );
 }

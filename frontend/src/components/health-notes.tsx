@@ -10,15 +10,9 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
+import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { viDate } from "@/lib/attendance";
@@ -191,74 +185,57 @@ export function HealthNoteDialog({
   const focusBack = useFocusBack(rowId, otherwiseId);
   const close = () => !busy && mayGo() && onClose();
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        showCloseButton={false}
-        onCloseAutoFocus={focusBack}
-      >
-        <form
-          ref={form}
-          noValidate
+    <FormDialog
+      ref={form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) save.mutate();
+      }}
+      busy={busy}
+      onClose={close}
+      onCloseAutoFocus={focusBack}
+      submit={
+        <Button type="submit" className="max-sm:h-11" disabled={busy || unchanged}>
+          Lưu, phụ huynh thấy ngay
+        </Button>
+      }
+    >
+      <DialogHeader>
+        <DialogTitle className="wrap-anywhere">
+          {corrects ? "Sửa ghi nhận sức khỏe của" : "Ghi sức khỏe của"} {child.name}
+        </DialogTitle>
+        <DialogDescription>
+          Lớp {class_name}, ngày {viDate(on)}
+          {!isToday && ", không phải hôm nay"}. Phụ huynh thấy ngay khi lưu.{" "}
+          {corrects
+            ? "Bản cũ vẫn còn, kèm chữ đã được sửa lại."
+            : "Đã lưu thì không xóa được, chỉ ghi lại cho đúng."}
+        </DialogDescription>
+      </DialogHeader>
+      <Field id="time" label="Giờ" error={fieldError(save.error, "time")}>
+        <Input
+          id="time"
+          type="time"
           autoComplete="off"
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!busy) save.mutate();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle className="wrap-anywhere">
-              {corrects ? "Sửa ghi nhận sức khỏe của" : "Ghi sức khỏe của"} {child.name}
-            </DialogTitle>
-            <DialogDescription>
-              Lớp {class_name}, ngày {viDate(on)}
-              {!isToday && ", không phải hôm nay"}. Phụ huynh thấy ngay khi lưu.{" "}
-              {corrects
-                ? "Bản cũ vẫn còn, kèm chữ đã được sửa lại."
-                : "Đã lưu thì không xóa được, chỉ ghi lại cho đúng."}
-            </DialogDescription>
-          </DialogHeader>
-          <Field id="time" label="Giờ" error={fieldError(save.error, "time")}>
-            <Input
-              id="time"
-              type="time"
-              autoComplete="off"
-              className="w-32 tabular-nums max-sm:h-11"
-              value={time}
-              disabled={busy}
-              onChange={(event) => setTime(event.target.value)}
-              {...invalidProps(save.error, "time")}
-            />
-          </Field>
-          <Field id="text" label="Nội dung" error={fieldError(save.error, "text")}>
-            <Textarea
-              id="text"
-              autoComplete="off"
-              maxLength={1000}
-              value={text}
-              disabled={busy}
-              onChange={(event) => setText(event.target.value)}
-              {...invalidProps(save.error, "text")}
-            />
-          </Field>
-          <FormError message={saved ? undefined : formMessage(save.error)} />
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="secondary"
-              className="max-sm:h-11"
-              disabled={busy}
-              onClick={close}
-            >
-              Đóng
-            </Button>
-            <Button type="submit" className="max-sm:h-11" disabled={busy || unchanged}>
-              Lưu, phụ huynh thấy ngay
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          className="w-32 tabular-nums max-sm:h-11"
+          value={time}
+          disabled={busy}
+          onChange={(event) => setTime(event.target.value)}
+          {...invalidProps(save.error, "time")}
+        />
+      </Field>
+      <Field id="text" label="Nội dung" error={fieldError(save.error, "text")}>
+        <Textarea
+          id="text"
+          autoComplete="off"
+          maxLength={1000}
+          value={text}
+          disabled={busy}
+          onChange={(event) => setText(event.target.value)}
+          {...invalidProps(save.error, "text")}
+        />
+      </Field>
+      <FormError message={saved ? undefined : formMessage(save.error)} />
+    </FormDialog>
   );
 }

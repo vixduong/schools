@@ -19,17 +19,11 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
+import { FormDialog } from "@/components/form-dialog";
 import { LevelRadios } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { writesClass } from "@/lib/capabilities";
@@ -247,112 +241,96 @@ function NoteDialog({
   const focusBack = useFocusBack(rowOf(child), LIST);
   const close = () => !busy && mayGo() && onClose();
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-        showCloseButton={false}
-        onCloseAutoFocus={focusBack}
-      >
-        <form
-          ref={form}
-          noValidate
-          autoComplete="off"
-          className="grid min-w-0 gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!busy) save.mutate();
-          }}
+    <FormDialog
+      ref={form}
+      className="grid min-w-0 gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) save.mutate();
+      }}
+      busy={busy}
+      onClose={close}
+      onCloseAutoFocus={focusBack}
+      submit={
+        <Button
+          type="submit"
+          className="max-sm:h-11"
+          disabled={busy || (!!mending && sameWords(words, mending))}
         >
-          <DialogHeader>
-            <DialogTitle className="wrap-anywhere">
-              {mending ? "Sửa quan sát của" : "Ghi quan sát của"} {child.name}
-            </DialogTitle>
-            <DialogDescription>
-              Lớp {class_name}, ngày {viDate(on)}
-              {on !== today && ", không phải hôm nay"}. Sửa được đến hết ngày{" "}
-              {viDate(shiftDay(on, 7))}, không xóa được.
-            </DialogDescription>
-          </DialogHeader>
-          <fieldset
-            disabled={busy}
-            className="grid gap-2"
-            {...(fieldError(save.error, "domains") && { "aria-describedby": "domains-error" })}
-          >
-            <legend className="mb-2 text-sm font-semibold">Lĩnh vực</legend>
-            {DOMAINS.map(({ code, name }) => (
-              <div key={code} className="flex items-center gap-2 max-sm:min-h-11">
-                <Checkbox
-                  id={`domain-${code}`}
-                  checked={domains.includes(code)}
-                  onCheckedChange={(checked) =>
-                    setDomains((current) => [
-                      ...current.filter((one) => one !== code),
-                      ...(checked === true ? [code] : []),
-                    ])
-                  }
-                  {...invalidProps(save.error, "domains")}
-                />
-                <label htmlFor={`domain-${code}`}>{name}</label>
-              </div>
-            ))}
-            {fieldError(save.error, "domains") && (
-              <p id="domains-error" className="text-sm text-destructive">
-                {fieldError(save.error, "domains")}
-              </p>
-            )}
-          </fieldset>
-          <Field id="text" label="Nội dung" error={fieldError(save.error, "text")}>
-            <Textarea
-              id="text"
-              autoComplete="off"
-              maxLength={1000}
-              value={text}
-              disabled={busy}
-              onChange={(event) => setText(event.target.value)}
-              {...invalidProps(save.error, "text")}
+          {forFamily ? "Lưu, phụ huynh thấy ngay" : "Lưu, chỉ trong trường"}
+        </Button>
+      }
+    >
+      <DialogHeader>
+        <DialogTitle className="wrap-anywhere">
+          {mending ? "Sửa quan sát của" : "Ghi quan sát của"} {child.name}
+        </DialogTitle>
+        <DialogDescription>
+          Lớp {class_name}, ngày {viDate(on)}
+          {on !== today && ", không phải hôm nay"}. Sửa được đến hết ngày {viDate(shiftDay(on, 7))},
+          không xóa được.
+        </DialogDescription>
+      </DialogHeader>
+      <fieldset
+        disabled={busy}
+        className="grid gap-2"
+        {...(fieldError(save.error, "domains") && { "aria-describedby": "domains-error" })}
+      >
+        <legend className="mb-2 text-sm font-semibold">Lĩnh vực</legend>
+        {DOMAINS.map(({ code, name }) => (
+          <div key={code} className="flex items-center gap-2 max-sm:min-h-11">
+            <Checkbox
+              id={`domain-${code}`}
+              checked={domains.includes(code)}
+              onCheckedChange={(checked) =>
+                setDomains((current) => [
+                  ...current.filter((one) => one !== code),
+                  ...(checked === true ? [code] : []),
+                ])
+              }
+              {...invalidProps(save.error, "domains")}
             />
-          </Field>
-          <div className="grid gap-2">
-            <p className="text-sm font-semibold">Ai đọc được</p>
-            <LevelRadios
-              label="Ai đọc được"
-              name="for-family"
-              options={[
-                { value: "no", label: "Chỉ trong trường" },
-                { value: "yes", label: "Cả phụ huynh" },
-              ]}
-              value={forFamily ? "yes" : "no"}
-              disabled={busy}
-              onChange={(value) => setForFamily(value === "yes")}
-            />
-            <p className="text-sm wrap-anywhere">
-              {forFamily
-                ? `Phụ huynh của ${child.name} đọc được ngay khi lưu.`
-                : "Phụ huynh không đọc được. Giáo viên chủ nhiệm và ban giám hiệu đọc được."}
-              {mending?.for_family && !forFamily && " Phụ huynh có thể đã đọc bản trước."}
-            </p>
+            <label htmlFor={`domain-${code}`}>{name}</label>
           </div>
-          <FormError message={formMessage(save.error)} />
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="secondary"
-              className="max-sm:h-11"
-              disabled={busy}
-              onClick={close}
-            >
-              Đóng
-            </Button>
-            <Button
-              type="submit"
-              className="max-sm:h-11"
-              disabled={busy || (!!mending && sameWords(words, mending))}
-            >
-              {forFamily ? "Lưu, phụ huynh thấy ngay" : "Lưu, chỉ trong trường"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        ))}
+        {fieldError(save.error, "domains") && (
+          <p id="domains-error" className="text-sm text-destructive">
+            {fieldError(save.error, "domains")}
+          </p>
+        )}
+      </fieldset>
+      <Field id="text" label="Nội dung" error={fieldError(save.error, "text")}>
+        <Textarea
+          id="text"
+          autoComplete="off"
+          maxLength={1000}
+          value={text}
+          disabled={busy}
+          onChange={(event) => setText(event.target.value)}
+          {...invalidProps(save.error, "text")}
+        />
+      </Field>
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold">Ai đọc được</p>
+        <LevelRadios
+          label="Ai đọc được"
+          name="for-family"
+          options={[
+            { value: "no", label: "Chỉ trong trường" },
+            { value: "yes", label: "Cả phụ huynh" },
+          ]}
+          value={forFamily ? "yes" : "no"}
+          disabled={busy}
+          onChange={(value) => setForFamily(value === "yes")}
+        />
+        <p className="text-sm wrap-anywhere">
+          {forFamily
+            ? `Phụ huynh của ${child.name} đọc được ngay khi lưu.`
+            : "Phụ huynh không đọc được. Giáo viên chủ nhiệm và ban giám hiệu đọc được."}
+          {mending?.for_family && !forFamily && " Phụ huynh có thể đã đọc bản trước."}
+        </p>
+      </div>
+      <FormError message={formMessage(save.error)} />
+    </FormDialog>
   );
 }
