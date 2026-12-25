@@ -81,6 +81,16 @@ class SetupViewSet(
     def perform_create(self, serializer):
         self._save(serializer)
 
+    def update(self, request, *args, **kwargs):
+        # Read again under the locks, then checked and saved: a save writes every column, so what
+        # it waited for (a period ended, a role confirmed) would be undone.
+        with self._database_rules():
+            self._lock(self.get_object())
+            return super().update(request, *args, **kwargs)
+
+    def _lock(self, row):
+        type(row).objects.select_for_update(no_key=True).get(pk=row.pk)
+
     def perform_update(self, serializer):
         self._save(serializer)
 
@@ -169,6 +179,13 @@ class RoleAssignmentViewSet(SetupViewSet):
     queryset = RoleAssignment.objects.order_by("id")
     serializer_class = serializers.RoleAssignmentSetupSerializer
 
+    def _lock(self, role):
+        # In the order of `MembershipViewSet.deactivate`.
+        if role.role == RoleAssignment.Role.SCHOOL_ADMIN:
+            serializers.hold_school_admins()
+        Membership.objects.select_for_update(no_key=True).get(pk=role.membership_id)
+        super()._lock(role)
+
     @extend_schema(request=None)
     @action(
         detail=True,
@@ -183,13 +200,15 @@ class RoleAssignmentViewSet(SetupViewSet):
     def confirm(self, request, pk=None):
         """A second person confirms a self-granted principal_board (never its requester or the
         assignee: NotRequesterOrAssignee)."""
-        assignment = self.get_object()
-        if assignment.status != RoleAssignment.Status.PENDING_CONFIRMATION:
-            raise ValidationError({"status": ["not_pending_confirmation"]})
-        assignment.status = RoleAssignment.Status.ACTIVE
-        assignment.confirmed_by = request.membership
-        assignment.confirmed_at = timezone.now()
-        assignment.save(update_fields=["status", "confirmed_by", "confirmed_at"])
+        with self._database_rules():
+            self._lock(self.get_object())
+            assignment = self.get_object()
+            if assignment.status != RoleAssignment.Status.PENDING_CONFIRMATION:
+                raise ValidationError({"status": ["not_pending_confirmation"]})
+            assignment.status = RoleAssignment.Status.ACTIVE
+            assignment.confirmed_by = request.membership
+            assignment.confirmed_at = timezone.now()
+            assignment.save(update_fields=["status", "confirmed_by", "confirmed_at"])
         return Response(self.get_serializer(assignment).data)
 
 
@@ -399,19 +418,11 @@ class EnrollmentViewSet(SetupViewSet):
             queryset = queryset.in_force(on)
         return queryset
 
-    @staticmethod
-    def _hold(enrollment):
+    def _lock(self, enrollment):
         """The year and the student, before the enrollment (CODING_STANDARDS.md, "Invariants")."""
         hold_year(enrollment.school_year_id)
         # NO KEY UPDATE as in `StudentViewSet._hold`.
         Student.objects.select_for_update(no_key=True).get(pk=enrollment.student_id)
-
-    def update(self, request, *args, **kwargs):
-        # Read again under the locks, then checked and saved: closing the year or a move that it
-        # waited for may have ended the period.
-        with self._database_rules():
-            self._hold(self.get_object())
-            return super().update(request, *args, **kwargs)
 
     @extend_schema(
         request=serializers.EnrollmentMoveSerializer,
@@ -426,7 +437,7 @@ class EnrollmentViewSet(SetupViewSet):
         move.is_valid(raise_exception=True)
         klass, on = move.validated_data["school_class"], move.validated_data["on"]
         with self._database_rules():
-            self._hold(found)
+            self._lock(found)
             row = Enrollment.objects.select_for_update().get(pk=pk)
             if row.valid_to is not None:
                 raise ValidationError({"enrollment": ["already_ended"]})
@@ -453,6 +464,11 @@ class EnrollmentViewSet(SetupViewSet):
 class GuardianLinkViewSet(SetupViewSet):
     queryset = GuardianLink.objects.order_by("id")
     serializer_class = serializers.GuardianLinkSerializer
+
+    def _lock(self, link):
+        # In the order of `MembershipViewSet.deactivate`.
+        Membership.objects.select_for_update(no_key=True).get(pk=link.membership_id)
+        super()._lock(link)
 
 
 class MembershipViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):

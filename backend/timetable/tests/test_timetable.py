@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from accounts.models import Membership, RoleAssignment
 from audit.models import AuditEvent
+from grades.tests.conftest import behind, lock_wait, second_conn  # noqa: F401
 from schools.models import GuardianLink, Room, SchoolYear
 from schools.tests.factories import make_membership, make_preschool_class, make_subject
 from tenancy.rls import school_scope
@@ -520,6 +521,30 @@ def test_a_teacher_who_does_not_teach_it_is_refused(admin, world):
     assert save(admin, world["7A"], TOMORROW, wrong).json() == {
         "constraint": ["timetableentry_teacher_teaches"]
     }
+
+
+def test_a_week_takes_the_teacher_before_their_role(
+    admin,
+    schools,
+    world,
+    app_conn,
+    lock_wait,  # noqa: F811
+):
+    """A change of a role holds the Membership, then the role."""
+    teacher = world["t1"].pk
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "SELECT 1 FROM accounts_membership WHERE id = %s FOR NO KEY UPDATE",
+        [teacher],
+        lambda: save(admin, world["7A"], TOMORROW, week_7a(world)),
+        then=(
+            "UPDATE accounts_roleassignment SET valid_to = %s WHERE membership_id = %s",
+            [TODAY, teacher],
+        ),
+    )
+    assert response.json() == {"constraint": ["timetableentry_teacher_teaches"]}
 
 
 def test_a_bell_period_of_another_year_or_school_is_refused(admin, schools, world):

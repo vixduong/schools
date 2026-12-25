@@ -37,7 +37,7 @@ from tenancy.rls import school_scope
 from testing import enroll, owner_role
 from timetable.models import AttendanceMark, BellPeriod, TimetableEntry
 
-from .conftest import BOARD, DAY, TODAY, behind, staff, teach
+from .conftest import BOARD, DAY, TODAY, behind, beside, staff, taken, teach
 
 HEAD, HEAD_B = "head4a@example.com", "head4b@example.com"
 CODES = {"vietnamese": "vietnamese", "maths": "maths", "ethics": "ethics"}
@@ -777,6 +777,14 @@ def test_an_award_that_waited_behind_an_unlock_is_refused(
     response = behind(app_conn, lock_wait, a, unlock, ids, lambda: enter("khoa"))
     assert (response.status_code, response.json()) == (400, {"status": ["semester_open"]})
     assert entries(a) == []
+
+
+@beside
+def test_an_award_never_deadlocks_with(schools, p, rated, enter, app_conn, lock_wait, first, then):
+    ids = taken(p, "khoa", "khoa")
+    send = lambda: enter("khoa")  # noqa: E731
+    response = behind(app_conn, lock_wait, schools[0], first, ids, send, then=(then, ids))
+    assert response.status_code == 200, response.json()
 
 
 def test_the_migration_reverses(schools):

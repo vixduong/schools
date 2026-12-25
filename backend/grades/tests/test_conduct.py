@@ -31,7 +31,7 @@ from schools.tests.factories import make_membership, make_student
 from tenancy.rls import school_scope
 from testing import make_account, owner_role
 
-from .conftest import DAY, TODAY, behind
+from .conftest import DAY, TODAY, behind, beside, taken
 
 LEVELS = ("good", "fair", "pass", "fail")  # Tốt, Khá, Đạt, Chưa đạt
 # Circular 22/2021 Art. 8, row by row, written out apart from the seed: (year, semester 2, the
@@ -921,29 +921,9 @@ END_SQL = (
 )
 
 
-# What each takes first, and then: the import its students in the order of their ids, and their
-# enrollments; closing the year the year, and its enrollments.
-beside = pytest.mark.parametrize(
-    ("first", "then"),
-    [
-        (
-            "SELECT 1 FROM schools_student WHERE id = %(an)s FOR UPDATE",
-            "SELECT 1 FROM schools_student s JOIN schools_enrollment e ON e.student_id = s.id"
-            " WHERE s.id IN (%(an)s, %(bao)s) FOR UPDATE",
-        ),
-        (
-            "SELECT 1 FROM schools_schoolyear WHERE id = %(year)s FOR UPDATE",
-            "SELECT 1 FROM schools_enrollment WHERE school_year_id = %(year)s FOR UPDATE",
-        ),
-    ],
-    ids=["a student import", "closing the year"],
-)
-
-
 @beside
 def test_a_save_never_deadlocks_with(schools, w, put, row, app_conn, lock_wait, first, then):
-    ids = {key: w[key].pk for key in ("an", "bao", "year")}
-    assert ids["an"] < ids["bao"]
+    ids = taken(w, "an", "bao")
     save = lambda: put(row("bao"), row("an"))  # noqa: E731
     response = behind(app_conn, lock_wait, schools[0], first, ids, save, then=(then, ids))
     assert response.status_code == 200, response.json()
@@ -980,7 +960,7 @@ def test_an_exception_that_waited_behind_an_unlock_is_refused(
 def test_an_exception_never_deadlocks_with(
     schools, w, failed_year, board_member, except_, app_conn, lock_wait, first, then
 ):
-    ids = {key: w[key].pk for key in ("an", "bao", "year")}
+    ids = taken(w, "an", "bao")
     response = behind(app_conn, lock_wait, schools[0], first, ids, except_, then=(then, ids))
     assert response.status_code == 201, response.json()
 

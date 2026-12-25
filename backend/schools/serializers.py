@@ -274,17 +274,22 @@ class RoleAssignmentSetupSerializer(PeriodSerializer):
         return super().create(validated_data)
 
 
+def hold_school_admins():
+    """Every in-force School admin row, locked in id order."""
+    return list(
+        RoleAssignment.objects.in_force()
+        .filter(role=RoleAssignment.Role.SCHOOL_ADMIN)
+        .select_for_update(of=("self",))
+        .order_by("pk")
+    )
+
+
 def ensure_school_admin_coverage(role, valid_to):
     """Ending `role` on `valid_to` (an assignment, or a Membership being deactivated) must leave
     School admin coverage continuous; see `check_may_end_earlier`."""
     if role.role != RoleAssignment.Role.SCHOOL_ADMIN:
         return
-    in_force = list(
-        RoleAssignment.objects.in_force()
-        .filter(role=role.role)
-        .select_for_update(of=("self",))
-        .order_by("pk")
-    )
+    in_force = hold_school_admins()
     covered = any(
         r.membership_id != role.membership_id and (r.valid_to is None or r.valid_to > valid_to)
         for r in in_force
