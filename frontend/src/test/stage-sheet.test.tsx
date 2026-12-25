@@ -129,6 +129,109 @@ test("a colleague's text the page has not read is refused, read, and can be take
   expect(saveOf("Bông")).toBeDisabled();
 });
 
+test("the refused domain has the focus, and choosing a side takes the refusal away", async () => {
+  const { handler, held } = stageApi([child(11, "Bông")]);
+  await openStage(handler);
+  open("Bông");
+  write("Bông", "Thể chất", "Chạy khéo");
+  write("Bông", "Ngôn ngữ", "Của tôi");
+  held.sheet = {
+    ...held.sheet,
+    children: [child(11, "Bông", [words("language", "Của cô Mai", { at: LATER })])],
+  };
+  fireEvent.click(saveOf("Bông"));
+  await waitFor(() => expect(field("Bông", "Ngôn ngữ")).toHaveFocus());
+  expect(within(row("Bông")).getByRole("alert")).toHaveTextContent("người khác vừa ghi Ngôn ngữ");
+  press("Giữ của tôi, Ngôn ngữ, Bông");
+  await waitFor(() => expect(within(row("Bông")).queryByRole("alert")).not.toBeInTheDocument());
+  expect(field("Bông", "Ngôn ngữ")).toHaveValue("Của tôi");
+});
+
+test("one who went on to another child keeps the focus when the save is refused", async () => {
+  const { handler, held } = stageApi([child(11, "Bông"), child(12, "Cún")]);
+  await openStage(handler);
+  open("Bông");
+  open("Cún");
+  write("Bông", "Ngôn ngữ", "Của tôi");
+  held.sheet = {
+    ...held.sheet,
+    children: [
+      child(11, "Bông", [words("language", "Của cô Mai", { at: LATER })]),
+      child(12, "Cún"),
+    ],
+  };
+  fireEvent.click(saveOf("Bông"));
+  field("Cún", "Thể chất").focus();
+  expect(await within(row("Bông")).findByText(/Người khác đã ghi/)).toBeInTheDocument();
+  await pause();
+  expect(field("Cún", "Thể chất")).toHaveFocus();
+});
+
+test("a conflict that shows long after a lost answer takes the focus from nobody", async () => {
+  const { handler, held } = stageApi([child(11, "Bông"), child(12, "Cún")]);
+  const app = await openStage(handler);
+  open("Bông");
+  open("Cún");
+  write("Bông", "Ngôn ngữ", "Của tôi");
+  held.answer = () => {
+    throw new TypeError("Failed to fetch");
+  };
+  fireEvent.click(saveOf("Bông"));
+  await within(row("Bông")).findByRole("alert");
+  field("Cún", "Thể chất").focus();
+  held.sheet = {
+    ...held.sheet,
+    children: [
+      child(11, "Bông", [words("language", "Của cô Mai", { at: LATER })]),
+      child(12, "Cún"),
+    ],
+  };
+  await refetch(app);
+  expect(await within(row("Bông")).findByText(/Người khác đã ghi/)).toBeInTheDocument();
+  await pause();
+  expect(field("Cún", "Thể chất")).toHaveFocus();
+});
+
+test("a refusal is said in the row when it was closed meanwhile", async () => {
+  const { handler, held } = stageApi([child(11, "Bông")]);
+  await openStage(handler);
+  open("Bông");
+  write("Bông", "Ngôn ngữ", "Của tôi");
+  let answer!: () => void;
+  held.answer = () =>
+    new Promise((resolve) => {
+      answer = () =>
+        resolve({ status: 400, body: { constraint: ["stageassessment_student_in_class"] } });
+    });
+  fireEvent.click(saveOf("Bông"));
+  await waitFor(() => expect(answer).toBeDefined());
+  press("Thu gọn nhận xét, Bông", row("Bông"));
+  answer();
+  expect(await within(row("Bông")).findByRole("alert")).toHaveTextContent(
+    "Chưa lưu: trẻ không còn",
+  );
+});
+
+test.each([
+  ["a refusal", { status: 400, body: { constraint: ["stageassessment_not_while_released"] } }],
+  ["a lost answer", undefined],
+])("%s is said in the row when the stage was released meanwhile", async (_, reply) => {
+  const { handler, held, act } = stageApi([child(11, "Bông")]);
+  await openStage(handler);
+  open("Bông");
+  write("Bông", "Ngôn ngữ", "Của tôi");
+  held.answer = () => {
+    act("release");
+    if (!reply) throw new TypeError("Failed to fetch");
+    return reply;
+  };
+  fireEvent.click(saveOf("Bông"));
+  expect(await screen.findByText(/^Những gì chưa lưu còn trong bản nháp/)).toBeInTheDocument();
+  expect(within(row("Bông")).getByRole("alert")).toHaveTextContent(
+    reply ? "vừa được công bố" : "Không kết nối được máy chủ",
+  );
+});
+
 test("a colleague's text in another domain stands beside mine", async () => {
   const { handler, writes, held } = stageApi([child(11, "Bông")]);
   const app = await openStage(handler);
@@ -274,9 +377,32 @@ test("a mark is sent only where it was touched, and can be taken off", async () 
   fireEvent.click(saveOf("Bông"));
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0]!.body.assessments).toEqual([
-    { domain: "physical", text: "", mark: "needs_support", expected: null },
+    { domain: "physical", mark: "needs_support", expected: null },
     { domain: "language", text: "Mới", expected: AT },
-    { domain: "social", text: "Hòa đồng", mark: null, expected: AT },
+    { domain: "social", mark: null, expected: AT },
+  ]);
+});
+
+test("a mark alone sends no text, so a colleague's newer one is not written over", async () => {
+  const { handler, writes, held } = stageApi([child(11, "Bông", [words("language", "Cũ")])], {
+    uses_marks: true,
+  });
+  const app = await openStage(handler);
+  open("Bông");
+  mark("Bông", "Ngôn ngữ", "reached");
+  write("Bông", "Ngôn ngữ", "Cũ, thử");
+  write("Bông", "Ngôn ngữ", "Cũ"); // typed back: nothing of the text is mine
+  held.sheet = {
+    ...held.sheet,
+    children: [child(11, "Bông", [words("language", "Của cô Mai", { at: LATER })])],
+  };
+  await refetch(app);
+  await waitFor(() => expect(field("Bông", "Ngôn ngữ")).toHaveValue("Của cô Mai"));
+  press("Giữ của tôi, Ngôn ngữ, Bông");
+  fireEvent.click(saveOf("Bông"));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]!.body.assessments).toEqual([
+    { domain: "language", mark: "reached", expected: LATER },
   ]);
 });
 
@@ -317,9 +443,11 @@ test("what is typed is offered again after a reload, and holds the save until an
   ).toHaveTextContent("Còn 1 trẻ chưa lưu từ lần trước");
   open("Bông");
   expect(field("Bông", "Ngôn ngữ")).toHaveValue("");
-  write("Bông", "Thể chất", "Chạy khéo");
+  // Typed now, it would take the place of the draft or be lost with it.
+  for (const domain of ["Ngôn ngữ", "Thể chất"]) expect(field("Bông", domain)).toBeDisabled();
   expect(saveOf("Bông")).toBeDisabled();
   press("Khôi phục");
+  expect(field("Bông", "Thể chất")).toBeEnabled();
   expect(field("Bông", "Ngôn ngữ")).toHaveValue("Dở dang");
   expect(saveOf("Bông")).toBeEnabled();
 });

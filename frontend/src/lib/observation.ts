@@ -77,6 +77,7 @@ const STAGE_RULES: Rules = {
   stage_no_overlap: ["to_on", "Những ngày này trùng ngày với một giai đoạn cùng loại của lớp."],
   stage_to_on_after_from_on: ["to_on", "Ngày kết thúc không được trước ngày bắt đầu."],
   stage_inside_school_year: ["to_on", "Giai đoạn phải nằm trong năm học của lớp."],
+  stagerelease_from_its_last_day: [undefined, "Chưa công bố: chưa đến ngày cuối của giai đoạn."],
   stage_not_used_yet: [
     undefined,
     "Không đổi được nữa: đã có người ghi nhận xét hoặc công bố giai đoạn này.",

@@ -41,6 +41,7 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 - **A child who left the School**: the family reads none of it from then, as the daily log. Slice 6 plans to keep stages until the year's end.
 - **`GET students/<id>/observations/`** also takes `?from=&to=`. It gives every note of the child, those of an earlier class too; `GET classes/<id>/observations/`, where both days are required, what was noted in that class, of the children the member still reads.
 - **`expected`** is of each domain of a child, so two teachers write different domains of one child side by side. A PUT is of one child, all or nothing. An empty text without a mark leaves nothing behind.
+- **`text`** may be left out of a PUT, as `mark`: it stays as it is, so whoever touched the mark alone does not send a colleague's text back (second review of Part B).
 - **`mark`** is left out of a PUT while the School does not use marks: what was given before stays, though it is not shown to anybody. An entry that holds `mark` then is refused before anything is compared, so no answer tells which mark is kept.
 - **Marks nobody saw at the release**: a release says itself whether the School used marks then. Turned on later, the family sees them only after the stage is withdrawn and released again.
 - **Who is assessed**: whoever was in the class on a day of the stage that has come; so nobody before it begins. The family of a child who changed class reads the released stages of both.
@@ -70,10 +71,10 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 
 ### Choices
 
-- **Notes are a tab of the class's day** ("Quan sát"), beside attendance and the log: the class, the day and its children are there already. Each is written in a dialog that names the child. It is private until the writer chooses otherwise, and the button that saves says who will read it. No draft of a note is kept on the device; leaving the page with one asks first.
+- **Notes are a tab of the class's day** ("Quan sát"), beside attendance and the log: the class, the day and its children are there already. Each is written in a dialog that names the child. It is private until the writer chooses otherwise, and the button that saves says who will read it. No draft of a note is kept on the device; leaving with another text, domain or audience asks first.
 - **Two pages for stages**: `/classes/<id>/stages` (list, add) and `/stages/<id>` (the assessments, release, withdrawal, change, removal). The way in is a link in the "Quan sát" tab.
 - **Assessments are saved a child at a time**, as the API is. What is written is always shown, also of a child whose row is closed, so nothing is released that was not on the screen.
-- **A draft** is kept per child and domain with the `at` it was typed over, for 7 days as the other sheets; signing out counts it. The mark is sent only when it was touched and the School uses marks.
+- **A draft** is kept per child and domain with the `at` it was typed over, for 7 days as the other sheets; signing out counts it. The text and the mark are each sent only when touched, the mark only while the School uses marks. While a draft is offered nothing can be typed: it would take the draft's place.
 - **A note put into a text** goes below what is there, under its own domains only, and is not offered while the text has it or would pass 1,000 characters. A private one says that the family reads it once the stage is released.
 - **A release** waits until nothing is unsaved. The sheet is read again just before it is sent, and compared with the one on the screen: a text, a mark, a child or a step changed meanwhile stops it, with the names. After `changed_meanwhile` or a lost answer the sheet is read again and says whether it was done.
 - **The Guardian's block** ("Quan sát và đánh giá") shows the latest stage and three notes, the rest on a press. When it cannot be read again it shows nothing of before: the stage may have been withdrawn.

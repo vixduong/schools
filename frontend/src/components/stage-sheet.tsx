@@ -17,7 +17,7 @@ import {
   stageQuery,
 } from "@/api/observation";
 import { meQuery } from "@/api/queries";
-import { Field, FormError, formMessage } from "@/components/auth-page";
+import { Field, FormError, formMessage, useFocusRefused } from "@/components/auth-page";
 import { readersOf } from "@/components/day-observations";
 import { ConflictChoice, DraftBanner, GoneNote } from "@/components/draft-controls";
 import { type Edits, keyOf, studentsIn } from "@/components/rating-sheet";
@@ -49,10 +49,12 @@ import { useNow } from "@/lib/use-now";
 
 const MAX = 1000; // characters the server takes
 const STATE = "stage-state";
+const STATE_LINE = "stage-state-line";
 
-/** What is typed of a child in a domain, kept in a draft as text. `mark` only once it was touched:
- * a mark this page does not know of must not be sent away. `seen`: the `at` it was typed over. */
-type Typed = { text: string; mark?: StageMark | null; seen: string | null };
+/** What is typed of a child in a domain, kept in a draft as text. `text` and `mark` only once they
+ * were touched: a colleague's text, or a mark this page does not know of, must not be sent away.
+ * `seen`: the `at` it was typed over. */
+type Typed = { text?: string; mark?: StageMark | null; seen: string | null };
 const typedIn = (edits: Edits, child: StageChild, domain: Domain) => {
   const edit = edits[keyOf(child.id, domain)];
   return edit && (JSON.parse(edit.text) as Typed);
@@ -102,7 +104,8 @@ export function StageAssessments({
   const isSettled = (typed: Typed, child: StageChild, domain: Domain) => {
     const { text, mark } = savedOf(child, domain);
     return (
-      typed.text === text && (!usesMarks || (typed.mark ?? null) === mark || !("mark" in typed))
+      (typed.text ?? text) === text &&
+      (!usesMarks || typed.mark === undefined || typed.mark === mark)
     );
   };
   const settledKeys = (edits: Edits) =>
@@ -143,7 +146,8 @@ export function StageAssessments({
   ): Edits => {
     const { [keyOf(child.id, domain)]: _before, ...rest } = current;
     const { text, at: seen } = savedOf(child, domain);
-    const typed: Typed = { text, seen, ...typedIn(current, child, domain), ...change };
+    const typed: Typed = { seen, ...typedIn(current, child, domain), ...change };
+    if (typed.text === text) delete typed.text; // typed back
     if (isSettled(typed, child, domain)) return rest;
     return {
       ...rest,
@@ -169,7 +173,14 @@ export function StageAssessments({
             const one = typedIn(typed, child, domain);
             if (!one) return [];
             const { text, mark, seen: expected } = one;
-            return [{ domain, text, ...(usesMarks && mark !== undefined && { mark }), expected }];
+            return [
+              {
+                domain,
+                ...(text !== undefined && { text }),
+                ...(usesMarks && mark !== undefined && { mark }),
+                expected,
+              },
+            ];
           }),
         },
       });
@@ -199,8 +210,8 @@ export function StageAssessments({
         ?.focus();
     // As the server keeps a text, or a lost answer would not be known again.
     const trimmed = domains.reduce((next, { code }) => {
-      const typed = typedIn(next, child, code);
-      return typed ? typedOver(next, child, code, { text: typed.text.trim() }) : next;
+      const text = typedIn(next, child, code)?.text;
+      return text === undefined ? next : typedOver(next, child, code, { text: text.trim() });
     }, edits);
     setEdits(trimmed);
     const typed = Object.fromEntries(
@@ -210,6 +221,12 @@ export function StageAssessments({
   }
 
   const unsaved = studentsIn(edits);
+  // Released meanwhile, the draft alone still has what was typed.
+  const kept = editable ? {} : (readDraft(draftId) ?? {});
+  const settled = settledKeys(kept);
+  const left = studentsIn(
+    Object.fromEntries(Object.entries(kept).filter(([key]) => !settled.includes(key))),
+  );
   let held = "";
   if (pending) held = "Chọn Khôi phục hoặc Bỏ bản nháp trước khi công bố.";
   else if (unsaved.size) held = `Còn ${unsaved.size} trẻ chưa lưu. Lưu trước khi công bố.`;
@@ -222,7 +239,14 @@ export function StageAssessments({
     <div className="grid max-w-5xl gap-6">
       <section id={STATE} aria-label="Phụ huynh xem được gì" className="grid gap-3">
         <div className="wrap-anywhere">
-          <p className="text-lg font-semibold">{stageState(sheet)}.</p>
+          <p
+            id={STATE_LINE}
+            role="status"
+            tabIndex={-1}
+            className="text-lg font-semibold outline-none"
+          >
+            {stageState(sheet)}.
+          </p>
           <p className="text-sm text-ink-3">{lastStepText(sheet)}</p>
           {editable && !ended && <p>Công bố được từ ngày {viDate(sheet.to_on)}.</p>}
           {editable && ended && held && <p className="text-sm italic text-ink-3">{held}</p>}
@@ -266,7 +290,7 @@ export function StageAssessments({
           )}
         </div>
       </section>
-      {!editable && writes && readDraft(draftId) !== null && (
+      {writes && left.size > 0 && (
         <p className="text-sm font-semibold">Những gì chưa lưu còn trong bản nháp trên máy này.</p>
       )}
       {editable && pending && (
@@ -274,7 +298,7 @@ export function StageAssessments({
           label="Bản nháp nhận xét chưa lưu"
           disabled={busy}
           onRestore={() => {
-            setEdits((current) => ({ ...pending, ...current }));
+            setEdits(pending);
             setPending(null);
             list.current?.focus();
           }}
@@ -310,13 +334,17 @@ export function StageAssessments({
               edits={edits}
               conflicts={conflictsOf(child)}
               unsaved={unsaved.has(child.id)}
-              // What is typed of another child meanwhile is not touched by the save.
-              busy={busy && mine}
+              // What is typed of another child meanwhile is not touched by the save. While a draft
+              // is offered nothing is typed: it would take the draft's place.
+              busy={(busy && mine) || !!pending}
               held={busy || !!pending}
-              failure={
-                mine && (save.error instanceof FormFailure || unsaved.has(child.id))
-                  ? formMessage(save.error)
-                  : undefined
+              // Until the sheet is read again nobody knows whether a lost answer was a save.
+              refused={
+                mine &&
+                !busy &&
+                (save.error instanceof FormFailure || unsaved.has(child.id) || left.has(child.id))
+                  ? save.error
+                  : null
               }
               status={
                 (pending && "Chọn Khôi phục hoặc Bỏ bản nháp trước khi lưu.") ||
@@ -337,13 +365,23 @@ export function StageAssessments({
                 });
                 focusOn(child, domain);
               }}
-              onTakeTheirs={(domain) => drop([keyOf(child.id, domain)])}
+              onChoose={(domain, side) => {
+                if (mine && save.isError) save.reset(); // its refusal is answered
+                if (side === "theirs") drop([keyOf(child.id, domain)]);
+                else
+                  setEdits((current) =>
+                    typedOver(current, child, domain, { seen: savedOf(child, domain).at }),
+                  );
+                focusOn(child, domain); // the buttons go
+              }}
               onSave={() => submit(child)}
             />
           );
         })}
       </ol>
-      {asked?.act === "step" && <StageReleaseDialog seen={asked.seen} {...dialog} />}
+      {asked?.act === "step" && (
+        <StageReleaseDialog seen={asked.seen} stateId={STATE_LINE} {...dialog} />
+      )}
       {asked?.act === "remove" && <RemoveStageDialog stage={asked.seen} {...dialog} />}
       {asked?.act === "change" && (
         <StageDialog
@@ -367,11 +405,11 @@ function Row({
   unsaved,
   busy,
   held,
-  failure,
+  refused,
   status,
   onChange,
   onInsert,
-  onTakeTheirs,
+  onChoose,
   onSave,
 }: {
   child: StageChild;
@@ -382,16 +420,20 @@ function Row({
   busy: boolean;
   /** Nothing is saved now, of any child. */
   held: boolean;
-  failure?: string;
+  /** Why the last save of the child did not work. */
+  refused: Error | null;
   status: string;
   onChange: (domain: Domain, change: Partial<Typed>) => void;
   onInsert: (domain: Domain, note: Observation) => void;
-  onTakeTheirs: (domain: Domain) => void;
+  onChoose: (domain: Domain, side: "mine" | "theirs") => void;
   onSave: () => void;
 }) {
   const { name } = child;
   const { domains, uses_marks: usesMarks, can_write: editable } = sheet;
   const [open, setOpen] = useState(false);
+  const item = useRef<HTMLLIElement>(null);
+  // Once the sheet read again shows which domain it was.
+  useFocusRefused(item, conflicts.length ? refused : null);
   const shown = domains.map((domain) => {
     const saved = savedOf(child, domain.code);
     const typed = typedIn(edits, child, domain.code);
@@ -403,7 +445,7 @@ function Row({
   let label = missing.length === domains.length ? "Ghi" : "Sửa";
   if (open) label = "Thu gọn";
   return (
-    <li id={rowOf(child)} aria-label={name} className="grid gap-2 py-4">
+    <li ref={item} id={rowOf(child)} aria-label={name} className="grid gap-2 py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <h2 className="min-w-0 font-sans text-base font-semibold wrap-anywhere">
           {name}
@@ -478,7 +520,7 @@ function Row({
                           id={id}
                           autoComplete="off"
                           maxLength={MAX}
-                          className="field-sizing-content min-h-24"
+                          className="field-sizing-content min-h-24 disabled:opacity-50"
                           value={text}
                           disabled={busy}
                           onChange={(event) => onChange(code, { text: event.target.value })}
@@ -523,15 +565,8 @@ function Row({
                             name={`${domain}, ${name}`}
                             takeLabel="Dùng bản đang có"
                             disabled={busy}
-                            // The buttons go once used: the focus stays on the domain.
-                            onKeep={() => {
-                              onChange(code, { seen: saved.at });
-                              focusOn(child, code);
-                            }}
-                            onTake={() => {
-                              onTakeTheirs(code);
-                              focusOn(child, code);
-                            }}
+                            onKeep={() => onChoose(code, "mine")}
+                            onTake={() => onChoose(code, "theirs")}
                           />
                         </div>
                       )}
@@ -550,7 +585,6 @@ function Row({
               })
             }
           </Notes>
-          <FormError message={failure} />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Button
               type="submit"
@@ -565,6 +599,7 @@ function Row({
           </div>
         </form>
       )}
+      <FormError message={formMessage(refused)} />
     </li>
   );
 }

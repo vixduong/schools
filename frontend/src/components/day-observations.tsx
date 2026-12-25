@@ -94,6 +94,12 @@ export function DayObservations({ sheet, today }: { sheet: DaySheet; today: stri
             </div>
             <Notes
               notes={notes.data?.filter((note) => note.student === child.id)}
+              none={
+                on === today
+                  ? "Chưa có quan sát nào"
+                  : // The class's list leaves out a child who has changed class since.
+                    "Không có quan sát nào bạn đọc được"
+              }
               onMend={writes ? (mending) => setWriting({ child, mending }) : undefined}
             />
           </li>
@@ -121,14 +127,17 @@ export const readersOf = ({ for_family }: Pick<Observation, "for_family">) =>
 
 function Notes({
   notes,
+  none,
   onMend,
 }: {
   /** None when they are not read. */
   notes?: Observation[];
+  /** What is said when there are none to read. */
+  none: string;
   onMend?: (note: Observation) => void;
 }) {
   if (!notes) return null;
-  if (notes.length === 0) return <p className="text-sm italic text-ink-3">Chưa có quan sát nào</p>;
+  if (notes.length === 0) return <p className="text-sm italic text-ink-3">{none}</p>;
   return (
     <ul className="grid gap-3 text-sm">
       {notes.map((note) => (
@@ -181,7 +190,10 @@ function NoteDialog({
   const [text, setText] = useState(mending?.text ?? "");
   const [forFamily, setForFamily] = useState(mending?.for_family ?? false);
   const mayGo = useUnkeptText(
-    text !== (mending?.text ?? ""),
+    !sameWords(
+      { domains, text, for_family: forFamily },
+      mending ?? { domains: [], text: "", for_family: false },
+    ),
     "Quan sát này chưa lưu. Bỏ những gì đã nhập?",
   );
   // The last new one sent, while nobody knows whether it was saved.

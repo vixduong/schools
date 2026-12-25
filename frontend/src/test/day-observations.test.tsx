@@ -166,6 +166,35 @@ test("a note is kept in no draft, and closing asks before what is typed is lost"
 });
 
 test.each([
+  ["another audience", forFamily],
+  ["another domain", (dialog: HTMLElement) => tick(dialog, "Thể chất")],
+])("%s asks before it goes as well, of a new note and of one being changed", async (_, change) => {
+  const { handler } = notesApi([note()]);
+  await openNotes(handler);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  fireEvent.click(await screen.findByRole("button", { name: /^Sửa quan sát của Bông/ }));
+  change(await screen.findByRole("dialog"));
+  fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  await closed();
+  change(await openNote("Cún"));
+  fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+  expect(confirm).toHaveBeenCalledTimes(2);
+  await closed();
+  await openNote("Cún");
+  fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+  expect(confirm).toHaveBeenCalledTimes(2);
+});
+
+test("of an earlier day it is not said that there are none: a child may have changed class", async () => {
+  const on = shiftDay(TODAY, -1);
+  const { handler } = notesApi([], OBSERVER, on);
+  await openNotes(handler, on);
+  await waitFor(() => expect(row("Bông")).toHaveTextContent("Không có quan sát nào bạn đọc được"));
+  expect(row("Bông")).not.toHaveTextContent("Chưa có quan sát nào");
+});
+
+test.each([
   ["the principal board", READER, TODAY],
   ["who writes for another class alone", READER_ELSEWHERE_WRITER, TODAY],
   ["a teacher after 7 days", OBSERVER, shiftDay(TODAY, -8)],

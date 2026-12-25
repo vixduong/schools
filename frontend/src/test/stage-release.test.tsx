@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { TODAY } from "./class-day-fixtures";
 import {
@@ -58,6 +58,18 @@ test("a stage is released after a question that names it, as the sheet showed it
   ]);
   expect(state()).toHaveTextContent("Phụ huynh đang xem được.");
   expect(state()).toHaveTextContent("Cô Lan công bố lúc 16:30");
+  // Not on "Thu hồi", which stands where the button was.
+  const line = within(state()).getByRole("status");
+  expect(line).toHaveTextContent(/^Phụ huynh đang xem được\.$/);
+  await waitFor(() => expect(line).toHaveFocus());
+});
+
+test("closing the question gives the focus back to its button", async () => {
+  const { handler } = stageApi([child(11, "Bông", full())]);
+  await openStage(handler);
+  screen.getByRole("button", { name: RELEASE }).focus();
+  press("Đóng", await ask());
+  await waitFor(() => expect(screen.getByRole("button", { name: RELEASE })).toHaveFocus());
 });
 
 test("who lacks a text is listed by name and domain, and only a tick releases with gaps", async () => {
@@ -119,6 +131,64 @@ test("a colleague's text that is not on the screen is not released: it is named 
   press("Công bố", await ask());
   await closed();
   expect(sent(writes)).toHaveLength(1);
+});
+
+type Held = ReturnType<typeof stageApi>["held"];
+const cun = child(12, "Cún", full());
+test.each<[string, (sheet: Held["sheet"]) => Partial<Held["sheet"]>, string]>([
+  ["a child who joined", (s) => ({ children: [...s.children, cun] }), "nhận xét của Cún vừa"],
+  ["a child who left", () => ({ children: [] }), "nhận xét của Bông vừa"],
+  ["another name", () => ({ name: "Tháng 12" }), "giai đoạn này vừa thay đổi"],
+  ["other days", () => ({ from_on: shiftDay(TODAY, -9) }), "giai đoạn này vừa thay đổi"],
+  [
+    "another last step",
+    () => ({ last_release: step("withdraw", { id: 65 }) }),
+    "giai đoạn này vừa thay đổi",
+  ],
+])("%s stops the release", async (_, change, said) => {
+  const { handler, writes, held } = stageApi([child(11, "Bông", full())]);
+  await openStage(handler);
+  const dialog = await ask();
+  held.sheet = { ...held.sheet, ...change(held.sheet) };
+  press("Công bố", dialog);
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(said);
+  expect(sent(writes)).toHaveLength(0);
+});
+
+test("a stage is not released while a draft is offered", async () => {
+  const { handler } = stageApi([child(11, "Bông", full())]);
+  await openStage(handler);
+  press("Sửa nhận xét, Bông");
+  fireEvent.change(within(row("Bông")).getByLabelText("Ngôn ngữ"), { target: { value: "Mới" } });
+  cleanup();
+  await openStage(handler);
+  expect(screen.getByRole("button", { name: RELEASE })).toBeDisabled();
+  expect(state()).toHaveTextContent("Chọn Khôi phục hoặc Bỏ bản nháp trước khi công bố.");
+  press("Bỏ");
+  expect(screen.getByRole("button", { name: RELEASE })).toBeEnabled();
+});
+
+test("a release before the last day is refused in its own words", async () => {
+  const { handler, held } = stageApi([child(11, "Bông", full())]);
+  await openStage(handler);
+  const dialog = await ask();
+  held.answer = () => ({ status: 400, body: { constraint: ["stagerelease_from_its_last_day"] } });
+  press("Công bố", dialog);
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Chưa công bố: chưa đến ngày cuối của giai đoạn.",
+  );
+});
+
+test.each([403, 404])("a stage that answers %s is not called a lost connection", async (status) => {
+  const { handler } = stageApi([child(11, "Bông", full())]);
+  let gone = false;
+  await openStage((r) => (gone && r.url.includes("/stages/7/") ? { status } : handler(r)));
+  const dialog = await ask();
+  gone = true;
+  press("Công bố", dialog);
+  const alert = await within(dialog).findByRole("alert");
+  expect(alert).toHaveTextContent("Không còn giai đoạn này, hoặc bạn không còn quyền sửa.");
+  expect(alert).not.toHaveTextContent("kết nối");
 });
 
 test("marks turned on meanwhile are seen before the stage is released", async () => {
@@ -219,6 +289,7 @@ test("a stage is withdrawn with a reason, and is written again", async () => {
   });
   expect(state()).toHaveTextContent("Đã thu hồi, phụ huynh không xem được.");
   expect(screen.getByRole("button", { name: "Sửa nhận xét, Bông" })).toBeInTheDocument();
+  await waitFor(() => expect(within(state()).getByRole("status")).toHaveFocus());
 });
 
 test("a withdrawal asked again does not take back a later release of a colleague", async () => {

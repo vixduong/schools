@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Child, type ChildNote, type ChildStage, childObservationsQuery } from "@/api/portal";
 import { Button } from "@/components/ui/button";
 import { viDate } from "@/lib/attendance";
@@ -59,14 +59,19 @@ function Latest<T>({
   children: (one: T) => ReactNode;
 }) {
   const [all, setAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  // The button is gone once pressed: the focus goes to the first of what it showed.
+  useEffect(() => {
+    if (all) (list.current?.children[shown] as HTMLElement | undefined)?.focus();
+  }, [all, shown]);
   if (of.length === 0) return null;
   return (
     <>
       <h3 className="font-serif text-lg font-semibold">{title}</h3>
-      <ul className="divide-y divide-border">
+      <ul ref={list} className="divide-y divide-border">
         {of.slice(0, all ? undefined : shown).map((one, i) => (
           // The API gives no ids, and two may say the same.
-          <li key={i} className="grid gap-1 py-3">
+          <li key={i} tabIndex={-1} className="grid gap-1 py-3 outline-none">
             {children(one)}
           </li>
         ))}

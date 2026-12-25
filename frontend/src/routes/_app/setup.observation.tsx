@@ -47,7 +47,8 @@ function Marks() {
       if (!data) throw refusal(response.status, error, "Chưa lưu được. Tải lại trang rồi thử lại.");
       return data;
     },
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
+      await queryClient.cancelQueries({ queryKey }); // a read from before the save
       queryClient.setQueryData(queryKey, data);
       setTyped(undefined);
     },

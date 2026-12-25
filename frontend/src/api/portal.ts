@@ -161,6 +161,7 @@ export const childObservationsQuery = (id: number) =>
         "child observations",
       ),
     retry: whenDisconnected,
+    gcTime: 0, // a stage may be withdrawn before the page is opened again
   });
 
 /** Null when the School does not let this Guardian collect the child, which is an answer: it says

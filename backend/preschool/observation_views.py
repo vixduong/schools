@@ -408,8 +408,8 @@ class StageAssessmentsView(StageView):
                 row = rows.get(domain) or StageAssessment(
                     school=request.school, stage=stage, student_id=student, domain=domain, at=None
                 )
-                mark = entry.get("mark", row.mark)
-                if (row.text, row.mark) == (entry["text"], mark):
+                text, mark = entry.get("text", row.text), entry.get("mark", row.mark)
+                if (row.text, row.mark) == (text, mark):
                     continue
                 ask_first(
                     "stage_assessment_refusal",
@@ -421,7 +421,7 @@ class StageAssessmentsView(StageView):
                 )
                 if row.at != entry["expected"]:
                     stale.append({"domain": domain, "code": "changed_meanwhile"})
-                row.text, row.mark = entry["text"], mark
+                row.text, row.mark = text, mark
                 changed.append(row)
             if stale:  # not a ValidationError, which would make lists of the texts
                 return Response({"assessments": stale}, status=status.HTTP_400_BAD_REQUEST)

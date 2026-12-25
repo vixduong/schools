@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { components } from "@/api/schema";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { TODAY } from "./class-day-fixtures";
@@ -94,13 +94,17 @@ test("one child's notes and stages are not shown for another", async () => {
     11: { notes: [noteOf("Của Bông")], stages: [stageOf("Chủ đề của Bông")] },
     12: { notes: [], stages: [stageOf("Chủ đề của Cún")] },
   });
-  await renderApp("/guardian", handler);
+  const { queryClient } = await renderApp("/guardian", handler);
   await within(await block()).findByText("Của Bông");
   choose("Cún");
   // At once too, before the other child's are read.
   expect(await block()).not.toHaveTextContent("Bông");
   await within(await block()).findByText("Chủ đề của Cún");
   expect(await block()).not.toHaveTextContent("Bông");
+  // Not kept for later either: by then a stage may have been withdrawn.
+  await waitFor(() =>
+    expect(queryClient.getQueryData(["portal", "observations", 11])).toBeUndefined(),
+  );
   choose("Bông");
   await within(await block()).findByText("Chủ đề của Bông");
   expect(await block()).not.toHaveTextContent("Cún");
@@ -160,6 +164,8 @@ test("the latest are shown first, and the rest on a press", async () => {
   fireEvent.click(within(region).getByRole("button", { name: "Xem thêm 1 giai đoạn" }));
   expect(within(region).getByText("Bốn")).toBeInTheDocument();
   expect(within(region).getByText("Tháng 11")).toBeInTheDocument();
+  // The button is gone: the focus is on the first of what it showed.
+  expect(within(region).getByText("Tháng 11").closest("li")).toHaveFocus();
 });
 
 test("a child who is not in Preschool has no such block", async () => {

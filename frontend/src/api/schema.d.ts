@@ -5337,12 +5337,12 @@ export interface components {
             code: components["schemas"]["DayMarkErrorCodeEnum"];
         };
         /**
-         * @description `mark` is left out while the School does not use marks: what was given before stays.
+         * @description `text` or `mark` left out stays as it is; `mark` is, while the School does not use marks.
          *     `expected` is the `at` of the assessment as the client last saw it (null without one).
          */
         AssessmentInput: {
             domain: components["schemas"]["ObservationDomainEnum"];
-            text: string;
+            text?: string;
             mark?: (components["schemas"]["StageMarkEnum"] | components["schemas"]["NullEnum"]) | null;
             /** Format: date-time */
             expected: string | null;

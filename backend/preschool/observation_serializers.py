@@ -150,7 +150,7 @@ class StageSheetSerializer(StageSerializer):
 
 
 class AssessmentInputSerializer(serializers.ModelSerializer):
-    """`mark` is left out while the School does not use marks: what was given before stays.
+    """`text` or `mark` left out stays as it is; `mark` is, while the School does not use marks.
     `expected` is the `at` of the assessment as the client last saw it (null without one)."""
 
     expected = serializers.DateTimeField(allow_null=True)
@@ -158,7 +158,7 @@ class AssessmentInputSerializer(serializers.ModelSerializer):
     class Meta:
         model = StageAssessment
         fields = ["domain", "text", "mark", "expected"]
-        extra_kwargs = {"text": {"required": True}, "mark": {"required": False}}
+        extra_kwargs = {"text": {"required": False}, "mark": {"required": False}}
 
 
 class SaveAssessmentsSerializer(serializers.Serializer):

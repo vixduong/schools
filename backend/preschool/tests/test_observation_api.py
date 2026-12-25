@@ -716,6 +716,22 @@ def test_marks_are_written_and_shown_only_while_the_school_uses_them(schools, ap
     assert family() == [{"language": "reached", "social": "developing"}]
 
 
+def test_a_mark_sent_without_a_text_leaves_the_text_as_it_is(observed, api):
+    """Whoever touched the mark alone does not send the text of a colleague back."""
+    co1 = sign_in(A, CO1)
+    ok(api.marks(sign_in(A, BOARD), True))
+    stage = ok(api.stage(co1), 201)
+    seen = ok(api.assess(co1, stage, {"language": "Nói rõ câu"}))
+    [language] = child(seen, "bong")["assessments"]
+    entries = [
+        {"domain": "language", "mark": "reached", "expected": language["at"]},
+        {"domain": "social", "mark": "developing", "expected": None},
+    ]
+    body = {"student": observed["bong"].pk, "assessments": entries}
+    saved = ok(api.ask(co1, f"preschool/stages/{stage['id']}/assessments/", body, "put"))
+    assert written(saved) == {"language": ("Nói rõ câu", "reached"), "social": ("", "developing")}
+
+
 def test_a_mark_sent_while_they_are_off_is_compared_with_nothing(api):
     """No answer tells which mark is kept, or that there is one."""
     co1, board = sign_in(A, CO1), sign_in(A, BOARD)

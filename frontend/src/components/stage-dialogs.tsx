@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { type Stage, type StageSheet, stageQuery, stagesQuery } from "@/api/observation";
 import {
@@ -26,11 +26,13 @@ import { FormFailure } from "@/lib/messages";
 import { STAGE_KINDS, stageDays, stageFailure } from "@/lib/observation";
 import { useFocusBack } from "@/lib/use-focus-back";
 
-/** A question or a form about a stage. The focus goes back into the element `rowId`. */
+/** A question or a form about a stage. The focus goes back into the element `rowId`, or once
+ * `doneAt` is set, to the element with that id. */
 export function StageFrame({
   title,
   lead,
   rowId,
+  doneAt,
   busy,
   onClose,
   children,
@@ -38,6 +40,7 @@ export function StageFrame({
   title: string;
   lead: ReactNode;
   rowId: string;
+  doneAt?: RefObject<string | undefined>;
   busy: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -48,7 +51,10 @@ export function StageFrame({
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         showCloseButton={false}
-        onCloseAutoFocus={focusBack}
+        onCloseAutoFocus={(event) => {
+          focusBack(event);
+          if (doneAt?.current) document.getElementById(doneAt.current)?.focus();
+        }}
       >
         <DialogHeader>
           <DialogTitle className="wrap-anywhere">{title}</DialogTitle>

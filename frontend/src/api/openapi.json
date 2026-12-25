@@ -15971,7 +15971,7 @@
             },
             "AssessmentInput": {
                 "type": "object",
-                "description": "`mark` is left out while the School does not use marks: what was given before stays.\n`expected` is the `at` of the assessment as the client last saw it (null without one).",
+                "description": "`text` or `mark` left out stays as it is; `mark` is, while the School does not use marks.\n`expected` is the `at` of the assessment as the client last saw it (null without one).",
                 "properties": {
                     "domain": {
                         "$ref": "#/components/schemas/ObservationDomainEnum"
@@ -15999,8 +15999,7 @@
                 },
                 "required": [
                     "domain",
-                    "expected",
-                    "text"
+                    "expected"
                 ]
             },
             "AssessmentProfileVersion": {

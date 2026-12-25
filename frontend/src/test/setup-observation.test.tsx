@@ -46,6 +46,27 @@ test("the principal board turns marks on, only by saving", async () => {
   expect(writes).toEqual([{ uses_marks: true }]);
 });
 
+test("a read from before the save does not bring the old setting back", async () => {
+  const { handler } = setting(["observation.set_marks"]);
+  let answer: (() => void) | undefined;
+  let slow = false;
+  const { queryClient } = await renderApp(PAGE, (r) => {
+    if (!slow || r.method !== "GET" || !r.url.includes("/preschool/settings/")) return handler(r);
+    return new Promise((resolve) => {
+      answer = () => resolve({ status: 200, body: { uses_marks: false } });
+    });
+  });
+  fireEvent.click(await box());
+  slow = true;
+  void queryClient.invalidateQueries({ queryKey: ["preschool", "settings"] });
+  await waitFor(() => expect(answer).toBeDefined());
+  save();
+  await screen.findByText("Đã lưu. Trường đang dùng đánh dấu.");
+  answer!();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(await box()).toBeChecked();
+});
+
 test("a save that failed says so, and does not say what the School uses", async () => {
   const { handler, held } = setting(["observation.set_marks"], true);
   await renderApp(PAGE, handler);

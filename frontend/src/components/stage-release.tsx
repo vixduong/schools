@@ -47,10 +47,13 @@ function changeSince(seen: StageSheet, now: StageSheet): string | undefined {
 export function StageReleaseDialog({
   seen,
   rowId,
+  stateId,
   onClose,
 }: {
   seen: StageSheet;
   rowId: string;
+  /** What says whether the family reads the stage: it has the focus once that changed. */
+  stateId: string;
   onClose: () => void;
 }) {
   const withdraws = isReleased(seen);
@@ -58,6 +61,7 @@ export function StageReleaseDialog({
   const queryClient = useQueryClient();
   const { queryKey } = stageQuery(seen.id);
   const form = useRef<HTMLFormElement>(null);
+  const doneAt = useRef<string>(undefined);
   const [reason, setReason] = useState("");
   const [withGaps, setWithGaps] = useState(false);
   const gaps = withdraws ? [] : gapsOf(seen);
@@ -66,7 +70,10 @@ export function StageReleaseDialog({
     mutationFn: async () => {
       if (withdraws && !reason.trim()) throw new FormFailure(undefined, { reason: "Nhập lý do." });
       const read = async () => {
-        const now = await readStage(seen.id).catch(() => undefined);
+        const now = await readStage(seen.id).catch((error: Error) => {
+          // An answer all the same: it is gone, or no longer this teacher's.
+          if (error.cause === 403 || error.cause === 404) throw stageFailure(404, undefined);
+        });
         if (!now)
           throw new FormFailure(
             `Không kết nối được máy chủ nên chưa rõ giai đoạn này đã ${verb} hay chưa. Kiểm tra mạng rồi bấm lại.`,
@@ -107,7 +114,7 @@ export function StageReleaseDialog({
       }
       // No answer, or `changed_meanwhile`: the stage itself tells whether it was done.
       if (isDone(await read())) return;
-      if (answer?.response.status === 400)
+      if (answer?.response.status === 400 && !(answer.error && "constraint" in answer.error))
         throw new ChangedMeanwhile(
           `Chưa ${verb}: giai đoạn này vừa thay đổi. Đóng lại để xem rồi bấm lần nữa.`,
           {},
@@ -116,7 +123,10 @@ export function StageReleaseDialog({
         ? stageFailure(answer.response.status, answer.error)
         : new FormFailure(`Chưa ${verb} được. Kiểm tra mạng rồi bấm lại.`, {});
     },
-    onSuccess: onClose,
+    onSuccess: () => {
+      doneAt.current = stateId;
+      onClose();
+    },
     onError: () => void queryClient.invalidateQueries({ queryKey }),
     // Read anew where it is shown next: an old list would say the opposite.
     onSettled: () =>
@@ -133,6 +143,7 @@ export function StageReleaseDialog({
           : "Phụ huynh của mỗi trẻ xem được nhận xét của con mình. Công bố rồi thì chỉ sửa được sau khi thu hồi."
       }
       rowId={rowId}
+      doneAt={doneAt}
       busy={busy}
       onClose={onClose}
     >
