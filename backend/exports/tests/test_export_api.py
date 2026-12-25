@@ -2,6 +2,7 @@
 may, one build at a time, what a lost right, a dead worker and a week do. The files here are stubs;
 `test_pdf.py` and `test_word.py` have the real ones."""
 
+import json
 import logging
 import os
 import tempfile
@@ -21,7 +22,7 @@ from exports import programs, sources, tasks, word
 from exports.models import Export
 from grades.tests.conftest import behind, lock_wait, second_conn  # noqa: F401
 from online_tests.models import KeyCorrection
-from online_tests.tests.conftest import CHOICE, as_if
+from online_tests.tests.conftest import CHOICE, KINDS, add_item, as_if, item_of, step
 from permissions.actor import Actor
 from testing import B, owner_role
 
@@ -337,25 +338,98 @@ def test_who_has_left_downloads_nothing(world, scope, written, ready, get, leave
         assert not sources.exports_of(Actor(me)).exists()
 
 
+@pytest.fixture
+def corrected(scope):
+    """`corrected(test, by)`: a correction of its key, of now."""
+
+    def correct(test, by):
+        with scope():
+            correction = KeyCorrection.objects.create(
+                school=test.school,
+                item=item_of(test, "single_choice"),
+                answer={"option": CHOICE[1]},
+                reason="Đáp án in sai",
+                by=by,
+            )
+        as_if(correction, at=timezone.now())
+
+    return correct
+
+
 def test_answers_from_before_a_correction_are_no_longer_given(
-    world, scope, marked_test, ready, ask, get
+    world, marked_test, ready, get, corrected
 ):
     alone, answers = (ready("chem", kind, marked_test.pk) for kind in ("test", "test_with_answers"))
     assert get("chem", answers, "file/").status_code == 200
-    with scope():
-        item = marked_test.onlinetestitem_set.get(question_version__kind="single_choice")
-        correction = KeyCorrection.objects.create(
-            school=marked_test.school,
-            item=item,
-            answer={"option": CHOICE[1]},
-            reason="Đáp án in sai",
-            by=world["chem"],
-        )
-    as_if(correction, at=timezone.now())
+    corrected(marked_test, world["chem"])
     refused = get("chem", answers, "file/")
     assert (refused.status_code, refused.json()) == (409, {"status": ["key_corrected"]})
     assert get("chem", alone, "file/").status_code == 200
     again = ready("chem", "test_with_answers", marked_test.pk)
+    assert get("chem", again, "file/").status_code == 200
+
+
+def test_a_file_from_before_the_correction_was_kept_goes_by_the_times(
+    world, marked_test, ready, get, row, corrected
+):
+    """As a worker of before still builds them while this is deployed."""
+    export = ready("chem", "test_with_answers", marked_test.pk)
+    as_if(row(export), correction_read=None)
+    assert get("chem", export, "file/").status_code == 200  # corrected before it was built
+    corrected(marked_test, world["chem"])
+    assert get("chem", export, "file/").status_code == 409
+
+
+def test_the_migration_reverses_and_the_files_stay(schools, marked_test, ready, get, row):
+    export = ready("chem", "test_with_answers", marked_test.pk)
+    assert row(export).correction_read
+    with owner_role():
+        try:
+            call_command("migrate", "exports", "0002", verbosity=0)
+        finally:
+            call_command("migrate", verbosity=0)
+    assert row(export).correction_read is None
+    assert get("chem", export, "file/").status_code == 200
+
+
+@pytest.mark.parametrize("corrected_before", [True, False])
+def test_answers_read_while_a_correction_was_being_saved_are_not_given(
+    as_app_role,
+    world,
+    scope,
+    marked_test,
+    raw_test,
+    raw_question,
+    raw_version,
+    app_conn,
+    ready,
+    get,
+    corrected_before,
+):
+    """Its time is from before the build, which could not see it."""
+    test = marked_test
+    if not corrected_before:
+        with scope():
+            test = raw_test(items=0)
+            question = raw_version(raw_question(), kind="single_choice", **KINDS["single_choice"])
+            add_item(test, question)
+            step(test, "published", world["chem"])
+    with scope():
+        item = item_of(test, "single_choice")
+    app_conn.execute("BEGIN")
+    app_conn.execute("SELECT set_config('app.school_id', %s, true)", [str(test.school_id)])
+    app_conn.execute(
+        "INSERT INTO online_tests_keycorrection (school_id, item_id, answer, reason, by_id)"
+        " VALUES (%s, %s, %s, 'Đáp án in sai', %s)",
+        [test.school_id, item.pk, json.dumps({"option": CHOICE[1]}), world["chem"].pk],
+    )
+    export = ready("chem", "test_with_answers", test.pk)
+    assert get("chem", export, "file/").status_code == 200  # the correction is not there yet
+    app_conn.execute("COMMIT")
+    refused = get("chem", export, "file/")
+    assert refused.status_code == 409
+    assert refused.json() == {"status": ["key_corrected"]}
+    again = ready("chem", "test_with_answers", test.pk)
     assert get("chem", again, "file/").status_code == 200
 
 

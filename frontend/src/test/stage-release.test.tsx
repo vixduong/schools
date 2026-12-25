@@ -54,7 +54,7 @@ test("a stage is released after a question that names it, as the sheet showed it
     {
       method: "POST",
       path: "/api/preschool/stages/7/release/",
-      body: { with_gaps: false, last_release: 63, uses_marks: true, texts: "T1" },
+      body: { with_gaps: false, last_release: 63, uses_marks: true, texts: "T1", seen_gaps: [] },
     },
   ]);
   expect(state()).toHaveTextContent("Phụ huynh đang xem được.");
@@ -97,7 +97,14 @@ test("who lacks a text is listed by name and domain, and only a tick releases wi
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "Vẫn công bố khi còn thiếu" }));
   press("Công bố", dialog);
   await closed();
-  expect(writes[0]!.body.with_gaps).toBe(true);
+  expect(writes[0]!.body).toMatchObject({
+    with_gaps: true,
+    seen_gaps: [
+      { student: 11, domains: ["physical"] },
+      { student: 12, domains: ["physical", "cognition", "language", "social", "aesthetic"] },
+      { student: 15, domains: ["physical"] },
+    ],
+  });
 });
 
 test("a stage is not released while text is unsaved", async () => {
@@ -137,7 +144,7 @@ test("a colleague's text that is not on the screen is not released: it is named 
 type Held = ReturnType<typeof stageApi>["held"];
 const cun = child(12, "Cún", full());
 test.each<[string, (sheet: Held["sheet"]) => Partial<Held["sheet"]>, string]>([
-  ["a child who joined", (s) => ({ children: [...s.children, cun] }), "nhận xét của Cún vừa"],
+  ["a child who joined", (s) => ({ children: [...s.children, cun] }), "Cún vừa vào lớp"],
   ["a child who left", () => ({ children: [] }), "nhận xét của Bông vừa"],
   ["another name", () => ({ name: "Tháng 12" }), "giai đoạn này vừa thay đổi"],
   ["other days", () => ({ from_on: shiftDay(TODAY, -9) }), "giai đoạn này vừa thay đổi"],
@@ -237,6 +244,31 @@ test("a text saved after the last read is refused by the server, and its child i
   press("Công bố", await ask());
   await closed();
   expect(sent(writes).map((w) => w.body.texts)).toEqual(["T1", "T2"]);
+});
+
+test("a child who joined after the last read is refused by the server, and is named", async () => {
+  const { handler, writes, held } = stageApi([child(11, "Bông", full()), child(12, "Cún")]);
+  await openStage(handler);
+  const release = (dialog: HTMLElement) => {
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Vẫn công bố khi còn thiếu" }));
+    press("Công bố", dialog);
+  };
+  const dialog = await ask();
+  held.answer = () => {
+    held.sheet = { ...held.sheet, children: [...held.sheet.children, child(13, "Dâu")] };
+    return { status: 400, body: { seen_gaps: ["changed_meanwhile"] } };
+  };
+  release(dialog);
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Chưa công bố: Dâu vừa vào lớp. Đóng lại để xem rồi bấm lần nữa.",
+  );
+  press("Đóng", dialog);
+  await closed();
+  held.answer = undefined;
+  release(await ask());
+  await closed();
+  const asked = sent(writes).map((w) => w.body.seen_gaps.map((gap: any) => gap.student));
+  expect(asked).toEqual([[12], [12, 13]]);
 });
 
 test("changed_meanwhile of a stage that is released reads as released", async () => {

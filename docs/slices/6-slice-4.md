@@ -45,7 +45,7 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 - **`mark`** is left out of a PUT while the School does not use marks: what was given before stays, though it is not shown to anybody. An entry that holds `mark` then is refused before anything is compared, so no answer tells which mark is kept.
 - **Marks nobody saw at the release**: a release says itself whether the School used marks then. Turned on later, the family sees them only after the stage is withdrawn and released again.
 - **Who is assessed**: whoever was in the class on a day of the stage that has come; so nobody before it begins. The family of a child who changed class reads the released stages of both.
-- **A release** is from the stage's last day, whose children it asks for. Those without a text are answered as `gaps` (400), and `with_gaps` confirms. It says what the teacher saw: `last_release` (the id of the sheet's, or null), `uses_marks` and `texts` (one value the sheet gives, made from the assessments' ids and times); when any changed since, it is refused (`changed_meanwhile`) and nothing is shown to a family. A withdrawal says which release it takes back (`last_release`), and one released again since is refused the same way. Release and withdrawal are rows of `StageRelease` (`action`); done again, as the sheet shows them, they change nothing. No Notice goes out.
+- **A release** is from the stage's last day, whose children it asks for. Those without a text are answered as `gaps` (400), and `with_gaps` confirms. It says what the teacher saw: `last_release` (the id of the sheet's, or null), `uses_marks`, `texts` (one value the sheet gives, made from the assessments' ids and times) and `seen_gaps` (who lacks a text on it and in which domains, shaped as `gaps`; an empty list for nobody); when any changed since, it is refused (`changed_meanwhile`) and nothing is shown to a family. A withdrawal says which release it takes back (`last_release`), and one released again since is refused the same way. Release and withdrawal are rows of `StageRelease` (`action`); done again, as the sheet shows them, they change nothing. No Notice goes out.
 - **Audited** are a change of a note or an assessment (the first writing says who and when in its row, as the daily log), every stage, release, withdrawal and change of the setting; hidden are the texts, the domains of a note, the marks, a stage's name and the reason.
 - **A child who moved up**: as the health record, their notes are read by the principal board alone of the staff, whoever teaches them in another Level, and nobody writes or changes one.
 - **A stage made by mistake** (decided at the review) is changed (`PUT stages/<id>/`: name and days, not its kind) or removed (`DELETE`) by a homeroom teacher of the class while it has no assessment and was never released; else 400 `stage_not_used_yet`. An assessment emptied again still counts, and so does a release that was withdrawn. The audit log has the days and the removal, and that a name changed. Of two teachers who change one stage, the last counts.
@@ -63,7 +63,7 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 
 - `capabilities` gives `observation.write` to every homeroom teacher whatever the Level, as `day_log.write`: the class's Grade tells.
 - Send `mark` only when the sheet says `uses_marks`.
-- A release sends `last_release`, `uses_marks` and `texts` from the sheet it was shown with, a withdrawal `last_release`; on `changed_meanwhile`, load the sheet again. A lost answer asked again gets that too, with the stage released.
+- A release sends `last_release`, `uses_marks`, `texts` and `seen_gaps` from the sheet it was shown with, a withdrawal `last_release`; on `changed_meanwhile`, load the sheet again. A lost answer asked again gets that too, with the stage released.
 - A stage is to be changed or removed while `last_release` is null and no child has an assessment.
 - The names of the domains are in the sheet of a stage and in `assessment-profiles`; the portal gives codes.
 
@@ -76,12 +76,12 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 - **Assessments are saved a child at a time**, as the API is. What is written is always shown, also of a child whose row is closed, so nothing is released that was not on the screen.
 - **A draft** is kept per child and domain with the `at` it was typed over, for 7 days as the other sheets; signing out counts it. The text and the mark are each sent only when touched, the mark only while the School uses marks. While a draft is offered nothing can be typed: it would take the draft's place.
 - **A note put into a text** goes below what is there, under its own domains only, and is not offered while the text has it or would pass 1,000 characters. A private one says that the family reads it once the stage is released.
-- **A release** waits until nothing is unsaved. The sheet is read again just before it is sent, and compared with the one on the screen: a text, a mark, a child or a step changed meanwhile stops it, with the names. After `changed_meanwhile` or a lost answer the sheet is read again and says whether it was done.
+- **A release** waits until nothing is unsaved. The sheet is read again just before it is sent, and compared with the one on the screen: a text, a mark, a child or a step changed meanwhile stops it, with the names, and says who came into the class. After `changed_meanwhile` or a lost answer the sheet is read again and says whether it was done.
 - **The Guardian's block** ("Quan sát và đánh giá") shows the latest stage and three notes, the rest on a press. When it cannot be read again it shows nothing of before: the stage may have been withdrawn.
 - **The setting of marks** has a page of its own, `/setup/observation`, saved by a button.
 
 ### Known limits
 
-- **`with_gaps`** does not say which gaps were seen: a child who joined the class between the last read and the release, with days before the stage's end, is released without a text and unseen.
+- **A page loaded before `seen_gaps`** (as before `texts`) cannot release: it is refused each time, and says in its own words that the stage has just changed, not that it must be reloaded. Reloading it helps.
 - **The principal board has no link to a class's stages** from its own pages; it reads them by address.
 - **Outside the School year** the day page has no sheet, so the way in and the class's name are missing; the stages open by address, without "Thêm giai đoạn".

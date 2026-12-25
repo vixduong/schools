@@ -6601,7 +6601,7 @@
         "/api/preschool/stages/{id}/release/": {
             "post": {
                 "operationId": "preschool_stages_release_create",
-                "description": "Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was\nreleased, withdrawn, written in or given marks since. When a child of that day lacks a text,\nonly `with_gaps`. A stage already released is returned as it is.",
+                "description": "Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was\nreleased, withdrawn, written in or given marks since, nor when others lack a text now. When a\nchild of that day lacks one, only `with_gaps`. A stage already released is returned as it is.",
                 "parameters": [
                     {
                         "in": "path",
@@ -27808,7 +27808,7 @@
             },
             "ReleaseStage": {
                 "type": "object",
-                "description": "`with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null),\n`uses_marks` and `texts`: as the sheet showed them.",
+                "description": "`with_gaps`: the teacher releases though some lack a text. `last_release` (its id, or null),\n`uses_marks`, `texts` and `seen_gaps` (the children in the class on the last day without a text,\nand in which domains; empty for none): as the sheet showed them.",
                 "properties": {
                     "with_gaps": {
                         "type": "boolean"
@@ -27824,10 +27824,17 @@
                     },
                     "texts": {
                         "type": "string"
+                    },
+                    "seen_gaps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StageGap"
+                        }
                     }
                 },
                 "required": [
                     "last_release",
+                    "seen_gaps",
                     "texts",
                     "uses_marks",
                     "with_gaps"
@@ -30310,7 +30317,7 @@
             },
             "StageReleaseRefused": {
                 "type": "object",
-                "description": "`last_release`, `uses_marks`, `texts`: `changed_meanwhile`, not what the teacher saw;\n`gaps`: the children in the class on the last day without a text in these domains, when the\nrelease did not say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.",
+                "description": "`last_release`, `uses_marks`, `texts`, `seen_gaps`: `changed_meanwhile`, not what the teacher\nsaw; `gaps`: the children in the class on the last day without a text in these domains, when the\nrelease did not say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.",
                 "properties": {
                     "last_release": {
                         "type": "array",
@@ -30325,6 +30332,12 @@
                         }
                     },
                     "texts": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "seen_gaps": {
                         "type": "array",
                         "items": {
                             "type": "string"

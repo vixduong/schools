@@ -2231,8 +2231,8 @@ export interface paths {
         put?: never;
         /**
          * @description Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was
-         *     released, withdrawn, written in or given marks since. When a child of that day lacks a text,
-         *     only `with_gaps`. A stage already released is returned as it is.
+         *     released, withdrawn, written in or given marks since, nor when others lack a text now. When a
+         *     child of that day lacks one, only `with_gaps`. A stage already released is returned as it is.
          */
         post: operations["preschool_stages_release_create"];
         delete?: never;
@@ -9352,8 +9352,9 @@ export interface components {
             constraint?: string[];
         };
         /**
-         * @description `with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null),
-         *     `uses_marks` and `texts`: as the sheet showed them.
+         * @description `with_gaps`: the teacher releases though some lack a text. `last_release` (its id, or null),
+         *     `uses_marks`, `texts` and `seen_gaps` (the children in the class on the last day without a text,
+         *     and in which domains; empty for none): as the sheet showed them.
          */
         ReleaseStage: {
             with_gaps: boolean;
@@ -9361,6 +9362,7 @@ export interface components {
             last_release: number | null;
             uses_marks: boolean;
             texts: string;
+            seen_gaps: components["schemas"]["StageGap"][];
         };
         /**
          * @description `onlinetestrelease_window_open`, `onlinetestrelease_attempt_running`,
@@ -10165,14 +10167,15 @@ export interface components {
          */
         StageReleaseActionEnum: "release" | "withdraw";
         /**
-         * @description `last_release`, `uses_marks`, `texts`: `changed_meanwhile`, not what the teacher saw;
-         *     `gaps`: the children in the class on the last day without a text in these domains, when the
+         * @description `last_release`, `uses_marks`, `texts`, `seen_gaps`: `changed_meanwhile`, not what the teacher
+         *     saw; `gaps`: the children in the class on the last day without a text in these domains, when the
          *     release did not say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.
          */
         StageReleaseRefused: {
             last_release?: string[];
             uses_marks?: string[];
             texts?: string[];
+            seen_gaps?: string[];
             gaps?: components["schemas"]["StageGap"][];
             constraint?: string[];
         };

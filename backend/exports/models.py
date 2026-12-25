@@ -15,8 +15,10 @@ class Export(TenantModel):
     (`sources.exports_of`). The status moves forward only (trigger `export_moves`), and one is in
     progress per member, source and format. `file` is named before it is written, so that whatever
     a dead worker left is known here and deleted at `expires_at` (`manage.py tend_exports`); the row
-    stays. `error` is a code of ours; `letters` are those of the source that no font of ours has. No
-    DELETE. Audited without the file's name and the letters."""
+    stays. `error` is a code of ours; `letters` are those of the source that no font of ours has.
+    `correction_read` is the test's latest `KeyCorrection` that a build with answers read, 0 when
+    there was none; null for a file from before this was kept, or one without answers. No DELETE.
+    Audited without the file's name and the letters."""
 
     class Kind(models.TextChoices):
         LESSON = "lesson"
@@ -61,6 +63,7 @@ class Export(TenantModel):
     # The database's default: a web process of before still inserts while this is deployed.
     letters = models.CharField(max_length=10, blank=True, default="", db_default="")
     file = models.FileField(max_length=255, blank=True, default="")
+    correction_read = models.BigIntegerField(null=True, blank=True)
     expires_at = models.DateTimeField(db_default=NOW + Value(KEPT))
 
     class Meta:
