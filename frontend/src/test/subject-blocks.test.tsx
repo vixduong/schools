@@ -107,6 +107,89 @@ test("a block cut and pasted elsewhere is the same, and nothing is said to be le
   expect(screen.getByRole("status")).toBeEmptyDOMElement();
 });
 
+/** Copied from a page that shows it, as the browser puts it on the clipboard. */
+function pasteRead(box: HTMLElement, nodes: ContentNode[], profile: Profile) {
+  const page = render(<ContentView profile={profile} document={documentOf(...nodes)} />);
+  const html = page.container.innerHTML;
+  page.unmount();
+  fireEvent.paste(box, {
+    clipboardData: {
+      getData: (type: string) => (type === "text/html" ? html : ""),
+      files: [],
+      items: [],
+      types: ["text/html"],
+    },
+  });
+}
+
+test.each(["question", "lesson"] as const)(
+  "every block copied from a %s that is read is pasted whole",
+  (profile) => {
+    const { box, last } = open(documentOf(paragraph("Trước")), { profile });
+    pasteRead(box, EVERY_BLOCK, profile);
+    expect(last()?.content?.filter((n) => n.type !== "paragraph")).toEqual(EVERY_BLOCK);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  },
+);
+
+test("a block that came without its source is not pasted, and it is said", () => {
+  const { box, last } = open(documentOf(paragraph("Trước")));
+  pasteRead(box, [paragraph("Sau"), ...ASKED.slice(0, 3)], "question");
+  expect(last()).toEqual(documentOf(paragraph("SauTrước")));
+  expect(screen.getByRole("status")).toHaveTextContent("Khi dán đã bỏ: hình vẽ.");
+});
+
+test.each([
+  ["another version", { ...BOARD.attrs, v: 2 }],
+  ["an element of a kind not known", { ...BOARD.attrs, spec: { ...SPEC, elements: [{}] } }],
+])("a question with a board of %s is not shown as if it could be edited", (_, attrs) => {
+  render(
+    <ContentEditor
+      id="content"
+      label="Nội dung"
+      initial={documentOf({ type: "board", attrs })}
+      onChange={() => {}}
+    />,
+  );
+  expect(screen.getByText(/^Nội dung này không hiển thị được/)).toBeVisible();
+  expect(screen.queryByRole("img")).not.toBeInTheDocument();
+});
+
+test.each(["div", "figure"])("text in a %s that another editor calls a block is pasted", (tag) => {
+  const { box, last } = open(documentOf(paragraph("Trước")));
+  fireEvent.paste(box, {
+    clipboardData: {
+      getData: (type: string) =>
+        type === "text/html"
+          ? `<${tag} data-block="true">Muối<img src="https://a.vn/a.png"></${tag}>`
+          : "",
+      files: [],
+      items: [],
+      types: ["text/html"],
+    },
+  });
+  expect(last()).toEqual(documentOf(paragraph("MuốiTrước")));
+  expect(screen.getByRole("status")).toHaveTextContent(/^Khi dán đã bỏ: hình\./);
+});
+
+test("what stands beside the checked source of a pasted block does not replace it", () => {
+  const { box, last } = open(documentOf(paragraph("Trước")));
+  const figure = document.createElement("figure");
+  figure.dataset.block = "board";
+  figure.dataset.attrs = JSON.stringify(BOARD.attrs);
+  for (const [name, value] of Object.entries({ v: "2", spec: "{}", alt: "Khác", snapshot: "9" }))
+    figure.setAttribute(name, value);
+  fireEvent.paste(box, {
+    clipboardData: {
+      getData: (type: string) => (type === "text/html" ? figure.outerHTML : ""),
+      files: [],
+      items: [],
+      types: ["text/html"],
+    },
+  });
+  expect(last()?.content).toContainEqual(BOARD);
+});
+
 test.each([
   ["no source", "{}"],
   ["another version", JSON.stringify({ ...BOARD.attrs, v: 2 })],
@@ -160,6 +243,12 @@ test.each([
   expect(isKnown(documentOf(node as ContentNode))).toBe(false);
 });
 
+/** What is there to be seen: without the source a figure carries for an editor to paste. */
+function shownIn(root: HTMLElement) {
+  for (const figure of root.querySelectorAll("[data-attrs]")) figure.removeAttribute("data-attrs");
+  return root.innerHTML;
+}
+
 // --- read ---------------------------------------------------------------------------------------
 
 test.each([
@@ -185,13 +274,13 @@ test("the labels of an image are in the list under it, numbered as on it", () =>
 });
 
 test.each(EVERY_BLOCK.map((node) => [node.type, node] as const))(
-  "a question's %s is its picture only: nothing to open, nothing of its source",
+  "a question's %s is its picture only: nothing to open, nothing of its source is shown",
   (_, node) => {
     const root = show(node, "question");
     expect(screen.getByRole("img", { name: String(node.attrs?.alt) })).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     for (const hidden of ["a*x^2-2", "Dap an", "ethanol", "sdf", "stick"])
-      expect(root.innerHTML).not.toContain(hidden);
+      expect(shownIn(root)).not.toContain(hidden);
   },
 );
 
@@ -212,9 +301,9 @@ const ASKED = [
 test.each(ASKED.map((node, i) => [node.type, node, EVERY_BLOCK[i] as ContentNode] as const))(
   "a %s that comes without its source is shown in a question as the whole one is",
   (_, asked, whole) => {
-    const shown = show(asked, "question").innerHTML;
+    const shown = shownIn(show(asked, "question"));
     expect(shown).toContain(String(whole.attrs?.alt));
-    expect(shown).toBe(show(whole, "question").innerHTML);
+    expect(shown).toBe(shownIn(show(whole, "question")));
   },
 );
 
@@ -235,7 +324,7 @@ test.each([
 });
 
 test("a lesson's structure shows nothing of its source", () => {
-  expect(show(MOLECULE).innerHTML).not.toContain("Dap an");
+  expect(shownIn(show(MOLECULE))).not.toContain("Dap an");
   expect(screen.getByRole("img")).toBeInTheDocument();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
@@ -294,8 +383,26 @@ test("a molecule is drawn from its file, and the picture stays when that is not 
   openIt();
   // Without a mouse it is turned with buttons.
   expect(await screen.findByRole("button", { name: "Xoay sang trái" })).toBeEnabled();
+  // The picture is gone, its description is not.
+  expect(screen.getByRole("img", { name: "Phân tử nước" }).tagName).toBe("DIV");
   expect(sent).toEqual(["/api/content/files/13/", "/api/content/files/13/"]);
-  expect(drawing.drawMolecule.mock.calls[0]?.slice(1)).toEqual(["nước", "sdf", "stick"]);
+  expect(drawing.drawMolecule.mock.calls[0]?.slice(1, 4)).toEqual(["nước", "sdf", "stick"]);
+});
+
+test("a molecule that the graphics card lets go of gives its picture back, and it is said", async () => {
+  vi.stubGlobal("fetch", async () => new Response("nước"));
+  const free = vi.fn();
+  drawing.drawMolecule.mockReturnValue({ free, turn() {}, zoom() {}, spin() {} });
+  show(MOLECULE_3D);
+  openIt();
+  await screen.findByRole("button", { name: "Xoay sang trái" });
+  const lost = drawing.drawMolecule.mock.calls[0]?.[4];
+  expect(lost).toBeTypeOf("function");
+  act(() => lost());
+  expect(screen.getByRole("alert")).toHaveTextContent(/^Không mở được hình tương tác/);
+  expect(screen.getByRole("alert")).not.toHaveTextContent(/mạng/);
+  expect(screen.getByRole("img", { name: "Phân tử nước" }).tagName).toBe("IMG");
+  expect(free).toHaveBeenCalledOnce();
 });
 
 // --- a board that is right ----------------------------------------------------------------------

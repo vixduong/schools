@@ -29,13 +29,14 @@ export function LabelledImageDialog({ node, onDone, onClose, onClosed }: NodeDia
     ((node?.attrs?.labels ?? []) as Label[]).map((label, key) => ({ ...label, key })),
   );
   const [alt, setAlt] = useState(String(node?.attrs?.alt ?? ""));
-  const [src, setSrc] = useState(node ? storedUrl("images", node.attrs?.image) : undefined);
+  const [chosen, setChosen] = useState<string>();
   useEffect(() => {
-    if (!file) return;
+    if (!file) return setChosen(undefined);
     const url = URL.createObjectURL(file);
-    setSrc(url);
+    setChosen(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+  const src = chosen ?? (node ? storedUrl("images", node.attrs?.image) : undefined);
   const fields = useRef<HTMLDivElement>(null);
   const save = useMutation({
     mutationFn: async () => {

@@ -170,7 +170,7 @@ export function plainFault(text: string): string | undefined {
 }
 
 const isNumber = (value: number) => Math.abs(value) <= MAX_NUMBER; // false for NaN too
-const NOT_A_NUMBER = "Nhập một số từ −1.000.000 đến 1.000.000.";
+const NOT_A_NUMBER = "Nhập một số từ −1000000 đến 1000000.";
 export const slidersOf = ({ elements }: Pick<Board, "elements">) =>
   new Set(elements.filter((e) => e.kind === "slider").map((e) => e.id));
 

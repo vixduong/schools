@@ -37,11 +37,18 @@ export function LiveBoard({ spec, alt, onDrawn }: Told & { spec: Board; alt: str
 
 export function LiveMolecule({
   text,
+  alt,
   format,
   style,
   spin,
   onDrawn,
-}: Told & { text: string; format: MoleculeFormat; style: MoleculeStyle; spin: boolean }) {
+}: Told & {
+  text: string;
+  alt: string;
+  format: MoleculeFormat;
+  style: MoleculeStyle;
+  spin: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const told = useRef(onDrawn);
   told.current = onDrawn;
@@ -53,7 +60,7 @@ export function LiveMolecule({
     import("@/components/content/molecule-drawing")
       .then(({ drawMolecule }) => {
         if (away || !host.current) return;
-        drawn = drawMolecule(host.current, text, format, style);
+        drawn = drawMolecule(host.current, text, format, style, () => told.current(false));
         setMolecule(drawn);
         told.current(true);
       })
@@ -70,7 +77,13 @@ export function LiveMolecule({
   useEffect(() => molecule?.spin(spinning), [molecule, spinning]);
   return (
     <div className="grid w-lg max-w-full gap-2">
-      <div ref={host} className="block-live relative aspect-4/3" />
+      {/* A finger on it turns it: beside it there is always some of the page to scroll by. */}
+      <div
+        ref={host}
+        role="img"
+        aria-label={alt}
+        className="block-live relative aspect-4/3 max-h-[60svh]"
+      />
       {molecule && (
         <div role="group" aria-label="Xoay và phóng to phân tử" className="flex flex-wrap gap-2">
           {(

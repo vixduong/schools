@@ -17,10 +17,11 @@ const sending = (file: Blob, name?: string) => ({
   },
 });
 
-/** Upload a picture for rich content; its id goes into an `image` node or a block. */
-export async function uploadImage(file: File): Promise<number> {
+/** Upload a picture for rich content; its id goes into an `image` node or a block. A refusal is said
+ * under `field`, or of the whole form where nobody chose the picture (""). */
+export async function uploadImage(file: File, field = "image-file"): Promise<number> {
   const { data, response, error } = await api.POST("/api/content/images/", sending(file));
-  if (!data) throw uploadFailure(response.status, error, FILE_REFUSED, "image-file");
+  if (!data) throw uploadFailure(response.status, error, FILE_REFUSED, field);
   return data.id;
 }
 

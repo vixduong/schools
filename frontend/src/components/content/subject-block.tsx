@@ -5,6 +5,7 @@ import { LiveBoard, LiveMolecule } from "@/components/content/live-drawing";
 import { Button } from "@/components/ui/button";
 import {
   type Board,
+  isKnownBlock,
   type Label,
   type MoleculeFormat,
   type MoleculeStyle,
@@ -34,6 +35,7 @@ function StoredMolecule({
   return (
     <LiveMolecule
       text={data}
+      alt={String(attrs.alt)}
       format={attrs.format as MoleculeFormat}
       style={attrs.style as MoleculeStyle}
       spin={attrs.spin === true}
@@ -50,7 +52,11 @@ export function SubjectBlock({ type, attrs, opened }: Props & { opened: boolean 
   const labels = (attrs.labels ?? []) as Label[];
   const live = state === "opening" || state === "open";
   return (
-    <figure data-block={type}>
+    // With its source, where it came with it: copied from here it is pasted whole in an editor.
+    <figure
+      data-block={type}
+      data-attrs={isKnownBlock(type, attrs) ? JSON.stringify(attrs) : undefined}
+    >
       <div className="relative grid grid-cols-1 gap-2">
         {state !== "open" && (
           <div className="block-picture">
@@ -99,8 +105,7 @@ export function SubjectBlock({ type, attrs, opened }: Props & { opened: boolean 
       )}
       {state === "failed" && (
         <p role="alert" className="text-sm text-destructive">
-          Không mở được hình tương tác. Hình ở trên vẫn đủ để xem; muốn thử lại, kiểm tra mạng rồi
-          tải lại trang.
+          Không mở được hình tương tác. Hình ở trên vẫn đủ để xem; muốn thử lại, tải lại trang.
         </p>
       )}
     </figure>

@@ -32,7 +32,7 @@ import { Toolbar } from "radix-ui";
 import { useMemo, useRef, useState } from "react";
 import { BoardDialog } from "@/components/content/board-dialog";
 import { FormulaDialog, ImageDialog, LinkDialog } from "@/components/content/content-dialogs";
-import { ContentView } from "@/components/content/content-view";
+import { NotShown } from "@/components/content/content-view";
 import { extensions, pasted, toggleCallout } from "@/components/content/extensions";
 import { LabelledImageDialog } from "@/components/content/labelled-image-dialog";
 import { MoleculeDialog } from "@/components/content/molecule-dialog";
@@ -66,8 +66,7 @@ type Props = {
 
 export function ContentEditor(props: Props) {
   // The editor would drop what it does not know, and a save would then lose it.
-  if (!isKnown(props.initial, props.profile))
-    return <ContentView document={props.initial} profile={props.profile} />;
+  if (!isKnown(props.initial, props.profile)) return <NotShown />;
   return <Editing {...props} />;
 }
 

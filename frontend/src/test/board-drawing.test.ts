@@ -31,7 +31,7 @@ test("the figure of a board has every element, in what the server keeps of an SV
   expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
   expect(svg.getAttribute("viewBox")).toBe("0 0 640 640");
   expect(words(svg)).toEqual(expect.arrayContaining(["A", "B", "C", "F", "(P)", "Tam giác ABC"]));
-  expect(words(svg)).toContain("a = 1.00"); // the slider, where it starts
+  expect(words(svg)).toContain("a = 1,00"); // the slider, where it starts
   // The graph: a curve of many points, not the "M 0 0" of a function that was not read.
   const paths = [...svg.querySelectorAll("path")].map((path) => path.getAttribute("d") ?? "");
   expect(Math.max(...paths.map((d) => d.split("L").length))).toBeGreaterThan(20);
@@ -43,6 +43,16 @@ test("the figure of a board has every element, in what the server keeps of an SV
   expect(svg.outerHTML).not.toMatch(/marker-end|NaN|oklch|var\(/);
   for (const text of svg.querySelectorAll("text"))
     expect(text.getAttribute("font-size")).toMatch(/^1[36]px$/);
+});
+
+test.each([
+  ["of tenths", 1, "0,2"],
+  ["of tenths of thousandths", 0.0004, "0,0002"],
+  ["of thousands", 40_000, "20000"],
+])("the numbers on axes %s are written as here, and whole", (_, side, number) => {
+  const said = words(figure({ ...SPEC, box: [-side, side, side, -side], elements: [] }));
+  expect(said).toContain(number);
+  expect(said.join(" ")).not.toContain(".");
 });
 
 test("nothing of a board is read as code, and no string is compiled", () => {
@@ -72,7 +82,7 @@ test("a board that is not right is not drawn at all", () => {
 test("an element may be called constructor", () => {
   const slider = { ...SPEC.elements[3], id: "constructor", label: "k" } as BoardElement;
   const graph = { ...SPEC.elements[9], expression: "constructor*x" } as BoardElement;
-  expect(words(figure({ ...SPEC, elements: [slider, graph] }))).toContain("k = 1.00");
+  expect(words(figure({ ...SPEC, elements: [slider, graph] }))).toContain("k = 1,00");
 });
 
 test("what can be moved is on the keyboard's way, by name, and nothing else", () => {
@@ -98,7 +108,7 @@ test("the figure is of the board as written, not of one that was moved", () => {
   const host = box();
   const free = drawBoard(host, SPEC, "");
   moveSlider(host);
-  expect(words(host)).toContain("a = 2.50");
-  expect(words(figure(SPEC))).toContain("a = 1.00");
+  expect(words(host)).toContain("a = 2,50");
+  expect(words(figure(SPEC))).toContain("a = 1,00");
   free();
 });

@@ -249,6 +249,50 @@ test("what is wrong is said in its own field, opened and with the focus on it", 
   expect(field).not.toHaveAttribute("aria-invalid");
 });
 
+test.each([
+  ["10.000", "Viết 10000 hoặc 10,000."],
+  ["1.125", "Viết 1125 hoặc 1,125."],
+  ["-1.125", "Viết -1125 hoặc -1,125."],
+])("%s could be read in two ways, so it is asked which", async (text, words) => {
+  const { said } = await change(BOARD);
+  press("Điểm A");
+  type("x", text);
+  expect(screen.getByLabelText("x")).toHaveAccessibleDescription(
+    new RegExp(`${words.replaceAll(".", "\\.")}$`),
+  );
+  press("Sửa");
+  await waitFor(() => expect(screen.getByLabelText("x")).toHaveFocus());
+  expect(sent).toEqual([]);
+  unchanged(said, BOARD);
+});
+
+test.each([
+  ["0.125", 0.125],
+  ["1.5", 1.5],
+  ["1.1255", 1.1255],
+  ["10000", 10000],
+])("%s is read as it is written", async (text, number) => {
+  const { last } = await change(BOARD);
+  press("Điểm A");
+  type("x", text);
+  press("Sửa");
+  await closed();
+  const spec = last()?.[0]?.attrs?.spec as Board;
+  expect(spec.elements[0]).toMatchObject({ x: number });
+});
+
+test("a limit is written as a number can be typed", async () => {
+  await change(BOARD);
+  press("Điểm A");
+  type("x", "2000000");
+  press("Sửa");
+  await waitFor(() =>
+    expect(screen.getByLabelText("x")).toHaveAccessibleDescription(
+      "Nhập một số từ −1000000 đến 1000000.",
+    ),
+  );
+});
+
 test("an element that another is made of is not removed under it", async () => {
   await change(BOARD);
   press("Xóa Điểm A");
@@ -278,6 +322,7 @@ test.each([
 test("a molecule or a labelled image whose picture does not arrive is not saved", async () => {
   answers["/api/content/images/"] = () => Promise.reject(new TypeError("network"));
   const molecule = await change(MOLECULE_3D);
+  type("Kiểu vẽ", "sphere");
   press("Sửa");
   expect(await screen.findByRole("alert")).toHaveTextContent(/Không kết nối được máy chủ/);
   unchanged(molecule.said, MOLECULE_3D);
@@ -327,6 +372,35 @@ test("a stored molecule in another style is the same file with a new picture", a
   await closed();
   expect(last()?.[0]?.attrs).toEqual({ ...MOLECULE_3D.attrs, style: "sphere", snapshot: 101 });
   expect(sent.filter((one) => one.file).map((one) => one.file)).toEqual(["tệp nước|sdf|sphere"]);
+});
+
+test("a molecule of the same file and style keeps its picture", async () => {
+  const { last } = await change(MOLECULE_3D);
+  type("Mô tả hình", "Nước");
+  press("Sửa");
+  await closed();
+  expect(last()?.[0]?.attrs).toEqual({ ...MOLECULE_3D.attrs, alt: "Nước" });
+  expect(sent).toEqual([]);
+});
+
+test("a molecule whose picture is refused is not saved, and it is said", async () => {
+  answers["/api/content/images/"] = () => Response.json({ file: ["too_large"] }, { status: 400 });
+  const { said } = await change(MOLECULE_3D);
+  type("Kiểu vẽ", "sphere");
+  press("Sửa");
+  expect(await screen.findByRole("alert")).toHaveTextContent(/lớn hơn 5 MB/);
+  unchanged(said, MOLECULE_3D);
+});
+
+test("a browser that draws no molecule is not told to look at its network", async () => {
+  drawing.moleculePicture.mockRejectedValue(new Error("nothing to draw in"));
+  const { said } = await change(MOLECULE_3D);
+  type("Kiểu vẽ", "sphere");
+  press("Sửa");
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/^Trình duyệt này không vẽ được hình 3D/);
+  expect(alert).not.toHaveTextContent(/mạng/);
+  unchanged(said, MOLECULE_3D);
 });
 
 test("a style that draws nothing is said, and no blank picture is stored", async () => {
@@ -395,6 +469,21 @@ test("labels are put on a picture, by press or without a mouse, and named", asyn
       },
     },
   ]);
+});
+
+test("the stored picture is back when the chosen file is taken away", async () => {
+  const { said } = await change(LABELLED);
+  const src = () =>
+    screen.getByRole("button", { name: "Thêm chú thích vào hình" }).querySelector("img")?.src;
+  const stored = src();
+  expect(stored).toMatch(/\/api\/content\/images\/15\/$/);
+  const files = screen.getByLabelText(/^Tệp hình/);
+  const file = new File(["x"], "a.png", { type: "image/png" });
+  fireEvent.change(files, { target: { files: [file] } });
+  expect(src()).toBe("blob:picture");
+  fireEvent.change(files, { target: { files: [] } });
+  expect(src()).toBe(stored);
+  unchanged(said, LABELLED);
 });
 
 test("a label moved or removed keeps the picture, which is not sent again", async () => {

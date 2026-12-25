@@ -19,20 +19,22 @@ import { type MoleculeFormat, type MoleculeStyle, STYLES } from "@/lib/blocks";
 import { MAX_MOLECULE_BYTES, MOLECULE_REFUSED } from "@/lib/content-failures";
 import { FormFailure } from "@/lib/messages";
 
+const NO_WEBGL =
+  "Trình duyệt này không vẽ được hình 3D nên chưa lưu. Thử lại bằng trình duyệt khác hoặc máy khác.";
+
 /** The picture of a molecule, stored; a refusal where there is none to store. */
 async function storePicture(text: string, format: MoleculeFormat, style: MoleculeStyle) {
-  let picture: Blob | null;
-  try {
-    const { moleculePicture } = await import("@/components/content/molecule-drawing");
-    picture = await moleculePicture(text, format, style);
-  } catch {
+  const { moleculePicture } = await import("@/components/content/molecule-drawing").catch(() => {
     throw new FormFailure(NOT_DRAWN, {});
-  }
+  });
+  const picture = await moleculePicture(text, format, style).catch(() => {
+    throw new FormFailure(NO_WEBGL, {});
+  });
   if (!picture)
     throw new FormFailure(undefined, {
       "molecule-style": "Kiểu này không vẽ được gì với tệp này. Chọn kiểu khác.",
     });
-  return uploadImage(new File([picture], "molecule.png", { type: "image/png" }));
+  return uploadImage(new File([picture], "molecule.png", { type: "image/png" }), "");
 }
 
 export function MoleculeDialog({ node, onDone, onClose, onClosed }: NodeDialogProps) {
@@ -55,8 +57,14 @@ export function MoleculeDialog({ node, onDone, onClose, onClosed }: NodeDialogPr
       const stored = given
         ? await uploadMolecule(given)
         : { id: Number(node?.attrs?.file), format: node?.attrs?.format as MoleculeFormat };
-      const text = given ? await given.text() : await moleculeText(stored.id);
-      const snapshot = await storePicture(text, stored.format, style);
+      const picture = async () =>
+        storePicture(
+          given ? await given.text() : await moleculeText(stored.id),
+          stored.format,
+          style,
+        );
+      const same = !given && style === node?.attrs?.style;
+      const snapshot = same ? Number(node.attrs?.snapshot) : await picture();
       return {
         type: "molecule3d",
         attrs: {

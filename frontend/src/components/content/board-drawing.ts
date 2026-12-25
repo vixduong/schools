@@ -19,6 +19,10 @@ const FONT_SIZE = 16;
 const TEXT = { display: "internal", parse: false, fontSize: FONT_SIZE, highlight: false } as const;
 /** A finger on the paper moves the page; on a point, the point. (The library's types lack these.) */
 const MOVING = { browserPan: true, keyboard: { enabled: true, panShift: false } };
+/** "0,5" as it is written here. Without the dot of thousands, which could be read as this comma. */
+const written = (options: Intl.NumberFormatOptions) => ({
+  intl: { enabled: true, locale: "vi-VN", options: { useGrouping: false, ...options } },
+});
 let boards = 0;
 
 function attributesOf({ label, color }: BoardElement) {
@@ -56,6 +60,7 @@ function build(host: HTMLElement, spec: Board, alt: string) {
       majorHeight: 8,
       minorTicks: 0,
       drawZero: false,
+      ...written({ maximumFractionDigits: 11 }), // as the library rounds
       label: { ...TEXT, fontSize: 13, strokeColor: COLORS.muted },
     },
   };
@@ -134,6 +139,7 @@ function build(host: HTMLElement, spec: Board, alt: string) {
           baseline: quiet,
           highline: quiet,
           withTicks: false,
+          ...written({ minimumFractionDigits: 2, maximumFractionDigits: 2 }),
         }) as JXG.Slider;
         sliders.add(element.id);
         const say = () => named(handle, { "aria-valuenow": Number(handle.Value().toFixed(2)) });

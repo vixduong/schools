@@ -30,20 +30,26 @@ function build(host: HTMLElement, text: string, format: MoleculeFormat, style: M
   return viewer;
 }
 
-/** Draw a molecule to be turned, in an empty box on the page. */
+/** Draw a molecule to be turned, in an empty box on the page. `onLost`: it stands still from now on,
+ * for the browser took its WebGL context back. */
 export function drawMolecule(
   host: HTMLElement,
   text: string,
   format: MoleculeFormat,
   style: MoleculeStyle,
+  onLost: () => void,
 ): Molecule {
   const viewer = build(host, text, format, style);
+  // The library listens on the canvas of the page, but draws on one that is not on it.
+  const drawnOn: OffscreenCanvas = viewer["renderer"].getContext().canvas;
+  drawnOn.addEventListener("webglcontextlost", onLost);
   // The wheel moves the page; the buttons zoom.
   const page = (event: Event) => event.stopPropagation();
   host.addEventListener("wheel", page, true);
   return {
     free: () => {
       host.removeEventListener("wheel", page, true);
+      drawnOn.removeEventListener("webglcontextlost", onLost);
       viewer.destroy();
     },
     turn: (axis, way) => {
