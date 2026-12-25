@@ -25,6 +25,9 @@ from testing import A, close_connections, db_role, enroll, make_account, member,
 if sys.platform == "darwin":  # where Homebrew puts Pango: uv's Python does not look there
     os.environ.setdefault("DYLD_FALLBACK_LIBRARY_PATH", "/opt/homebrew/lib")
 
+if os.environ.get("SHARD"):
+    pytest_plugins = ["shard"]
+
 # What `migrate` makes from the models themselves: the same rows for every test.
 KEPT = {"django_content_type", "auth_permission"}
 

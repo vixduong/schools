@@ -43,6 +43,7 @@ lock-test:
 	sh scripts/with-lock-test.sh
 	sh scripts/red-test.sh
 	sh scripts/env-port-test.sh
+	sh scripts/ci-parts-test.sh
 
 # The SPA's API contract: the schema and its TypeScript types, both committed (review the diff).
 # openapi-typescript drives the TypeScript 5 compiler API (TypeScript 7 ships none), so it runs
