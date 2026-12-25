@@ -4,9 +4,10 @@ from contextlib import contextmanager
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import connection
+from django.db import DEFAULT_DB_ALIAS, connection, connections
 from django.test import Client
 from django.utils import timezone
+from psycopg.pq import TransactionStatus
 
 from accounts.models import Account, Membership, RoleAssignment
 from schools.models import Enrollment
@@ -22,18 +23,41 @@ A, B = "a.localhost", "b.localhost"
 INVALID = {"non_field_errors": ["Invalid or expired invitation."]}
 
 
-@contextmanager
-def db_role(user, password):
-    """Run Django's own connection as another DB role for the duration of the block."""
+def _parked():
+    """The connections of the roles this thread is not using now, by user."""
+    return vars(connections[DEFAULT_DB_ALIAS]).setdefault("parked", {})
+
+
+def _switch(user, password):
     d = connection.settings_dict
-    previous = (d["USER"], d["PASSWORD"])
+    raw = connection.connection
+    if raw is not None and raw.info.transaction_status == TransactionStatus.IDLE:
+        _parked()[d["USER"]] = raw
+        connection.connection = None
     connection.close()
     d["USER"], d["PASSWORD"] = user, password
+    connection.connection = _parked().pop(user, None)
+
+
+@contextmanager
+def db_role(user, password):
+    """Run Django's own connection as another DB role for the duration of the block. The one it
+    replaces waits open: a world of twenty Accounts would connect forty times."""
+    d = connection.settings_dict
+    previous = (d["USER"], d["PASSWORD"])
+    _switch(user, password)
     try:
         yield
     finally:
-        connection.close()
-        d["USER"], d["PASSWORD"] = previous
+        _switch(*previous)
+
+
+def close_connections():
+    """After each test: nothing set on a connection reaches the next one."""
+    for raw in _parked().values():
+        raw.close()
+    _parked().clear()
+    connection.close()
 
 
 def owner_role():

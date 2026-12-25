@@ -20,7 +20,7 @@ from schools.tests.factories import (
 )
 from tenancy.models import School
 from tenancy.rls import school_scope
-from testing import A, db_role, enroll, make_account, member, sign_in
+from testing import A, close_connections, db_role, enroll, make_account, member, sign_in
 
 if sys.platform == "darwin":  # where Homebrew puts Pango: uv's Python does not look there
     os.environ.setdefault("DYLD_FALLBACK_LIBRARY_PATH", "/opt/homebrew/lib")
@@ -31,6 +31,7 @@ KEPT = {"django_content_type", "auth_permission"}
 
 def empty_tables(self):
     """In place of Django's flush, which also empties KEPT and fills it again: 0.3 s a test."""
+    close_connections()
     names = connection.introspection.django_table_names(only_existing=True, include_views=False)
     tables = ", ".join(connection.ops.quote_name(name) for name in names if name not in KEPT)
     with connection.cursor() as cursor:

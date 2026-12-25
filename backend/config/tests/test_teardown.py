@@ -1,9 +1,11 @@
-"""What the root conftest does after each transactional test, in place of Django's flush."""
+"""What one transactional test leaves to the next: no rows (the root conftest's teardown, in place
+of Django's flush) and no connection (testing.db_role)."""
 
+import pytest
 from django.db import connection
 from django.test import TransactionTestCase
 
-from testing import make_account
+from testing import make_account, owner_role
 
 KEPT = {"django_content_type", "auth_permission"}
 
@@ -35,3 +37,32 @@ def test_every_table_is_emptied_but_what_migrate_makes_from_the_models(schools, 
     assert {table for table, count in rows().items() if count > 0} == KEPT | {"django_migrations"}
     assert content_types() == before  # kept, not made again
     make_account("after@example.com")  # and the database still works
+
+
+def ask(sql):
+    with connection.cursor() as cursor:
+        cursor.execute(sql)
+        return cursor.fetchone()
+
+
+@pytest.mark.parametrize("time", ["first", "second"])
+def test_a_role_keeps_its_connection_within_a_test_and_not_beyond(time, as_app_role):
+    app = ask("SELECT current_user, pg_backend_pid()")
+    assert ask("SHOW lock_timeout") == ("0",)  # what the first time set is gone the second
+    connection.cursor().execute("SET lock_timeout = '7s'")
+    with owner_role():
+        owner = ask("SELECT current_user, pg_backend_pid()")
+        assert ask("SHOW lock_timeout") == ("0",)
+        connection.cursor().execute("SET lock_timeout = '9s'")
+    assert ask("SELECT current_user, pg_backend_pid()") == app
+    with owner_role():
+        assert ask("SELECT current_user, pg_backend_pid()") == owner != app
+
+
+def test_a_connection_left_in_a_transaction_is_not_kept(as_app_role):
+    before = ask("SELECT pg_backend_pid()")
+    connection.connection.autocommit = False
+    ask("SELECT 1")
+    with owner_role():
+        pass
+    assert ask("SELECT pg_backend_pid()") != before
