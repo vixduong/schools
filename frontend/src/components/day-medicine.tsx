@@ -16,7 +16,7 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
-import { HealthMarks } from "@/components/health-marks";
+import { HealthMarks, HealthMarksReadAgain } from "@/components/health-marks";
 import { LevelRadios } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -355,7 +355,7 @@ function GivingDialog({
               {className}.
             </DialogDescription>
           </DialogHeader>
-          <HealthMarks child={asked.student} name={asked.student_name} />
+          <HealthMarksReadAgain child={asked.student} name={asked.student_name} />
           {shown && (
             <LevelRadios
               label="Có cho thuốc không"

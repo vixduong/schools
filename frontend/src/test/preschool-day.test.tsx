@@ -337,6 +337,22 @@ test("a failed save is said at once, and the form is held until the day is read 
   expect(screen.getByRole("alert")).toBeInTheDocument();
 });
 
+test("after a failed save only the first reading holds the form, not every later one", async () => {
+  const { handler, day } = dayApi([child(11, "Bông")]);
+  const { queryClient } = await renderApp(PAGE, handler);
+  await pick("Bông", "Vắng không phép");
+  day.answer = () => ({ status: 503 });
+  save();
+  await screen.findByRole("alert");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Lưu" })).toBeEnabled());
+  const release = stallReads();
+  void queryClient.invalidateQueries({ queryKey: ["preschool", "day"] }); // as every 5 minutes
+  await waitFor(() => expect(queryClient.isFetching({ queryKey: ["preschool", "day"] })).toBe(1));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByRole("button", { name: "Lưu" })).toBeEnabled();
+  release();
+});
+
 test("a save whose answer was lost reads as saved once the day is read again", async () => {
   const { handler, day } = dayApi([child(11, "Bông"), child(12, "Cún")]);
   await renderApp(PAGE, handler);

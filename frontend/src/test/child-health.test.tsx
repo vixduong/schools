@@ -7,6 +7,7 @@ import { goOffline, ME, type Reply, renderApp } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -201,6 +202,30 @@ test("growth is shown with its units, a measurement taken back too, and nothing 
   );
   expect(within(growth).getAllByRole("img")).toHaveLength(2);
   expect(within(growth).queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("the family is told when the class sees it, and to call when that is too late", async () => {
+  const { health, handler } = healthApi();
+  health.conditions[11] = [condition({ proposed: true })];
+  await renderApp("/guardian", handler);
+  const when =
+    "Lớp thấy cạnh tên trẻ khi mở hoặc đọc lại trang. Nếu trẻ sắp ăn hoặc uống thuốc, gọi ngay cho giáo viên.";
+  expect(await row("Dị ứng: trứng")).toHaveTextContent(when);
+  expect(await within(await region()).findByText(/nhờ giáo viên của lớp/)).toHaveTextContent(when);
+  expect(await tell()).toHaveAccessibleDescription(expect.stringContaining(when));
+  expect(document.body).not.toHaveTextContent(/thấy ngay/);
+});
+
+test("when the day cannot be read, a family is told that the parts for Preschool are missing", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { handler } = healthApi();
+  await renderApp("/guardian", (r) =>
+    r.url.endsWith("/children/11/today/") ? { status: 500 } : handler(r),
+  );
+  await vi.advanceTimersByTimeAsync(10_000); // it is tried again first
+  expect(await screen.findByText(/Không tải được các tiết hôm nay/)).toHaveTextContent(
+    "Nếu trẻ học mầm non, phần đón trẻ, sức khỏe và thuốc cũng chưa hiện được.",
+  );
 });
 
 test("one who may not tell for a child is given no button", async () => {

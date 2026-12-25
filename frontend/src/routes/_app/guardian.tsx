@@ -49,10 +49,10 @@ export const Route = createFileRoute("/_app/guardian")({ component: Screen });
 
 const LOADING = <p className="italic text-ink-3">Đang tải…</p>;
 
-function Failed({ what }: { what: string }) {
+function Failed({ what, children }: { what: string; children?: ReactNode }) {
   return (
     <p role="alert" className="text-destructive">
-      Không tải được {what}. Kiểm tra mạng rồi tải lại trang.
+      Không tải được {what}. Kiểm tra mạng rồi tải lại trang.{children}
     </p>
   );
 }
@@ -167,7 +167,13 @@ function Today({ child }: { child: Child }) {
   return (
     <Block id="today" title="Hôm nay">
       {day.isPending && LOADING}
-      {day.isError && <Failed what="các tiết hôm nay" />}
+      {day.isError && (
+        <Failed what="các tiết hôm nay">
+          {/* The mark of the day is what tells a Preschool child: without it none of these is shown. */}
+          {!day.data &&
+            " Nếu trẻ học mầm non, phần đón trẻ, sức khỏe và thuốc cũng chưa hiện được."}
+        </Failed>
+      )}
       {day.data?.day_attendance && (
         <p className={cn(!day.data.day_attendance.status && "italic text-ink-3")}>
           {markText(day.data.day_attendance)}

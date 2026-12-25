@@ -9,6 +9,7 @@ Done when a Guardian with a child in Preschool and one in Primary sees each in i
 ## What
 
 - The portal's child answer gains `form` (`preschool`, `primary`, `secondary`) from the class of today or the last one. The page of a Preschool child has: **Hôm nay** (attendance, arrival, the sent log, health notes, medicine, hand-over), **Đánh giá** (released stages, notes for the family), **Sức khỏe** (conditions, growth), **Đón trẻ** (collectors, permissions), **Thực đơn**, notices, leave requests, activities. No scores, timetable, conduct, report card.
+- **The `form` decides the page, not `today/`.** Until then (slice 3) the page takes a child for a Preschool one when `today/` answers with `day_attendance`. When `today/` fails, health, pick-up and medicine are missing and the scores of another Level are offered; the page only says that these parts may be missing.
 - **`Menu`** (tenant): `on`, `meal` (`breakfast`, `lunch`, `snack`), `text` (at most 500); by the principal board for the School (M6), a week at a time; read by Preschool staff and Guardians. An allergy is not matched with a menu's words: the screen would then be trusted to have caught them all.
 - A child who moves from Preschool to Primary in the same School keeps the Preschool years readable to the Guardians by year; after leaving, the rule in `docs/roles.md`: health, collectors and permissions end with the leaving, stages and attendance stay until the year's end.
 - One request for the first screen, or a fixed number; nothing of another child.

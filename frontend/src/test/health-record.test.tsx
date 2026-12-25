@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act as settle, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { dayQuery } from "@/api/preschool";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { BOARD, TEACHER } from "./class-day-fixtures";
@@ -16,6 +17,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
+  focusManager.setFocused(undefined);
 });
 
 const PAGE = "/students/11/health";
@@ -43,6 +45,13 @@ const add = async () => {
   return screen.findByRole("dialog");
 };
 const SAVE = "Lưu, lớp và phụ huynh thấy ngay";
+/** As a person does it: the button has the focus as it is pressed. */
+const pressFocused = (dialog: HTMLElement, name: string) => {
+  within(dialog).getByRole("button", { name }).focus();
+  press(dialog, name);
+};
+const reads = (calls: Request[]) =>
+  calls.filter((r) => r.method === "GET" && r.url.endsWith("/students/11/health/")).length;
 const fillEgg = (dialog: HTMLElement) => {
   fireEvent.click(within(dialog).getByRole("radio", { name: "Dị ứng" }));
   type(dialog, "Cụ thể là gì", " trứng ");
@@ -112,6 +121,18 @@ test("a record that could not be read again says that it may be old", async () =
   expect(await row("Dị ứng: trứng")).toBeInTheDocument();
 });
 
+test("coming back to the page does not open the record again: every reading is logged", async () => {
+  const { handler } = recordApi([condition()]);
+  const { calls } = await renderApp(PAGE, handler);
+  await row("Dị ứng: trứng");
+  await settle(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(reads(calls)).toBe(1);
+});
+
 test("a member who only reads is given nothing to change", async () => {
   const { handler, record } = recordApi([PROPOSED], [measured()]);
   record.can_write = false;
@@ -149,6 +170,24 @@ test("an allergy is written for the child named, as it will read beside the name
     },
   ]);
   expect(await row("Dị ứng: trứng")).toHaveTextContent("Cô Lan ghi");
+});
+
+test("what is missing is said at the field, without a wait or another reading of the record", async () => {
+  const { handler } = recordApi([]);
+  const { calls } = await renderApp(PAGE, handler);
+  const dialog = await add();
+  const what = within(dialog).getByLabelText("Cụ thể là gì");
+  for (const _press of ["first", "second"]) {
+    pressFocused(dialog, SAVE);
+    expect(within(dialog).getByRole("radio", { name: "Dị ứng" })).toHaveFocus();
+    expect(what).toBeEnabled();
+  }
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Dị ứng" }));
+  pressFocused(dialog, SAVE);
+  expect(what).toHaveFocus();
+  expect(what).toHaveAccessibleDescription("Nhập nội dung.");
+  expect(within(dialog).queryByText("Chọn một loại.")).not.toBeInTheDocument();
+  expect(reads(calls)).toBe(1);
 });
 
 test("one whose answer was lost is looked for, and not written twice", async () => {
@@ -401,6 +440,28 @@ test("growth is a table with its units, and two lines of the same figures", asyn
   expect(place).not.toHaveTextContent(/BMI|béo|gầy|thấp|chuẩn|suy dinh dưỡng/i);
 });
 
+test("a small change is drawn small, and the range of the figures is in words", async () => {
+  const close = [
+    measured({ id: 48, on: EARLIER, height_cm: "88.0", weight_kg: "14.0" }),
+    measured({ id: 49, on: LAST, height_cm: "98.0", weight_kg: "14.2" }),
+  ];
+  const { handler } = recordApi([], close);
+  await renderApp(PAGE, handler);
+  const place = await growth();
+  expect(place).toHaveTextContent("Cân nặng (kg), trong khoảng 14,0 – 14,2");
+  const [tall, heavy] = within(place)
+    .getAllByRole("img")
+    .map((line) => {
+      const [first, last] = [...line.querySelectorAll("circle")].map((c) =>
+        Number(c.getAttribute("cy")),
+      );
+      return first! - last!;
+    });
+  expect(tall).toBeGreaterThan(60); // of 120: 10 cm fill it
+  expect(heavy).toBeGreaterThan(0);
+  expect(heavy).toBeLessThan(15); // 200 g do not
+});
+
 test("one measurement draws no line", async () => {
   const { handler } = recordApi([], [measured()]);
   await renderApp(PAGE, handler);
@@ -436,12 +497,47 @@ test("a figure far from the one before is asked about first, and taken when it i
     `Chiều cao khác nhiều so với lần trước. Ngày ${viDate(LAST)}: 89,0 cm · 13,5 kg. Lần này: 98,0 cm · 14,0 kg.`,
   );
   expect(writes).toHaveLength(0);
+  expect(within(dialog).getByRole("alert")).toHaveFocus(); // a second Enter passes nothing
   type(dialog, "Chiều cao (cm)", "99");
   expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   press(dialog, SAVE_FIGURES); // another figure: asked again
   press(dialog, "Số đo đúng, lưu");
   await closed();
   expect(writes.map((w) => w.body.height_cm)).toEqual(["99.0"]);
+});
+
+test("figures that are none are refused at the field, without another reading of the record", async () => {
+  const { handler, writes } = recordApi([], GROWTH);
+  const { calls } = await renderApp(PAGE, handler);
+  const dialog = await mend(LAST);
+  type(dialog, "Cân nặng (kg)", "");
+  pressFocused(dialog, SAVE_FIGURES);
+  const heavy = within(dialog).getByLabelText("Cân nặng (kg)");
+  expect(heavy).toHaveFocus();
+  expect(heavy).toHaveAccessibleDescription("Nhập cả cân nặng.");
+  type(dialog, "Chiều cao (cm)", "");
+  pressFocused(dialog, SAVE_FIGURES);
+  const tall = within(dialog).getByLabelText("Chiều cao (cm)");
+  expect(tall).toHaveFocus();
+  expect(tall).toHaveAccessibleDescription("Nhập cả chiều cao và cân nặng.");
+  expect(tall).toBeEnabled();
+  expect(writes).toHaveLength(0);
+  expect(reads(calls)).toBe(1);
+});
+
+test("a correction typed is not closed without a question; put back as it was, it is", async () => {
+  const { handler } = recordApi([], GROWTH);
+  await renderApp(PAGE, handler);
+  const dialog = await mend(LAST);
+  type(dialog, "Chiều cao (cm)", "89,5");
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+  press(dialog, "Đóng");
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(within(dialog).getByLabelText("Chiều cao (cm)")).toHaveValue("89,5");
+  type(dialog, "Chiều cao (cm)", "89,0");
+  press(dialog, "Đóng");
+  await closed();
+  expect(ask).toHaveBeenCalledTimes(1);
 });
 
 test("height and weight in each other's place are refused, in words that say why", async () => {

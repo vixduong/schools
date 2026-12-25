@@ -29,6 +29,7 @@ import {
   conditionText,
   forgetMarks,
   KINDS,
+  SEEN_WHEN_READ,
   sameWords,
   type Words,
 } from "@/lib/health";
@@ -112,9 +113,7 @@ function Item({
       <h3 className={ended_on ? "text-ink-3" : "font-semibold"}>{conditionText(row)}</h3>
       {what_to_do && <p className="whitespace-pre-line">{what_to_do}</p>}
       {proposed && !ended_on && (
-        <p className="text-sm font-semibold">
-          Phụ huynh báo, chưa xác nhận. Lớp vẫn thấy ngay cạnh tên trẻ.
-        </p>
+        <p className="text-sm font-semibold">Phụ huynh báo, chưa xác nhận. {SEEN_WHEN_READ}</p>
       )}
       <p className="text-sm text-ink-3">{says.filter(Boolean).join(" · ")}</p>
       {ended_on && (
@@ -176,12 +175,6 @@ export function ConditionDialog({
 
   const save = useMutation({
     mutationFn: async () => {
-      const missing = {
-        ...(!words.kind && { kind: "Chọn một loại." }),
-        ...(!words.what && { what: "Nhập nội dung." }),
-        ...(!words.from_on && { from_on: "Chọn ngày." }),
-      };
-      if (Object.keys(missing).length) throw new FormFailure(undefined, missing);
       // The server takes the same words twice, and the class would read them twice.
       if (sent.current) {
         const read = await source.read();
@@ -230,12 +223,22 @@ export function ConditionDialog({
   useEffect(() => {
     if (saved) onClose();
   }, [saved, onClose]);
-  useFocusRefused(form, save.error);
-  const kindError = fieldError(save.error, "kind");
-  useEffect(() => {
-    // The group is what is marked; the focus goes to its first choice.
-    if (kindError) form.current?.querySelector<HTMLElement>('[name="kind"]')?.focus();
-  }, [kindError]);
+  /** Something is missing: said here, without a request. */
+  const [incomplete, setIncomplete] = useState<FormFailure>();
+  const refused = incomplete ?? save.error;
+  useFocusRefused(form, refused);
+  const kindError = fieldError(refused, "kind");
+  function submitWords() {
+    if (busy) return;
+    const missing = {
+      ...(!words.kind && { kind: "Chọn một loại." }),
+      ...(!words.what && { what: "Nhập nội dung." }),
+      ...(!words.from_on && { from_on: "Chọn ngày." }),
+    };
+    if (Object.keys(missing).length) return setIncomplete(new FormFailure(undefined, missing));
+    setIncomplete(undefined);
+    save.mutate();
+  }
   const focusBack = useFocusBack(corrects ? rowOf(corrects) : CONDITIONS, HEADING);
   const close = () => !busy && mayGo() && onClose();
   return (
@@ -252,7 +255,7 @@ export function ConditionDialog({
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!busy) save.mutate();
+            submitWords();
           }}
         >
           <DialogHeader>
@@ -267,7 +270,7 @@ export function ConditionDialog({
               value={typed.kind}
               disabled={busy}
               onChange={(kind) => setTyped({ ...typed, kind: kind as Words["kind"] })}
-              {...invalidProps(save.error, "kind")}
+              {...invalidProps(refused, "kind")}
             />
             {kindError && (
               <p id="kind-error" className="text-destructive">
@@ -275,7 +278,7 @@ export function ConditionDialog({
               </p>
             )}
           </div>
-          <Field id="what" label="Cụ thể là gì" error={fieldError(save.error, "what")}>
+          <Field id="what" label="Cụ thể là gì" error={fieldError(refused, "what")}>
             <Input
               id="what"
               autoComplete="off"
@@ -284,7 +287,7 @@ export function ConditionDialog({
               value={typed.what}
               disabled={busy}
               onChange={(event) => setTyped({ ...typed, what: event.target.value })}
-              {...invalidProps(save.error, "what")}
+              {...invalidProps(refused, "what")}
             />
           </Field>
           <Field id="what-to-do" label="Cần làm gì (không bắt buộc)">
@@ -297,7 +300,7 @@ export function ConditionDialog({
               onChange={(event) => setTyped({ ...typed, what_to_do: event.target.value })}
             />
           </Field>
-          <Field id="from_on" label="Từ ngày" error={fieldError(save.error, "from_on")}>
+          <Field id="from_on" label="Từ ngày" error={fieldError(refused, "from_on")}>
             <Input
               id="from_on"
               type="date"
@@ -307,7 +310,7 @@ export function ConditionDialog({
               value={typed.from_on}
               disabled={busy}
               onChange={(event) => setTyped({ ...typed, from_on: event.target.value })}
-              {...invalidProps(save.error, "from_on")}
+              {...invalidProps(refused, "from_on")}
             />
           </Field>
           {words.kind && words.what && (
@@ -318,7 +321,7 @@ export function ConditionDialog({
               </span>
             </p>
           )}
-          <FormError message={saved ? undefined : formMessage(save.error)} />
+          <FormError message={saved ? undefined : formMessage(refused)} />
           <DialogFooter>
             <Button
               type="button"

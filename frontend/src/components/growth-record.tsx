@@ -30,6 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { viDate } from "@/lib/attendance";
+import { useUnkeptText } from "@/lib/drafts";
 import {
   FIGURES,
   type Figures,
@@ -47,6 +48,7 @@ import { FormFailure } from "@/lib/messages";
 import { useFocusBack } from "@/lib/use-focus-back";
 
 const HEADING = "growth-title";
+const QUESTION = "growth-question";
 const rowOf = (row: Growth) => `growth-${row.on}`;
 
 /** A child's height and weight over time: two lines, and every figure of them in a table. The app
@@ -67,11 +69,12 @@ export function GrowthSection({
       {growth.length === 0 && <p className="italic text-ink-3">Chưa có lần đo nào.</p>}
       {measured.length > 1 && (
         <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-          {FIGURES.map(({ name, what, unit }) => (
+          {FIGURES.map(({ name, what, unit, span }) => (
             <Line
               key={name}
               what={what}
               unit={unit}
+              span={span}
               points={measured.map((row) => ({ on: row.on, figure: row[name] ?? "" }))}
             />
           ))}
@@ -138,35 +141,35 @@ export function GrowthSection({
 
 const [WIDTH, HEIGHT, EDGE] = [320, 120, 24];
 
-/** One figure over time. The days lie as far apart as they are; the scale runs from the least to
- * the most measured, both written. */
+/** One figure over time. The days lie as far apart as they are; the scale runs over what was
+ * measured, and over `span` at least: a change of 200 g is not drawn as a steep one. */
 function Line({
   what,
   unit,
+  span,
   points,
 }: {
   what: string;
   unit: string;
+  span: number;
   points: { on: string; figure: string }[];
 }) {
   const days = points.map(({ on }) => Date.parse(on));
   const values = points.map(({ figure }) => Number(figure));
   const [from, to] = [Math.min(...days), Math.max(...days)];
   const [least, most] = [Math.min(...values), Math.max(...values)];
+  const [middle, range] = [(least + most) / 2, Math.max(most - least, span)];
   const at = points.map((_, n) => ({
     x: EDGE + ((days[n]! - from) / (to - from)) * (WIDTH - 2 * EDGE),
-    y:
-      HEIGHT -
-      EDGE -
-      (most > least ? (values[n]! - least) / (most - least) : 0.5) * (HEIGHT - 2 * EDGE),
+    y: HEIGHT / 2 - ((values[n]! - middle) / range) * (HEIGHT - 2 * EDGE),
   }));
   const [first, last] = [points[0]!, points[points.length - 1]!];
   const said = ({ on, figure }: typeof first) => `${figureText(figure)} ${unit} (${viDate(on)})`;
   return (
     <figure className="grid gap-1 text-sm">
       <figcaption>
-        <span className="font-semibold">{what}</span> ({unit}), từ {figureText(least.toFixed(1))}{" "}
-        đến {figureText(most.toFixed(1))}
+        <span className="font-semibold">{what}</span> ({unit}), trong khoảng{" "}
+        {figureText(least.toFixed(1))} – {figureText(most.toFixed(1))}
       </figcaption>
       <svg
         role="img"
@@ -193,10 +196,16 @@ function Line({
   );
 }
 
-/** A question that stands above the button, whose words then change: not an error. */
-export function Question({ children }: { children: string }) {
+/** A question that stands above the button, whose words then change: not an error. It is given the
+ * focus as it is asked, by who asks it. */
+export function Question({ id, children }: { id: string; children: string }) {
   return (
-    <p role="alert" className="border-l-2 border-foreground pl-3 text-sm font-semibold">
+    <p
+      id={id}
+      role="alert"
+      tabIndex={-1}
+      className="border-l-2 border-foreground pl-3 text-sm font-semibold outline-none"
+    >
       {children}
     </p>
   );
@@ -220,21 +229,26 @@ export function GrowthDialog({
 }) {
   const queryClient = useQueryClient();
   const form = useRef<HTMLFormElement>(null);
-  const [typed, setTyped] = useState(() => typedOf(row));
+  const start = typedOf(row);
+  const [typed, setTyped] = useState(start);
   const [was, setWas] = useState(isMeasured(row)); // measured at all on that day
   const figures: Figures = was ? figuresOf(typed) : { height_cm: null, weight_kg: null };
   const same = (a: Figures, b: Figures) => figuresText(a) === figuresText(b);
-  const [asked, setAsked] = useState<string>(); // about which figures
+  const mayGo = useUnkeptText(
+    was !== isMeasured(row) || FIGURES.some(({ name }) => typed[name] !== start[name]),
+    "Những gì đã nhập chưa được lưu. Bỏ đi?",
+  );
+  const [asked, setAsked] = useState<{ about: string }>(); // a new one each time it is asked
   const before = lastBefore(growth, row.on);
   const far = was && before && farText(before, figures, row.on);
-  const question = asked === figuresText(figures) ? far : undefined;
+  const question = asked?.about === figuresText(figures) ? far : undefined;
+  useEffect(() => {
+    // Not the button nor a field: there a second Enter would pass the question.
+    if (asked) document.getElementById(QUESTION)?.focus();
+  }, [asked]);
 
   const save = useMutation({
     mutationFn: async () => {
-      const problems = was ? problemsOf(typed) : {};
-      if (was && !figures.height_cm && !figures.weight_kg)
-        problems.height_cm = "Nhập cả chiều cao và cân nặng.";
-      if (Object.keys(problems).length) throw new FormFailure(undefined, problems);
       const { data, response, error } = await api.POST("/api/preschool/students/{id}/growth/", {
         params: { path: { id: child.id } },
         body: { on: row.on, ...figures, corrects: row.id } as Growth & { corrects: number },
@@ -268,14 +282,21 @@ export function GrowthDialog({
   useEffect(() => {
     if (saved) onClose();
   }, [saved, onClose]);
-  useFocusRefused(form, save.error);
+  /** What is typed is no measurement: said here, without a request. */
+  const [wrong, setWrong] = useState<FormFailure>();
+  const refused = wrong ?? save.error;
+  useFocusRefused(form, refused);
 
   function submit() {
     if (busy || other) return;
-    const complete = Object.keys(problemsOf(typed)).length === 0;
-    if (complete && far && !question) {
+    const problems = was ? problemsOf(typed) : {};
+    if (was && !figures.height_cm && !figures.weight_kg)
+      problems.height_cm = "Nhập cả chiều cao và cân nặng.";
+    if (Object.keys(problems).length) return setWrong(new FormFailure(undefined, problems));
+    setWrong(undefined);
+    if (far && !question) {
       save.reset();
-      setAsked(figuresText(figures));
+      setAsked({ about: figuresText(figures) });
     } else save.mutate();
   }
   const warning =
@@ -283,7 +304,7 @@ export function GrowthDialog({
       ? "Người khác đã sửa số đo này. Đóng lại để xem bản mới."
       : undefined;
   const focusBack = useFocusBack(rowOf(row), HEADING);
-  const close = () => !busy && onClose();
+  const close = () => !busy && mayGo() && onClose();
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
@@ -326,7 +347,7 @@ export function GrowthDialog({
                   key={name}
                   id={name}
                   label={`${what} (${unit})`}
-                  error={fieldError(save.error, name)}
+                  error={fieldError(refused, name)}
                 >
                   <Input
                     id={name}
@@ -336,14 +357,14 @@ export function GrowthDialog({
                     value={typed[name]}
                     disabled={busy}
                     onChange={(event) => setTyped({ ...typed, [name]: event.target.value })}
-                    {...invalidProps(save.error, name)}
+                    {...invalidProps(refused, name)}
                   />
                 </Field>
               ))}
             </div>
           )}
-          {question && <Question>{`${question} Xem lại số vừa nhập.`}</Question>}
-          <FormError message={warning ?? (saved ? undefined : formMessage(save.error))} />
+          {question && <Question id={QUESTION}>{question}</Question>}
+          <FormError message={warning ?? (saved ? undefined : formMessage(refused))} />
           <DialogFooter>
             <Button
               type="button"

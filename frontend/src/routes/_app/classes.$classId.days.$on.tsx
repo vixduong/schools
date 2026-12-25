@@ -220,6 +220,11 @@ function Sheet({ sheet, today }: { sheet: DaySheet; today: string }) {
     type(student, entry, typed ? typed.seen : seenNow(student));
   };
 
+  const readsEnded = () => {
+    const day = queryClient.getQueryState(queryKey);
+    return day && day.dataUpdateCount + day.errorUpdateCount;
+  };
+  const readsAtFailure = useRef<number>(undefined);
   const save = useMutation({
     mutationFn: async (_sent: Edits) => {
       const { data, response, error } = await api.PUT(
@@ -255,12 +260,16 @@ function Sheet({ sheet, today }: { sheet: DaySheet; today: string }) {
       setSavedAt(schoolClock(new Date()).time);
     },
     // Said at once, without waiting for the read.
-    onError: () => void queryClient.invalidateQueries({ queryKey }),
+    onError: () => {
+      readsAtFailure.current = readsEnded();
+      void queryClient.invalidateQueries({ queryKey });
+    },
   });
   // A save whose answer was lost may be on the server: the form waits until the day is read again.
-  // A read paused offline does not hold it.
+  // A read paused offline does not hold it, nor does a later one: the day is read every few minutes.
   const reading = useIsFetching({ queryKey, exact: true }) > 0;
-  const busy = save.isPending || (save.isError && reading);
+  const unanswered = save.isError && readsAtFailure.current === readsEnded();
+  const busy = save.isPending || (unanswered && reading);
 
   const showFirstConflict = () =>
     list.current?.querySelector<HTMLElement>('[aria-invalid="true"] input:checked')?.focus();

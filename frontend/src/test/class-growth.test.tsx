@@ -300,6 +300,8 @@ test("a saved measurement emptied is taken back only after a question", async ()
   expect(await within(await row("Bông")).findByRole("alert")).toHaveTextContent(
     "Bỏ số đo đã lưu: 95,0 cm · 14,2 kg.",
   );
+  expect(await row("Bông")).not.toHaveTextContent("Xem lại số vừa nhập");
+  expect(button()).toHaveAccessibleName("Bỏ số đo, lưu");
   expect(saves).toHaveLength(0);
   save();
   await saved();
@@ -307,6 +309,56 @@ test("a saved measurement emptied is taken back only after a question", async ()
     { student: 11, height_cm: null, weight_kg: null, expected: 50 },
   ]);
   expect(await row("Bông")).toHaveTextContent("Đã bỏ số đo");
+});
+
+test("a removal and a far figure asked about together are answered as looked at", async () => {
+  const { handler, sheet } = growthApi([child(11, "Bông", measured()), child(12, "Cún")]);
+  sheet.last = { 12: measured({ on: BEFORE, height_cm: "89.0", weight_kg: "13.5" }) };
+  await renderApp(PAGE, handler);
+  await type("Bông", "", "");
+  await type("Cún", "98", "13,8");
+  save();
+  expect(await within(await row("Cún")).findByRole("alert")).toHaveTextContent(
+    "Xem lại số vừa nhập.",
+  );
+  expect(button()).toHaveAccessibleName("Đã xem lại, lưu");
+});
+
+test("the focus goes to the first question, where a second Enter sends nothing", async () => {
+  const { handler, sheet } = growthApi([child(11, "Bông"), child(12, "Cún")]);
+  const last = measured({ on: BEFORE, height_cm: "89.0", weight_kg: "13.5" });
+  sheet.last = { 11: last, 12: last };
+  await renderApp(PAGE, handler);
+  await type("Bông", "98", "13,8");
+  await type("Cún", "98", "13,8");
+  save();
+  const question = await within(await row("Bông")).findByRole("alert");
+  await waitFor(() => expect(question).toHaveFocus());
+  // Typed away and back: the question is there again, and the field keeps the focus.
+  const tall = await field("Bông", TALL);
+  tall.focus();
+  await type("Bông", "9", "13,8");
+  await type("Bông", "98", "13,8");
+  expect(within(await row("Bông")).getByRole("alert")).toBeInTheDocument();
+  expect(tall).toHaveFocus();
+});
+
+test.each([
+  ["95,0", false],
+  ["95", true], // the same figure, seen as such once the field is left
+])("a figure typed and put back as %s is not unsaved", async (back, leaves) => {
+  const { handler } = growthApi([child(11, "Bông", measured()), child(12, "Cún")]);
+  const { history } = await renderApp(PAGE, handler);
+  const tall = await field("Bông", TALL);
+  fireEvent.change(tall, { target: { value: "96" } });
+  fireEvent.change(tall, { target: { value: back } });
+  if (leaves) fireEvent.blur(tall);
+  expect(tall).toHaveValue("95,0");
+  expect(countDrafts(ME.account.id)).toBe(0);
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+  history.push("/");
+  await waitFor(() => expect(history.location.pathname).toBe("/"));
+  expect(ask).not.toHaveBeenCalled();
 });
 
 test("one measured after its measurement was taken back names what it follows", async () => {

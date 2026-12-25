@@ -106,6 +106,7 @@ const typedIn = (edits: Edits, student: Student) => {
 };
 const seenNow = (student: Student) => student.measured?.id ?? null;
 const fieldOf = (student: Student, name: FigureName) => `${name}-${student.id}`;
+const questionId = (student: Student) => `question-${student.id}`;
 
 /** Whether the server already says what is typed: a lost answer may have been saved. */
 const isSettled = (student: Student, edits: Edits) => {
@@ -160,6 +161,13 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
   const change = (student: Student, name: FigureName, text: string) => {
     const edit = edits[partOf(student)];
     const typed = { ...shownIn(student), [name]: text };
+    const was = typedOf(student.measured);
+    // Put back as it was: nothing is unsaved.
+    if (
+      edit?.expected === seenNow(student) &&
+      FIGURES.every((figure) => typed[figure.name] === was[figure.name])
+    )
+      return drop([student]);
     set(student, typed, edit ? edit.expected : seenNow(student));
   };
   const dirty = students.filter((s) => edits[partOf(s)] && !isSettled(s, edits));
@@ -190,7 +198,7 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
         lastOf.current.set(student.id, lastBefore(growth, on));
       } catch (error) {
         if (error instanceof TypeError) throw error; // no connection: nothing can be saved either
-        return `Không đọc được lần đo trước nên chưa so được. Lần này: ${figuresText(now)}.`;
+        return `Không đọc được lần đo trước nên chưa so được. Lần này: ${figuresText(now)}. Xem lại số vừa nhập.`;
       }
     const last = lastOf.current.get(student.id);
     return last && farText(last, now, on);
@@ -253,7 +261,8 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
     if (busy) return;
     if (shown.current !== looked) {
       shown.current = looked;
-      focusIn(firstAsked);
+      // Not the button nor a field: there a second Enter would pass the question.
+      if (firstAsked) document.getElementById(questionId(firstAsked))?.focus();
     }
   });
   function submit() {
@@ -268,7 +277,12 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
     if (dirty.length) save.mutate(edits);
   }
 
-  const questions = dirty.filter(questionOf).length;
+  const asked = dirty.filter(questionOf);
+  const questions = asked.length;
+  const removals = asked.filter((s) => !isMeasured(figuresOf(shownIn(s)))).length;
+  let submitText = "Lưu, phụ huynh thấy ngay";
+  if (removals) submitText = removals === questions ? "Bỏ số đo, lưu" : "Đã xem lại, lưu";
+  else if (questions) submitText = "Số đo đúng, lưu";
   let status = savedAt ? `Đã lưu lúc ${savedAt}.` : "";
   if (save.isPending) status = "Đang lưu…";
   else if (pending) status = "Chọn Khôi phục hoặc Bỏ bản nháp ở đầu danh sách trước khi lưu.";
@@ -337,7 +351,7 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
         tabIndex={-1}
         aria-label="Trẻ trong lớp"
         // What takes the focus is not left under the bar below or the header.
-        className="divide-y divide-border outline-none [&_button]:scroll-my-40 [&_input]:scroll-my-40"
+        className="divide-y divide-border outline-none [&_[role=alert]]:scroll-my-40 [&_button]:scroll-my-40 [&_input]:scroll-my-40"
       >
         {students.map((student) => {
           const problems = problemsIn(student);
@@ -361,6 +375,8 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
                           className="tabular-nums max-sm:h-11"
                           value={typed[name]}
                           onChange={(event) => change(student, name, event.target.value)}
+                          // "95" for the "95,0" there was: seen as the same once it is left.
+                          onBlur={() => isSettled(student, edits) && drop([student])}
                           {...(problems[name] && {
                             "aria-invalid": true,
                             "aria-describedby": `${id}-error`,
@@ -371,7 +387,7 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
                   })}
                 </div>
                 <WrittenBy measured={student.measured} />
-                {question && <Question>{`${question} Xem lại số vừa nhập.`}</Question>}
+                {question && <Question id={questionId(student)}>{question}</Question>}
                 {conflicts.includes(student) && (
                   <div data-conflict className="text-sm">
                     <p className="text-destructive">
@@ -413,7 +429,7 @@ function Sheet({ sheet, today }: { sheet: GrowthSheet; today: string }) {
             // The second press of a double click is no answer to a question.
             onClick={(event) => event.detail > 1 && event.preventDefault()}
           >
-            {questions ? "Số đo đúng, lưu" : "Lưu, phụ huynh thấy ngay"}
+            {submitText}
           </Button>
           <p
             role="status"

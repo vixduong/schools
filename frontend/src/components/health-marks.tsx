@@ -16,10 +16,17 @@ type Marks = {
   of: (child: number) => HealthMark[] | null;
   /** The last try to read them did not work, or was long ago. */
   unread: boolean;
+  /** They are being read now. */
+  reading: boolean;
   /** The member reads the health of no child: said once, above. */
   hidden: boolean;
 };
-const MarksContext = createContext<Marks>({ of: () => null, unread: true, hidden: false });
+const MarksContext = createContext<Marks>({
+  of: () => null,
+  unread: true,
+  reading: false,
+  hidden: false,
+});
 
 /** Gives the page of a class's day the children's allergies, conditions and diets, the same on each
  * of its parts: from the attendance or the log, whichever was read last. The attendance is read
@@ -51,7 +58,7 @@ export function ClassHealthMarks({
     (latest?.find((s) => s.id === child) ?? before?.find((s) => s.id === child))?.conditions ??
     null;
   return (
-    <MarksContext value={{ of, unread, hidden }}>
+    <MarksContext value={{ of, unread, reading: day.isFetching, hidden }}>
       <div className="grid max-w-3xl gap-1 text-sm">
         <p className="text-ink-3">
           {hidden
@@ -110,5 +117,17 @@ export function HealthMarks({ child, name }: { child: number; name: string }) {
       </ul>
       {old}
     </>
+  );
+}
+
+/** The same in a dialog that has them read again as it opens: one that arrives is announced. Empty
+ * it gives back the gap below it, and stays: hidden it would announce nothing. */
+export function HealthMarksReadAgain(props: { child: number; name: string }) {
+  const { reading, hidden } = useContext(MarksContext);
+  return (
+    <div role="status" className="grid gap-1 empty:-mb-4">
+      {reading && !hidden && <p className="text-sm italic text-ink-3">Đang đọc lại dị ứng…</p>}
+      <HealthMarks {...props} />
+    </div>
   );
 }

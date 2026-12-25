@@ -76,6 +76,12 @@ export function invalidProps(error: Error | null, name: string) {
     : {};
 }
 
+/** The first field marked as refused; of a group of radios, which takes no focus itself, a radio. */
+function refusedField(form: HTMLElement | null) {
+  const field = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+  return field?.matches('[role="radiogroup"]') ? field.querySelector("input") : field;
+}
+
 /** After a refused submit, focus the first field the API refused (its message is read with it).
  * One who has gone on to another field, or typed on, keeps the focus: half of what is typed would
  * land in the refused field. */
@@ -85,9 +91,11 @@ export function useFocusRefused(form: RefObject<HTMLElement | null>, error: Erro
   const owed = useRef(false); // the field of the refusal is still to have the focus
   const goneOn = useRef(false); // to another field since the refusal
   useEffect(() => {
-    const refusedField = () => form.current?.querySelector('[aria-invalid="true"]');
     const onField = ({ target }: Event) => {
-      if ((target as Element).matches("input, select, textarea") && target !== refusedField())
+      if (
+        (target as Element).matches("input, select, textarea") &&
+        target !== refusedField(form.current)
+      )
         goneOn.current = true;
     };
     const onSubmit = () => {
@@ -111,7 +119,7 @@ export function useFocusRefused(form: RefObject<HTMLElement | null>, error: Erro
       owed.current = !!error;
       goneOn.current = false;
     }
-    const field = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const field = refusedField(form.current);
     // Held while a list is read again: a disabled field takes no focus, and loses the one it has.
     if (error && field?.matches(":disabled")) owed.current = true;
     else if (owed.current) {

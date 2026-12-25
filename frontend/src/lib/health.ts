@@ -18,6 +18,10 @@ export const KINDS: { value: HealthMark["kind"]; label: string }[] = [
 export const conditionText = ({ kind, what }: Pick<HealthMark, "kind" | "what">): string =>
   `${KINDS.find((k) => k.value === kind)?.label ?? "Lưu ý"}: ${what}`;
 
+/** For the family: the class's page reads again every few minutes, not as something is told. */
+export const SEEN_WHEN_READ =
+  "Lớp thấy cạnh tên trẻ khi mở hoặc đọc lại trang. Nếu trẻ sắp ăn hoặc uống thuốc, gọi ngay cho giáo viên.";
+
 export const sameWords = (a: Words, b: Words): boolean =>
   a.kind === b.kind &&
   a.what === b.what &&

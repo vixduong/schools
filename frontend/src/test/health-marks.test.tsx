@@ -198,6 +198,42 @@ test("the allergies are read again as medicine is about to be given", async () =
   await waitFor(() => expect(dialog).toHaveTextContent("Dị ứng: trứng"));
 });
 
+test("while the allergies are read again the medicine dialog says so, and tells one that arrives", async () => {
+  const { handler, day } = classDayApi([kid(12, "Cún")]);
+  day.medicine = [asked({ student: 12, student_name: "Cún" })];
+  let held: Promise<void> | undefined;
+  await renderApp(PAGE, async (r) => {
+    if (r.url.endsWith("/attendance/")) await held;
+    return handler(r);
+  });
+  await medicineRow("Cún");
+  day.students = [kid(12, "Cún", null, { conditions: [EGG] })];
+  let release!: () => void;
+  held = new Promise((resolve) => (release = resolve));
+  const dialog = await startGiving("Cún");
+  const region = within(dialog).getByRole("status");
+  expect(region).toHaveTextContent("Đang đọc lại dị ứng…");
+  release();
+  await waitFor(() => expect(region).toHaveTextContent("Dị ứng: trứng"));
+  expect(region).not.toHaveTextContent("Đang đọc lại");
+});
+
+test("a list last read more than 15 minutes ago says so, though no read has failed", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(`${TODAY}T05:00:00Z`) });
+  const { handler } = classDayApi([kid(12, "Cún")]);
+  let held: Promise<void> | undefined;
+  await renderApp(PAGE, async (r) => {
+    if (r.url.endsWith("/attendance/")) await held;
+    return handler(r);
+  });
+  await attendanceRow("Cún");
+  held = new Promise(() => {});
+  await vi.advanceTimersByTimeAsync(14 * 60_000);
+  expect(await attendanceRow("Cún")).not.toHaveTextContent("có thể có dị ứng mới");
+  await vi.advanceTimersByTimeAsync(2 * 60_000);
+  expect(await attendanceRow("Cún")).toHaveTextContent("có thể có dị ứng mới");
+});
+
 test("a health note saved does not make old allergies look read just now", async () => {
   const { handler, day } = classDayApi([kid(12, "Cún")]);
   vi.useFakeTimers({ now: new Date(`${TODAY}T05:00:00Z`), toFake: ["Date"] });

@@ -7,6 +7,7 @@ import { GrowthSection } from "@/components/growth-record";
 import { ConditionDialog, ConditionsSection } from "@/components/health-conditions";
 import { Button } from "@/components/ui/button";
 import { reachesStudent } from "@/lib/capabilities";
+import { SEEN_WHEN_READ } from "@/lib/health";
 
 /** The health record of one Preschool child for the family, who add to it and change nothing. Keyed
  * by child where it is used: what is typed is of one child. */
@@ -34,9 +35,7 @@ export function ChildHealthBlock({ child }: { child: Child }) {
         )}
         {data && reachesStudent(me, "child_health.propose", child.id) && (
           <>
-            <p>
-              Báo ở đây thì lớp thấy ngay. Muốn sửa hoặc bỏ điều đã báo thì nhờ giáo viên của lớp.
-            </p>
+            <p>{SEEN_WHEN_READ} Muốn sửa hoặc bỏ điều đã báo thì nhờ giáo viên của lớp.</p>
             <Button
               variant="secondary"
               className="justify-self-start max-sm:h-11"
@@ -62,7 +61,7 @@ export function ChildHealthBlock({ child }: { child: Child }) {
               }),
           }}
           title={`Báo cho trường về ${child.name}`}
-          description="Lớp thấy ngay cạnh tên trẻ, kèm chữ chưa xác nhận cho đến khi giáo viên xác nhận. Gửi rồi thì không tự sửa được."
+          description={`${SEEN_WHEN_READ} Có kèm chữ chưa xác nhận cho đến khi giáo viên xác nhận. Gửi rồi thì không tự sửa được.`}
           submit="Báo cho trường"
           onClose={() => setTelling(false)}
         />

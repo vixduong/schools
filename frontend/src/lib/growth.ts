@@ -5,9 +5,10 @@ import { byRule, type Rules } from "@/lib/medicine";
 import { FormFailure, refusal } from "@/lib/messages";
 import { childrenOf } from "@/lib/preschool";
 
+/** `min` and `max` as the API takes them; `span` is the least the axis of a line runs over. */
 export const FIGURES = [
-  { name: "height_cm", what: "Chiều cao", unit: "cm", min: 30, max: 150 },
-  { name: "weight_kg", what: "Cân nặng", unit: "kg", min: 2, max: 80 },
+  { name: "height_cm", what: "Chiều cao", unit: "cm", min: 30, max: 150, span: 5 },
+  { name: "weight_kg", what: "Cân nặng", unit: "kg", min: 2, max: 80, span: 2 },
 ] as const;
 export type FigureName = (typeof FIGURES)[number]["name"];
 /** Both figures as the API has them, "95.0"; null in a measurement that was taken back. */
@@ -90,7 +91,7 @@ export function farText(
     (heavier < -slack || heavier > slack + 0.3 * months) && "Cân nặng",
   ].filter((what) => typeof what === "string");
   if (!far.length) return undefined;
-  return `${far.join(" và ").replace(" Cân", " cân")} khác nhiều so với lần trước. Ngày ${viDate(last.on)}: ${figuresText(last)}. Lần này: ${figuresText(now)}.`;
+  return `${far.join(" và ").replace(" Cân", " cân")} khác nhiều so với lần trước. Ngày ${viDate(last.on)}: ${figuresText(last)}. Lần này: ${figuresText(now)}. Xem lại số vừa nhập.`;
 }
 
 /** The latest measurement with figures before a day. */

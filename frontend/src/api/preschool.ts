@@ -60,7 +60,7 @@ export const logQuery = (schoolClass: number, on: string) =>
   });
 
 /** A child's whole health record. Every read of it is an entry of the audit log that names the child:
- * it is neither polled nor read ahead. */
+ * it is neither polled nor read ahead, nor read again as the page is come back to. */
 export const readHealthRecord = (student: number) =>
   ok(
     api.GET("/api/preschool/students/{id}/health/", { params: { path: { id: student } } }),
@@ -71,6 +71,7 @@ export const healthRecordQuery = (student: number) =>
     queryKey: ["preschool", "health", student],
     queryFn: () => readHealthRecord(student),
     retry: whenDisconnected,
+    refetchOnWindowFocus: false,
   });
 
 /** The heights and weights of a class's children on a day. */
