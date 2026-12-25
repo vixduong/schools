@@ -86,17 +86,20 @@ export function StageReleaseDialog({
       const isDone = (now: StageSheet) => isReleased(now) !== withdraws;
       const before = await read();
       if (isDone(before)) return; // by a colleague, or by this dialog, whose answer was lost
-      const change = withdraws
-        ? before.last_release?.id !== seen.last_release?.id && "giai đoạn vừa được công bố lại"
-        : changeSince(seen, before);
-      if (change)
-        throw new ChangedMeanwhile(`Chưa ${verb}: ${change}. Đóng lại để xem rồi bấm lần nữa.`, {});
+      const changeOf = (now: StageSheet) =>
+        withdraws
+          ? now.last_release?.id !== seen.last_release?.id && "giai đoạn vừa được công bố lại"
+          : changeSince(seen, now);
+      const changed = (what: string) =>
+        new ChangedMeanwhile(`Chưa ${verb}: ${what}. Đóng lại để xem rồi bấm lần nữa.`, {});
+      const change = changeOf(before);
+      if (change) throw changed(change);
       const params = { path: { id: seen.id } };
       const answer = await (
         withdraws
           ? api.POST("/api/preschool/stages/{id}/withdraw/", {
               params,
-              body: { reason: reason.trim() },
+              body: { reason: reason.trim(), last_release: seen.last_release?.id ?? null },
             })
           : api.POST("/api/preschool/stages/{id}/release/", {
               params,
@@ -104,6 +107,7 @@ export function StageReleaseDialog({
                 with_gaps: withGaps,
                 last_release: seen.last_release?.id ?? null,
                 uses_marks: seen.uses_marks,
+                texts: seen.texts,
               },
             })
       ).catch(() => undefined);
@@ -113,12 +117,10 @@ export function StageReleaseDialog({
         return;
       }
       // No answer, or `changed_meanwhile`: the stage itself tells whether it was done.
-      if (isDone(await read())) return;
+      const after = await read();
+      if (isDone(after)) return;
       if (answer?.response.status === 400 && !(answer.error && "constraint" in answer.error))
-        throw new ChangedMeanwhile(
-          `Chưa ${verb}: giai đoạn này vừa thay đổi. Đóng lại để xem rồi bấm lần nữa.`,
-          {},
-        );
+        throw changed(changeOf(after) || "giai đoạn này vừa thay đổi");
       throw answer
         ? stageFailure(answer.response.status, answer.error)
         : new FormFailure(`Chưa ${verb} được. Kiểm tra mạng rồi bấm lại.`, {});

@@ -34,7 +34,8 @@ const ask = async (name = RELEASE) => {
 };
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 const state = () => screen.getByRole("region", { name: "Phụ huynh xem được gì" });
-const sent = (writes: { path: string }[]) => writes.filter((w) => w.path.endsWith("/release/"));
+const sent = (writes: { path: string; body: any }[]) =>
+  writes.filter((w) => w.path.endsWith("/release/"));
 
 test("a stage is released after a question that names it, as the sheet showed it", async () => {
   const { handler, writes } = stageApi([child(11, "Bông", full())], {
@@ -53,7 +54,7 @@ test("a stage is released after a question that names it, as the sheet showed it
     {
       method: "POST",
       path: "/api/preschool/stages/7/release/",
-      body: { with_gaps: false, last_release: 63, uses_marks: true },
+      body: { with_gaps: false, last_release: 63, uses_marks: true, texts: "T1" },
     },
   ]);
   expect(state()).toHaveTextContent("Phụ huynh đang xem được.");
@@ -217,6 +218,27 @@ test("a release whose answer was lost shows as released, once", async () => {
   expect(sent(writes)).toHaveLength(1);
 });
 
+test("a text saved after the last read is refused by the server, and its child is named", async () => {
+  const { handler, writes, held } = stageApi([child(11, "Bông", full())]);
+  await openStage(handler);
+  const dialog = await ask();
+  held.answer = () => {
+    held.sheet = { ...held.sheet, texts: "T2", children: [child(11, "Bông", full("Nhầm bạn"))] };
+    return { status: 400, body: { texts: ["changed_meanwhile"] } };
+  };
+  press("Công bố", dialog);
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Chưa công bố: nhận xét của Bông vừa thay đổi. Đóng lại để xem rồi bấm lần nữa.",
+  );
+  press("Đóng", dialog);
+  await closed();
+  expect(row("Bông")).toHaveTextContent("Nhầm bạn");
+  held.answer = undefined;
+  press("Công bố", await ask());
+  await closed();
+  expect(sent(writes).map((w) => w.body.texts)).toEqual(["T1", "T2"]);
+});
+
 test("changed_meanwhile of a stage that is released reads as released", async () => {
   const { handler, held, act } = stageApi([child(11, "Bông", full())]);
   await openStage(handler);
@@ -285,7 +307,7 @@ test("a stage is withdrawn with a reason, and is written again", async () => {
   await closed();
   expect(writes[0]).toMatchObject({
     path: "/api/preschool/stages/7/withdraw/",
-    body: { reason: "Ghi nhầm bé" },
+    body: { reason: "Ghi nhầm bé", last_release: 63 },
   });
   expect(state()).toHaveTextContent("Đã thu hồi, phụ huynh không xem được.");
   expect(screen.getByRole("button", { name: "Sửa nhận xét, Bông" })).toBeInTheDocument();
@@ -303,6 +325,22 @@ test("a withdrawal asked again does not take back a later release of a colleague
   press("Thu hồi", dialog);
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Chưa thu hồi");
   expect(writes).toHaveLength(0);
+});
+
+test("a stage released again after the last read is not withdrawn, and it is said why", async () => {
+  const { handler, held, act } = stageApi([child(11, "Bông", full())], released);
+  await openStage(handler);
+  const dialog = await ask("Thu hồi");
+  fireEvent.change(within(dialog).getByLabelText("Lý do"), { target: { value: "Ghi nhầm" } });
+  held.answer = () => {
+    act("withdraw");
+    act("release");
+    return { status: 400, body: { last_release: ["changed_meanwhile"] } };
+  };
+  press("Thu hồi", dialog);
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Chưa thu hồi: giai đoạn vừa được công bố lại.",
+  );
 });
 
 test("a withdrawal whose answer was lost shows as withdrawn", async () => {

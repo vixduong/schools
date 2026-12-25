@@ -134,6 +134,7 @@ class StageSheetSerializer(StageSerializer):
     class_name = serializers.CharField(source="school_class.name")
     can_write = serializers.BooleanField()  # the member may, and it is not released
     uses_marks = serializers.BooleanField()
+    texts = serializers.CharField()  # one value for all that is written: a release sends it back
     domains = ProfileDomainSerializer(many=True)
     children = StageChildSerializer(many=True)
 
@@ -144,6 +145,7 @@ class StageSheetSerializer(StageSerializer):
             "class_name",
             "can_write",
             "uses_marks",
+            "texts",
             "domains",
             "children",
         ]
@@ -189,12 +191,13 @@ class AssessmentsRefusedSerializer(serializers.Serializer):
 
 
 class ReleaseStageSerializer(serializers.Serializer):
-    """`with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null) and
-    `uses_marks`: as the sheet showed them."""
+    """`with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null),
+    `uses_marks` and `texts`: as the sheet showed them."""
 
     with_gaps = serializers.BooleanField()
     last_release = serializers.IntegerField(max_value=MAX_ID, allow_null=True)
     uses_marks = serializers.BooleanField()
+    texts = serializers.CharField()
 
 
 class StageGapSerializer(serializers.Serializer):
@@ -203,24 +206,32 @@ class StageGapSerializer(serializers.Serializer):
 
 
 class StageReleaseRefusedSerializer(serializers.Serializer):
-    """`last_release`, `uses_marks`: `changed_meanwhile`, not what the teacher saw; `gaps`: the
-    children in the class on the last day without a text in these domains, when the release did not
-    say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`."""
+    """`last_release`, `uses_marks`, `texts`: `changed_meanwhile`, not what the teacher saw;
+    `gaps`: the children in the class on the last day without a text in these domains, when the
+    release did not say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`."""
 
     last_release = serializers.ListField(child=serializers.CharField(), required=False)
     uses_marks = serializers.ListField(child=serializers.CharField(), required=False)
+    texts = serializers.ListField(child=serializers.CharField(), required=False)
     gaps = StageGapSerializer(many=True, required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
 
 
 class WithdrawStageSerializer(serializers.ModelSerializer):
+    """`last_release`: the id of the release to take back, as the sheet showed it."""
+
+    last_release = serializers.IntegerField(max_value=MAX_ID, allow_null=True)
+
     class Meta:
         model = StageRelease
-        fields = ["reason"]
+        fields = ["reason", "last_release"]
         extra_kwargs = {"reason": {"required": True, "allow_blank": False}}
 
 
 class WithdrawRefusedSerializer(serializers.Serializer):
+    """`last_release`: `changed_meanwhile`, released again since."""
+
+    last_release = serializers.ListField(child=serializers.CharField(), required=False)
     reason = serializers.ListField(child=serializers.CharField(), required=False)
 
 

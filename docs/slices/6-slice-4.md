@@ -45,7 +45,7 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 - **`mark`** is left out of a PUT while the School does not use marks: what was given before stays, though it is not shown to anybody. An entry that holds `mark` then is refused before anything is compared, so no answer tells which mark is kept.
 - **Marks nobody saw at the release**: a release says itself whether the School used marks then. Turned on later, the family sees them only after the stage is withdrawn and released again.
 - **Who is assessed**: whoever was in the class on a day of the stage that has come; so nobody before it begins. The family of a child who changed class reads the released stages of both.
-- **A release** is from the stage's last day, whose children it asks for. Those without a text are answered as `gaps` (400), and `with_gaps` confirms. It says what the teacher saw: `last_release` (the id of the sheet's, or null) and `uses_marks`; when either changed since, it is refused (`changed_meanwhile`) and nothing is shown to a family. Release and withdrawal are rows of `StageRelease` (`action`); done again, as the sheet shows them, they change nothing. No Notice goes out.
+- **A release** is from the stage's last day, whose children it asks for. Those without a text are answered as `gaps` (400), and `with_gaps` confirms. It says what the teacher saw: `last_release` (the id of the sheet's, or null), `uses_marks` and `texts` (one value the sheet gives, made from the assessments' ids and times); when any changed since, it is refused (`changed_meanwhile`) and nothing is shown to a family. A withdrawal says which release it takes back (`last_release`), and one released again since is refused the same way. Release and withdrawal are rows of `StageRelease` (`action`); done again, as the sheet shows them, they change nothing. No Notice goes out.
 - **Audited** are a change of a note or an assessment (the first writing says who and when in its row, as the daily log), every stage, release, withdrawal and change of the setting; hidden are the texts, the domains of a note, the marks, a stage's name and the reason.
 - **A child who moved up**: as the health record, their notes are read by the principal board alone of the staff, whoever teaches them in another Level, and nobody writes or changes one.
 - **A stage made by mistake** (decided at the review) is changed (`PUT stages/<id>/`: name and days, not its kind) or removed (`DELETE`) by a homeroom teacher of the class while it has no assessment and was never released; else 400 `stage_not_used_yet`. An assessment emptied again still counts, and so does a release that was withdrawn. The audit log has the days and the removal, and that a name changed. Of two teachers who change one stage, the last counts.
@@ -63,7 +63,7 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 
 - `capabilities` gives `observation.write` to every homeroom teacher whatever the Level, as `day_log.write`: the class's Grade tells.
 - Send `mark` only when the sheet says `uses_marks`.
-- A release sends `last_release` and `uses_marks` from the sheet it was shown with; on `changed_meanwhile`, load the sheet again. A lost answer asked again gets that too, with the stage released.
+- A release sends `last_release`, `uses_marks` and `texts` from the sheet it was shown with, a withdrawal `last_release`; on `changed_meanwhile`, load the sheet again. A lost answer asked again gets that too, with the stage released.
 - A stage is to be changed or removed while `last_release` is null and no child has an assessment.
 - The names of the domains are in the sheet of a stage and in `assessment-profiles`; the portal gives codes.
 
@@ -82,7 +82,6 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 
 ### Known limits
 
-- **A text saved between the last read and the release** is released unseen: the API compares the last release and the setting, not the texts. The same holds for `with_gaps`, which does not say which gaps were seen.
-- **A withdrawal** does not send which release it takes back: of one withdrawn and released again within that moment, the new release is withdrawn.
+- **`with_gaps`** does not say which gaps were seen: a child who joined the class between the last read and the release, with days before the stage's end, is released without a text and unseen.
 - **The principal board has no link to a class's stages** from its own pages; it reads them by address.
 - **Outside the School year** the day page has no sheet, so the way in and the class's name are missing; the stages open by address, without "Thêm giai đoạn".

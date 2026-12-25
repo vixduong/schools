@@ -109,12 +109,15 @@ class Calls:
             "with_gaps": with_gaps,
             "last_release": (seen.get("last_release") or {}).get("id"),
             "uses_marks": seen.get("uses_marks", False),
+            "texts": seen.get("texts", "unseen"),
         }
         return self.ask(client, f"preschool/stages/{stage['id']}/release/", body, host=host)
 
-    def withdraw(self, client, stage, reason="Viết nhầm", host=A):
-        path = f"preschool/stages/{stage['id']}/withdraw/"
-        return self.ask(client, path, {"reason": reason}, host=host)
+    def withdraw(self, client, stage, reason="Viết nhầm", seen=None, host=A):
+        """The release that the sheet `seen` showed, or shows now."""
+        seen = seen or self.sheet(client, stage, host=host).json()
+        body = {"reason": reason, "last_release": (seen.get("last_release") or {}).get("id")}
+        return self.ask(client, f"preschool/stages/{stage['id']}/withdraw/", body, host=host)
 
     def marks(self, client, on=None, host=A):
         body = None if on is None else {"uses_marks": on}
@@ -366,6 +369,7 @@ def test_a_teacher_writes_a_child_of_the_stage_and_reads_the_sheet(observed, api
         "class_name": "Mầm",
         "can_write": True,
         "uses_marks": False,
+        "texts": saved["texts"],
         "domains": [
             {"code": "physical", "name": "Thể chất"},
             {"code": "cognition", "name": "Nhận thức"},
@@ -557,9 +561,87 @@ def test_a_release_is_of_the_stage_as_it_was_seen(schools, api):
     assert ok(api.family(mother)) == NOTHING
     path = f"preschool/stages/{stage['id']}/release/"
     left_out = api.ask(co1, path, {"with_gaps": True})
-    assert (left_out.status_code, set(left_out.json())) == (400, {"last_release", "uses_marks"})
+    wanted = {"last_release", "uses_marks", "texts"}
+    assert (left_out.status_code, set(left_out.json())) == (400, wanted)
     ok(api.release(co1, stage))
     assert ok(api.family(mother))["stages"]
+
+
+def test_a_release_is_of_the_texts_as_they_were_seen(api):
+    co1, co2, mother = sign_in(A, CO1), sign_in(A, CO2), sign_in(A, MOTHER)
+    stage = ok(api.stage(co1), 201)
+    empty = ok(api.sheet(co1, stage))
+    seen = ok(api.assess(co1, stage, {"language": "Nói rõ câu"}))
+    assert seen["texts"] != empty["texts"]
+    assert ok(api.sheet(co2, stage))["texts"] == seen["texts"]  # the same for whoever reads it
+    ok(api.assess(co2, stage, {"language": SECRET}, seen=seen))
+    for with_gaps in (True, False):  # before it asks for the gaps
+        refusal(api.release(co1, stage, with_gaps, seen=seen), {"texts": ["changed_meanwhile"]})
+    assert ok(api.family(mother)) == NOTHING
+    ok(api.release(co1, stage))
+
+
+@pytest.mark.parametrize(
+    "colleagues",
+    [
+        """INSERT INTO preschool_stageassessment
+          (school_id, stage_id, student_id, domain, text, by_id, at)
+          VALUES (%(school)s, %(stage)s, %(student)s, 'social', 'Của cô 2', %(by)s, now())""",
+        """UPDATE preschool_stageassessment SET text = 'Của cô 2', by_id = %(by)s, at = now()
+          WHERE stage_id = %(stage)s""",
+    ],
+    ids=["written", "changed"],
+)
+def test_a_release_that_waited_behind_a_text_is_refused(
+    schools, observed, api, app_conn, lock_wait, colleagues
+):
+    co1 = sign_in(A, CO1)
+    stage = ok(api.stage(co1), 201)
+    seen = ok(api.assess(co1, stage, {"language": "Nói rõ câu"}))
+    ids = {"school": schools[0].pk, "stage": stage["id"]}
+    ids |= {"student": observed["bong"].pk, "by": observed["co2"].pk}
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        colleagues,
+        ids,
+        lambda: api.release(co1, stage, seen=seen),
+    )
+    refusal(response, {"texts": ["changed_meanwhile"]})
+    with school_scope(schools[0].pk):
+        assert not StageRelease.objects.exists()
+
+
+def test_a_withdrawal_that_waited_behind_another_takes_back_no_later_release(
+    schools, observed, api, app_conn, lock_wait
+):
+    co1 = sign_in(A, CO1)
+    stage = ok(api.stage(co1), 201)
+    ok(api.assess(co1, stage, {"language": "Nói rõ câu"}))
+    seen = ok(api.release(co1, stage))
+    step = """INSERT INTO preschool_stagerelease
+      (school_id, stage_id, action, reason, with_marks, by_id, at)
+      VALUES (%s, %s, %s, %s, false, %s, now())"""
+    of_stage, by = [schools[0].pk, stage["id"]], observed["co2"].pk
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        step,
+        [*of_stage, "withdraw", "Viết nhầm", by],
+        lambda: api.withdraw(co1, stage, seen=seen),
+        then=(step, [*of_stage, "release", "", by]),
+    )
+    changed = {"last_release": ["changed_meanwhile"]}
+    refusal(response, changed)
+    refusal(api.withdraw(co1, stage, seen=seen), changed)
+    assert ok(api.family(sign_in(A, MOTHER)))["stages"]
+    path = f"preschool/stages/{stage['id']}/withdraw/"
+    left_out = api.ask(co1, path, {"reason": "Viết nhầm"})
+    assert (left_out.status_code, set(left_out.json())) == (400, {"last_release"})
+    withdrawn = ok(api.withdraw(co1, stage))
+    assert ok(api.withdraw(co1, stage, seen=seen)) == withdrawn  # withdrawn already: as it is
 
 
 def test_a_release_that_waited_behind_the_marks_turned_off_is_refused(

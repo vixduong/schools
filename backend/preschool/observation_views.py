@@ -1,6 +1,8 @@
 """What the teachers observe of a Preschool child (docs/slices/6-slice-4.md): notes, stages, their
 assessments and the release of a stage to the Guardians. No score, level or average anywhere."""
 
+from hashlib import sha256
+
 from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -36,6 +38,12 @@ from .views import ClassDayView, ask_first, class_in_url, is_open, lock_child, l
 
 def uses_marks():
     return PreschoolSetting.objects.filter(uses_marks=True).exists()
+
+
+def as_seen(assessments):
+    """One value for the texts and marks of a stage, another once any is written or changed."""
+    rows = sorted((row.pk, row.at.isoformat()) for row in assessments)
+    return sha256(repr(rows).encode()).hexdigest()
 
 
 def in_domain_order(assessments):
@@ -325,7 +333,9 @@ class StageView(GenericAPIView):
             Q(pk__in=in_stage.values("student")) | Q(pk__in=written.values("student"))
         )
         marks, by_child = uses_marks(), {}
-        for row in in_domain_order(written.select_related("by__account")):
+        rows = in_domain_order(written.select_related("by__account"))
+        stage.texts = as_seen(rows)
+        for row in rows:
             row.mark = row.mark if marks else None
             by_child.setdefault(row.student_id, []).append(row)
         may = can(Actor.of(request), "observation.write", klass)
@@ -454,8 +464,8 @@ def gaps(stage):
 
 class ReleaseStageView(StageView):
     """Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was
-    released, withdrawn or given marks since. When a child of that day lacks a text, only
-    `with_gaps`. A stage already released is returned as it is."""
+    released, withdrawn, written in or given marks since. When a child of that day lacks a text,
+    only `with_gaps`. A stage already released is returned as it is."""
 
     serializer_class = serializers.ReleaseStageSerializer
 
@@ -476,6 +486,8 @@ class ReleaseStageView(StageView):
                 raise ValidationError({"last_release": ["changed_meanwhile"]})
             if seen["uses_marks"] != uses_marks():
                 raise ValidationError({"uses_marks": ["changed_meanwhile"]})
+            if seen["texts"] != as_seen(StageAssessment.objects.filter(stage=stage)):
+                raise ValidationError({"texts": ["changed_meanwhile"]})
             if not is_released(stage):
                 if stage.to_on > timezone.localdate():
                     raise ValidationError({"constraint": ["stagerelease_from_its_last_day"]})
@@ -495,7 +507,8 @@ class ReleaseStageView(StageView):
 
 class WithdrawStageView(StageView):
     """Takes a released stage back from the Guardians, with a reason they do not read, so that it
-    can be changed. A stage that is not released is returned as it is."""
+    can be changed: the release the teacher saw, not a later one. A stage that is not released is
+    returned as it is."""
 
     serializer_class = serializers.WithdrawStageSerializer
 
@@ -512,11 +525,13 @@ class WithdrawStageView(StageView):
             stage = self.locked_stage()
             with_last_release([stage])
             if is_released(stage):
+                if body.validated_data["last_release"] != stage.last_release.pk:
+                    raise ValidationError({"last_release": ["changed_meanwhile"]})
                 StageRelease.objects.create(
                     school=request.school,
                     stage=stage,
                     action=StageRelease.Action.WITHDRAW,
                     by=request.membership,
-                    **body.validated_data,
+                    reason=body.validated_data["reason"],
                 )
         return self.sheet(request)

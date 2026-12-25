@@ -137,6 +137,7 @@ export function stageApi(children: Child[], over: Partial<Sheet> = {}, me: unkno
       class_name: "Mầm",
       can_write: me === OBSERVER,
       uses_marks: false,
+      texts: "T1",
       domains: [...DOMAINS],
       children,
       ...over,
@@ -196,6 +197,8 @@ export function stageApi(children: Child[], over: Partial<Sheet> = {}, me: unkno
     if (path.endsWith("/release/")) {
       if (body.last_release !== (held.sheet.last_release?.id ?? null))
         return { status: 400, body: { last_release: ["changed_meanwhile"] } };
+      if (body.texts !== held.sheet.texts)
+        return { status: 400, body: { texts: ["changed_meanwhile"] } };
       if (!released()) act("release");
     } else if (path.endsWith("/withdraw/")) {
       if (released()) act("withdraw", body.reason);
@@ -221,6 +224,7 @@ export function stageApi(children: Child[], over: Partial<Sheet> = {}, me: unkno
       });
       held.sheet = {
         ...held.sheet,
+        texts: `${held.sheet.texts}+`,
         children: kids.map((c) => (c === of ? { ...c, assessments: [...kept, ...saved] } : c)),
       };
     } else held.sheet = { ...held.sheet, ...body };
