@@ -1,6 +1,8 @@
 """What one transactional test leaves to the next: no rows (the root conftest's teardown, in place
 of Django's flush) and no connection (testing.db_role)."""
 
+import time
+
 import pytest
 from django.db import connection, transaction
 from django.test import TransactionTestCase
@@ -20,6 +22,16 @@ def rows():
             " WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace"
         )
         return dict(cursor.fetchall())
+
+
+def tear_down_to_no_space():
+    """Autovacuum at work holds dead rows for a moment; the teardown after it frees their space."""
+    for _ in range(20):
+        TransactionTestCase()._fixture_teardown()
+        if sizes() == {0}:
+            return True
+        time.sleep(0.1)
+    return False
 
 
 def sizes():
@@ -44,11 +56,11 @@ def test_every_table_is_emptied_but_what_migrate_makes_from_the_models(schools, 
     assert {"tenancy_school", "accounts_membership", "audit_auditevent"} <= filled
     before = content_types()
 
-    TransactionTestCase()._fixture_teardown()
+    # As new: in space that others freed, the next rows would come back in any order.
+    assert tear_down_to_no_space()
 
     assert {table for table, count in rows().items() if count > 0} == KEPT | {"django_migrations"}
     assert content_types() == before  # kept, not made again
-    assert sizes() == {0}  # as new: rows in space freed by others would come back in any order
     make_account("after@example.com")  # and the database still works
 
 
@@ -58,9 +70,7 @@ def test_a_row_that_was_rolled_back_leaves_no_space_either(transactional_db):
         assert sizes() != {0}
         raise ZeroDivisionError
 
-    TransactionTestCase()._fixture_teardown()
-
-    assert sizes() == {0}
+    assert tear_down_to_no_space()
 
 
 def ask(sql):
@@ -69,10 +79,8 @@ def ask(sql):
         return cursor.fetchone()
 
 
-@pytest.mark.parametrize("time", ["first", "second"])
-def test_a_role_keeps_its_connection_within_a_test_and_not_beyond(time, as_app_role):
+def test_a_role_keeps_its_connection_within_a_test_and_not_beyond(as_app_role):
     app = ask("SELECT current_user, pg_backend_pid()")
-    assert ask("SHOW lock_timeout") == ("0",)  # what the first time set is gone the second
     connection.cursor().execute("SET lock_timeout = '7s'")
     with owner_role():
         owner = ask("SELECT current_user, pg_backend_pid()")
@@ -81,6 +89,12 @@ def test_a_role_keeps_its_connection_within_a_test_and_not_beyond(time, as_app_r
     assert ask("SELECT current_user, pg_backend_pid()") == app
     with owner_role():
         assert ask("SELECT current_user, pg_backend_pid()") == owner != app
+
+    TransactionTestCase()._fixture_teardown()
+
+    assert ask("SHOW lock_timeout") == ("0",)
+    with owner_role():
+        assert ask("SHOW lock_timeout") == ("0",)
 
 
 def test_a_connection_left_in_a_transaction_is_not_kept(as_app_role):

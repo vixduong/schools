@@ -6,7 +6,7 @@ DATABASES["default"]["USER"] = OWNER_DB_USER  # noqa: F405
 DATABASES["default"]["PASSWORD"] = OWNER_DB_PASSWORD  # noqa: F405
 
 # A test makes and signs in several Accounts, and the real hasher is slow on purpose: 36 772 hashes
-# were 44% of the run. The smoke run signs in with the real one.
+# were 44% of the run. The smoke run activates an Account with the real one.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 # The tests' signing provider: no other settings module may load it (report_cards/signing.py).
