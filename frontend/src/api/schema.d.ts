@@ -7744,7 +7744,11 @@ export interface components {
          */
         MenuRefused: {
             week?: string[];
-            meals?: string[];
+            meals?: string[] | {
+                [key: string]: {
+                    [key: string]: string[];
+                };
+            };
         };
         /** @description The School's menu from Monday to Sunday, by day and meal: only what is written. */
         MenuWeek: {

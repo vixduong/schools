@@ -37,7 +37,7 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 - **7 days** are counted from the note's day, as the daily log's: written on that day, it is changed for 7 days; written later, for fewer. Its day and its child never change.
 - **Changing a note** is `PUT observations/<id>/`: the plan names no route. Its writer is checked in the database too (`observation_by_its_writer`).
 - **The setting** is `GET/PUT preschool/settings/`, with an action and a row of its own in the matrix (`observation.set_marks`): the principal board only reads by `observation.write`.
-- **The portal** has `GET children/<id>/observations/`: `notes` and `stages`, of all the child's years. It gives no ids, and nothing of what is not shown.
+- **The portal** has `GET children/<id>/observations/`: `notes` and `stages`, of one School year (`?year=`, slice 6; until then of all the child's years). It gives no ids, and nothing of what is not shown.
 - **A child who left the School**: the family reads none of it from then, as the daily log. Slice 6 plans to keep stages until the year's end.
 - **`GET students/<id>/observations/`** also takes `?from=&to=`. It gives every note of the child, those of an earlier class too; `GET classes/<id>/observations/`, where both days are required, what was noted in that class, of the children the member still reads.
 - **`expected`** is of each domain of a child, so two teachers write different domains of one child side by side. A PUT is of one child, all or nothing. An empty text without a mark leaves nothing behind.

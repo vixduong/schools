@@ -378,6 +378,34 @@ def test_a_year_is_read_alone_the_latest_first(schools, observed, observe, last_
     ]
 
 
+def test_the_next_year_recorded_ahead_is_not_a_year_yet(schools, observed, child):
+    a, this = schools[0], observed["year"]
+    with school_scope(a.pk):
+        following = SchoolYear.objects.create(
+            school=a,
+            name="next",
+            starts_on=this.ends_on + DAY,
+            ends_on=this.ends_on + 300 * DAY,
+        )
+        Enrollment.objects.filter(student=observed["bong"]).update(
+            valid_to=this.ends_on, reason_ended=Enrollment.ReasonEnded.YEAR_END
+        )
+        Enrollment.objects.create(
+            school=a,
+            student=observed["bong"],
+            school_year=following,
+            school_class=make_preschool_class(a, following, "Lá", 105),
+            valid_from=following.starts_on,
+            reason_started=Enrollment.ReasonStarted.NEW_YEAR,
+        )
+    mother = sign_in(A, MOTHER)
+    for path in ("observations/", "attendance/"):
+        seen = ok(child(mother, "bong", path))
+        assert (seen["year"], seen["years"]) == (this.pk, [{"id": this.pk, "name": "current"}]), (
+            path
+        )
+
+
 def test_only_a_preschool_year_of_the_child_is_asked_for(schools, observed, last_year, child):
     mother = sign_in(A, MOTHER)
     with school_scope(schools[1].pk):
@@ -459,6 +487,25 @@ def test_only_stages_and_attendance_are_read_after_the_child_has_left(schools, t
     # The brother at the School opens nothing of the one who left, and loses nothing.
     for path, plan in PAGE.items():
         assert fields(ok(child(mother, "cun", path))) == plan, path
+
+
+def test_a_child_who_left_from_another_level_opens_no_preschool_year_again(
+    schools, observed, last_year, two, child
+):
+    a, mother = schools[0], sign_in(A, MOTHER)
+    with school_scope(a.pk):
+        observed["3A"] = make_primary_class(a, observed["year"])
+    change_class(a, observed, "bong", "3A", TODAY - DAY)
+    paths = [
+        f"{name}/{year}"
+        for name in ("observations", "attendance")
+        for year in ("", f"?year={last_year.pk}")
+    ]
+    for path in paths:
+        assert child(mother, "bong", path).status_code == 200, path
+    leave(a, observed["bong"])
+    for path in paths:
+        assert child(mother, "bong", path).status_code == 404, path
 
 
 def test_nothing_is_written_for_a_child_who_has_left(schools, two, ask):

@@ -582,7 +582,7 @@ def test_a_release_is_of_the_texts_as_they_were_seen(api):
     ok(api.assess(co2, stage, {"language": SECRET}, seen=seen))
     for with_gaps in (True, False):  # before it asks for the gaps
         refusal(api.release(co1, stage, with_gaps, seen=seen), {"texts": ["changed_meanwhile"]})
-    assert ok(api.family(mother)) == NOTHING
+    assert told(api.family(mother)) == NOTHING
     ok(api.release(co1, stage))
 
 

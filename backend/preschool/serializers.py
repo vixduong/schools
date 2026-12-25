@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from notices.serializers import MAX_ID
@@ -319,9 +320,27 @@ class SaveMenuSerializer(serializers.Serializer):
     meals = MealSerializer(many=True)
 
 
+@extend_schema_field(
+    {
+        "oneOf": [
+            {"type": "array", "items": {"type": "string"}},
+            {
+                "type": "object",
+                "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+        ]
+    }
+)
+class MealErrorsField(serializers.JSONField):
+    """Of the `meals` as a whole, or the field errors of each refused one by its place in them."""
+
+
 class MenuRefusedSerializer(serializers.Serializer):
     """Nothing was saved: `week` is no date, a field error of a meal, or of the `meals`
     `outside_week` or `meal_twice`."""
 
     week = serializers.ListField(child=serializers.CharField(), required=False)
-    meals = serializers.ListField(child=serializers.CharField(), required=False)
+    meals = MealErrorsField(required=False)

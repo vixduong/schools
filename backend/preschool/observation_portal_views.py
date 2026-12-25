@@ -1,7 +1,8 @@
 """What a Preschool child's Guardians read by School year (docs/slices/6-slice-4.md, 6-slice-6.md):
 the notes marked for them, the stages that are released now and the attendance, also once the child
 is in another Level. A child outside the member's reach is a 404, as in `portal.views`. After the
-child has left, stages and attendance stay until that School year ends; the notes do not."""
+child has left the Preschool for good, stages and attendance stay until that School year ends; the
+notes do not. A child who left from another Level opens nothing here."""
 
 from django.db.models import OuterRef, Subquery
 from django.utils import timezone
@@ -12,7 +13,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
 from permissions.actor import Actor
-from portal.views import asked_of, get_child, may_read
+from portal.views import asked_of, form_of, get_child, latest_enrollments, may_read
 from schools.models import Level, SchoolYear
 
 from . import observation_serializers as serializers
@@ -27,7 +28,10 @@ YEAR = OpenApiParameter(
 
 def preschool_year(request, child):
     """The year of `?year=`, None for a child never in the Preschool, and what the answer says of
-    the years."""
+    the years. A 404 for a child who left the School from another Level."""
+    at_school = Actor.of(request).student_access[child.pk].at_school
+    if not at_school and form_of(latest_enrollments([child]).get()) != "preschool":
+        raise NotFound
     years = SchoolYear.objects.filter(
         enrollment__student=child,
         enrollment__valid_from__lte=timezone.localdate(),

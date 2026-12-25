@@ -6,7 +6,10 @@ from datetime import timedelta
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from drf_spectacular.generators import SchemaGenerator
+from jsonschema import validate
 
+from grades.tests.conftest import behind
 from preschool.models import HealthCondition
 from schools.models import Enrollment
 from schools.tests.factories import make_student, make_subject
@@ -87,14 +90,49 @@ def test_a_week_that_does_not_fit_saves_nothing(n, staff_menu):
     ):
         refused = staff_menu(board, bad)
         assert (refused.status_code, refused.json()) == (400, field)
-    for bad in (meal("x" * 501), meal("x", kind="dinner"), {**good, "on": "nope"}):
+    for bad, errors in (
+        (meal("x" * 501), {"text": ["Ensure this field has no more than 500 characters."]}),
+        (meal("x", kind="dinner"), {"meal": ['"dinner" is not a valid choice.']}),
+        ({"on": str(MONDAY), "meal": "lunch"}, {"text": ["This field is required."]}),
+    ):
         refused = staff_menu(board, [good, bad])
-        assert (refused.status_code, list(refused.json())) == (400, ["meals"])
+        assert (refused.status_code, refused.json()) == (400, {"meals": {"1": errors}})
     for week in ("nope", "9999-12-31"):
         for refused in (staff_menu(board, week=week), staff_menu(board, [], week=week)):
             assert (refused.status_code, list(refused.json())) == (400, ["week"])
     assert ok(staff_menu(board))["meals"] == []
     assert ok(staff_menu(board, [meal("x" * 500)]))["meals"] == [meal("x" * 500)]
+
+
+def test_the_declared_refusal_holds_each_that_is_answered(n, staff_menu):
+    board, good = sign_in(A, BOARD), meal("Canh chua")
+    schema = SchemaGenerator().get_schema(public=True)["components"]["schemas"]["MenuRefused"]
+    for refused in (
+        staff_menu(board, week="nope"),
+        staff_menu(board, [good, good]),
+        staff_menu(board, [good, meal("x" * 501)]),
+    ):
+        assert refused.status_code == 400
+        validate(refused.json(), schema)
+
+
+def test_two_saves_at_once_take_turns(schools, n, staff_menu, app_conn, lock_wait):
+    """The other save has the first meal and goes on to the second; this one names them the other
+    way round, and holds neither while it waits."""
+    insert = """INSERT INTO preschool_menu (school_id, "on", meal, text, by_id, at)
+      VALUES (%s, %s, %s, 'Của người kia', %s, now())"""
+    a, by, board = schools[0], n["co1"].pk, sign_in(A, BOARD)
+    breakfast, lunch = meal("Xôi", kind="breakfast"), meal("Canh chua")
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        insert,
+        [a.pk, MONDAY, "breakfast", by],
+        lambda: staff_menu(board, [lunch, breakfast]),
+        then=(insert, [a.pk, MONDAY, "lunch", by]),
+    )
+    assert ok(response)["meals"] == [breakfast, lunch]
 
 
 def test_who_writes_and_reads_the_menu(schools, n, staff_menu, admin_a):
