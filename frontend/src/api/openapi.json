@@ -3473,7 +3473,7 @@
         "/api/portal/children/": {
             "get": {
                 "operationId": "portal_children_list",
-                "description": "The member's children by name, each with their class today (null when not enrolled) and\nwhether they left the School. Empty for anyone with none.",
+                "description": "The member's children by name, each with their class today (null when not enrolled), the form\nof that class or else of the last one, and whether they left the School. Empty for anyone with\nnone.",
                 "tags": [
                     "portal"
                 ],
@@ -3731,6 +3731,60 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/RegisterRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/portal/children/{id}/attendance/": {
+            "get": {
+                "operationId": "portal_children_attendance_retrieve",
+                "description": "The days of the year a mark was taken, the latest first.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "A School year of the child in the Preschool; default the latest"
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildAttendance"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildYearRefused"
                                 }
                             }
                         },
@@ -4394,6 +4448,60 @@
                 }
             }
         },
+        "/api/portal/children/{id}/menu/": {
+            "get": {
+                "operationId": "portal_children_menu_retrieve",
+                "description": "The menu for the Guardians of a child in the Preschool; for any other child a 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "week",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Any day of it (YYYY-MM-DD); default this week"
+                    }
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MenuWeek"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MenuRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/portal/children/{id}/observations/": {
             "get": {
                 "operationId": "portal_children_observations_retrieve",
@@ -4405,6 +4513,14 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "A School year of the child in the Preschool; default the latest"
                     }
                 ],
                 "tags": [
@@ -4421,6 +4537,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ChildObservations"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildYearRefused"
                                 }
                             }
                         },
@@ -5829,6 +5955,114 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/MedicineGivenRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/preschool/menu/": {
+            "get": {
+                "operationId": "preschool_menu_retrieve",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "week",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Any day of it (YYYY-MM-DD); default this week"
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StaffMenuWeek"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MenuRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "put": {
+                "operationId": "preschool_menu_update",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "week",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Any day of it (YYYY-MM-DD); default this week"
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveMenu"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveMenu"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveMenu"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StaffMenuWeek"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MenuRefused"
                                 }
                             }
                         },
@@ -17251,6 +17485,9 @@
                     "name": {
                         "type": "string"
                     },
+                    "form": {
+                        "$ref": "#/components/schemas/ChildFormEnum"
+                    },
                     "class_name": {
                         "type": "string",
                         "nullable": true
@@ -17261,6 +17498,7 @@
                 },
                 "required": [
                     "class_name",
+                    "form",
                     "id",
                     "left",
                     "name"
@@ -17377,6 +17615,54 @@
                 "required": [
                     "by_name",
                     "domain"
+                ]
+            },
+            "ChildAttendance": {
+                "type": "object",
+                "description": "The School year an answer is of, and those the child was in the Preschool, the latest first:\nnone, and null, for a child who never was.",
+                "properties": {
+                    "year": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "years": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildYear"
+                        }
+                    },
+                    "days": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildAttendanceDay"
+                        }
+                    }
+                },
+                "required": [
+                    "days",
+                    "year",
+                    "years"
+                ]
+            },
+            "ChildAttendanceDay": {
+                "type": "object",
+                "properties": {
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/DayAttendanceStatusEnum"
+                    },
+                    "arrived_at": {
+                        "type": "string",
+                        "format": "time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "on",
+                    "status"
                 ]
             },
             "ChildAverage": {
@@ -17563,6 +17849,15 @@
                     "status"
                 ]
             },
+            "ChildFormEnum": {
+                "enum": [
+                    "preschool",
+                    "primary",
+                    "secondary"
+                ],
+                "type": "string",
+                "description": "* `preschool` - preschool\n* `primary` - primary\n* `secondary` - secondary"
+            },
             "ChildGradebook": {
                 "type": "object",
                 "description": "In a `primary` one a level column carries `result` and a test column `value`.",
@@ -17728,6 +18023,16 @@
                 "type": "object",
                 "description": "What the School shows a child's Guardians: the notes marked for them and the released\nstages, the latest first. Nothing says that there is anything else.",
                 "properties": {
+                    "year": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "years": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildYear"
+                        }
+                    },
                     "notes": {
                         "type": "array",
                         "items": {
@@ -17743,7 +18048,9 @@
                 },
                 "required": [
                     "notes",
-                    "stages"
+                    "stages",
+                    "year",
+                    "years"
                 ]
             },
             "ChildPeriod": {
@@ -18172,6 +18479,33 @@
                     "to_school",
                     "withdrawn_at"
                 ]
+            },
+            "ChildYear": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ]
+            },
+            "ChildYearRefused": {
+                "type": "object",
+                "description": "`year`: `unknown`, none of the child's years in the Preschool.",
+                "properties": {
+                    "year": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
             },
             "ChildYearResult": {
                 "type": "object",
@@ -22797,6 +23131,27 @@
                     "school"
                 ]
             },
+            "Meal": {
+                "type": "object",
+                "properties": {
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "meal": {
+                        "$ref": "#/components/schemas/MenuMealEnum"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "meal",
+                    "on",
+                    "text"
+                ]
+            },
             "MealEnum": {
                 "enum": [
                     "all",
@@ -22964,6 +23319,58 @@
                 ],
                 "type": "string",
                 "description": "* `active` - Active\n* `inactive` - Inactive"
+            },
+            "MenuMealEnum": {
+                "enum": [
+                    "breakfast",
+                    "lunch",
+                    "snack"
+                ],
+                "type": "string",
+                "description": "* `breakfast` - Breakfast\n* `lunch` - Lunch\n* `snack` - Snack"
+            },
+            "MenuRefused": {
+                "type": "object",
+                "description": "Nothing was saved: `week` is no date, a field error of a meal, or of the `meals`\n`outside_week` or `meal_twice`.",
+                "properties": {
+                    "week": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "meals": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "MenuWeek": {
+                "type": "object",
+                "description": "The School's menu from Monday to Sunday, by day and meal: only what is written.",
+                "properties": {
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "meals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Meal"
+                        }
+                    }
+                },
+                "required": [
+                    "from_on",
+                    "meals",
+                    "to_on"
+                ]
             },
             "MessageCounts": {
                 "type": "object",
@@ -27994,6 +28401,21 @@
                     "sent"
                 ]
             },
+            "SaveMenu": {
+                "type": "object",
+                "description": "`PUT menu/?week=`: some meals of the week; the others stay. A blank `text` takes one away.",
+                "properties": {
+                    "meals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Meal"
+                        }
+                    }
+                },
+                "required": [
+                    "meals"
+                ]
+            },
             "SaveRefused": {
                 "type": "object",
                 "description": "The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`\n(`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`, `semester_locked`) or\n`constraint` (a rule only the database holds). A malformed body is DRF's own field errors under\n`cells`.",
@@ -29396,6 +29818,35 @@
                     "sent",
                     "sleep_minutes",
                     "toilet"
+                ]
+            },
+            "StaffMenuWeek": {
+                "type": "object",
+                "description": "The School's menu from Monday to Sunday, by day and meal: only what is written.",
+                "properties": {
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "meals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Meal"
+                        }
+                    },
+                    "can_write": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "can_write",
+                    "from_on",
+                    "meals",
+                    "to_on"
                 ]
             },
             "Stage": {

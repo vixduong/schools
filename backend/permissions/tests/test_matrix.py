@@ -16,7 +16,8 @@ DOC = Path(__file__).resolve().parents[3] / "docs" / "roles.md"
 PLANNED_ACTIONS = """school.configure accounts.manage guardian_invite.issue student_profile.view
 student_profile.view_sensitive attendance.take day_attendance.take day_log.write child_health.view
 child_health.write child_health.propose medicine.request pickup.record pickup.manage pickup.bar
-observation.write observation.set_marks attendance.view leave_request.send leave_request.approve
+observation.write observation.set_marks menu.write attendance.view day_attendance.view
+leave_request.send leave_request.approve
 scores.enter carried_results.enter
 gradebook.review gradebook.reopen semester.lock semester.unlock scores.view conduct.rate traits.rate
 internal_ratings.view conduct.exception lessons.author lessons.view question.author question.view

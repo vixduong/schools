@@ -122,6 +122,10 @@ _Avoid_: Block, ban, custody order (that is the document behind it)
 The record that a child who was present was given to a Guardian, a Collector or the holder of a Day permission: when, to whom and by whom. Never edited; a correction is another one, naming the one it corrects, and may say that no hand-over took place.
 _Avoid_: Check-out, departure, pick-up (that is the whole of it)
 
+**Menu**:
+What the School cooks for breakfast, lunch and the snack of a day, in the principal board's words; the same for every Preschool child. Never compared with a child's Health conditions: whoever reads it must look themselves.
+_Avoid_: Meal (that is how much a child ate, in the Daily log), meal plan, nutrition
+
 ### Assessment
 
 **Carried results**:

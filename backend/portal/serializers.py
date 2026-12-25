@@ -6,12 +6,15 @@ from preschool.models import DayAttendance
 from report_cards.models import TransferConsent
 from timetable.models import AttendanceMark, BellPeriod
 
+CHILD_FORMS = ["preschool", *FORMS]
+
 # Names only: no serializer here reaches an Account (no RLS on it), so no email or phone can leak.
 
 
 class ChildSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
+    form = serializers.ChoiceField(choices=CHILD_FORMS)  # of today's class, or else the last one
     class_name = serializers.CharField(allow_null=True)  # today's class; null when not enrolled
     left = serializers.BooleanField()
 

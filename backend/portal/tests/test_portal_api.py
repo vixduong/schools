@@ -56,11 +56,17 @@ def test_children_are_the_members_own_and_linked_students_with_their_class_today
     p, client_of, portal
 ):
     assert ok(portal(client_of("g@example.com"), "children/")) == [
-        {"id": p["an"].pk, "name": "An", "class_name": "7A", "left": False},
-        {"id": p["binh"].pk, "name": "Binh", "class_name": "7B", "left": False},
+        {"id": p["an"].pk, "name": "An", "form": "secondary", "class_name": "7A", "left": False},
+        {
+            "id": p["binh"].pk,
+            "name": "Binh",
+            "form": "secondary",
+            "class_name": "7B",
+            "left": False,
+        },
     ]
     assert ok(portal(client_of("s_an@example.com"), "children/")) == [
-        {"id": p["an"].pk, "name": "An", "class_name": "7A", "left": False},
+        {"id": p["an"].pk, "name": "An", "form": "secondary", "class_name": "7A", "left": False},
     ]
 
 
@@ -287,7 +293,7 @@ def test_a_child_who_left_keeps_their_scores_but_has_no_day(
         )
     other = client_of("other@example.com")
     assert ok(portal(other, "children/")) == [
-        {"id": p["bao"].pk, "name": "Bao", "class_name": None, "left": True}
+        {"id": p["bao"].pk, "name": "Bao", "form": "secondary", "class_name": None, "left": True}
     ]
     (book,) = ok(portal(other, f"children/{p['bao'].pk}/scores/"))["gradebooks"]
     assert [c["value"] for c in book["columns"]] == [8.0]

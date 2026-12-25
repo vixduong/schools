@@ -636,3 +636,33 @@ class HandOver(TenantModel):
 
     def __str__(self):
         return f"{self.student_id} {self.on}"
+
+
+class Menu(TenantModel):
+    """What the School cooks for one meal of a day, in the principal board's words (M6). Blank: none
+    said. Nothing matches it with a child's allergies: it would be trusted to catch them all."""
+
+    class Meal(models.TextChoices):  # in the order of the day, which is that of the letters
+        BREAKFAST = "breakfast"
+        LUNCH = "lunch"
+        SNACK = "snack"
+
+    on = models.DateField()
+    meal = models.CharField(max_length=10, choices=Meal)
+    text = models.CharField(max_length=500, blank=True, default="")
+    by = models.ForeignKey(
+        "accounts.Membership", on_delete=models.PROTECT, db_constraint=False, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)  # of the last change
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["school", "id"], name="menu_school_id_key"),
+            models.UniqueConstraint(fields=["school", "on", "meal"], name="menu_once_per_day_meal"),
+            models.CheckConstraint(
+                condition=Q(meal__in=["breakfast", "lunch", "snack"]), name="menu_meal_is_known"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.on} {self.meal}"

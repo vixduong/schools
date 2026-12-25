@@ -37,6 +37,11 @@ def ok(response, status=200):
     return response.json()
 
 
+def told(response):
+    """What the family is told of the child, without the School years."""
+    return {name: found for name, found in ok(response).items() if name not in ("year", "years")}
+
+
 def refusal(response, body, status=400):
     assert (response.status_code, response.json()) == (status, body)
 
@@ -506,7 +511,7 @@ def test_a_child_who_joined_or_left_in_the_stage_is_on_its_sheet(schools, observ
     ok(api.assess(co1, stage, {"language": "Ở lớp Mầm"}))
     ok(api.assess(co3, theirs, {"language": "Ở lớp Chồi"}))
     ok(api.release(co1, stage))
-    [seen] = ok(api.family(sign_in(A, MOTHER)))["stages"]
+    [seen] = told(api.family(sign_in(A, MOTHER)))["stages"]
     assert [a["text"] for a in seen["assessments"]] == ["Ở lớp Mầm"]
 
 
@@ -527,7 +532,7 @@ def test_a_release_with_gaps_is_confirmed(observed, api):
             ]
         },
     )
-    assert ok(api.family(mother)) == NOTHING
+    assert told(api.family(mother)) == NOTHING
     released = ok(api.release(co1, stage))
     assert released["can_write"] is False
     last = released["last_release"]
@@ -558,13 +563,13 @@ def test_a_release_is_of_the_stage_as_it_was_seen(schools, api):
         refusal(
             api.release(co1, stage, with_gaps, seen=seen), {"uses_marks": ["changed_meanwhile"]}
         )
-    assert ok(api.family(mother)) == NOTHING
+    assert told(api.family(mother)) == NOTHING
     path = f"preschool/stages/{stage['id']}/release/"
     left_out = api.ask(co1, path, {"with_gaps": True})
     wanted = {"last_release", "uses_marks", "texts"}
     assert (left_out.status_code, set(left_out.json())) == (400, wanted)
     ok(api.release(co1, stage))
-    assert ok(api.family(mother))["stages"]
+    assert told(api.family(mother))["stages"]
 
 
 def test_a_release_is_of_the_texts_as_they_were_seen(api):
@@ -674,15 +679,15 @@ def test_a_stage_is_released_from_its_last_day(api):
 
 def test_a_family_reads_only_notes_marked_for_it_and_released_stages(api):
     co1, co2, mother = sign_in(A, CO1), sign_in(A, CO2), sign_in(A, MOTHER)
-    assert ok(api.family(mother)) == NOTHING
+    assert told(api.family(mother)) == NOTHING
     hidden = ok(api.note(co1, text=SECRET), 201)
     ok(api.note(co2, "cun", text=SECRET, for_family=True), 201)  # another child's
     stage = ok(api.stage(co1), 201)
     ok(api.assess(co1, stage, {"language": SECRET}))
     ok(api.assess(co1, stage, {"language": SECRET}, "cun"))
-    assert ok(api.family(mother)) == NOTHING  # not even that there is something
+    assert told(api.family(mother)) == NOTHING  # not even that there is something
     ok(api.note(co2, text="Hát hay", domains=["aesthetic"], for_family=True), 201)
-    shown = ok(api.family(mother))
+    shown = told(api.family(mother))
     assert shown == {
         "notes": [{"on": str(TODAY), "domains": ["aesthetic"], "text": "Hát hay", "by_name": CO2}],
         "stages": [],
@@ -690,7 +695,7 @@ def test_a_family_reads_only_notes_marked_for_it_and_released_stages(api):
     seen = ok(api.sheet(co1, stage))
     ok(api.assess(co1, stage, {"language": "Nói rõ câu", "physical": "Đi vững"}, seen=seen))
     ok(api.release(co1, stage))
-    shown = ok(api.family(mother))
+    shown = told(api.family(mother))
     assert shown["stages"] == [
         {
             **THEME,
@@ -703,12 +708,12 @@ def test_a_family_reads_only_notes_marked_for_it_and_released_stages(api):
         }
     ]
     assert SECRET not in json.dumps(shown, ensure_ascii=False)
-    assert ok(api.family(sign_in(A, FATHER))) == shown
+    assert told(api.family(sign_in(A, FATHER))) == shown
     # A note taken back from the family is gone again; one given to it is there.
     ok(api.change(co1, hidden, text="Vẽ nhà", for_family=True))
-    assert [n["text"] for n in ok(api.family(mother))["notes"]] == ["Hát hay", "Vẽ nhà"]
+    assert [n["text"] for n in told(api.family(mother))["notes"]] == ["Hát hay", "Vẽ nhà"]
     ok(api.change(co1, hidden, text="Vẽ nhà", for_family=False))
-    assert ok(api.family(mother)) == shown
+    assert told(api.family(mother)) == shown
 
 
 def test_a_released_stage_with_nothing_of_the_child_is_not_in_their_answer(api):
@@ -718,7 +723,7 @@ def test_a_released_stage_with_nothing_of_the_child_is_not_in_their_answer(api):
     ok(api.assess(co1, stage, {"language": ""}, seen=seen))
     ok(api.assess(co1, stage, {"language": SECRET}, "dau"))
     ok(api.release(co1, stage))
-    assert ok(api.family(mother)) == NOTHING
+    assert told(api.family(mother)) == NOTHING
 
 
 def test_a_withdrawn_stage_leaves_no_trace_until_it_is_released_again(schools, api):
@@ -731,17 +736,17 @@ def test_a_withdrawn_stage_leaves_no_trace_until_it_is_released_again(schools, a
     refusal(api.assess(co2, stage, {"language": "Sửa"}, seen=seen), released)
     for reason in ("", "  "):
         assert list(api.withdraw(co1, stage, reason).json()) == ["reason"]
-    assert ok(api.family(mother))["stages"]
+    assert told(api.family(mother))["stages"]
     withdrawn = ok(api.withdraw(co2, stage, SECRET))
     last = withdrawn["last_release"]
     said = {"action": "withdraw", "reason": SECRET, "at": last["at"], "by_name": CO2}
     assert last == {"id": last["id"], **said}
     assert withdrawn["can_write"] is True
-    assert ok(api.family(mother)) == NOTHING
+    assert told(api.family(mother)) == NOTHING
     ok(api.assess(co2, stage, {"language": "Nói rõ câu"}, seen=seen))
-    assert ok(api.family(mother)) == NOTHING
+    assert told(api.family(mother)) == NOTHING
     ok(api.release(co2, stage))
-    shown = ok(api.family(mother))
+    shown = told(api.family(mother))
     assert [a["text"] for a in shown["stages"][0]["assessments"]] == ["Nói rõ câu"]
     assert SECRET not in json.dumps(shown, ensure_ascii=False)
     with school_scope(schools[0].pk):
@@ -771,7 +776,7 @@ def test_marks_are_written_and_shown_only_while_the_school_uses_them(schools, ap
     def family():
         return [
             {a["domain"]: a["mark"] for a in stage["assessments"]}
-            for stage in ok(api.family(mother))["stages"]
+            for stage in told(api.family(mother))["stages"]
         ]
 
     assert family() == [{"language": "reached", "social": "developing"}]
@@ -966,20 +971,20 @@ def test_a_teacher_who_is_a_guardian_reaches_only_the_linked_child(schools, obse
         )
     ok(api.note(sign_in(A, CO3), "gau", text=SECRET), 201)
     co1 = sign_in(A, CO1)
-    assert ok(api.family(co1, "gau")) == NOTHING
+    assert told(api.family(co1, "gau")) == NOTHING
     assert api.family(co1, "bong").status_code == 404  # of the class they lead
     assert api.notes(co1, "gau").status_code == 403
 
 
-def test_a_family_no_longer_reads_after_the_child_has_left(schools, observed, api):
+def test_a_family_no_longer_reads_the_notes_after_the_child_has_left(schools, observed, api):
     mother = sign_in(A, MOTHER)
     ok(api.note(sign_in(A, CO1), for_family=True), 201)
-    assert ok(api.family(mother))["notes"]
+    assert told(api.family(mother))["notes"]
     with school_scope(schools[0].pk):
         Enrollment.objects.filter(student=observed["bong"]).update(
             valid_to=TODAY - DAY, reason_ended=Enrollment.ReasonEnded.TRANSFER_OUT
         )
-    assert api.family(mother).status_code == 404
+    assert told(api.family(mother)) == NOTHING
 
 
 def test_what_reads_scores_refuses_a_class_with_the_observation_profile(schools, observed, api):

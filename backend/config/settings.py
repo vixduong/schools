@@ -176,6 +176,9 @@ SPECTACULAR_SETTINGS = {
         "LearningRatingReasonEnum": "grades.serializers.LEARNING_REASONS",
         # A secondary class's results keep their names beside a Primary class's.
         "FormEnum": "grades.serializers.FORMS",
+        "ChildFormEnum": "portal.serializers.CHILD_FORMS",
+        "MealEnum": "preschool.models.DayLog.Meal",
+        "MenuMealEnum": "preschool.models.Menu.Meal",
         "CauseEnum": "grades.serializers.RESULT_CAUSES",
         "PromotionResultEnum": "grades.serializers.PROMOTION_RESULTS",
         # The Primary results keep their names beside a Primary card's.

@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import health_portal_views as health
+from . import menu_views as menu
 from . import observation_portal_views as observation
 from . import pickup_portal_views as pickup
 from . import portal_views as views
@@ -62,4 +63,10 @@ urlpatterns = [
         observation.ChildObservationsView.as_view(),
         name="portal-child-observations",
     ),
+    path(
+        "children/<int:pk>/attendance/",
+        observation.ChildAttendanceView.as_view(),
+        name="portal-child-attendance",
+    ),
+    path("children/<int:pk>/menu/", menu.ChildMenuView.as_view(), name="portal-child-menu"),
 ]
