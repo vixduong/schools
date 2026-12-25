@@ -38,9 +38,9 @@ One repository, two apps: `backend/` (Django) and `frontend/` (React). The contr
 | App | React SPA, Vite, TypeScript |
 | Routing, data | TanStack Router (state in the URL), TanStack Query, TanStack Table |
 | UI | Tailwind v4 + shadcn/ui |
-| Forms | TanStack Form + Zod (Standard Schema validators; Zod 3.24 or later) |
+| Forms | React state and a TanStack Query mutation; the server validates (some forms refuse an empty field first), and each refusal shows under its field (`FormFailure`, `useFocusRefused`). TanStack Form and Zod were chosen first, no screen came to use them |
 | API client | types generated with `openapi-typescript` from the backend schema |
-| Dates | shadcn `Calendar` (react-day-picker), `vi` locale, weeks from Monday, `dd/MM/yyyy` |
+| Dates | the browser's own date field (`<input type="date" lang="vi">`); in text `dd/MM/yyyy`, weeks from Monday (date-fns) |
 | Content editor (phases 3 and 4) | Tiptap (MIT) storing JSON in `jsonb`; KaTeX + mhchem, MathLive; JSXGraph, OpenChemLib, 3Dmol.js; each subject node keeps its source and an SVG snapshot (ADR 0005) |
 | Mobile | responsive PWA; no native app in the plan |
 
@@ -86,7 +86,6 @@ External uptime checks ── Synthetic Monitoring ┘              Loki (logs) 
 - **RLS fails closed on Postgres 16.15** (spike in `docs/spikes/`): as a `NOBYPASSRLS` role with `FORCE ROW LEVEL SECURITY`, no School set returns 0 rows; a School set with `set_config(..., true)` sees only its rows; inserting another School's row is refused; after `COMMIT` or `ROLLBACK` the same connection sees 0 rows again; a cross-School `UPDATE` touches 0 rows. **`NULLIF` is required**: once a connection has been scoped, the setting reads back as `''`, and a policy that casts it without `NULLIF` raises `invalid input syntax for type integer` on every later query.
 - **Wildcard School subdomains work on Cloudflare without Enterprise**: proxied wildcard DNS records are allowed on all plans; Universal SSL covers first-level subdomains (`<school>.app.vn`, never `x.<school>.app.vn`); a Worker route `*.app.vn/*` matches every School host. School hostnames therefore stay one level deep.
 - **Cloudflare waits 125 s for the origin** (HTTP 524 after that), configurable only on Enterprise. Any request that can approach it (large Excel import, School-wide export) runs as a task and the SPA polls its status.
-- **TanStack Form** validates with Zod through Standard Schema at form or field level.
 
 ## Open items
 

@@ -18,7 +18,6 @@
     "@fontsource/charm": "^5.3.1",
     "@radix-ui/react-slot": "^1.5.0",
     "@tailwindcss/vite": "^4.3.3",
-    "@tanstack/react-form": "^1.33.5",
     "@tanstack/react-query": "^5.105.0",
     "@tanstack/react-router": "^1.170.46",
     "@tiptap/core": "^3.35.3",
@@ -30,7 +29,6 @@
     "@tiptap/starter-kit": "^3.35.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "cmdk": "^1.1.1",
     "date-fns": "^4.4.0",
     "jsxgraph": "^1.14.4",
     "katex": "^0.19.1",
@@ -39,11 +37,9 @@
     "openchemlib": "9.26.0",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
-    "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.0",
-    "tailwindcss": "^4.3.3",
-    "zod": "^4.6.7"
+    "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
     "@tanstack/router-plugin": "^1.168.48",
