@@ -533,9 +533,10 @@ def test_ending_a_school_admin_row_locks_the_in_force_admin_rows_before_counting
     with CaptureQueriesContext(connection) as queries:
         patch(admin, A, "role-assignments", theirs.pk, {"valid_to": yesterday})
     locks = [q["sql"] for q in queries if "FOR UPDATE" in q["sql"]]
-    assert len(locks) == 1
-    assert 'FOR UPDATE OF "accounts_roleassignment"' in locks[0]
-    assert 'ORDER BY "accounts_roleassignment"."id"' in locks[0]
+    assert len(locks) == 2  # before the Membership, and again to count
+    for lock in locks:
+        assert 'FOR UPDATE OF "accounts_roleassignment"' in lock
+        assert 'ORDER BY "accounts_roleassignment"."id"' in lock
 
 
 def test_ending_another_admins_role_keeps_one_admin_in_force(admin, schools):
@@ -1751,3 +1752,165 @@ def test_the_title_is_set_once_and_there_is_one_principal_at_a_time(admin, alice
 def Membership_pk(school, account):
     with school_scope(school.pk):
         return Membership.objects.get(account=account).pk
+
+
+# --- a change beside another one: what it does not name stays as the other left it ---------------
+
+END = "UPDATE {table} SET valid_to = %(today)s WHERE id = %(id)s"
+HOLD_MEMBERSHIP = "SELECT 1 FROM accounts_membership WHERE id = %(membership)s FOR UPDATE"
+
+
+@pytest.mark.parametrize(
+    ("name", "table", "body"),
+    [
+        ("role-assignments", "accounts_roleassignment", {"can_reopen_gradebooks": True}),
+        ("guardian-links", "schools_guardianlink", {"relation": "father"}),
+    ],
+    ids=["role", "guardian link"],
+)
+@pytest.mark.parametrize("held", ["the row", "the Membership"])
+def test_a_change_beside_a_deactivation_leaves_the_period_ended(
+    admin,
+    alice,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+    held,
+    name,
+    table,
+    body,
+):
+    """Deactivating a member takes the Membership and then ends their roles and links: the change
+    neither opens one again nor deadlocks with it."""
+    a, _ = schools
+    today = timezone.localdate()
+    with school_scope(a.pk):
+        person, student = Membership.objects.get(account=alice), make_student(a)
+    if name == "role-assignments":
+        row = grant_principal_board(admin, A, person.pk)
+    else:
+        link = {"membership": person.pk, "student": student.pk, "relation": "mother"}
+        row = post(admin, A, name, {**link, "valid_from": str(today)})
+    assert row.status_code == 201, row.json()
+    pk = row.json()["id"]
+    params = {"id": pk, "membership": person.pk, "today": today}
+    end = END.format(table=table)
+    first, then = (end, None) if held == "the row" else (HOLD_MEMBERSHIP, (end, params))
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        first,
+        params,
+        lambda: patch(admin, A, name, pk, body),
+        then=then,
+    )
+    assert response.status_code == 200, response.json()
+    now = get(admin, A, name, pk).json()
+    assert {key: now[key] for key in ("valid_to", *body)} == {"valid_to": str(today), **body}
+
+
+def test_a_change_of_a_role_beside_its_confirmation_leaves_it_confirmed(
+    admin,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+):
+    a, _ = schools
+    other = second_admin(a)
+    with school_scope(a.pk):
+        mine = Membership.objects.get(account__email="admin-a@example.com").pk
+    pk = grant_principal_board(admin, A, mine).json()["id"]
+    until = str(timezone.localdate() + timedelta(days=30))
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        "UPDATE accounts_roleassignment SET status = 'active', confirmed_by_id = %s,"
+        " confirmed_at = now() WHERE id = %s",
+        [other.pk, pk],
+        lambda: patch(admin, A, "role-assignments", pk, {"valid_to": until}),
+    )
+    assert response.status_code == 200, response.json()
+    now = get(admin, A, "role-assignments", pk).json()
+    assert (now["status"], now["confirmed_by"], now["valid_to"]) == ("active", other.pk, until)
+
+
+def test_a_change_of_an_admins_role_beside_a_deactivation_does_not_deadlock(
+    admin,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+):
+    """That takes every School admin row in order, and then the Membership."""
+    a, _ = schools
+    theirs = second_admin(a)
+    role = assignment_of(a, "admin2@example.com", Role.SCHOOL_ADMIN)
+    until = str(timezone.localdate() + timedelta(days=30))
+    rows = "SELECT id FROM accounts_roleassignment WHERE role = 'school_admin' ORDER BY id"
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        f"{rows} LIMIT 1 FOR UPDATE",
+        [],
+        lambda: patch(admin, A, "role-assignments", role.pk, {"valid_to": until}),
+        then=(
+            f"WITH held AS ({rows} FOR UPDATE)"
+            " SELECT 1 FROM accounts_membership WHERE id = %s AND EXISTS (SELECT 1 FROM held)"
+            " FOR UPDATE",
+            [theirs.pk],
+        ),
+    )
+    assert response.status_code == 200, response.json()
+
+
+@pytest.mark.parametrize(
+    ("name", "table"), [("subjects", "schools_subject"), ("rooms", "schools_room")]
+)
+def test_a_rename_beside_a_deactivation_leaves_it_inactive(
+    admin,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+    name,
+    table,
+):
+    body = {"name": "Old"} | ({"code": "OLD"} if name == "subjects" else {})
+    pk = post(admin, A, name, body).json()["id"]
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        f"UPDATE {table} SET is_active = false WHERE id = %s",
+        [pk],
+        lambda: patch(admin, A, name, pk, {"name": "New"}),
+    )
+    assert response.status_code == 200, response.json()
+    now = get(admin, A, name, pk).json()
+    assert (now["name"], now["is_active"]) == ("New", False)
+
+
+def test_a_rename_of_a_student_beside_their_first_sign_in_leaves_the_sign_in(
+    admin,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+):
+    """Redeeming a student's invitation sets their Membership."""
+    a, _ = schools
+    kid = new_membership(a, "kid@example.com")
+    with school_scope(a.pk):
+        klass, student = make_class(a), make_student(a)
+    enroll_via_api(admin, student.pk, klass)
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        "UPDATE schools_student SET membership_id = %s WHERE id = %s",
+        [kid.pk, student.pk],
+        lambda: patch(admin, A, "students", student.pk, {"full_name": "Nguyen Binh"}),
+    )
+    assert response.status_code == 200, response.json()
+    now = get(admin, A, "students", student.pk).json()
+    assert (now["full_name"], now["membership"]) == ("Nguyen Binh", kid.pk)
