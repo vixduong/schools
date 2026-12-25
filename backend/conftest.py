@@ -8,6 +8,7 @@ import psycopg
 import pytest
 from django.conf import settings
 from django.db import connection
+from django.test import TransactionTestCase
 
 from accounts.models import RoleAssignment
 from schools.tests.factories import (
@@ -23,6 +24,20 @@ from testing import A, db_role, enroll, make_account, member, sign_in
 
 if sys.platform == "darwin":  # where Homebrew puts Pango: uv's Python does not look there
     os.environ.setdefault("DYLD_FALLBACK_LIBRARY_PATH", "/opt/homebrew/lib")
+
+# What `migrate` makes from the models themselves: the same rows for every test.
+KEPT = {"django_content_type", "auth_permission"}
+
+
+def empty_tables(self):
+    """In place of Django's flush, which also empties KEPT and fills it again: 0.3 s a test."""
+    names = connection.introspection.django_table_names(only_existing=True, include_views=False)
+    tables = ", ".join(connection.ops.quote_name(name) for name in names if name not in KEPT)
+    with connection.cursor() as cursor:
+        cursor.execute(f"TRUNCATE {tables}")
+
+
+TransactionTestCase._fixture_teardown = empty_tables
 
 
 @pytest.fixture
