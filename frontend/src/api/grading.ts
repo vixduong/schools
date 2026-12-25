@@ -8,7 +8,6 @@ import type { components } from "./schema";
 import { ok } from "./timetable";
 
 type Keyed<T> = Rich<T> & { solution: ContentDocument | null };
-export type Given = components["schemas"]["PaperItem"]["given"];
 export type ClassAttempts = components["schemas"]["ClassAttempts"];
 export type ItemMark = components["schemas"]["ItemMark"];
 export type PaperItem = Keyed<components["schemas"]["PaperItem"]>;
