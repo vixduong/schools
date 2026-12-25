@@ -20,6 +20,7 @@ import { meQuery } from "@/api/queries";
 import { FormError, formMessage } from "@/components/auth-page";
 import { DayLog } from "@/components/day-log";
 import { DayMedicineList } from "@/components/day-medicine";
+import { DayObservations } from "@/components/day-observations";
 import { DayPickup } from "@/components/day-pickup";
 import { ConflictChoice, DraftBanner, GoneNote } from "@/components/draft-controls";
 import { ClassHealthMarks, HealthMarks } from "@/components/health-marks";
@@ -102,6 +103,7 @@ function ClassDay({ sheet, today }: { sheet: DaySheet; today: string }) {
   const [logOpened, setLogOpened] = useState(false);
   const readsHealth = !!reach(me, "child_health.view");
   const picksUp = !!reach(me, "pickup.record");
+  const observes = !!reach(me, "observation.write");
   // The principal board too, whose log is only read: `can_take` and `can_write` are not theirs.
   const writesHealth =
     reach(me, "child_health.write") === "write" && on <= today && on >= shiftDay(today, -7);
@@ -122,6 +124,7 @@ function ClassDay({ sheet, today }: { sheet: DaySheet; today: string }) {
             <TabsTrigger value="attendance">Điểm danh</TabsTrigger>
             <TabsTrigger value="log">Nhật ký</TabsTrigger>
             {picksUp && <TabsTrigger value="pickup">Đón trẻ</TabsTrigger>}
+            {observes && <TabsTrigger value="observations">Quan sát</TabsTrigger>}
           </TabsList>
           {/* Both stay mounted, with what is typed. The log is read once it is opened: a read of
               health notes is an entry of the audit log. */}
@@ -140,6 +143,11 @@ function ClassDay({ sheet, today }: { sheet: DaySheet; today: string }) {
           {picksUp && (
             <TabsContent value="pickup" className="pt-4">
               <DayPickup classId={classId} on={on} today={today} />
+            </TabsContent>
+          )}
+          {observes && (
+            <TabsContent value="observations" className="pt-4">
+              <DayObservations sheet={sheet} today={today} />
             </TabsContent>
           )}
         </Tabs>

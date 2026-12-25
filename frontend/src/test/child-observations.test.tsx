@@ -1,0 +1,160 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+import type { components } from "@/api/schema";
+import { shiftDay, viDate } from "@/lib/attendance";
+import { TODAY } from "./class-day-fixtures";
+import { ME, renderApp } from "./render-app";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+type Shown = components["schemas"]["ChildObservations"];
+const NONE: Shown = { notes: [], stages: [] };
+const noteOf = (text: string, over: Partial<Shown["notes"][number]> = {}) => ({
+  on: TODAY,
+  domains: ["language" as const, "social" as const],
+  text,
+  by_name: "Cô Mai",
+  ...over,
+});
+const stageOf = (name: string, over: Partial<Shown["stages"][number]> = {}) => ({
+  kind: "theme" as const,
+  name,
+  from_on: shiftDay(TODAY, -20),
+  to_on: TODAY,
+  assessments: [
+    { domain: "language" as const, text: `Nói rõ, ${name}`, mark: null, by_name: "Cô Mai" },
+  ],
+  ...over,
+});
+
+/** The portal of a Guardian of two Preschool children and one in Primary. */
+function portal(shown: Record<number, Shown>) {
+  const held = { shown, fail: false };
+  const handler = (r: Request) => {
+    const { pathname: path } = new URL(r.url);
+    if (path === "/api/auth/me/") return { status: 200, body: ME };
+    if (path === "/api/portal/children/")
+      return {
+        status: 200,
+        body: [
+          { id: 11, name: "Bông", class_name: "Mầm", left: false },
+          { id: 12, name: "Cún", class_name: "Chồi", left: false },
+          { id: 13, name: "Tí", class_name: "2A", left: false },
+        ],
+      };
+    const id = Number(path.split("/")[4]);
+    if (path.endsWith("/today/")) {
+      const day_attendance = id === 13 ? null : { status: "present", arrived_at: null };
+      return { status: 200, body: { on: TODAY, periods: [], day_attendance } };
+    }
+    if (path.endsWith("/observations/"))
+      return held.fail ? { status: 500 } : { status: 200, body: held.shown[id] ?? NONE };
+  };
+  return { held, handler };
+}
+const block = () => screen.findByRole("region", { name: "Quan sát và đánh giá" });
+const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+
+test("a Guardian reads the notes marked for them and the released stages, in words", async () => {
+  const { handler } = portal({
+    11: {
+      notes: [noteOf("Kể lại chuyện")],
+      stages: [
+        stageOf("Chủ đề Gia đình", {
+          assessments: [
+            { domain: "physical", text: "", mark: "developing", by_name: "Cô Mai" },
+            { domain: "language", text: "Nói rõ câu", mark: "reached", by_name: "Cô Lan" },
+          ],
+        }),
+      ],
+    },
+  });
+  await renderApp("/guardian", handler);
+  const region = await block();
+  await within(region).findByText("Kể lại chuyện");
+  for (const text of [
+    "Ngôn ngữ, Tình cảm và kỹ năng xã hội",
+    viDate(TODAY),
+    "Chủ đề Gia đình",
+    "Đang phát triển",
+    "Đã đạt",
+    "Nói rõ câu",
+    "Cô Lan",
+  ])
+    expect(region).toHaveTextContent(text);
+  // What has no text is not named, and no mark or stage is said to be missing.
+  expect(region).not.toHaveTextContent(/Nhận thức|Thẩm mĩ|Chưa|công bố|trong trường/);
+});
+
+test("one child's notes and stages are not shown for another", async () => {
+  const { handler } = portal({
+    11: { notes: [noteOf("Của Bông")], stages: [stageOf("Chủ đề của Bông")] },
+    12: { notes: [], stages: [stageOf("Chủ đề của Cún")] },
+  });
+  await renderApp("/guardian", handler);
+  await within(await block()).findByText("Của Bông");
+  choose("Cún");
+  // At once too, before the other child's are read.
+  expect(await block()).not.toHaveTextContent("Bông");
+  await within(await block()).findByText("Chủ đề của Cún");
+  expect(await block()).not.toHaveTextContent("Bông");
+  choose("Bông");
+  await within(await block()).findByText("Chủ đề của Bông");
+  expect(await block()).not.toHaveTextContent("Cún");
+});
+
+test("with nothing to read, nothing says that there is more", async () => {
+  const { handler } = portal({});
+  await renderApp("/guardian", handler);
+  const region = await block();
+  expect(await within(region).findByText("Chưa có quan sát hay đánh giá nào.")).toBeInTheDocument();
+  expect(region).not.toHaveTextContent(/công bố|thu hồi|chờ|giai đoạn/i);
+});
+
+test("a stage withdrawn since does not stay on the page when it cannot be read again", async () => {
+  const { handler, held } = portal({ 11: { notes: [], stages: [stageOf("Chủ đề Gia đình")] } });
+  const { queryClient } = await renderApp("/guardian", handler);
+  await within(await block()).findByText("Chủ đề Gia đình");
+  held.fail = true;
+  await queryClient.invalidateQueries({ queryKey: ["portal", "observations"] });
+  expect(await within(await block()).findByRole("alert")).toHaveTextContent(
+    "Không tải được quan sát và đánh giá.",
+  );
+  expect(await block()).not.toHaveTextContent("Chủ đề Gia đình");
+  held.fail = false;
+  held.shown = {};
+  await queryClient.invalidateQueries({ queryKey: ["portal", "observations"] });
+  expect(
+    await within(await block()).findByText("Chưa có quan sát hay đánh giá nào."),
+  ).toBeInTheDocument();
+});
+
+test("the latest are shown first, and the rest on a press", async () => {
+  const { handler } = portal({
+    11: {
+      notes: ["Một", "Hai", "Ba", "Bốn"].map((text) => noteOf(text)),
+      stages: ["Tháng 12", "Tháng 11"].map((name) => stageOf(name)),
+    },
+  });
+  await renderApp("/guardian", handler);
+  const region = await block();
+  await within(region).findByText("Ba");
+  expect(within(region).queryByText("Bốn")).not.toBeInTheDocument();
+  expect(within(region).queryByText("Tháng 11")).not.toBeInTheDocument();
+  fireEvent.click(within(region).getByRole("button", { name: "Xem thêm 1 quan sát" }));
+  fireEvent.click(within(region).getByRole("button", { name: "Xem thêm 1 giai đoạn" }));
+  expect(within(region).getByText("Bốn")).toBeInTheDocument();
+  expect(within(region).getByText("Tháng 11")).toBeInTheDocument();
+});
+
+test("a child who is not in Preschool has no such block", async () => {
+  const { handler } = portal({});
+  await renderApp("/guardian", handler);
+  await block();
+  choose("Tí");
+  await screen.findByRole("region", { name: "Điểm mới" });
+  expect(screen.queryByRole("region", { name: "Quan sát và đánh giá" })).not.toBeInTheDocument();
+});

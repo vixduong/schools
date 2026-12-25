@@ -37,6 +37,12 @@ const PAGES = [
     name: "Phụ huynh đón trẻ",
     line: "Phụ huynh nào không được đón trẻ mầm non.",
   },
+  {
+    to: "/setup/observation",
+    right: "observation.set_marks",
+    name: "Đánh giá mầm non",
+    line: "Dùng hay không dùng đánh dấu trong đánh giá giai đoạn.",
+  },
 ] as const;
 
 function Screen() {

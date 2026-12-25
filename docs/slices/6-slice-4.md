@@ -65,3 +65,23 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 - A release sends `last_release` and `uses_marks` from the sheet it was shown with; on `changed_meanwhile`, load the sheet again. A lost answer asked again gets that too, with the stage released.
 - A stage is to be changed or removed while `last_release` is null and no child has an assessment.
 - The names of the domains are in the sheet of a stage and in `assessment-profiles`; the portal gives codes.
+
+## Deviations (Part B)
+
+### Choices
+
+- **Notes are a tab of the class's day** ("Quan sát"), beside attendance and the log: the class, the day and its children are there already. Each is written in a dialog that names the child. It is private until the writer chooses otherwise, and the button that saves says who will read it. No draft of a note is kept on the device; leaving the page with one asks first.
+- **Two pages for stages**: `/classes/<id>/stages` (list, add) and `/stages/<id>` (the assessments, release, withdrawal, change, removal). The way in is a link in the "Quan sát" tab.
+- **Assessments are saved a child at a time**, as the API is. What is written is always shown, also of a child whose row is closed, so nothing is released that was not on the screen.
+- **A draft** is kept per child and domain with the `at` it was typed over, for 7 days as the other sheets; signing out counts it. The mark is sent only when it was touched and the School uses marks.
+- **A note put into a text** goes below what is there, under its own domains only, and is not offered while the text has it or would pass 1,000 characters. A private one says that the family reads it once the stage is released.
+- **A release** waits until nothing is unsaved. The sheet is read again just before it is sent, and compared with the one on the screen: a text, a mark, a child or a step changed meanwhile stops it, with the names. After `changed_meanwhile` or a lost answer the sheet is read again and says whether it was done.
+- **The Guardian's block** ("Quan sát và đánh giá") shows the latest stage and three notes, the rest on a press. When it cannot be read again it shows nothing of before: the stage may have been withdrawn.
+- **The setting of marks** has a page of its own, `/setup/observation`, saved by a button.
+
+### Known limits
+
+- **A text saved between the last read and the release** is released unseen: the API compares the last release and the setting, not the texts. The same holds for `with_gaps`, which does not say which gaps were seen.
+- **A withdrawal** does not send which release it takes back: of one withdrawn and released again within that moment, the new release is withdrawn.
+- **The principal board has no link to a class's stages** from its own pages; it reads them by address.
+- **Outside the School year** the day page has no sheet, so the way in and the class's name are missing; the stages open by address, without "Thêm giai đoạn".

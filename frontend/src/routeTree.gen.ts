@@ -37,9 +37,11 @@ import { Route as AppQuestionsNewRouteImport } from './routes/_app/questions.new
 import { Route as AppSetupIndexRouteImport } from './routes/_app/setup.index'
 import { Route as AppSetupChannelsRouteImport } from './routes/_app/setup.channels'
 import { Route as AppSetupGuardiansRouteImport } from './routes/_app/setup.guardians'
+import { Route as AppSetupObservationRouteImport } from './routes/_app/setup.observation'
 import { Route as AppSetupRatingSchemesRouteImport } from './routes/_app/setup.rating-schemes'
 import { Route as AppSetupSubjectLoadsRouteImport } from './routes/_app/setup.subject-loads'
 import { Route as AppSetupSubjectsRouteImport } from './routes/_app/setup.subjects'
+import { Route as AppStagesStageIdRouteImport } from './routes/_app/stages.$stageId'
 import { Route as AppStudentsStudentIdRouteImport } from './routes/_app/students.$studentId'
 import { Route as AppTestsIndexRouteImport } from './routes/_app/tests.index'
 import { Route as AppTestsTestIdRouteImport } from './routes/_app/tests.$testId'
@@ -48,6 +50,7 @@ import { Route as AppClassesClassIdAttendanceRouteImport } from './routes/_app/c
 import { Route as AppClassesClassIdConductRouteImport } from './routes/_app/classes.$classId.conduct'
 import { Route as AppClassesClassIdReportCardsRouteImport } from './routes/_app/classes.$classId.report-cards'
 import { Route as AppClassesClassIdResultsRouteImport } from './routes/_app/classes.$classId.results'
+import { Route as AppClassesClassIdStagesRouteImport } from './routes/_app/classes.$classId.stages'
 import { Route as AppClassesClassIdTraitsRouteImport } from './routes/_app/classes.$classId.traits'
 import { Route as AppLessonsLibraryLessonIdRouteImport } from './routes/_app/lessons.library.$lessonId'
 import { Route as AppMyTestsAttemptsAttemptIdRouteImport } from './routes/_app/my-tests.attempts.$attemptId'
@@ -197,6 +200,11 @@ const AppSetupGuardiansRoute = AppSetupGuardiansRouteImport.update({
   path: '/setup/guardians',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSetupObservationRoute = AppSetupObservationRouteImport.update({
+  id: '/setup/observation',
+  path: '/setup/observation',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSetupRatingSchemesRoute = AppSetupRatingSchemesRouteImport.update({
   id: '/setup/rating-schemes',
   path: '/setup/rating-schemes',
@@ -210,6 +218,11 @@ const AppSetupSubjectLoadsRoute = AppSetupSubjectLoadsRouteImport.update({
 const AppSetupSubjectsRoute = AppSetupSubjectsRouteImport.update({
   id: '/setup/subjects',
   path: '/setup/subjects',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStagesStageIdRoute = AppStagesStageIdRouteImport.update({
+  id: '/stages/$stageId',
+  path: '/stages/$stageId',
   getParentRoute: () => AppRoute,
 } as any)
 const AppStudentsStudentIdRoute = AppStudentsStudentIdRouteImport.update({
@@ -256,6 +269,11 @@ const AppClassesClassIdResultsRoute =
     path: '/classes/$classId/results',
     getParentRoute: () => AppRoute,
   } as any)
+const AppClassesClassIdStagesRoute = AppClassesClassIdStagesRouteImport.update({
+  id: '/classes/$classId/stages',
+  path: '/classes/$classId/stages',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppClassesClassIdTraitsRoute = AppClassesClassIdTraitsRouteImport.update({
   id: '/classes/$classId/traits',
   path: '/classes/$classId/traits',
@@ -328,9 +346,11 @@ export interface FileRoutesByFullPath {
   '/questions/new': typeof AppQuestionsNewRoute
   '/setup/channels': typeof AppSetupChannelsRoute
   '/setup/guardians': typeof AppSetupGuardiansRoute
+  '/setup/observation': typeof AppSetupObservationRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
   '/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
+  '/stages/$stageId': typeof AppStagesStageIdRoute
   '/students/$studentId': typeof AppStudentsStudentIdRoute
   '/tests/$testId': typeof AppTestsTestIdRoute
   '/activities/': typeof AppActivitiesIndexRoute
@@ -346,6 +366,7 @@ export interface FileRoutesByFullPath {
   '/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
   '/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
+  '/classes/$classId/stages': typeof AppClassesClassIdStagesRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/lessons/library/$lessonId': typeof AppLessonsLibraryLessonIdRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
@@ -377,9 +398,11 @@ export interface FileRoutesByTo {
   '/questions/new': typeof AppQuestionsNewRoute
   '/setup/channels': typeof AppSetupChannelsRoute
   '/setup/guardians': typeof AppSetupGuardiansRoute
+  '/setup/observation': typeof AppSetupObservationRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
   '/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
+  '/stages/$stageId': typeof AppStagesStageIdRoute
   '/students/$studentId': typeof AppStudentsStudentIdRoute
   '/tests/$testId': typeof AppTestsTestIdRoute
   '/activities': typeof AppActivitiesIndexRoute
@@ -395,6 +418,7 @@ export interface FileRoutesByTo {
   '/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
   '/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/classes/$classId/results': typeof AppClassesClassIdResultsRoute
+  '/classes/$classId/stages': typeof AppClassesClassIdStagesRoute
   '/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/lessons/library/$lessonId': typeof AppLessonsLibraryLessonIdRoute
   '/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
@@ -428,9 +452,11 @@ export interface FileRoutesById {
   '/_app/questions/new': typeof AppQuestionsNewRoute
   '/_app/setup/channels': typeof AppSetupChannelsRoute
   '/_app/setup/guardians': typeof AppSetupGuardiansRoute
+  '/_app/setup/observation': typeof AppSetupObservationRoute
   '/_app/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
   '/_app/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/_app/setup/subjects': typeof AppSetupSubjectsRoute
+  '/_app/stages/$stageId': typeof AppStagesStageIdRoute
   '/_app/students/$studentId': typeof AppStudentsStudentIdRoute
   '/_app/tests/$testId': typeof AppTestsTestIdRoute
   '/_app/activities/': typeof AppActivitiesIndexRoute
@@ -446,6 +472,7 @@ export interface FileRoutesById {
   '/_app/classes/$classId/conduct': typeof AppClassesClassIdConductRoute
   '/_app/classes/$classId/report-cards': typeof AppClassesClassIdReportCardsRoute
   '/_app/classes/$classId/results': typeof AppClassesClassIdResultsRoute
+  '/_app/classes/$classId/stages': typeof AppClassesClassIdStagesRoute
   '/_app/classes/$classId/traits': typeof AppClassesClassIdTraitsRoute
   '/_app/lessons/library/$lessonId': typeof AppLessonsLibraryLessonIdRoute
   '/_app/my-tests/attempts/$attemptId': typeof AppMyTestsAttemptsAttemptIdRoute
@@ -479,9 +506,11 @@ export interface FileRouteTypes {
     | '/questions/new'
     | '/setup/channels'
     | '/setup/guardians'
+    | '/setup/observation'
     | '/setup/rating-schemes'
     | '/setup/subject-loads'
     | '/setup/subjects'
+    | '/stages/$stageId'
     | '/students/$studentId'
     | '/tests/$testId'
     | '/activities/'
@@ -497,6 +526,7 @@ export interface FileRouteTypes {
     | '/classes/$classId/conduct'
     | '/classes/$classId/report-cards'
     | '/classes/$classId/results'
+    | '/classes/$classId/stages'
     | '/classes/$classId/traits'
     | '/lessons/library/$lessonId'
     | '/my-tests/attempts/$attemptId'
@@ -528,9 +558,11 @@ export interface FileRouteTypes {
     | '/questions/new'
     | '/setup/channels'
     | '/setup/guardians'
+    | '/setup/observation'
     | '/setup/rating-schemes'
     | '/setup/subject-loads'
     | '/setup/subjects'
+    | '/stages/$stageId'
     | '/students/$studentId'
     | '/tests/$testId'
     | '/activities'
@@ -546,6 +578,7 @@ export interface FileRouteTypes {
     | '/classes/$classId/conduct'
     | '/classes/$classId/report-cards'
     | '/classes/$classId/results'
+    | '/classes/$classId/stages'
     | '/classes/$classId/traits'
     | '/lessons/library/$lessonId'
     | '/my-tests/attempts/$attemptId'
@@ -578,9 +611,11 @@ export interface FileRouteTypes {
     | '/_app/questions/new'
     | '/_app/setup/channels'
     | '/_app/setup/guardians'
+    | '/_app/setup/observation'
     | '/_app/setup/rating-schemes'
     | '/_app/setup/subject-loads'
     | '/_app/setup/subjects'
+    | '/_app/stages/$stageId'
     | '/_app/students/$studentId'
     | '/_app/tests/$testId'
     | '/_app/activities/'
@@ -596,6 +631,7 @@ export interface FileRouteTypes {
     | '/_app/classes/$classId/conduct'
     | '/_app/classes/$classId/report-cards'
     | '/_app/classes/$classId/results'
+    | '/_app/classes/$classId/stages'
     | '/_app/classes/$classId/traits'
     | '/_app/lessons/library/$lessonId'
     | '/_app/my-tests/attempts/$attemptId'
@@ -811,6 +847,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSetupGuardiansRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/setup/observation': {
+      id: '/_app/setup/observation'
+      path: '/setup/observation'
+      fullPath: '/setup/observation'
+      preLoaderRoute: typeof AppSetupObservationRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/setup/rating-schemes': {
       id: '/_app/setup/rating-schemes'
       path: '/setup/rating-schemes'
@@ -830,6 +873,13 @@ declare module '@tanstack/react-router' {
       path: '/setup/subjects'
       fullPath: '/setup/subjects'
       preLoaderRoute: typeof AppSetupSubjectsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/stages/$stageId': {
+      id: '/_app/stages/$stageId'
+      path: '/stages/$stageId'
+      fullPath: '/stages/$stageId'
+      preLoaderRoute: typeof AppStagesStageIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/students/$studentId': {
@@ -886,6 +936,13 @@ declare module '@tanstack/react-router' {
       path: '/classes/$classId/results'
       fullPath: '/classes/$classId/results'
       preLoaderRoute: typeof AppClassesClassIdResultsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/classes/$classId/stages': {
+      id: '/_app/classes/$classId/stages'
+      path: '/classes/$classId/stages'
+      fullPath: '/classes/$classId/stages'
+      preLoaderRoute: typeof AppClassesClassIdStagesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/classes/$classId/traits': {
@@ -973,9 +1030,11 @@ interface AppRouteChildren {
   AppQuestionsNewRoute: typeof AppQuestionsNewRoute
   AppSetupChannelsRoute: typeof AppSetupChannelsRoute
   AppSetupGuardiansRoute: typeof AppSetupGuardiansRoute
+  AppSetupObservationRoute: typeof AppSetupObservationRoute
   AppSetupRatingSchemesRoute: typeof AppSetupRatingSchemesRoute
   AppSetupSubjectLoadsRoute: typeof AppSetupSubjectLoadsRoute
   AppSetupSubjectsRoute: typeof AppSetupSubjectsRoute
+  AppStagesStageIdRoute: typeof AppStagesStageIdRoute
   AppStudentsStudentIdRoute: typeof AppStudentsStudentIdRoute
   AppTestsTestIdRoute: typeof AppTestsTestIdRoute
   AppActivitiesIndexRoute: typeof AppActivitiesIndexRoute
@@ -991,6 +1050,7 @@ interface AppRouteChildren {
   AppClassesClassIdConductRoute: typeof AppClassesClassIdConductRoute
   AppClassesClassIdReportCardsRoute: typeof AppClassesClassIdReportCardsRoute
   AppClassesClassIdResultsRoute: typeof AppClassesClassIdResultsRoute
+  AppClassesClassIdStagesRoute: typeof AppClassesClassIdStagesRoute
   AppClassesClassIdTraitsRoute: typeof AppClassesClassIdTraitsRoute
   AppLessonsLibraryLessonIdRoute: typeof AppLessonsLibraryLessonIdRoute
   AppMyTestsAttemptsAttemptIdRoute: typeof AppMyTestsAttemptsAttemptIdRoute
@@ -1021,9 +1081,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppQuestionsNewRoute: AppQuestionsNewRoute,
   AppSetupChannelsRoute: AppSetupChannelsRoute,
   AppSetupGuardiansRoute: AppSetupGuardiansRoute,
+  AppSetupObservationRoute: AppSetupObservationRoute,
   AppSetupRatingSchemesRoute: AppSetupRatingSchemesRoute,
   AppSetupSubjectLoadsRoute: AppSetupSubjectLoadsRoute,
   AppSetupSubjectsRoute: AppSetupSubjectsRoute,
+  AppStagesStageIdRoute: AppStagesStageIdRoute,
   AppStudentsStudentIdRoute: AppStudentsStudentIdRoute,
   AppTestsTestIdRoute: AppTestsTestIdRoute,
   AppActivitiesIndexRoute: AppActivitiesIndexRoute,
@@ -1039,6 +1101,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppClassesClassIdConductRoute: AppClassesClassIdConductRoute,
   AppClassesClassIdReportCardsRoute: AppClassesClassIdReportCardsRoute,
   AppClassesClassIdResultsRoute: AppClassesClassIdResultsRoute,
+  AppClassesClassIdStagesRoute: AppClassesClassIdStagesRoute,
   AppClassesClassIdTraitsRoute: AppClassesClassIdTraitsRoute,
   AppLessonsLibraryLessonIdRoute: AppLessonsLibraryLessonIdRoute,
   AppMyTestsAttemptsAttemptIdRoute: AppMyTestsAttemptsAttemptIdRoute,
