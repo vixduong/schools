@@ -58,6 +58,19 @@ test("a teacher writes some domains of one child, and only they are sent", async
   expect(countDrafts(ME.account.id)).toBe(0);
 });
 
+test("text that is not saved is not shown as the colleague's who wrote the last one", async () => {
+  const { handler } = stageApi([
+    child(11, "Bông", [words("language", "Cũ", { by_name: "Cô Mai" }), words("social", "Vui")]),
+  ]);
+  await openStage(handler);
+  expect(row("Bông")).toHaveTextContent("Cô Mai ghi");
+  open("Bông");
+  write("Bông", "Ngôn ngữ", "Của tôi");
+  fireEvent.click(within(row("Bông")).getByRole("button", { name: "Thu gọn nhận xét, Bông" }));
+  expect(row("Bông")).toHaveTextContent("Của tôi");
+  expect(row("Bông")).not.toHaveTextContent("Của tôiCô Mai ghi");
+});
+
 test("a save of one child leaves what is typed of another, still unsaved", async () => {
   const { handler, writes } = stageApi([child(11, "Bông"), child(12, "Cún")]);
   await openStage(handler);

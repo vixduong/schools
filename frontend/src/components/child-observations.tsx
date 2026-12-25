@@ -8,21 +8,22 @@ import { domainNames, markName, stageDays } from "@/lib/observation";
 /** "Quan sát và đánh giá" of one Preschool child. Keyed by child where it is used. The API gives the
  * notes marked for the family and the released stages, and says nothing of any other: nor does this. */
 export function ChildObservationsBlock({ child }: { child: Child }) {
-  const { data, isPending, isError } = useQuery(childObservationsQuery(child.id));
+  const { data, isPending, isError, isPaused } = useQuery(childObservationsQuery(child.id));
+  const unread = isError || isPaused; // offline a read waits, and says nothing
   // One that cannot be read again may be withdrawn: what was read before does not stay.
-  const { notes, stages } = (!isError && data) || { notes: [], stages: [] };
+  const { notes, stages } = (!unread && data) || { notes: [], stages: [] };
   return (
     <section aria-labelledby="child-observations" className="mt-8 grid gap-3">
       <h2 id="child-observations" className="font-serif text-2xl font-bold">
         Quan sát và đánh giá
       </h2>
-      {isPending && <p className="italic text-ink-3">Đang tải…</p>}
-      {isError && (
+      {isPending && !unread && <p className="italic text-ink-3">Đang tải…</p>}
+      {unread && (
         <p role="alert" className="text-destructive">
           Không tải được quan sát và đánh giá. Kiểm tra mạng rồi tải lại trang.
         </p>
       )}
-      {!isError && data && !notes.length && !stages.length && (
+      {!unread && data && !notes.length && !stages.length && (
         <p className="italic text-ink-3">Chưa có quan sát hay đánh giá nào.</p>
       )}
       <Latest title="Đánh giá theo giai đoạn" of={stages} shown={1} what="giai đoạn">

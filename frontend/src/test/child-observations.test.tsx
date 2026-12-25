@@ -1,8 +1,8 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { components } from "@/api/schema";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { TODAY } from "./class-day-fixtures";
-import { ME, renderApp } from "./render-app";
+import { goOffline, ME, renderApp } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -130,6 +130,18 @@ test("a stage withdrawn since does not stay on the page when it cannot be read a
   expect(
     await within(await block()).findByText("Chưa có quan sát hay đánh giá nào."),
   ).toBeInTheDocument();
+});
+
+test("without a connection a stage that may be withdrawn does not stay either", async () => {
+  const { handler } = portal({ 11: { notes: [], stages: [stageOf("Chủ đề Gia đình")] } });
+  const { queryClient } = await renderApp("/guardian", handler);
+  await within(await block()).findByText("Chủ đề Gia đình");
+  act(() => {
+    goOffline();
+    void queryClient.invalidateQueries({ queryKey: ["portal", "observations"] });
+  });
+  expect(await within(await block()).findByRole("alert")).toHaveTextContent("Không tải được");
+  expect(await block()).not.toHaveTextContent(/Chủ đề Gia đình|Đang tải|Chưa có/);
 });
 
 test("the latest are shown first, and the rest on a press", async () => {

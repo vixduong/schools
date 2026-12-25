@@ -394,7 +394,9 @@ function Row({
   const [open, setOpen] = useState(false);
   const shown = domains.map((domain) => {
     const saved = savedOf(child, domain.code);
-    return { domain, saved, ...saved, ...typedIn(edits, child, domain.code) };
+    const typed = typedIn(edits, child, domain.code);
+    // What is typed here is not the words of who wrote the saved one.
+    return { domain, saved, ...saved, ...typed, by_name: typed ? undefined : saved.by_name };
   });
   const isEmpty = ({ text, mark }: (typeof shown)[number]) => !text && !(usesMarks && mark);
   const missing = shown.filter(({ text }) => !text).map(({ domain }) => domain.name);
