@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ChildDayLog, ChildMedicine } from "@/api/portal";
 import { shiftDay, viDate } from "@/lib/attendance";
 import { BLANK, healthNote, TODAY } from "./class-day-fixtures";
-import { ME, type Reply, renderApp } from "./render-app";
+import { ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -389,6 +389,26 @@ test.each([
   fireEvent.click(within(region).getByRole("button", { name: "Gửi yêu cầu cho Bông" }));
   expect(await within(region).findByText(new RegExp(words))).toBeInTheDocument();
   expect(within(region).getByLabelText("Tên thuốc")).toHaveValue("Hạ sốt");
+});
+
+test("the refused day has the focus once it can be chosen again", async () => {
+  const { care, handler } = careApi();
+  await renderApp("/guardian", handler);
+  const region = await medicine();
+  for (const label of ["Tên thuốc", "Liều mỗi lần", "Khi nào cho"]) fill(region, label, "Hạ sốt");
+  care.answer = () => ({
+    status: 400,
+    body: { constraint: ["medicinerequest_at_most_14_days"] },
+  });
+  const release = stallReads();
+  fireEvent.click(within(region).getByRole("button", { name: "Gửi yêu cầu cho Bông" }));
+  const day = within(region).getByLabelText("Đến hết ngày");
+  await waitFor(() => expect(day).toBeInvalid());
+  await waitFor(() => expect(day).toBeDisabled()); // until the list is read again
+  day.blur(); // as a browser does with a field that is disabled
+  release();
+  await waitFor(() => expect(day).toBeEnabled());
+  expect(day).toHaveFocus();
 });
 
 test("a child of another Level has neither the days nor the medicine", async () => {

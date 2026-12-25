@@ -24,6 +24,7 @@ import { Field } from "@/components/auth-page";
 import { ChildDaysBlock } from "@/components/child-days";
 import { ChildMedicineBlock } from "@/components/child-medicine";
 import { ChannelConsents } from "@/components/channel-consents";
+import { ChildPickupBlock } from "@/components/child-pickup";
 import { LeaveBlock } from "@/components/leave-block";
 import { MyTestTickets } from "@/components/my-test-tickets";
 import { PageHead } from "@/components/page-head";
@@ -125,6 +126,7 @@ function Screen() {
           <div className="grid gap-x-16 lg:grid-cols-2 [&_section]:mt-0 [&_section]:pt-8">
             <div>
               <Today child={child} />
+              {preschool && <ChildPickupBlock key={`pickup-${child.id}`} child={child} />}
               {preschool && <ChildDaysBlock key={`days-${child.id}`} child={child} />}
               {!preschool && (
                 <>

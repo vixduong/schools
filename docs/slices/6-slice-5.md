@@ -64,3 +64,29 @@ QR codes; face matching; the school bus; notices on hand-over; late fees.
 - **Another account of the same person**: a barred Guardian who is linked again with a new phone is a new member, whom nothing ties to the bar. A homeroom teacher's printed code can do that; the bar has to name the new one.
 - **A child marked absent after the hand-over** keeps the record: attendance does not look at it.
 - **Yesterday's hand-over** cannot be added, corrected or taken back.
+
+## Deviations (Part B)
+
+### For the owner to confirm
+
+- **A bar in words stops nobody, and the screen says so** ("Máy không tự chặn người này"): on the card and again beside the button that records the hand-over. It has only its words (`who`), a document and perhaps a Guardian: no field for the reason and no photo of the person, so the board writes the reason into the words.
+- **`GuardianLink.may_collect` is set on a page of its own**, "Phụ huynh đón trẻ" under "Thiết lập" (`/setup/guardians`): the app had no screen with a student's Guardians. It lists the children of a Preschool class of this year with their Guardians of today; the School admin changes it, the board reads it. The School admin cannot read the bars of the board, so the page never says that somebody may collect: a Guardian not barred there is "Không bị chặn ở trang này". Each press reads the links again, and a link that has ended is not asked about.
+- **Typed names and phones are kept in no draft**: they are of people who do not know the app, and the phone may be shared. Closing asks first; a session that ends loses them.
+
+### Choices
+
+- **A third tab, "Đón trẻ"**, on the class's day page. Unlike the other two it is not kept mounted: it is read each time it is opened, when a child's card opens and at each press that opens a question, each logged as `pickup.view`. Nothing is polled but the open question of a hand-over, once a minute.
+- **How old the list is**: it says when it was read, has "Đọc lại", and says that it may be old after 5 minutes, without a connection, or when a reading failed. The open card says it too: on a phone the line above the list is out of sight.
+- **A hand-over waits for a reading made after the press.** The child, the person and the warnings stay as they were pressed; when the reading says anything else of them, nothing can be confirmed: the question is closed and the list is looked at again.
+- **A lost answer is read again**, never sent again by itself: it counts as recorded only when the list holds that hand-over or bar. While the list cannot be read, a second press reads it and sends nothing.
+- **A Guardian barred by their link is warned of as one barred by a bar**: the same marker, warning and hold on the hand-over. One whose link has ended is in the sheet's `guardians` (`former`) while the School bars them, so that the teacher sees the name. A Guardian named like somebody barred is marked like the others.
+- **The question of a day that is over stays open**: the server says whether the day is today (`is_today`), not the device's clock, and sends another day's lists empty, which does not show that something was taken off them.
+- **Who does what on the card**: homeroom teachers add and end Collectors, the board adds and ends bars. No other screen has them.
+- **"Ghi lúc"**: the hour of a hand-over is that of the record, corrections too, so the words are "ghi lúc" and not "đón lúc".
+- **Off the list and may not collect are two things**: somebody can be on the list and hold a permission for the day, so each question says what the other one still allows.
+- **The family's page** says when it was read and that it may be old, as the class's does, with "Đọc lại". It shows today and the 3 last days with a hand-over; the rest of the 30 days on a press. A mistake stands under what is true now, with who put it right. A Guardian who may not collect the child sees only that the School must be asked.
+
+### Known limits
+
+- **Two people of one name on a child's list**: a recorded hand-over says the kind and the name of who collected, not which row. Both show as the one recorded, and neither can be put in the other's place but by taking the hand-over back first.
+- **Barring a former Guardian**: the server takes it, but the choice in the question holds the Guardians of the sheet, so not one whose link has ended and whom nothing bars yet. The board bars them in words, which stops nobody, or through the API.

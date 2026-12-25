@@ -206,24 +206,39 @@ class PickupView(ClassDayView):
             "school_class": klass.pk,
             "class_name": klass.name,
             "on": on,
+            "is_today": is_today,
             "can_record": is_today and can(Actor.of(request), "pickup.record", klass),
             "children": children.values(),
         }
         return Response(serializers.PickupSheetSerializer(body).data)
 
     def warn_of_names(self, children, of_them):
-        """Marks who is named like somebody the School bars from collecting that child."""
+        """Marks who is named like somebody the School bars from collecting that child. A barred
+        Guardian without a link today is put with the others: they may come all the same."""
         barred = {pk: [folded(bar.who) for bar in child["bars"]] for pk, child in children.items()}
-        links = GuardianLink.objects.annotate(barred=says("pickup_is_barred", "membership_id"))
-        names = links.filter(barred=True, **of_them).values_list(
-            "student_id", "membership__account__display_name"
+        links = (
+            GuardianLink.objects.annotate(barred=says("pickup_is_barred", "membership_id"))
+            .filter(barred=True, **of_them)
+            .select_related("membership__account")
+            .order_by("student_id", "membership_id", "-valid_from")
+            .distinct("student_id", "membership_id")
         )
-        for pk, name in names:
-            barred[pk].append(folded(name))
+        for link in links:
+            barred[link.student_id].append(folded(link.membership.account.display_name))
+            guardians = children[link.student_id]["guardians"]
+            if link.membership_id not in {one.membership_id for one in guardians}:
+                link.allowed = False
+                guardians.append(link)
         for pk, child in children.items():
+
+            def is_barreds(name, words=barred[pk]):
+                return any(folded(name) in who for who in words)
+
             for person in child["collectors"] + child["permissions"]:
-                name = folded(person.name)
-                person.same_name_as_barred = any(name in words for words in barred[pk])
+                person.same_name_as_barred = is_barreds(person.name)
+            for link in child["guardians"]:
+                name = link.membership.account.display_name
+                link.same_name_as_barred = link.allowed and is_barreds(name)
 
     @extend_schema(
         responses={

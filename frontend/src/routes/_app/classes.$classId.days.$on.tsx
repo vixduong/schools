@@ -20,6 +20,7 @@ import { meQuery } from "@/api/queries";
 import { FormError, formMessage } from "@/components/auth-page";
 import { DayLog } from "@/components/day-log";
 import { DayMedicineList } from "@/components/day-medicine";
+import { DayPickup } from "@/components/day-pickup";
 import { ConflictChoice, DraftBanner, GoneNote } from "@/components/draft-controls";
 import { PageHead } from "@/components/page-head";
 import { type Edits, keyOf, LevelRadios } from "@/components/rating-sheet";
@@ -91,14 +92,15 @@ function Screen() {
   );
 }
 
-/** The day of a Preschool class: its medicine above, then the attendance and the daily log, for
- * whoever may read them. */
+/** The day of a Preschool class: its medicine above, then the attendance, the daily log and who
+ * collects the children, for whoever may read them. */
 function ClassDay({ sheet, today }: { sheet: DaySheet; today: string }) {
   const { school_class: classId, on } = sheet;
   const { data: me } = useSuspenseQuery(meQuery);
   const [tab, setTab] = useState("attendance");
   const [logOpened, setLogOpened] = useState(false);
   const readsHealth = !!reach(me, "child_health.view");
+  const picksUp = !!reach(me, "pickup.record");
   // The principal board too, whose log is only read: `can_take` and `can_write` are not theirs.
   const writesHealth =
     reach(me, "child_health.write") === "write" && on <= today && on >= shiftDay(today, -7);
@@ -118,6 +120,7 @@ function ClassDay({ sheet, today }: { sheet: DaySheet; today: string }) {
           <TabsList variant="line" className="max-sm:h-11 max-sm:w-full">
             <TabsTrigger value="attendance">Điểm danh</TabsTrigger>
             <TabsTrigger value="log">Nhật ký</TabsTrigger>
+            {picksUp && <TabsTrigger value="pickup">Đón trẻ</TabsTrigger>}
           </TabsList>
           {/* Both stay mounted, with what is typed. The log is read once it is opened: a read of
               health notes is an entry of the audit log. */}
@@ -132,6 +135,12 @@ function ClassDay({ sheet, today }: { sheet: DaySheet; today: string }) {
           >
             <DayLog classId={classId} on={on} today={today} notes={writesHealth} />
           </TabsContent>
+          {/* Read each time it is opened: an old list is how a child goes with the wrong person. */}
+          {picksUp && (
+            <TabsContent value="pickup" className="pt-4">
+              <DayPickup classId={classId} on={on} today={today} />
+            </TabsContent>
+          )}
         </Tabs>
       )}
     </>

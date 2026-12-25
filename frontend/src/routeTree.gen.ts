@@ -36,6 +36,7 @@ import { Route as AppQuestionsQuestionIdRouteImport } from './routes/_app/questi
 import { Route as AppQuestionsNewRouteImport } from './routes/_app/questions.new'
 import { Route as AppSetupIndexRouteImport } from './routes/_app/setup.index'
 import { Route as AppSetupChannelsRouteImport } from './routes/_app/setup.channels'
+import { Route as AppSetupGuardiansRouteImport } from './routes/_app/setup.guardians'
 import { Route as AppSetupRatingSchemesRouteImport } from './routes/_app/setup.rating-schemes'
 import { Route as AppSetupSubjectLoadsRouteImport } from './routes/_app/setup.subject-loads'
 import { Route as AppSetupSubjectsRouteImport } from './routes/_app/setup.subjects'
@@ -189,6 +190,11 @@ const AppSetupChannelsRoute = AppSetupChannelsRouteImport.update({
   path: '/setup/channels',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSetupGuardiansRoute = AppSetupGuardiansRouteImport.update({
+  id: '/setup/guardians',
+  path: '/setup/guardians',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSetupRatingSchemesRoute = AppSetupRatingSchemesRouteImport.update({
   id: '/setup/rating-schemes',
   path: '/setup/rating-schemes',
@@ -307,6 +313,7 @@ export interface FileRoutesByFullPath {
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/questions/new': typeof AppQuestionsNewRoute
   '/setup/channels': typeof AppSetupChannelsRoute
+  '/setup/guardians': typeof AppSetupGuardiansRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
   '/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
@@ -353,6 +360,7 @@ export interface FileRoutesByTo {
   '/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/questions/new': typeof AppQuestionsNewRoute
   '/setup/channels': typeof AppSetupChannelsRoute
+  '/setup/guardians': typeof AppSetupGuardiansRoute
   '/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
   '/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/setup/subjects': typeof AppSetupSubjectsRoute
@@ -401,6 +409,7 @@ export interface FileRoutesById {
   '/_app/questions/$questionId': typeof AppQuestionsQuestionIdRoute
   '/_app/questions/new': typeof AppQuestionsNewRoute
   '/_app/setup/channels': typeof AppSetupChannelsRoute
+  '/_app/setup/guardians': typeof AppSetupGuardiansRoute
   '/_app/setup/rating-schemes': typeof AppSetupRatingSchemesRoute
   '/_app/setup/subject-loads': typeof AppSetupSubjectLoadsRoute
   '/_app/setup/subjects': typeof AppSetupSubjectsRoute
@@ -449,6 +458,7 @@ export interface FileRouteTypes {
     | '/questions/$questionId'
     | '/questions/new'
     | '/setup/channels'
+    | '/setup/guardians'
     | '/setup/rating-schemes'
     | '/setup/subject-loads'
     | '/setup/subjects'
@@ -495,6 +505,7 @@ export interface FileRouteTypes {
     | '/questions/$questionId'
     | '/questions/new'
     | '/setup/channels'
+    | '/setup/guardians'
     | '/setup/rating-schemes'
     | '/setup/subject-loads'
     | '/setup/subjects'
@@ -542,6 +553,7 @@ export interface FileRouteTypes {
     | '/_app/questions/$questionId'
     | '/_app/questions/new'
     | '/_app/setup/channels'
+    | '/_app/setup/guardians'
     | '/_app/setup/rating-schemes'
     | '/_app/setup/subject-loads'
     | '/_app/setup/subjects'
@@ -766,6 +778,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSetupChannelsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/setup/guardians': {
+      id: '/_app/setup/guardians'
+      path: '/setup/guardians'
+      fullPath: '/setup/guardians'
+      preLoaderRoute: typeof AppSetupGuardiansRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/setup/rating-schemes': {
       id: '/_app/setup/rating-schemes'
       path: '/setup/rating-schemes'
@@ -913,6 +932,7 @@ interface AppRouteChildren {
   AppQuestionsQuestionIdRoute: typeof AppQuestionsQuestionIdRoute
   AppQuestionsNewRoute: typeof AppQuestionsNewRoute
   AppSetupChannelsRoute: typeof AppSetupChannelsRoute
+  AppSetupGuardiansRoute: typeof AppSetupGuardiansRoute
   AppSetupRatingSchemesRoute: typeof AppSetupRatingSchemesRoute
   AppSetupSubjectLoadsRoute: typeof AppSetupSubjectLoadsRoute
   AppSetupSubjectsRoute: typeof AppSetupSubjectsRoute
@@ -958,6 +978,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppQuestionsQuestionIdRoute: AppQuestionsQuestionIdRoute,
   AppQuestionsNewRoute: AppQuestionsNewRoute,
   AppSetupChannelsRoute: AppSetupChannelsRoute,
+  AppSetupGuardiansRoute: AppSetupGuardiansRoute,
   AppSetupRatingSchemesRoute: AppSetupRatingSchemesRoute,
   AppSetupSubjectLoadsRoute: AppSetupSubjectLoadsRoute,
   AppSetupSubjectsRoute: AppSetupSubjectsRoute,

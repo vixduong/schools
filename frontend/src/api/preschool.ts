@@ -12,9 +12,14 @@ export type StaffLog = components["schemas"]["StaffLog"];
 export type HealthNote = components["schemas"]["HealthNote"];
 export type DayMedicine = components["schemas"]["DayMedicine"];
 export type MedicineGiven = components["schemas"]["MedicineGiven"];
+export type PickupSheet = components["schemas"]["PickupSheet"];
+export type PickupChild = components["schemas"]["PickupChild"];
+export type PickupBar = components["schemas"]["PickupBar"];
+export type HandOver = components["schemas"]["HandOver"];
 
 /** Only a lost connection (what `fetch` throws) is worth another try. */
-const whenDisconnected = (count: number, error: Error) => error instanceof TypeError && count < 2;
+export const whenDisconnected = (count: number, error: Error) =>
+  error instanceof TypeError && count < 2;
 
 /** The attendance of a Preschool class on a day. A class of another Level refuses it, which is an
  * answer here: `preschool` false. A Preschool class without a `sheet` is asked for a day outside
@@ -63,3 +68,25 @@ export const dayMedicineQuery = (schoolClass: number, on: string) =>
       ),
     retry: whenDisconnected,
   });
+
+/** The children of a class going home on a day and, today, who may collect each. Every read of
+ * today's is an entry of the audit log: only an open hand-over reads it again by itself. */
+export const pickupQuery = (schoolClass: number, on: string) =>
+  queryOptions({
+    queryKey: ["preschool", "pickup", schoolClass, on],
+    queryFn: () =>
+      ok(
+        api.GET("/api/preschool/classes/{id}/days/{on}/pickup/", {
+          params: { path: { id: schoolClass, on } },
+        }),
+        "pick-up",
+      ),
+    retry: whenDisconnected,
+  });
+
+/** For the `bodySerializer` of a request with a file: a form of the fields that have something. */
+export const asForm = (fields: Record<string, string | File | undefined>) => () => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) if (value) form.set(name, value);
+  return form;
+};

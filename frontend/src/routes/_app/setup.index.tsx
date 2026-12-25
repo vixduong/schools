@@ -31,6 +31,12 @@ const PAGES = [
     name: "Tin nhắn Zalo và SMS",
     line: "Bật, tắt, hạn mức tháng và chi phí gửi thông báo cho phụ huynh.",
   },
+  {
+    to: "/setup/guardians",
+    right: "school.configure",
+    name: "Phụ huynh đón trẻ",
+    line: "Phụ huynh nào không được đón trẻ mầm non.",
+  },
 ] as const;
 
 function Screen() {
