@@ -6,11 +6,11 @@ Phases 1b to 6 were built on defaults where the owner had not decided. Each line
 
 | What | Where |
 |---|---|
-| The Ministry export (phase 1b slice 9) needs the Ministry's Excel templates | `phase-1b.md` |
-| No real signing provider is connected; the report card's XML has not been checked against an official schema | `slices/1b-slice-8.md` |
-| No real Zalo or SMS provider is connected. Before the first one: verify Guardians' phone numbers | `slices/5-slice-3.md` |
+| The Ministry export (phase 1b slice 9) needs the Ministry's Excel templates. They are only behind a School's own sign-in; a letter to send is ready | `research/ministry-templates-2026-12.md` |
+| No real signing provider is connected (recommended: ask VNPT SmartCA first). The report card's XML follows no official schema: the last one ended on 2026-09-01 and no successor was found | `research/providers-and-licences-2026-12.md` |
+| No real Zalo or SMS provider is connected (recommended: Zalo ZNS, then SMS brandname). Before the first one: verify Guardians' phone numbers | `research/providers-and-licences-2026-12.md` |
 | Drawing chemical structures (Ketcher) needs `'wasm-unsafe-eval'` in the content security policy; left out until decided | `slices/4-slice-2.md` |
-| Pandoc is GPL and runs as a separate program for Word files: counsel to confirm | `phase-4.md`, L4 |
+| Pandoc is GPL and runs as a separate program on our server. Counsel is needed before an image with it is given to a customer | `research/providers-and-licences-2026-12.md` |
 
 ## Defaults to confirm
 
