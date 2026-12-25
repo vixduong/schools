@@ -2,11 +2,17 @@
 process of its own that can reach our fonts and this document's pictures and nothing else."""
 
 import base64
+import functools
+import io
 import json
+import re
 import sys
-from html import escape
+import unicodedata
+from html import escape, unescape
 from pathlib import Path
+from xml.etree import ElementTree
 
+from content.figures import NAMESPACE
 from report_cards import pdf as card_pdf
 
 from . import formulas, pictures, programs
@@ -17,6 +23,7 @@ from .pictures import Picture
 HERE = Path(__file__).parent
 FONT_FACES = (HERE / "fonts.css").read_text()
 MEMORY = 2 * 1024**3
+MAX_LETTERS = 10
 TAGS = {
     "bold": "strong",
     "italic": "em",
@@ -111,6 +118,49 @@ def _fonts() -> dict[str, tuple[bytes, str]]:
     return ours
 
 
+@functools.cache
+def _letters(formula: bool = False) -> frozenset[int]:
+    """The numbers of the letters that our fonts have; KaTeX's draw in a formula alone."""
+    from fontTools.ttLib import TTFont  # weasyprint's own dependency
+
+    return frozenset().union(
+        *(
+            TTFont(io.BytesIO(content)).getBestCmap()
+            for name, (content, _) in _fonts().items()
+            if formula or not name.startswith("katex:")
+        )
+    )
+
+
+def _words(page: str) -> str:
+    return unescape(re.sub(r"<[^>]*>", "", page))
+
+
+def check_letters(printed: list[Picture], page: str = "", drawn: str = "") -> None:
+    """`Failed` with the letters that none of our fonts has: of the boards, of `page` and of the
+    formulas `drawn`, both HTML. A font of the machine is not asked: another would print a box."""
+    boards = "".join(
+        words
+        for picture in printed
+        if picture.type == "image/svg+xml"
+        for label in ElementTree.fromstring(picture.content).iter(f"{{{NAMESPACE}}}text")
+        for words in label.itertext()
+    )
+    missing = {}
+    for said, known in (
+        (_words(page), _letters()),
+        (_words(drawn), _letters(formula=True)),
+        (boards, _letters()),
+    ):
+        for letter in unicodedata.normalize("NFC", said):
+            # A format character is never seen, nor the whitespace that a page folds.
+            seen = unicodedata.category(letter) != "Cf" and letter not in "\t\n\r"
+            if seen and ord(letter) not in known:
+                missing[letter] = None
+    if missing:
+        raise programs.Failed("letters_not_printed", "".join(missing)[:MAX_LETTERS])
+
+
 def render(page: str, files: dict[str, tuple[bytes, str]]) -> bytes:
     """`files`: what the page may show, by the address it uses, with its type."""
     if not card_pdf.available():
@@ -129,5 +179,8 @@ def build(paper: Paper) -> bytes:
     read = formulas.read(paper.formulas)
     check_uses(paper, "formula", [len(found.html) if found else 0 for found in read])
     printed = pictures.all_printed(paper.pictures)
+    around = html(paper, [found and found._replace(html="") for found in read], printed)
+    drawn = "".join(found.html for found in read if found)
+    check_letters(printed, around.partition("<body>")[2], drawn)
     files = {f"picture:{n}": (made.content, made.type) for n, made in enumerate(printed)}
     return render(html(paper, read, printed), files)

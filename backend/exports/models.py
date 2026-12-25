@@ -15,7 +15,8 @@ class Export(TenantModel):
     (`sources.exports_of`). The status moves forward only (trigger `export_moves`), and one is in
     progress per member, source and format. `file` is named before it is written, so that whatever
     a dead worker left is known here and deleted at `expires_at` (`manage.py tend_exports`); the row
-    stays. `error` is a code of ours. No DELETE. Audited without the file's name."""
+    stays. `error` is a code of ours; `letters` are those of the source that no font of ours has. No
+    DELETE. Audited without the file's name and the letters."""
 
     class Kind(models.TextChoices):
         LESSON = "lesson"
@@ -57,6 +58,8 @@ class Export(TenantModel):
     started_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=Status, default=Status.QUEUED)
     error = models.CharField(max_length=20, blank=True, default="")
+    # The database's default: a web process of before still inserts while this is deployed.
+    letters = models.CharField(max_length=10, blank=True, default="", db_default="")
     file = models.FileField(max_length=255, blank=True, default="")
     expires_at = models.DateTimeField(db_default=NOW + Value(KEPT))
 
@@ -85,6 +88,11 @@ class Export(TenantModel):
                 condition=Q(status="failed") & ~Q(error="")
                 | Q(status__in=["queued", "building", "ready"], error=""),
                 name="export_error_if_failed",
+            ),
+            models.CheckConstraint(
+                condition=Q(error="letters_not_printed") & ~Q(letters="")
+                | ~Q(error="letters_not_printed") & Q(letters=""),
+                name="export_names_letters",
             ),
             models.CheckConstraint(
                 condition=Q(expires_at__lte=F("asked_at") + Value(KEPT)),

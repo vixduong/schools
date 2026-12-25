@@ -6739,7 +6739,8 @@ export interface components {
         };
         /**
          * @description `error`, when failed: `source_not_found`, `too_long`, `too_large`, `unavailable`,
-         *     `interrupted` or `failed`.
+         *     `interrupted`, `letters_not_printed` or `failed`. `letters`: for `letters_not_printed` the first
+         *     letters, ten at most, that our fonts cannot print, one after the other; else empty.
          */
         Export: {
             readonly id: number;
@@ -6747,6 +6748,7 @@ export interface components {
             format: components["schemas"]["ExportFormatEnum"];
             status: components["schemas"]["ExportStatusEnum"];
             readonly error: string;
+            readonly letters: string;
             /** Format: date-time */
             readonly asked_at: string;
             /** Format: date-time */

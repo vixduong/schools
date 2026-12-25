@@ -5,6 +5,7 @@ from content.tests.pictures import block_nodes
 
 HOSTILE = '<img src="file:///etc/passwd"> <script>alert(1)</script> \\input{/etc/passwd}'
 VIETNAMESE = "Nguyễn Thị Ánh Tuyết: ĂÂĐÊÔƠƯ ăâđêôơư ỳỵỷỹ ẵẫễỗỡữ"
+BULLET = chr(0xF0B7)  # as Word copies it
 SCIENCE = "Δ → ≤ ₂"  # letters that the font of our text lacks
 FORMULAS = [
     r"x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}",

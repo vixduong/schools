@@ -5,12 +5,12 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from exports import papers, programs
+from exports import papers, pictures, programs
 from lessons.models import LessonVersion
 from online_tests.models import OnlineTest
 
 from .conftest import SECRET, text_document
-from .samples import every_node
+from .samples import BULLET, board, every_node, formula, paragraph
 
 
 @pytest.fixture
@@ -80,6 +80,25 @@ def test_a_block_is_its_picture_and_nothing_of_its_data(scope, marked_block, rea
     paper, _ = read(marked_block, with_answers=False)
     assert len(paper.pictures) == 1 and "Hình" in repr(paper)
     assert SECRET not in repr(paper)
+
+
+def test_the_bullet_pasted_from_word_is_one_of_ours(scope, written, upload):
+    """Word has it at a number of its own Symbol font."""
+    ids = {
+        "images": upload("chem").json()["id"],
+        "figures": upload("chem", board(BULLET).encode(), what="figures").json()["id"],
+        "files": upload("chem", what="files").json()["id"],
+    }
+    content = every_node(ids)
+    content["content"] += [paragraph(f"{BULLET} Nước"), formula(rf"\text{{{BULLET}}}")]
+    lesson = written(content=content, title=f"{BULLET} Axit", chapter=BULLET)["id"]
+    with scope():
+        paper = papers.of_lesson(LessonVersion.objects.get(lesson=lesson))
+        drawn = pictures.all_printed(paper.pictures)
+    assert BULLET not in f"{paper}{[picture.content.decode('latin-1') for picture in drawn]}"
+    assert paper.title == "• Axit" and "•" in paper.about
+    assert "• Nước" in str(paper.body) and (r"\text{•}", True) in paper.formulas
+    assert any("• bảng".encode() in picture.content for picture in drawn)
 
 
 @pytest.mark.parametrize("limit", ["MAX_NODES", "MAX_PICTURES"])

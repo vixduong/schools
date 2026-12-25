@@ -398,6 +398,32 @@ def test_a_failed_build_says_so_and_leaves_nothing(
     assert ask("chem", "lesson", lesson).status_code == 201
 
 
+def test_letters_that_are_not_printed_are_named(
+    as_app_role, builders, scope, written, ask, get, caplog
+):
+    """To who asked, and to nobody else: the log and the audit log are no places for them."""
+
+    def fail(paper):
+        raise programs.Failed("letters_not_printed", "✅水")
+
+    lesson = written()["id"]
+    ready, builders["pdf"] = ask("chem", "lesson", lesson).json(), fail
+    assert ready["letters"] == ""
+    caplog.set_level(logging.INFO)
+    work()
+    said = get("chem", ready["id"]).json()
+    assert said == {
+        **ready,
+        "status": "failed",
+        "error": "letters_not_printed",
+        "letters": "✅水",
+    }
+    with scope():
+        events = AuditEvent.objects.filter(target_table="exports_export")
+        told = f"{caplog.text} {[event.details for event in events]}"
+    assert "letters_not_printed" in told and "水" not in told
+
+
 def test_a_file_that_cannot_be_kept_is_a_failure(monkeypatch, written, ask, get):
     def full(*args, **kwargs):
         raise OSError("No space left on device")

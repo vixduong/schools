@@ -24,6 +24,7 @@ from .samples import (
     SCREEN_ONLY,
     UNREADABLE,
     VIETNAMESE,
+    board,
     every_node,
     formula,
     paragraph,
@@ -196,6 +197,26 @@ def test_a_boards_letters_of_science_are_drawn(pandoc):
     letters = SCIENCE.split()
     made = word._as_pixels([label(letter) for letter in letters])
     assert len({picture.content for picture in made}) == len(letters)
+
+
+def test_only_a_boards_letters_are_ours_to_print(pandoc, lesson_paper, upload):
+    """The words are drawn by the fonts of who opens the file."""
+
+    def paper(label):
+        ids = {
+            "images": upload("chem").json()["id"],
+            "figures": upload("chem", board(label).encode(), what="figures").json()["id"],
+            "files": upload("chem", what="files").json()["id"],
+        }
+        content = every_node(ids)
+        content["content"] += [paragraph("✅ 水"), formula(r"\text{水}")]
+        return lesson_paper(content)
+
+    made = parts(word.build(paper("a")))
+    assert "✅ 水" in " ".join(words(made["word/document.xml"].decode()))
+    with pytest.raises(programs.Failed, match="letters_not_printed") as failed:
+        word.build(paper("火 a 火"))
+    assert failed.value.letters == "火"
 
 
 def test_the_letters_of_science_are_in_the_text(pandoc, lesson_paper):

@@ -20,7 +20,12 @@ FOLDER = "school-export-"  # every temporary folder of a build begins so, for `t
 
 class Failed(Exception):
     """Why there is no file, as a code of ours: `too_long`, `too_large`, `unavailable` (a program
-    or library is not installed), `failed`. Never what a program said: that may quote the source."""
+    or library is not installed), `letters_not_printed` with those `letters`, `failed`. Never what a
+    program said: that may quote the source."""
+
+    def __init__(self, code: str, letters: str = ""):
+        super().__init__(code)
+        self.letters = letters
 
 
 def folder() -> tempfile.TemporaryDirectory:

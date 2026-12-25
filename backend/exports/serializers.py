@@ -19,7 +19,8 @@ class ExportInputSerializer(serializers.Serializer):
 
 class ExportSerializer(serializers.ModelSerializer):
     """`error`, when failed: `source_not_found`, `too_long`, `too_large`, `unavailable`,
-    `interrupted` or `failed`."""
+    `interrupted`, `letters_not_printed` or `failed`. `letters`: for `letters_not_printed` the first
+    letters, ten at most, that our fonts cannot print, one after the other; else empty."""
 
     kind = serializers.ChoiceField(choices=Export.Kind.choices)
     format = serializers.ChoiceField(choices=Export.Format.choices)
@@ -27,5 +28,5 @@ class ExportSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Export
-        fields = ["id", "kind", "format", "status", "error", "asked_at", "expires_at"]
+        fields = ["id", "kind", "format", "status", "error", "letters", "asked_at", "expires_at"]
         read_only_fields = fields

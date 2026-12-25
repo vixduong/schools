@@ -15,7 +15,7 @@ from django.conf import settings
 from . import formulas, pictures, programs
 from .formulas import Formula
 from .papers import BAD_FORMULA, TONES, Paper, by_link, check_uses, numbered
-from .pdf import FONT_FACES, render
+from .pdf import FONT_FACES, check_letters, render
 from .pictures import CM, Picture
 
 API_VERSION = [1, 23, 1]  # of Pandoc 3's document tree
@@ -204,7 +204,9 @@ def _as_pixels(printed: list[Picture]) -> list[Picture]:
 
 def build(paper: Paper) -> bytes:
     read = formulas.read(paper.formulas)
-    printed = _as_pixels(pictures.all_printed(paper.pictures))
+    printed = pictures.all_printed(paper.pictures)
+    check_letters(printed)  # the words are drawn by the fonts of who opens the file
+    printed = _as_pixels(printed)
     check_uses(paper, "picture", [len(picture.content) for picture in printed])
     made, unread = convert(document(paper, read, printed, set()))
     if unread:
