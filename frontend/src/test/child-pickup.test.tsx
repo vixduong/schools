@@ -240,18 +240,21 @@ test("only today and the 14 days after it can be chosen", async () => {
 });
 
 test("without a name, or for a day out of reach, the browser holds the permission", async () => {
-  const { writes, handler } = homeApi();
+  const { handler } = homeApi();
   await renderApp("/guardian?part=pickup", handler);
   const dialog = await dialogOf(ONE_DAY);
+  const submitted = vi.fn();
+  dialog.addEventListener("submit", submitted);
   type(dialog, "Số điện thoại", "0987654322");
   press(dialog, "Cho phép đón");
   type(dialog, "Họ tên", "Chú Tư");
   type(dialog, "Ngày đón", shiftDay(TODAY, 15));
   press(dialog, "Cho phép đón");
+  expect(submitted).not.toHaveBeenCalled();
   type(dialog, "Ngày đón", TOMORROW);
   press(dialog, "Cho phép đón");
+  expect(submitted).toHaveBeenCalledOnce();
   await closed();
-  expect(writes.map(({ body }) => body.on)).toEqual([TOMORROW]);
 });
 
 test("one saved that does not count says to ask the School, never that they may come", async () => {
