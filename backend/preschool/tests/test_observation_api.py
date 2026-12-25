@@ -613,6 +613,9 @@ def test_a_release_is_of_the_gaps_as_they_were_seen(schools, observed, api):
     assert "Hoa" in [one["name"] for one in now["children"]]
     fewer = {**now, "children": now["children"][:-1]}
     refusal(api.release(co1, stage, seen=fewer), changed)
+    gone = {"id": 0, "in_class_at_end": True, "assessments": []}  # a child who has left since
+    more = {**now, "children": [*now["children"], gone]}
+    refusal(api.release(co1, stage, seen=more), changed)
     assert told(api.family(mother)) == NOTHING
     with school_scope(schools[0].pk):
         assert not StageRelease.objects.exists()
