@@ -139,6 +139,17 @@ test("a list that could not be read again shows nobody as free of allergies", as
   expect(await attendanceRow("Bông")).toHaveTextContent("Dị ứng: trứng");
 });
 
+test("beside an allergy it is said too that the list may be old, also as medicine is given", async () => {
+  const { handler, day } = classDayApi([allergic()]);
+  day.medicine = [asked()];
+  await renderApp(PAGE, handler);
+  await attendanceRow("Bông");
+  day.fail = "/attendance/";
+  const dialog = await startGiving("Bông");
+  await waitFor(() => expect(dialog).toHaveTextContent("có thể có dị ứng mới"));
+  expect(dialog).toHaveTextContent("Dị ứng: trứng");
+});
+
 test("offline, where a read only waits, it is said the same", async () => {
   const { handler, day } = classDayApi([kid(12, "Cún")]);
   day.medicine = [asked({ student: 12, student_name: "Cún" })];

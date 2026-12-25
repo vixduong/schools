@@ -54,7 +54,7 @@ WHO charts, BMI; vaccination; files from a doctor; a nurse role; health records 
 
 ### Known limits
 
-- **A wrong figure inside the range** (98.0 for 89.0, or pounds for kilograms) is taken: the app compares with no other measurement.
+- **A wrong figure inside the range** (98.0 for 89.0, or pounds for kilograms) is taken by the API, which compares with no other measurement; the screen asks (Part B).
 - **A Guardian's proposal is in the audit log with the Guardian as its actor**, so the School admin can tell whose child it is of, though the entry names neither the child nor a word: as a medicine request.
 - **A child in no Preschool class today** (before the first day, or between two school years) gets no new condition; what there is stays.
 - **Two readings of one person at the same moment** can both be the first of the day, and leave two entries.

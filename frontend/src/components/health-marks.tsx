@@ -84,27 +84,31 @@ export function ClassHealthMarks({
 export function HealthMarks({ child, name }: { child: number; name: string }) {
   const { of, unread, hidden } = useContext(MarksContext);
   const marks = of(child);
+  const old = marks && unread && (
+    <p className="text-sm font-semibold">Chưa đọc lại được: có thể có dị ứng mới.</p>
+  );
   if (!marks?.length) {
-    if (hidden || (marks && !unread)) return null;
+    if (hidden || marks) return old || null;
     return (
       <p className="text-sm font-semibold">
-        {marks
-          ? "Chưa đọc lại được: có thể có dị ứng mới."
-          : "Không xem được dị ứng của trẻ này. Hỏi lại trước khi cho ăn."}
+        Không xem được dị ứng của trẻ này. Hỏi lại trước khi cho ăn.
       </p>
     );
   }
   return (
-    <ul aria-label={`Lưu ý sức khỏe, ${name}`} className="flex flex-wrap gap-1 text-sm">
-      {marks.map((mark, index) => (
-        <li
-          key={index}
-          className="min-w-0 rounded-md border-[1.5px] border-foreground px-2 py-0.5 wrap-anywhere"
-        >
-          <span className="font-semibold">{conditionText(mark)}</span>
-          {mark.proposed && " (phụ huynh báo, chưa xác nhận)"}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul aria-label={`Lưu ý sức khỏe, ${name}`} className="flex flex-wrap gap-1 text-sm">
+        {marks.map((mark, index) => (
+          <li
+            key={index}
+            className="min-w-0 rounded-md border-[1.5px] border-foreground px-2 py-0.5 wrap-anywhere"
+          >
+            <span className="font-semibold">{conditionText(mark)}</span>
+            {mark.proposed && " (phụ huynh báo, chưa xác nhận)"}
+          </li>
+        ))}
+      </ul>
+      {old}
+    </>
   );
 }
