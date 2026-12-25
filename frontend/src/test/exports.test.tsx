@@ -131,7 +131,7 @@ function school(over: Record<string, unknown> = {}) {
     test: TEST as typeof TEST | null,
     now: { status: "queued", error: "", letters: "" } as Record<string, unknown>,
     post: (() => undefined) as (nth: number) => Reply | Promise<Reply> | undefined,
-    file: (() => undefined) as () => Reply | undefined,
+    file: (() => undefined) as () => Reply | Promise<Reply | undefined> | undefined,
     read: (() => undefined) as () => Reply | undefined, // of an export
     asked: [] as Asked[],
     reads: 0,
@@ -179,7 +179,7 @@ function school(over: Record<string, unknown> = {}) {
         test_with_answers: "test-7-answers",
       }[kind];
       return (
-        server.file() ?? {
+        (await server.file()) ?? {
           status: 200,
           body: "the file",
           headers: {
@@ -232,6 +232,29 @@ const become = async (
 ) => {
   server.now = { status, error: "", letters: "", ...more };
   await pass(POLL + 100);
+};
+
+/** To another page, which has files of its own, and back. */
+const leave = async (history: { push: (path: string) => void }) => {
+  act(() => history.push("/lessons/library/7"));
+  await screen.findByRole("link", { name: "Bài giảng của tổ" });
+};
+const comeBack = async (history: { push: (path: string) => void }, page: keyof typeof PAGES) => {
+  act(() => history.push(PAGES[page]));
+  await screen.findByRole("heading", { name: "Kiểm tra phân số", level: 1 });
+  await pass(100);
+};
+/** A test whose build had begun ten minutes before the press. */
+const beganEarlier = async () => {
+  const opened = await open("test");
+  const { server } = opened;
+  const early = (id: number) => server.export(id, { asked_at: "2027-03-01T03:20:00Z" });
+  server.now = { status: "building", error: "", letters: "" };
+  server.post = (nth) => (nth === 1 ? { status: 200, body: early(41) } : undefined);
+  server.read = () => ({ status: 200, body: early(41) });
+  press("Tải đề (PDF)");
+  await downloads().findByText(/^Đề \(PDF\): đang tạo tệp/);
+  return opened;
 };
 
 // --- one file, from the press to the saving ------------------------------------------------------
@@ -449,7 +472,7 @@ test("a lesson no longer shared at the press is not taken for its latest version
   const { server } = await open("library", { lesson: { ...LESSON, shared_version: null } });
   press("Tải PDF");
   expect(await downloads().findByRole("alert")).toHaveTextContent(
-    "Bài này không còn, hoặc bạn không còn quyền xem. Tải lại trang để xem.",
+    "PDF: bài này không còn, hoặc bạn không còn quyền xem. Tải lại trang để xem.",
   );
   expect(server.asked).toEqual([]);
 });
@@ -459,9 +482,113 @@ test("another version shared while the file is built: the file is not offered as
   press("Tải PDF");
   await waitFor(() => expect(server.asked).toHaveLength(1));
   server.shared = { ...SHARED, shared_at: "2027-03-01T03:30:01Z", content: said("Bản sau") };
-  await become(server, "ready");
+  server.read = () => ({ status: 404 }); // a colleague is given only what is shared now
+  await pass(POLL + 100);
   expect(downloads().getByText(/^PDF: bài đã đổi sau khi bấm tải/)).toBeInTheDocument();
   expect(downloads().queryByRole("button", { name: /^Lưu/ })).not.toBeInTheDocument();
+  expect(downloads().queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("another version shared once the file is ready: the saving says that the lesson has changed", async () => {
+  const { server, names } = await open("library", { lesson: null });
+  press("Tải PDF");
+  await become(server, "ready");
+  server.shared = { ...SHARED, shared_at: "2027-03-01T03:30:01Z", content: said("Bản sau") };
+  server.file = () => ({ status: 404 });
+  press("Lưu PDF");
+  expect(await downloads().findByText(/^PDF: bài đã đổi sau khi bấm tải/)).toBeInTheDocument();
+  expect(downloads().queryByRole("alert")).not.toBeInTheDocument();
+  expect(names).toEqual([]);
+  expect(button("Tải PDF")).not.toHaveAttribute("aria-disabled");
+});
+
+test("a build that began before the press, and a test changed after it: the file is not offered", async () => {
+  const { server } = await beganEarlier();
+  server.test = { ...TEST, version: 4 };
+  await become(server, "ready");
+  expect(downloads().getByText(/^Đề \(PDF\): bài đã đổi sau khi bấm tải/)).toBeInTheDocument();
+  expect(downloads().queryByRole("button", { name: /^Lưu|^Tạo/ })).not.toBeInTheDocument();
+});
+
+test("a build asked for again after the test changed is still the one of the first press", async () => {
+  const { server, queryClient } = await open("test");
+  press("Tải đề (PDF)");
+  await become(server, "building");
+  server.test = { ...TEST, version: 4 };
+  await act(() => queryClient.refetchQueries());
+  await pass(100);
+  expect(
+    downloads().getByText(/bài đã đổi.*Đợi tệp của bản trước xong rồi bấm tải lại/),
+  ).toBeInTheDocument();
+  await pass(15 * MINUTE);
+  server.post = () => ({ status: 200, body: server.export(41) });
+  press("Tải đề (PDF)");
+  await waitFor(() => expect(server.asked).toHaveLength(2));
+  await become(server, "ready");
+  expect(downloads().getByText(/^Đề \(PDF\): bài đã đổi sau khi bấm tải/)).toBeInTheDocument();
+  expect(downloads().queryByRole("button", { name: /^Lưu/ })).not.toBeInTheDocument();
+}, 20_000);
+
+test("a build that was only waiting its turn reads the test as it is: nothing about an earlier press", async () => {
+  const { server } = await open("test");
+  server.post = () => ({ status: 200, body: server.export(41) });
+  press("Tải đề (PDF)");
+  await become(server, "ready");
+  expect(downloads().getByText(/^Đề \(PDF\): đã xong\. Bấm/)).toBeInTheDocument();
+  expect(downloads().queryByRole("button", { name: /^Tạo/ })).not.toBeInTheDocument();
+});
+
+test("a finished file is saved also while something typed is not", async () => {
+  const { server, names } = await open("lesson");
+  press("Tải PDF");
+  await become(server, "ready");
+  fireEvent.change(await screen.findByLabelText("Tên bài"), { target: { value: "Phân số mới" } });
+  expect(button("Lưu PDF")).not.toHaveAttribute("aria-disabled");
+  press("Lưu PDF");
+  await waitFor(() => expect(names).toEqual(["lesson-7-v5.pdf"]));
+});
+
+test("a build of an earlier version that failed says that the lesson has changed", async () => {
+  const { server } = await open("lesson");
+  press("Tải PDF");
+  await become(server, "building");
+  fireEvent.change(await screen.findByLabelText("Tên bài"), { target: { value: "Phân số mới" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu bài giảng" }));
+  await become(server, "failed", { error: "too_large" });
+  expect(
+    downloads().getByText("PDF: bài đã đổi sau khi bấm tải. Bấm tải để tạo tệp mới."),
+  ).toBeInTheDocument();
+  expect(downloads().queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a new file that is refused leaves the ready one on offer", async () => {
+  const { server, names } = await beganEarlier();
+  await become(server, "ready");
+  server.post = () => ({ status: 409, body: { status: ["too_many_exports"] } });
+  press("Tạo tệp mới: đề (PDF)");
+  expect(await downloads().findByRole("alert")).toHaveTextContent(
+    "Đề (PDF): bạn đang có ba tệp chưa tạo xong. Đợi một tệp xong rồi bấm lại.",
+  );
+  expect(downloads().getByText(/được yêu cầu từ trước, lúc 10:20/)).toBeInTheDocument();
+  press("Lưu đề (PDF)");
+  await waitFor(() => expect(names).toEqual(["test-7.pdf"]));
+  expect(server.files).toEqual(["41"]);
+});
+
+test("no new file is asked for while the ready one is being saved", async () => {
+  const { server, names } = await beganEarlier();
+  await become(server, "ready");
+  let give!: () => void;
+  server.file = () => new Promise((resolve) => (give = () => resolve(undefined)));
+  press("Lưu đề (PDF)");
+  await waitFor(() => expect(server.files).toHaveLength(1));
+  expect(button("Tạo tệp mới: đề (PDF)")).toHaveAttribute("aria-disabled", "true");
+  press("Tạo tệp mới: đề (PDF)");
+  await pass(100);
+  expect(server.asked).toHaveLength(1);
+  give();
+  await waitFor(() => expect(names).toEqual(["test-7.pdf"]));
+  await waitFor(() => expect(button("Tạo tệp mới: đề (PDF)")).not.toHaveAttribute("aria-disabled"));
 });
 
 // --- waiting ---------------------------------------------------------------------------------------
@@ -529,13 +656,46 @@ test("a state that cannot be read is said, asked for again and never taken for r
   expect(downloads().queryByRole("alert")).not.toBeInTheDocument();
 });
 
+test("a state that was never read: said without a break, and after 15 minutes it can be asked for again", async () => {
+  const { server } = await open("lesson", { read: () => ({ status: 502 }) });
+  press("Tải PDF");
+  expect(
+    await downloads().findByText(/chưa đọc được tệp đã xong chưa/, {}, { timeout: 9000 }),
+  ).toBeInTheDocument();
+  const reads = server.reads;
+  for (let i = 0; i < 40; i++) {
+    await pass(500);
+    expect(downloads().getByRole("alert")).toHaveTextContent(/chưa đọc được tệp đã xong chưa/);
+  }
+  expect(server.reads).toBeGreaterThan(reads + 4); // read again meanwhile, more than once
+  expect(button("Tải PDF")).toHaveAttribute("aria-disabled", "true");
+  await pass(15 * MINUTE);
+  expect(downloads().getByText(/sau 15 phút vẫn chưa xong/)).toBeInTheDocument();
+  expect(button("Tải PDF")).not.toHaveAttribute("aria-disabled");
+}, 20_000);
+
+test("a request refused while the page was left is said on coming back", async () => {
+  let refuse!: (reply: Reply) => void;
+  const { server, history } = await open("test", {
+    post: () => new Promise<Reply>((resolve) => (refuse = resolve)),
+  });
+  press("Tải đề (PDF)");
+  await waitFor(() => expect(server.asked).toHaveLength(1));
+  await leave(history);
+  refuse({ status: 409, body: { status: ["too_many_exports"] } });
+  await comeBack(history, "test");
+  expect(downloads().getByRole("alert")).toHaveTextContent(
+    /^Đề \(PDF\): bạn đang có ba tệp chưa tạo xong/,
+  );
+});
+
 test("a lost answer is said and nothing is sent by itself; pressed again, the build under way is used", async () => {
   const { server } = await open("lesson", {
     post: (nth: number) => (nth === 1 ? { status: 502 } : undefined),
   });
   press("Tải PDF");
   expect(await downloads().findByRole("alert")).toHaveTextContent(
-    /^Chưa rõ máy chủ đã nhận yêu cầu chưa\. Kiểm tra mạng rồi bấm lại/,
+    /^PDF: chưa rõ máy chủ đã nhận yêu cầu chưa\. Kiểm tra mạng rồi bấm lại/,
   );
   await pass(MINUTE);
   expect(server.asked).toHaveLength(1);
@@ -568,14 +728,18 @@ test("a server without Word: the button goes, its place says so, on every page",
 });
 
 test.each([
-  [409, { status: ["too_many_exports"] }, /ba tệp chưa tạo xong\. Đợi một tệp xong rồi bấm lại/],
-  [404, undefined, /không còn quyền xem\. Tải lại trang/],
+  [
+    409,
+    { status: ["too_many_exports"] },
+    /^PDF: bạn đang có ba tệp chưa tạo xong\. Đợi một tệp xong rồi bấm lại/,
+  ],
+  [404, undefined, /^PDF: bài này không còn.*quyền xem\. Tải lại trang/],
   [
     403,
     { detail: "You do not have permission to perform this action." },
-    /không còn quyền xem\. Tải lại trang/,
+    /^PDF: bài này không còn.*quyền xem\. Tải lại trang/,
   ],
-  [403, { detail: "CSRF Failed" }, /^Chưa rõ máy chủ đã nhận yêu cầu chưa/],
+  [403, { detail: "CSRF Failed" }, /^PDF: chưa rõ máy chủ đã nhận yêu cầu chưa/],
 ])("a refusal says what to do next (%i, %j)", async (status, body, words) => {
   await open("lesson", { post: () => ({ status, body }) });
   press("Tải PDF");
@@ -628,6 +792,36 @@ test.each([
     await waitFor(() => expect(downloads().queryByRole("alert")).not.toBeInTheDocument());
   },
 );
+
+test("a file refused stays refused when the page is opened again", async () => {
+  const { server, history } = await open("test");
+  press("Tải đề kèm đáp án (PDF)");
+  await become(server, "ready");
+  server.file = () => ({ status: 409, body: { status: ["key_corrected"] } });
+  press("Lưu đề kèm đáp án (PDF)");
+  await downloads().findByRole("alert");
+  await leave(history);
+  await pass(6 * MINUTE); // longer than what no page shows is kept
+  await comeBack(history, "test");
+  expect(downloads().getByRole("alert")).toHaveTextContent(
+    /^Đề kèm đáp án \(PDF\): đáp án vừa được sửa/,
+  );
+  expect(downloads().queryByRole("button", { name: /^Lưu/ })).not.toBeInTheDocument();
+});
+
+test("an export that is gone is said also when the lesson cannot be read again", async () => {
+  const { server, handler } = school({ read: () => ({ status: 404 }) });
+  let down = false;
+  await renderApp("/lessons/7", (r) =>
+    down && new URL(r.url).pathname === "/api/lessons/7/" ? { status: 502 } : handler(r),
+  );
+  await screen.findByRole("region", { name: "Tải về" });
+  down = true;
+  press("Tải PDF");
+  await pass(3 * POLL);
+  expect(downloads().getByRole("alert")).toHaveTextContent(/^PDF: tệp không còn/);
+  expect(server.reads).toBe(1);
+});
 
 test("an export that is gone while it is followed is said, and following it ends", async () => {
   const { server } = await open("lesson", { read: () => ({ status: 404 }) });

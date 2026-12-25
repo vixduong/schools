@@ -1,12 +1,13 @@
 import {
   type MutationState,
   type QueryKey,
+  skipToken,
   useMutation,
   useMutationState,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useRef } from "react";
 import { api } from "@/api/client";
 import {
   type Export,
@@ -40,9 +41,9 @@ export type ExportSource = {
   version?: () => Promise<number | undefined>; // of a lesson: the one on the page
 };
 
-/** An export as it was asked for. `stamp`: of what it is made of; undefined when it began before
- * the press, perhaps before the last change. */
-type Held = { export: Export; stamp?: number | string };
+/** An export as it was asked for. `stamp`: of what was on the page at the press. `earlier`: it had
+ * begun before the press, perhaps before the last change. */
+type Held = { export: Export; stamp: number | string; earlier: boolean };
 
 const LATE = 2 * 60_000;
 // The server ends a build whose worker died after as long, when it is asked for again.
@@ -145,7 +146,7 @@ function File({
   const asking = { mutationKey: ["exports", kind, format, ...of.queryKey], exact: true };
   const ask = useMutation({
     mutationKey: asking.mutationKey,
-    gcTime: Infinity, // for `last`, when the page is opened again
+    gcTime: Infinity, // for `requests`, when the page is opened again
     mutationFn: async (): Promise<Held> => {
       const { id, stamp } = of;
       const version = await of.version?.();
@@ -162,19 +163,23 @@ function File({
       // One under way was given. Of a test it may have read what stood there before the last
       // change; a lesson's is of the version named, or of the one that is shared.
       const earlier = response.status === 200 && kind !== "lesson" && data.status === "building";
-      return { export: data, stamp: earlier ? undefined : stamp };
+      return { export: data, stamp, earlier };
     },
   });
-  // The last one asked for, also before the page was left.
-  const last = useMutationState({
+  // Also those from before the page was left.
+  const requests = useMutationState({
     filters: asking,
     select: ({ state }) => state as MutationState<Held>,
-  }).at(-1);
-  const held = last?.data;
+  });
+  const last = requests.at(-1);
+  const asked = requests.findLast(({ data }) => data); // one refused since takes no file away
+  const held = asked?.data;
   const read = useQuery(exportQuery(held?.export.id, of.queryKey));
   const now = read.data === undefined ? held?.export : read.data; // null: gone
 
-  const [refused, setRefused] = useState<number>(); // the export whose file is not given any more
+  // Why the file is not given any more: written by `save`, and there when the page is opened again.
+  const refusal = { queryKey: ["export-refused", now?.id] };
+  const { data: refused } = useQuery<string>({ ...refusal, queryFn: skipToken, gcTime: Infinity });
   const saving = { mutationKey: ["export-file", now?.id] };
   const save = useMutation({
     ...saving,
@@ -190,22 +195,28 @@ function File({
       }
       const why = fileRefused(response.status, error);
       if (!why) throw new Error(`HTTP ${response.status}`);
-      setRefused(id);
-      throw new FormFailure(`${title}: ${why}`, {});
+      // Gone for another version shared since, perhaps: the page then says that.
+      if (response.status === 404)
+        await queryClient.refetchQueries({ queryKey: of.queryKey, exact: true });
+      queryClient.setQueryData(refusal.queryKey, why);
     },
   });
 
   const name = fileName(kind, format);
   const title = name.charAt(0).toUpperCase() + name.slice(1);
   const running = !!now && inProgress(now);
-  const old = held?.stamp !== undefined && held.stamp !== of.stamp;
-  const ready = now?.status === "ready" && !old && now.id !== refused;
-  const waited = last ? read.dataUpdatedAt - last.submittedAt : 0;
-  const waiting = last?.status === "pending" || (running && waited < STUCK);
+  const old = !!held && held.stamp !== of.stamp;
+  const sending = last?.status === "pending";
+  const ready = now?.status === "ready" && !old && !refused && !sending;
+  // To the last reading, also one that failed.
+  const waited = asked ? Math.max(read.dataUpdatedAt, read.errorUpdatedAt) - asked.submittedAt : 0;
+  const waiting = sending || (running && waited < STUCK);
 
   const request = () => {
     // Not `isPending`, which a second press may come before.
-    if (waiting || unsaved || queryClient.isMutating(asking)) return;
+    if (waiting || unsaved || queryClient.isMutating(asking) || queryClient.isMutating(saving))
+      return;
+    button.current?.focus(); // “Tạo tệp mới” goes
     save.reset();
     ask.mutate(undefined, { onError: (error) => error instanceof NoWord && onNoWord?.() });
   };
@@ -214,11 +225,11 @@ function File({
     if (queryClient.isMutating(saving)) return;
     // Passed here: a file that comes once the page is left is not saved. Someone else may be at
     // the screen.
-    save.mutate(now.id, { onSuccess: ({ content, name }) => saveFile(content, name) });
+    save.mutate(now.id, { onSuccess: (file) => file && saveFile(file.content, file.name) });
   };
 
   const said = (): string => {
-    if (last?.status === "pending") return "đang gửi yêu cầu…";
+    if (sending) return "đang gửi yêu cầu…";
     if (running && waited >= STUCK)
       return "sau 15 phút vẫn chưa xong. Bấm tải lại; nếu vẫn vậy, báo quản trị trường.";
     if (old && running)
@@ -227,19 +238,24 @@ function File({
       return "lâu hơn thường lệ, vẫn đang đợi. Nếu 15 phút chưa xong, báo quản trị trường.";
     if (running)
       return `${now.status === "queued" ? "đang chờ đến lượt" : "đang tạo tệp"}, có thể mất vài phút. Bạn có thể sang trang khác rồi quay lại đây lấy.`;
-    if (old && now?.status === "ready")
-      return "bài đã đổi sau khi bấm tải nên tệp đó không còn đúng. Bấm tải để tạo tệp mới.";
-    if (ready && held?.stamp === undefined)
+    if (old) return "bài đã đổi sau khi bấm tải. Bấm tải để tạo tệp mới.";
+    if (ready && held?.earlier)
       return `đã xong, nhưng được yêu cầu từ trước, lúc ${sayTime(now.asked_at)}. Nếu bài đã sửa sau lúc đó, bấm “Tạo tệp mới”.`;
     return ready ? `đã xong. Bấm “Lưu ${name}” để lấy tệp.` : "";
   };
   const wrong = (): string | undefined => {
-    if (ask.error) return ask.error instanceof FormFailure ? ask.error.form : LOST;
-    // Offline a read waits and is no error.
-    if (running && (read.isError || read.isPaused))
+    if (sending) return undefined;
+    if (last?.error) {
+      const why = (last.error instanceof FormFailure && last.error.form) || LOST;
+      return `${title}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
+    }
+    // By the times: `isError` ends with each new try. Offline a read waits and is no error.
+    if (running && (read.errorUpdatedAt > read.dataUpdatedAt || read.isPaused))
       return `${named}: chưa đọc được tệp đã xong chưa. Kiểm tra mạng; trang tự thử lại.`;
+    if (old) return undefined;
     if (now === null) return `${title}: ${FILE_GONE}`;
-    if (now?.status === "failed" && !old) return `${title}: ${buildFailed(now, orWord)}`;
+    if (now?.status === "failed") return `${title}: ${buildFailed(now, orWord)}`;
+    if (refused) return `${title}: ${refused}`;
     return formMessage(save.error);
   };
   const named = of.about && !old ? `${title} ${of.about}` : title;
@@ -258,17 +274,14 @@ function File({
       >
         {ready ? "Lưu" : "Tải"} {name}
       </Button>
-      {ready && held?.stamp === undefined && (
+      {ready && held?.earlier && (
         <Button
           type="button"
           variant="quiet"
           aria-label={`Tạo tệp mới: ${name}`}
-          aria-disabled={unsaved || undefined}
+          aria-disabled={unsaved || save.isPending || undefined}
           className="aria-disabled:opacity-50"
-          onClick={() => {
-            button.current?.focus(); // this one goes
-            request();
-          }}
+          onClick={request}
         >
           Tạo tệp mới
         </Button>
