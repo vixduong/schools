@@ -99,6 +99,7 @@ export function StructureDialog({ node, onDone, onClose, onClosed }: NodeDialogP
       const wrong: Record<string, string> = {};
       if (!alt.trim()) wrong["structure-alt"] = NO_ALT;
       let molfile: string | undefined;
+      if (editor.current?.settle()) changed.current = true;
       try {
         if (text.trim()) put(text);
         if (!node || changed.current) {

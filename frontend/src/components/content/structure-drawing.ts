@@ -97,9 +97,15 @@ export function editStructure(
       editor.setMolecule(molecule);
       return formula;
     },
+    /** Puts a letter typed over an atom, so far only on the screen, in the molecule. Whether there
+     * was one is told here: `onChange` comes later. */
+    settle: () => {
+      const before = editor.getMolecule().toMolfile();
+      press("Enter");
+      return editor.getMolecule().toMolfile() !== before;
+    },
     /** The molfile of what is drawn, as the server takes it. */
     read: () => {
-      press("Enter"); // a letter typed over an atom is not yet in the molecule
       const molecule = editor.getMolecule();
       const atoms = molecule.getAllAtoms();
       if (atoms === 0) refuse("empty");

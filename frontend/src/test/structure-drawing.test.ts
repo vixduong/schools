@@ -177,12 +177,14 @@ test("a label that the server takes is kept, another is said", () => {
   }
 });
 
-test("a letter typed over an atom is in what is read, before the pointer has moved", () => {
+test("a letter typed over an atom is in what is read once it is settled", () => {
   fake.molecule = Molecule.fromSmiles("CC");
   fake.canvas.addEventListener("keydown", (event) => {
     if (event.key === "Enter") fake.molecule = Molecule.fromSmiles("CO");
   });
+  expect(editor.settle()).toBe(true); // the library tells of it only later
   expect(Molecule.fromMolfile(editor.read()).toSmiles()).toBe("CO");
+  expect(editor.settle()).toBe(false);
 });
 
 test("only a change by a person is told", () => {

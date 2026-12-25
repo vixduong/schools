@@ -32,6 +32,8 @@ beforeAll(async () => {
 type Canvas = {
   listener: { onChange: () => void; onPaste: (text: string) => void };
   drawn: string;
+  /** A letter typed over an atom, of which the library tells nothing yet. */
+  typed?: string;
   freed: boolean;
 };
 let canvas: Canvas;
@@ -65,6 +67,11 @@ beforeEach(() => {
         if (text.startsWith("bad")) refuseStructure("Chưa đọc được.");
         canvas.drawn = text;
         return `formula of ${text}`;
+      },
+      // The library tells of it only later.
+      settle: () => {
+        canvas.drawn = canvas.typed ?? canvas.drawn;
+        return canvas.typed !== undefined;
       },
       read: () => canvas.drawn || refuseStructure("Chưa có hình."),
       free: () => void (canvas.freed = true),
@@ -424,6 +431,15 @@ test("a text that is typed and not yet in the drawing is what is saved, not the 
   await closed();
   expect(last()?.[0]?.attrs).toMatchObject({ molfile: "CCO", snapshot: 101 });
   expect(sent[0]?.file).toBe("picture of CCO");
+});
+
+test("a letter typed over an atom of a stored structure is saved, though nothing was told of it", async () => {
+  const { last } = await changeStructure();
+  canvas.typed = "methylamine";
+  press("Sửa");
+  await closed();
+  expect(last()?.[0]?.attrs).toMatchObject({ molfile: "methylamine", snapshot: 101 });
+  expect(sent[0]?.file).toBe("picture of methylamine");
 });
 
 test("a molfile is opened, and one pasted on the drawing is read the same way", async () => {
