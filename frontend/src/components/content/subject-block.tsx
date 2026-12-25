@@ -51,7 +51,7 @@ export function SubjectBlock({ type, attrs, opened }: Props & { opened: boolean 
   const live = state === "opening" || state === "open";
   return (
     <figure data-block={type}>
-      <div className="relative grid gap-2">
+      <div className="relative grid grid-cols-1 gap-2">
         {state !== "open" && (
           <div className="block-picture">
             <img src={snapshotUrl(type, attrs)} alt={String(attrs.alt)} loading="lazy" />
