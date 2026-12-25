@@ -128,8 +128,13 @@ function chemistry(name, text) {
   return `{${tex}}`;
 }
 
-/** Word's converter knows no mhchem, and leaves a tag out without a word. */
+// The lines between the rows and columns of an array.
+const LINES = /\\h(?:dash)?line(?![a-zA-Z])|\\begin\s*\{d?array\}\s*\{[^{}]*[|:]/;
+
+/** Word's converter knows no mhchem, and leaves a tag and the lines of an array out without a word:
+ * the first two are written another way, for the third there is none. */
 function spelledOut(latex) {
+  if (LINES.test(latex)) return null;
   let tex = latex;
   try {
     tex = replaced(latex, {

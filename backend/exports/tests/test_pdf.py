@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from exports import formulas, papers, pdf, programs
+from exports import formulas, papers, pdf, pictures, programs
 from lessons.models import LessonVersion
 from online_tests.models import OnlineTest
 from report_cards import pdf as card_pdf
@@ -129,6 +129,24 @@ def test_no_answer_is_in_a_test_alone(renderer, scope, marked_test, saved_to, wi
     assert (SECRET in told) == with_answers
     images = run("pdfimages", "-list", path).splitlines()[2:]
     assert bool(images) == with_answers
+
+
+def test_a_blocks_data_is_not_in_the_file(renderer, scope, marked_block, saved_to):
+    with scope():
+        paper = papers.of_test(OnlineTest.objects.get(pk=marked_block.pk), with_answers=False)
+    path = saved_to(paper)
+    assert SECRET not in words(path) + Path(path).read_bytes().decode("latin-1")
+    assert len(run("pdfimages", "-list", path).splitlines()) == 2 + 1
+
+
+def test_a_formula_drawn_too_often_is_too_large(monkeypatch):
+    """Each place it stands at has all of its HTML."""
+    paper = papers._collected(papers.Paper("", "", [formula("x")] * 20))
+    monkeypatch.setattr(formulas, "read", lambda asked: [formulas.Formula("x" * 100, "x")])
+    monkeypatch.setattr(pictures, "MAX_BYTES", 1000)
+    monkeypatch.setattr(pdf, "render", lambda *args: b"made")
+    with pytest.raises(programs.Failed, match="too_large"):
+        pdf.build(paper)
 
 
 @pytest.mark.parametrize(

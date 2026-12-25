@@ -20,6 +20,7 @@ from lessons.models import LessonVersion
 from online_tests.attempts import corrections
 from online_tests.models import OnlineTest, OnlineTestItem, QuestionVersion
 
+from . import pictures
 from .programs import Failed
 
 MAX_NODES = 40_000
@@ -51,6 +52,14 @@ def nodes(node: dict):
     yield node
     for child in node.get("content", []):
         yield from nodes(child)
+
+
+def check_uses(paper: Paper, name: str, sizes: list[int]) -> None:
+    """`Failed` when what `name` ("formula" or "picture") numbers is too much, counted at each place
+    it stands: the document has it there anew."""
+    numbers = (node.get("attrs", {}).get(name) for block in paper.body for node in nodes(block))
+    if sum(sizes[number] for number in numbers if number is not None) > pictures.MAX_BYTES:
+        raise Failed("too_large")
 
 
 def text(words: str, *marks: str) -> dict:

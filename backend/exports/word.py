@@ -15,7 +15,7 @@ from django.conf import settings
 
 from . import formulas, pictures, programs
 from .formulas import Formula
-from .papers import BAD_FORMULA, TONES, Paper, by_link, numbered
+from .papers import BAD_FORMULA, TONES, Paper, by_link, check_uses, numbered
 from .pdf import render
 from .pictures import CM, Picture
 
@@ -57,7 +57,7 @@ def document(
 
     def formula(node):
         latex, found = node["attrs"]["latex"], read[node["attrs"]["formula"]]
-        if found is None or found.tex in unread:
+        if found is None or found.tex is None or found.tex in unread:
             note = NOT_IN_WORD if found else BAD_FORMULA
             return [_node("Str", note), _node("Code", [PLAIN, latex])]
         kind = "DisplayMath" if node["type"] == "mathBlock" else "InlineMath"
@@ -206,7 +206,10 @@ def _as_pixels(printed: list[Picture]) -> list[Picture]:
 def build(paper: Paper) -> bytes:
     read = formulas.read(paper.formulas)
     printed = _as_pixels(pictures.all_printed(paper.pictures))
+    check_uses(paper, "picture", [len(picture.content) for picture in printed])
     made, unread = convert(document(paper, read, printed, set()))
     if unread:
-        made, _ = convert(document(paper, read, printed, unread))
+        made, unread = convert(document(paper, read, printed, unread))
+    if unread:  # it would stand there as bare LaTeX, without a note
+        raise programs.Failed("failed")
     return _finished(made)

@@ -15,7 +15,8 @@ MEMORY = "--max-old-space-size=512"  # MB
 
 class Formula(NamedTuple):
     html: str
-    tex: str  # for Pandoc: \\ce, \\pu and \\tag spelled out
+    # For Pandoc: \ce, \pu and \tag spelled out. None when it would leave out lines of an array.
+    tex: str | None
 
 
 def node() -> str | None:

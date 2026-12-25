@@ -12,7 +12,7 @@ from report_cards import pdf as card_pdf
 
 from . import formulas, pictures, programs
 from .formulas import Formula
-from .papers import BAD_FORMULA, TONES, Paper, by_link, numbered
+from .papers import BAD_FORMULA, TONES, Paper, by_link, check_uses, numbered
 from .pictures import Picture
 
 HERE = Path(__file__).parent
@@ -125,6 +125,7 @@ def render(page: str, files: dict[str, tuple[bytes, str]]) -> bytes:
 
 def build(paper: Paper) -> bytes:
     read = formulas.read(paper.formulas)
+    check_uses(paper, "formula", [len(found.html) if found else 0 for found in read])
     printed = pictures.all_printed(paper.pictures)
     files = {f"picture:{n}": (made.content, made.type) for n, made in enumerate(printed)}
     return render(html(paper, read, printed), files)

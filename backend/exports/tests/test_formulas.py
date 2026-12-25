@@ -76,6 +76,20 @@ def test_a_vietnamese_letter_is_one_letter(form):
     assert "accent" not in drawn.html
 
 
+@pytest.mark.parametrize(
+    "latex",
+    [
+        r"\begin{array}{c|c} a & b \end{array}",
+        r"\begin{array}{cc} a & b \\ \hline c & d \end{array}",
+        r"\begin{array}{c:c} a & b \end{array}",
+    ],
+)
+def test_lines_that_word_would_leave_out_are_said(latex):
+    """Pandoc writes the table without them, and says nothing."""
+    assert one(latex).html and one(latex).tex is None
+    assert one(r"\begin{array}{cc} a & |b| \end{array}").tex
+
+
 def test_markup_in_a_formula_stays_text():
     drawn = one(r"\text{<img src=x onerror=alert(1)>}")
     assert "<img" not in drawn.html and "&lt;" in drawn.html

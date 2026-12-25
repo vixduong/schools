@@ -58,6 +58,12 @@ def test_it_cannot_fill_the_disk(monkeypatch, run, tmp_path, into):
     assert sum(p.stat().st_size for p in tmp_path.iterdir()) <= 100_000
 
 
+def test_it_is_not_given_more_than_a_file_may_hold(monkeypatch, run):
+    monkeypatch.setattr(programs, "MAX_OUTPUT", 1000)
+    with pytest.raises(programs.Failed, match="too_large"):
+        run("pass", given=bytes(1001))
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="only Linux holds a process to its memory")
 def test_it_cannot_fill_the_memory(run):
     with pytest.raises(programs.Failed):

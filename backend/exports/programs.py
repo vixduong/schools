@@ -28,6 +28,8 @@ def run(command: list[str], given: bytes, folder: str, memory: int = 0) -> bytes
     program = shutil.which(command[0])
     if program is None:
         raise Failed("unavailable")
+    if len(given) > MAX_OUTPUT:
+        raise Failed("too_large")
     environment = {"HOME": folder, "TMPDIR": folder, "LANG": "C.UTF-8", "PATH": os.defpath}
     if libraries := os.environ.get("DYLD_FALLBACK_LIBRARY_PATH"):  # Pango on macOS (README.md)
         environment["DYLD_FALLBACK_LIBRARY_PATH"] = libraries

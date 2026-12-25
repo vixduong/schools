@@ -70,7 +70,16 @@ def test_a_lesson_is_read_whole(scope, written, stored):
     assert sum(len(labels) for _, labels in paper.pictures) == 1
     assert len(paper.formulas) == 7
     # Of a block only its picture and its words are left.
-    assert "methane" not in repr(paper) and "molfile" not in repr(paper)
+    assert "metan" not in repr(paper) and "molfile" not in repr(paper)
+
+
+def test_a_block_is_its_picture_and_nothing_of_its_data(scope, marked_block, read):
+    with scope():
+        content = marked_block.onlinetestitem_set.get().question_version.content
+    assert str(content).count(SECRET) == 2
+    paper, _ = read(marked_block, with_answers=False)
+    assert len(paper.pictures) == 1 and "Hình" in repr(paper)
+    assert SECRET not in repr(paper)
 
 
 @pytest.mark.parametrize("limit", ["MAX_NODES", "MAX_PICTURES"])

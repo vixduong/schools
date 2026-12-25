@@ -9,7 +9,7 @@ import zipfile
 import pytest
 from PIL import Image
 
-from exports import formulas, papers, programs, word
+from exports import formulas, papers, pictures, programs, word
 from lessons.models import LessonVersion
 from online_tests.models import OnlineTest
 from report_cards import pdf as card_pdf
@@ -117,6 +117,50 @@ def test_no_answer_is_in_any_part_of_a_test_alone(pandoc, scope, marked_test, wi
     core = made["docProps/core.xml"].decode()
     assert "Kiểm tra 45 phút" in core and "Chem" not in core
     assert "<dc:creator></dc:creator>" in core
+
+
+def test_a_blocks_data_is_in_no_part_of_the_file(pandoc, scope, marked_block):
+    with scope():
+        paper = papers.of_test(OnlineTest.objects.get(pk=marked_block.pk), with_answers=False)
+    made = parts(word.build(paper))
+    assert len([name for name in made if name.startswith("word/media/")]) == 1
+    assert not [name for name, data in made.items() if SECRET.encode() in data]
+
+
+def test_a_picture_shown_too_often_is_too_large(monkeypatch):
+    """Word is given it anew at each place."""
+    shown = {"type": "picture", "attrs": {"alt": "", "labels": [], "picture": 0}}
+    paper = papers.Paper("", "", [shown] * 20)
+    made = [word.Picture(bytes(100), "image/png", 1, 1)]
+    monkeypatch.setattr(pictures, "all_printed", lambda asked: made)
+    monkeypatch.setattr(pictures, "MAX_BYTES", 1000)
+    monkeypatch.setattr(word, "convert", lambda tree: (b"", set()))
+    monkeypatch.setattr(word, "_finished", lambda made: made)
+    with pytest.raises(programs.Failed, match="too_large"):
+        word.build(paper)
+
+
+def test_a_formula_that_pandoc_still_cannot_read_fails_the_build(monkeypatch):
+    monkeypatch.setattr(word, "convert", lambda tree: (b"", {"x"}))
+    monkeypatch.setattr(word, "_finished", lambda made: made)
+    with pytest.raises(programs.Failed, match="failed"):
+        word.build(papers.Paper("", ""))
+
+
+def test_each_board_is_in_its_own_place(pandoc):
+    def board(width, colour):
+        svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 100">'
+            f'<rect width="{width}" height="100" fill="{colour}"/></svg>'
+        )
+        return word.Picture(svg.encode(), "image/svg+xml", width / 40, 2.5)
+
+    given = [board(400, "red"), word.Picture(b"as it was", "image/png", 1, 1), board(100, "blue")]
+    made = word._as_pixels(given)
+    assert made[1] == given[1]
+    wide, square = (Image.open(io.BytesIO(made[n].content)).convert("RGB") for n in (0, 2))
+    assert round(wide.width / wide.height) == 4 and round(square.width / square.height) == 1
+    assert wide.getpixel((20, 20)) == (255, 0, 0) and square.getpixel((20, 20)) == (0, 0, 255)
 
 
 def test_a_boards_picture_shows_its_words(pandoc, lesson_paper, upload):

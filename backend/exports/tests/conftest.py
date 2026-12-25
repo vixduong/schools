@@ -6,6 +6,7 @@ import os
 import pytest
 from django.core.management import call_command
 
+from content.tests.pictures import block_nodes
 from exports.models import Export
 from lessons.tests.conftest import (  # noqa: F401
     _files,
@@ -81,6 +82,21 @@ def marked_test(world, scope, stored, raw_test, raw_question, raw_version):  # n
         )
         test.refresh_from_db()
     test.secret_picture = secret_picture
+    return test
+
+
+@pytest.fixture
+def marked_block(world, scope, stored, raw_test, raw_question, raw_version):  # noqa: F811
+    """A draft with one question that shows a molecule. What draws it holds `SECRET`: a compound's
+    name answers "which compound is this?"."""
+    block = next(node for node in block_nodes(*stored().values()) if node["type"] == "molecule")
+    lines = block["attrs"]["molfile"].splitlines(keepends=True)
+    block["attrs"]["molfile"] = "".join([f"{SECRET}\n", *lines[1:]])
+    block["attrs"]["ket"]["mol0"]["name"] = SECRET
+    content = {"v": 1, "type": "doc", "content": [block]}
+    with scope():
+        test = raw_test(items=0)
+        add_item(test, raw_version(raw_question(), content=content))
     return test
 
 

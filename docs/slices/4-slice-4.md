@@ -51,6 +51,9 @@ What the plan left open, or was decided otherwise:
 - `no_word_export` also when poppler is missing, which turns an SVG into a PNG. Node, Pango or Pandoc missing while building: the export fails with `unavailable`.
 - Labels of a labelled image are numbers on the picture with a list under it, in both files.
 - A formula wider than the page or its table cell goes on in the next line; one that cannot be broken is written smaller.
+- An array with lines between its rows or columns is printed in Word as its source with the note, as Pandoc leaves the lines out without a word. The same note stands for what else Pandoc cannot read (`\colorbox`, `\smash`, mhchem's `<=>>`).
+- Italics in a PDF: Be Vietnam Pro Italic is added to the fonts of the report cards, which only had it upright.
+- A source is refused as `too_large` over 40,000 nodes, 200 pictures, or 50 MB of pictures or of drawn formulas, each counted at every place it stands.
 - The memory limit is each program's own (Pandoc `-M512M`, Node's heap) and the kernel's for WeasyPrint and poppler, on Linux only.
 
 ## Not in this slice
