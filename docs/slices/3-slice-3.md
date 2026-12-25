@@ -70,7 +70,7 @@ Grading written answers, results, release (slice 4); extra time; make-up sitting
 - **Short answers** (Q6): "," and "." are both the decimal point, so "1.000" is 1; a number with a unit is compared as a text; a Unicode minus (−) and double spaces inside a text are not folded.
 - **The five-minute task** is a command, `manage.py end_attempts`, for the deploy's scheduler: the repo's queue has no schedule. Nothing runs it yet; until it does, an attempt ends when someone reads it.
 - **The teacher's list** shows, per class, its students of today and whoever sat the test there and has left, as far as the reader may see the students (`visible_students`).
-- **One save** is 25 queries (23 before the review fixes) whatever the test's size, half of them the session and who the member is; median 196 ms on a developer's machine under heavy load. 200 savings a minute were not tried at once.
+- **One save** is 25 queries (23 before the review fixes) whatever the test's size, half of them the session and who the member is; median 196 ms on a developer's machine under heavy load. 200 students at once, some 2,900 savings in a minute: median 30 ms on a calm laptop (`docs/research/online-test-load.md`).
 
 ## Deviations (Part B)
 
