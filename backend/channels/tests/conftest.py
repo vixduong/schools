@@ -37,13 +37,7 @@ FAKE = "channels.tests.fake_provider.FakeProvider"
 
 
 @pytest.fixture
-def quick_passwords(settings):
-    """`world` makes twenty Accounts."""
-    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
-
-
-@pytest.fixture
-def paid(quick_passwords, world):
+def paid(world):
     """`world` with both channels on, a limit of 1000 đồng each, and the notices of the homeroom
     teacher of 7A (reaches g_an and g_chi) and of the School."""
     school, m = world["school"], world["m"]
