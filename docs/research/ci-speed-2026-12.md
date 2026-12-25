@@ -21,7 +21,7 @@ Two things did it. The tests themselves were made about four times cheaper, whic
 | Backend tests | 5722 passed, 6 skipped | 5726 passed, 6 skipped | the same | the same |
 | Frontend tests | 2057 passed | 2057 passed | the same | the same |
 
-- `c086758` is a merge on the branch `ci-speed` with the same tree as `0ef528f`; only this document came after it.
+- `c086758` is a merge on the branch `ci-speed` with the same tree as `0ef528f`; after it came this document and one fix from the review (a role switch at the start of a transaction is refused, with its test): `6902e96`, green in 6 min 39 s, 5733 tests once each: [51799767783](../../../../actions/runs/51799767783).
 - Attempt 1 of that run was cancelled by a mistake of ours: a repeat of an older run took its place in the workflow's concurrency group. It never ran to its end and says nothing about the time.
 - The commit before it (only the teardown's own tests and a comment differ) was green in 7 min 01 s: [51789646658](../../../../actions/runs/51789646658), attempt 1. That is the slowest green run of the new shape.
 - Runners differ. The same work, making a test database, took from 32 to 44 s on the machines below, so expect 6 to 7 minutes and now and then more.
