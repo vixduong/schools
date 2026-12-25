@@ -29,7 +29,6 @@ import {
   conditionText,
   forgetMarks,
   KINDS,
-  SEEN_WHEN_READ,
   sameWords,
   type Words,
 } from "@/lib/health";
@@ -113,7 +112,7 @@ function Item({
       <h3 className={ended_on ? "text-ink-3" : "font-semibold"}>{conditionText(row)}</h3>
       {what_to_do && <p className="whitespace-pre-line">{what_to_do}</p>}
       {proposed && !ended_on && (
-        <p className="text-sm font-semibold">Phụ huynh báo, chưa xác nhận. {SEEN_WHEN_READ}</p>
+        <p className="text-sm font-semibold">Phụ huynh báo, chưa xác nhận.</p>
       )}
       <p className="text-sm text-ink-3">{says.filter(Boolean).join(" · ")}</p>
       {ended_on && (

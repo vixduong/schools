@@ -44,7 +44,7 @@ const add = async () => {
   press(await conditions(), "Thêm dị ứng, bệnh hoặc chế độ ăn");
   return screen.findByRole("dialog");
 };
-const SAVE = "Lưu, lớp và phụ huynh thấy ngay";
+const SAVE = "Lưu vào hồ sơ";
 /** As a person does it: the button has the focus as it is pressed. */
 const pressFocused = (dialog: HTMLElement, name: string) => {
   within(dialog).getByRole("button", { name }).focus();

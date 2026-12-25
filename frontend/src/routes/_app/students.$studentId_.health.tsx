@@ -122,9 +122,9 @@ function Record({ student }: { student: number }) {
           description={
             doing.row
               ? "Bản mới thay bản cũ ngay, và được tính là trường đã xác nhận. Bản cũ vẫn còn trong hồ sơ."
-              : "Lớp thấy ngay cạnh tên trẻ. Đã lưu thì không xóa được, chỉ sửa hoặc kết thúc."
+              : "Lớp thấy cạnh tên trẻ khi mở hoặc đọc lại trang, phụ huynh cũng đọc được. Đã lưu thì không xóa được, chỉ sửa hoặc kết thúc."
           }
-          submit="Lưu, lớp và phụ huynh thấy ngay"
+          submit="Lưu vào hồ sơ"
           onClose={close}
         />
       )}
