@@ -46,8 +46,18 @@ export function drawMolecule(
   // The wheel moves the page; the buttons zoom.
   const page = (event: Event) => event.stopPropagation();
   host.addEventListener("wheel", page, true);
+  // Out of sight it is not drawn. The library's own `only_when_visable` does not see scrolling.
+  let spinning = false;
+  let inSight = true;
+  const spin = () => viewer.spin(spinning && inSight ? "y" : false);
+  const sight = new IntersectionObserver((seen) => {
+    inSight = seen.at(-1)?.isIntersecting ?? inSight;
+    spin();
+  });
+  sight.observe(host);
   return {
     free: () => {
+      sight.disconnect();
       host.removeEventListener("wheel", page, true);
       drawnOn.removeEventListener("webglcontextlost", onLost);
       viewer.destroy();
@@ -59,7 +69,8 @@ export function drawMolecule(
       viewer.zoom(factor);
     },
     spin: (on) => {
-      viewer.spin(on ? "y" : false);
+      spinning = on;
+      spin();
     },
   };
 }
