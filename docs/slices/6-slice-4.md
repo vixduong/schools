@@ -41,17 +41,20 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 - **A child who left the School**: the family reads none of it from then, as the daily log. Slice 6 plans to keep stages until the year's end.
 - **`GET students/<id>/observations/`** also takes `?from=&to=`. It gives every note of the child, those of an earlier class too; `GET classes/<id>/observations/`, where both days are required, what was noted in that class, of the children the member still reads.
 - **`expected`** is of each domain of a child, so two teachers write different domains of one child side by side. A PUT is of one child, all or nothing. An empty text without a mark leaves nothing behind.
-- **`mark`** is left out of a PUT while the School does not use marks: what was given before stays, though it is not shown to anybody. Sent then, a mark that differs is refused.
+- **`mark`** is left out of a PUT while the School does not use marks: what was given before stays, though it is not shown to anybody. An entry that holds `mark` then is refused before anything is compared, so no answer tells which mark is kept.
 - **Marks nobody saw at the release**: a release says itself whether the School used marks then. Turned on later, the family sees them only after the stage is withdrawn and released again.
 - **Who is assessed**: whoever was in the class on a day of the stage that has come; so nobody before it begins. The family of a child who changed class reads the released stages of both.
-- **A release** is from the stage's last day, whose children it asks for. Those without a text are answered as `gaps` (400), and `with_gaps` confirms. Release and withdrawal are rows of `StageRelease` (`action`); done again they change nothing. No Notice goes out.
+- **A release** is from the stage's last day, whose children it asks for. Those without a text are answered as `gaps` (400), and `with_gaps` confirms. It says what the teacher saw: `last_release` (the id of the sheet's, or null) and `uses_marks`; when either changed since, it is refused (`changed_meanwhile`) and nothing is shown to a family. Release and withdrawal are rows of `StageRelease` (`action`); done again, as the sheet shows them, they change nothing. No Notice goes out.
 - **Audited** are a change of a note or an assessment (the first writing says who and when in its row, as the daily log), every stage, release, withdrawal and change of the setting; hidden are the texts, the domains of a note, the marks, a stage's name and the reason.
+- **A child who moved up**: as the health record, their notes are read by the principal board alone of the staff, whoever teaches them in another Level, and nobody writes or changes one.
+- **A stage made by mistake** (decided at the review) is changed (`PUT stages/<id>/`: name and days, not its kind) or removed (`DELETE`) by a homeroom teacher of the class while it has no assessment and was never released; else 400 `stage_not_used_yet`. An assessment emptied again still counts, and so does a release that was withdrawn. The audit log has the days and the removal, and that a name changed. Of two teachers who change one stage, the last counts.
+- **A School year** does not shrink past its stages (`school_year_keeps_its_stages`), as with enrollments.
 - **Reads by the staff are not logged**: these are not health data.
 - **Going back** to before this slice stops while an age group exists, as slice 1's.
 
 ### Known limits
 
-- **A stage made by mistake stays**, and no other of its kind takes its days: the plan has no change or removal of a stage. The owner may want one while it has no assessment.
+- **A stage somebody wrote in by mistake stays**, and no other of its kind takes its days.
 - **A class change recorded for days before an assessment was written** leaves that assessment where it is: the class still shows it, and can change it only while the child was in the class on a day of the stage.
 - **A stage refused by the database** (days that overlap, outside the year) is in the database's own log with its name, which is of the class.
 
@@ -59,4 +62,6 @@ Photos of work; checklists of expected outcomes; the pilot curriculum (M7); a pr
 
 - `capabilities` gives `observation.write` to every homeroom teacher whatever the Level, as `day_log.write`: the class's Grade tells.
 - Send `mark` only when the sheet says `uses_marks`.
+- A release sends `last_release` and `uses_marks` from the sheet it was shown with; on `changed_meanwhile`, load the sheet again. A lost answer asked again gets that too, with the stage released.
+- A stage is to be changed or removed while `last_release` is null and no child has an assessment.
 - The names of the domains are in the sheet of a stage and in `assessment-profiles`; the portal gives codes.

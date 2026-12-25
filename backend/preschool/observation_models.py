@@ -65,8 +65,9 @@ class Observation(TenantModel):
 
 
 class Stage(TenantModel):
-    """A theme, a month or the year of a class, at whose end each child is assessed. Never changed:
-    the assessments were written for its days."""
+    """A theme, a month or the year of a class, at whose end each child is assessed. Its name and
+    days are changed, or it is removed, only until somebody writes in it or releases it (trigger
+    `stage_change_rules`): the assessments were written for its days."""
 
     class Kind(models.TextChoices):
         THEME = "theme"

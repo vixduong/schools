@@ -8,6 +8,7 @@ from django.core import mail
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from accounts.models import RoleAssignment
 from audit.models import AuditEvent
 from config.observability import JsonFormatter
 from grades.tests.conftest import behind
@@ -94,9 +95,22 @@ class Calls:
         path = f"preschool/stages/{stage['id']}/assessments/"
         return self.ask(client, path, body, "put", host)
 
-    def release(self, client, stage, with_gaps=True, host=A):
-        path = f"preschool/stages/{stage['id']}/release/"
-        return self.ask(client, path, {"with_gaps": with_gaps}, host=host)
+    def change_stage(self, client, stage, host=A, **fields):
+        body = {key: stage[key] for key in ("name", "from_on", "to_on")} | fields
+        return self.ask(client, f"preschool/stages/{stage['id']}/", body, "put", host)
+
+    def drop_stage(self, client, stage, host=A):
+        return client.delete(f"/api/preschool/stages/{stage['id']}/", HTTP_HOST=host)
+
+    def release(self, client, stage, with_gaps=True, seen=None, host=A):
+        """Of the stage as the sheet `seen` showed it, or shows it now."""
+        seen = seen or self.sheet(client, stage, host=host).json()
+        body = {
+            "with_gaps": with_gaps,
+            "last_release": (seen.get("last_release") or {}).get("id"),
+            "uses_marks": seen.get("uses_marks", False),
+        }
+        return self.ask(client, f"preschool/stages/{stage['id']}/release/", body, host=host)
 
     def withdraw(self, client, stage, reason="Viết nhầm", host=A):
         path = f"preschool/stages/{stage['id']}/withdraw/"
@@ -271,6 +285,76 @@ def test_a_class_lists_its_stages_and_a_wrong_one_is_refused(observed, api):
     refusal(api.stage(alice, klass="7A"), {"school_class": ["not_preschool"]})
 
 
+def test_a_stage_nobody_used_is_changed_or_removed(schools, api):
+    co1, co2 = sign_in(A, CO1), sign_in(A, CO2)
+    stage, month = ok(api.stage(co1), 201), ok(api.stage(co1, kind="month"), 201)
+    days = {"from_on": str(TODAY - 3 * DAY), "to_on": str(TODAY + DAY)}
+    changed = ok(api.change_stage(co2, stage, name="Chủ đề Bản thân", kind="month", **days))
+    assert {**stage, "name": "Chủ đề Bản thân", **days}.items() <= changed.items()  # not its kind
+    refusal(
+        api.change_stage(co1, stage, from_on=str(TODAY + DAY)),
+        constraint("stage_to_on_after_from_on"),
+    )
+    assert list(api.change_stage(co1, stage, name=" ").json()) == ["name"]
+    response = api.drop_stage(co2, stage)
+    assert (response.status_code, response.content) == (204, b"")
+    assert [s["id"] for s in ok(api.stages(co1))] == [month["id"]]
+    again = ok(api.stage(co1), 201)  # its days are free
+    used = constraint("stage_not_used_yet")
+    ok(api.assess(co1, again, {"language": SECRET}))
+    ok(api.release(co1, month))
+    ok(api.withdraw(co1, month))  # a family may have read it
+    for kept in (again, month):
+        refusal(api.change_stage(co1, kept), used)
+        refusal(api.drop_stage(co1, kept), used)
+    assert api.drop_stage(co1, stage).status_code == 404
+
+
+def test_two_stages_made_at_once_are_one(schools, observed, api, app_conn, lock_wait):
+    """The other teacher's transaction holds a stage and makes a second one: neither waits for a
+    row of this request."""
+    co1 = sign_in(A, CO1)
+    insert = """INSERT INTO preschool_stage (school_id, school_class_id, kind, name, from_on, to_on)
+      VALUES (%s, %s, 'theme', 'Của cô 2', %s, %s)"""
+    klass = [schools[0].pk, observed["Mầm"].pk]
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        insert,
+        [*klass, TODAY - 5 * DAY, TODAY - 3 * DAY],
+        lambda: api.stage(co1),
+        then=(insert, [*klass, TODAY - 2 * DAY, TODAY]),
+    )
+    refusal(response, constraint("stage_no_overlap"))
+    assert {s["name"] for s in ok(api.stages(co1))} == {"Của cô 2"}
+
+
+def test_a_stage_is_not_removed_from_under_an_assessment(
+    schools, observed, api, app_conn, lock_wait
+):
+    co1 = sign_in(A, CO1)
+    stage, month = ok(api.stage(co1), 201), ok(api.stage(co1, kind="month"), 201)
+    colleagues = """INSERT INTO preschool_stageassessment
+      (school_id, stage_id, student_id, domain, text, by_id, at)
+      VALUES (%s, %s, %s, 'language', 'Của cô 2', %s, now())"""
+    row = [schools[0].pk, stage["id"], observed["bong"].pk, observed["co2"].pk]
+    response = behind(
+        app_conn, lock_wait, schools[0], colleagues, row, lambda: api.drop_stage(co1, stage)
+    )
+    refusal(response, constraint("stage_not_used_yet"))
+    # The other way round there is no stage to write in.
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "DELETE FROM preschool_stage WHERE id = %s",
+        [month["id"]],
+        lambda: api.assess(co1, month, {"language": "x"}),
+    )
+    assert response.status_code == 404
+
+
 def test_a_teacher_writes_a_child_of_the_stage_and_reads_the_sheet(observed, api):
     co1 = sign_in(A, CO1)
     stage = ok(api.stage(co1), 201)
@@ -443,7 +527,8 @@ def test_a_release_with_gaps_is_confirmed(observed, api):
     released = ok(api.release(co1, stage))
     assert released["can_write"] is False
     last = released["last_release"]
-    assert last == {"action": "release", "reason": "", "at": last["at"], "by_name": CO1}
+    said = {"action": "release", "reason": "", "at": last["at"], "by_name": CO1}
+    assert last == {"id": last["id"], **said}
     assert ok(api.stages(co1))[0]["last_release"] == last
     assert ok(api.release(sign_in(A, CO2), stage))["last_release"] == last  # once, by the first
     # Nobody lacks anything: nothing to confirm. A child who left in the stage is no gap.
@@ -451,6 +536,50 @@ def test_a_release_with_gaps_is_confirmed(observed, api):
     for name in ("bong", "cun", "dau"):
         ok(api.assess(co1, second, dict.fromkeys(DOMAINS, "Tốt"), name))
     ok(api.release(co1, second, with_gaps=False))
+
+
+def test_a_release_is_of_the_stage_as_it_was_seen(schools, api):
+    """Withdrawn and marks turned on by others since: what this teacher never saw is not sent."""
+    co1, co2, mother = sign_in(A, CO1), sign_in(A, CO2), sign_in(A, MOTHER)
+    stage = ok(api.stage(co1), 201)
+    seen = ok(api.assess(co1, stage, {"language": SECRET}))
+    ok(api.release(co2, stage))
+    changed = {"last_release": ["changed_meanwhile"]}
+    refusal(api.release(co1, stage, seen=seen), changed)  # released already, by the colleague
+    ok(api.withdraw(co2, stage))
+    refusal(api.release(co1, stage, seen=seen), changed)
+    seen = ok(api.sheet(co1, stage))
+    ok(api.marks(sign_in(A, BOARD), True))
+    for with_gaps in (True, False):  # before it asks for the gaps
+        refusal(
+            api.release(co1, stage, with_gaps, seen=seen), {"uses_marks": ["changed_meanwhile"]}
+        )
+    assert ok(api.family(mother)) == NOTHING
+    path = f"preschool/stages/{stage['id']}/release/"
+    left_out = api.ask(co1, path, {"with_gaps": True})
+    assert (left_out.status_code, set(left_out.json())) == (400, {"last_release", "uses_marks"})
+    ok(api.release(co1, stage))
+    assert ok(api.family(mother))["stages"]
+
+
+def test_a_release_that_waited_behind_the_marks_turned_off_is_refused(
+    schools, api, app_conn, lock_wait
+):
+    co1 = sign_in(A, CO1)
+    ok(api.marks(sign_in(A, BOARD), True))
+    stage = ok(api.stage(co1), 201)
+    ok(api.assess(co1, stage, {"language": {"mark": "reached"}}))
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "UPDATE preschool_preschoolsetting SET uses_marks = false WHERE school_id = %s",
+        [schools[0].pk],
+        lambda: api.release(co1, stage),
+    )
+    refusal(response, {"uses_marks": ["changed_meanwhile"]})
+    with school_scope(schools[0].pk):
+        assert not StageRelease.objects.exists()
 
 
 def test_a_stage_is_released_from_its_last_day(api):
@@ -523,7 +652,8 @@ def test_a_withdrawn_stage_leaves_no_trace_until_it_is_released_again(schools, a
     assert ok(api.family(mother))["stages"]
     withdrawn = ok(api.withdraw(co2, stage, SECRET))
     last = withdrawn["last_release"]
-    assert last == {"action": "withdraw", "reason": SECRET, "at": last["at"], "by_name": CO2}
+    said = {"action": "withdraw", "reason": SECRET, "at": last["at"], "by_name": CO2}
+    assert last == {"id": last["id"], **said}
     assert withdrawn["can_write"] is True
     assert ok(api.family(mother)) == NOTHING
     ok(api.assess(co2, stage, {"language": "Nói rõ câu"}, seen=seen))
@@ -586,6 +716,55 @@ def test_marks_are_written_and_shown_only_while_the_school_uses_them(schools, ap
     assert family() == [{"language": "reached", "social": "developing"}]
 
 
+def test_a_mark_sent_while_they_are_off_is_compared_with_nothing(api):
+    """No answer tells which mark is kept, or that there is one."""
+    co1, board = sign_in(A, CO1), sign_in(A, BOARD)
+    ok(api.marks(board, True))
+    stage = ok(api.stage(co1), 201)
+    seen = ok(api.assess(co1, stage, {"language": {"text": "Rõ", "mark": "reached"}}))
+    ok(api.marks(board, False))
+    for mark in ("reached", "developing", None):
+        for sheet in (seen, None):  # up to date, and stale
+            given = {"language": {"text": "Rõ", "mark": mark}}
+            refusal(
+                api.assess(co1, stage, given, seen=sheet),
+                constraint("stageassessment_marks_are_used"),
+            )
+
+
+def test_a_mark_that_waited_behind_the_marks_turned_off_is_not_written(
+    schools, api, app_conn, lock_wait
+):
+    co1 = sign_in(A, CO1)
+    ok(api.marks(sign_in(A, BOARD), True))
+    stage = ok(api.stage(co1), 201)
+    response = behind(
+        app_conn,
+        lock_wait,
+        schools[0],
+        "UPDATE preschool_preschoolsetting SET uses_marks = false WHERE school_id = %s",
+        [schools[0].pk],
+        lambda: api.assess(co1, stage, {"language": {"text": "Rõ", "mark": "reached"}}),
+    )
+    refusal(response, constraint("stageassessment_marks_are_used"))
+    with school_scope(schools[0].pk):
+        assert not StageAssessment.objects.exists()
+
+
+def test_marks_are_turned_off_after_the_mark_being_written(
+    schools, observed, api, app_conn, lock_wait
+):
+    co1, board = sign_in(A, CO1), sign_in(A, BOARD)
+    ok(api.marks(board, True))
+    stage = ok(api.stage(co1), 201)
+    marked = """INSERT INTO preschool_stageassessment
+      (school_id, stage_id, student_id, domain, text, mark, by_id, at)
+      VALUES (%s, %s, %s, 'language', '', 'reached', %s, now())"""
+    row = [schools[0].pk, stage["id"], observed["bong"].pk, observed["co1"].pk]
+    ok(behind(app_conn, lock_wait, schools[0], marked, row, lambda: api.marks(board, False)))
+    assert written(ok(api.sheet(co1, stage))) == {"language": ("", None)}
+
+
 def test_only_the_principal_board_says_whether_the_school_uses_marks(schools, api, admin_a):
     for who in (CO1, "admin-a@example.com", MOTHER):
         client = sign_in(A, who)
@@ -625,6 +804,8 @@ def test_who_writes_and_reads_observations(schools, observed, api, admin_a):
             api.assess(client, stage, {"social": "x"}, host=host),
             api.release(client, stage, host=host),
             api.withdraw(client, stage, host=host),
+            api.change_stage(client, stage, host=host),
+            api.drop_stage(client, stage, host=host),
         )
 
     assert ok(api.notes(board))[0]["can_edit"] is ok(api.sheet(board, stage))["can_write"] is False
@@ -649,6 +830,31 @@ def test_who_writes_and_reads_observations(schools, observed, api, admin_a):
     other = sign_in(B, "board-b@example.com")
     for response in (*reads(other, B), *writes(other, B), api.family(other, host=B)):
         assert response.status_code == 404
+
+
+def test_a_child_who_moved_up_is_not_an_open_book_to_the_new_teacher(schools, observed, api):
+    """Bông goes to 7A, led by alice and by now by co1@ too: what was observed is not the other
+    Levels', as the health record."""
+    co1, alice, board = (sign_in(A, who) for who in (CO1, "alice@example.com", BOARD))
+    before = str(TODAY - DAY)
+    note = ok(api.note(co1, on=before, text=SECRET), 201)
+    with school_scope(schools[0].pk):
+        RoleAssignment.objects.create(
+            school=schools[0],
+            membership=observed["co1"],
+            role=RoleAssignment.Role.HOMEROOM_TEACHER,
+            school_year=observed["year"],
+            school_class=observed["7A"],
+            valid_from=TODAY - DAY,
+        )
+    change_class(schools[0], observed, "bong", "7A", TODAY)
+    for client in (co1, alice):
+        assert api.notes(client).status_code == 403
+        assert api.note(client, on=before).status_code == 403
+        assert api.change(client, note).status_code == 403
+    assert ok(api.class_notes(co1)) == []
+    assert [n["text"] for n in ok(api.notes(board))] == [SECRET]
+    assert [n["text"] for n in ok(api.class_notes(board))] == [SECRET]
 
 
 def test_a_teacher_who_is_a_guardian_reaches_only_the_linked_child(schools, observed, api):
@@ -716,6 +922,9 @@ def test_no_word_reaches_the_audit_log_a_notice_a_mail_or_a_log_line(
     ok(api.assess(co1, stage, {"language": {"text": SECRET * 2, "mark": "reached"}}, seen=seen))
     ok(api.release(co1, stage))
     ok(api.withdraw(co1, stage, SECRET))
+    unused = ok(api.stage(co1, kind="month", name=SECRET), 201)
+    ok(api.change_stage(co1, unused, name=SECRET * 2))
+    assert api.drop_stage(co1, unused).status_code == 204
     with school_scope(schools[0].pk):
         events = list(
             AuditEvent.objects.filter(target_table__startswith="preschool_").order_by("id")
@@ -728,6 +937,9 @@ def test_no_word_reaches_the_audit_log_a_notice_a_mail_or_a_log_line(
         ("preschool_stageassessment", "update"),
         ("preschool_stagerelease", "insert"),
         ("preschool_stagerelease", "insert"),
+        ("preschool_stage", "insert"),
+        ("preschool_stage", "stage.rename"),
+        ("preschool_stage", "delete"),
     ]
     assert {e.actor_membership_id for e in events[1:]} == {observed["co1"].pk}
     said = json.dumps([event.details for event in events], ensure_ascii=False)

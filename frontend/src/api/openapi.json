@@ -5451,7 +5451,7 @@
         "/api/preschool/classes/{id}/observations/": {
             "get": {
                 "operationId": "preschool_classes_observations_list",
-                "description": "What was noted in the class in a period, of the children who are still the member's to\nread: one who has left the class since is another's.",
+                "description": "What was noted in the class in a period, of the children who are still the member's to\nread: one who has left the class since is another's, or nobody's but the board's.",
                 "parameters": [
                     {
                         "in": "query",
@@ -6039,6 +6039,109 @@
                 }
             }
         },
+        "/api/preschool/stages/{id}/": {
+            "put": {
+                "operationId": "preschool_stages_update",
+                "description": "Changes the name and the days of a stage, or removes it, while nobody has written in it and\nit was never released.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeStage"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeStage"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeStage"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageSheet"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "preschool_stages_destroy",
+                "description": "Changes the name and the days of a stage, or removes it, while nobody has written in it and\nit was never released.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "preschool"
+                ],
+                "security": [
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StageRefused"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/preschool/stages/{id}/assessments/": {
             "get": {
                 "operationId": "preschool_stages_assessments_retrieve",
@@ -6142,7 +6245,7 @@
         "/api/preschool/stages/{id}/release/": {
             "post": {
                 "operationId": "preschool_stages_release_create",
-                "description": "Shows the stage to the Guardians, from its last day. When a child of that day lacks a text,\nonly `with_gaps`. A stage already released is returned as it is.",
+                "description": "Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was\nreleased, withdrawn or given marks since. When a child of that day lacks a text, only\n`with_gaps`. A stage already released is returned as it is.",
                 "parameters": [
                     {
                         "in": "path",
@@ -6564,7 +6667,7 @@
         "/api/preschool/students/{id}/observations/": {
             "get": {
                 "operationId": "preschool_students_observations_list",
-                "description": "The notes of a child, and a new one, of today or one of the 7 days before.",
+                "description": "The notes of a child, and a new one, of today or one of the 7 days before. As the health\nrecord, those of a child who moved up are not for the teachers of another Level.",
                 "parameters": [
                     {
                         "in": "query",
@@ -6627,7 +6730,7 @@
             },
             "post": {
                 "operationId": "preschool_students_observations_create",
-                "description": "The notes of a child, and a new one, of today or one of the 7 days before.",
+                "description": "The notes of a child, and a new one, of today or one of the 7 days before. As the health\nrecord, those of a child who moved up are not for the teachers of another Level.",
                 "parameters": [
                     {
                         "in": "path",
@@ -16880,6 +16983,28 @@
                     "student"
                 ]
             },
+            "ChangeStage": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "from_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to_on": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "from_on",
+                    "name",
+                    "to_on"
+                ]
+            },
             "ChannelConsent": {
                 "type": "object",
                 "description": "Whether this member agreed to messages on a channel.",
@@ -26982,12 +27107,24 @@
             },
             "ReleaseStage": {
                 "type": "object",
+                "description": "`with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null) and\n`uses_marks`: as the sheet showed them.",
                 "properties": {
                     "with_gaps": {
+                        "type": "boolean"
+                    },
+                    "last_release": {
+                        "type": "integer",
+                        "maximum": 9223372036854775807,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "uses_marks": {
                         "type": "boolean"
                     }
                 },
                 "required": [
+                    "last_release",
+                    "uses_marks",
                     "with_gaps"
                 ]
             },
@@ -29344,7 +29481,7 @@
             },
             "StageRefused": {
                 "type": "object",
-                "description": "A field error of the body, `school_class` (`not_preschool`), or `constraint`: `stage_` and\n`inside_school_year`, `to_on_after_from_on`, `no_overlap`, `kind_of_the_profile`.",
+                "description": "A field error of the body, `school_class` (`not_preschool`), or `constraint`: `stage_` and\n`inside_school_year`, `to_on_after_from_on`, `no_overlap`, `kind_of_the_profile`,\n`not_used_yet` (a change or removal: it has an assessment, or was released).",
                 "properties": {
                     "school_class": {
                         "type": "array",
@@ -29364,6 +29501,10 @@
                 "type": "object",
                 "description": "The last thing done to the stage: released to the Guardians, or withdrawn, with a reason.",
                 "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
                     "action": {
                         "$ref": "#/components/schemas/StageReleaseActionEnum"
                     },
@@ -29381,7 +29522,8 @@
                 },
                 "required": [
                     "action",
-                    "by_name"
+                    "by_name",
+                    "id"
                 ]
             },
             "StageReleaseActionEnum": {
@@ -29394,8 +29536,20 @@
             },
             "StageReleaseRefused": {
                 "type": "object",
-                "description": "`gaps`: the children in the class on the last day without a text in these domains, when the\nrelease did not say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.",
+                "description": "`last_release`, `uses_marks`: `changed_meanwhile`, not what the teacher saw; `gaps`: the\nchildren in the class on the last day without a text in these domains, when the release did not\nsay `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.",
                 "properties": {
+                    "last_release": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "uses_marks": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
                     "gaps": {
                         "type": "array",
                         "items": {

@@ -80,7 +80,7 @@ class StageReleaseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StageRelease
-        fields = ["action", "reason", "at", "by_name"]
+        fields = ["id", "action", "reason", "at", "by_name"]
 
 
 class StageSerializer(serializers.ModelSerializer):
@@ -91,9 +91,16 @@ class StageSerializer(serializers.ModelSerializer):
         fields = ["id", "kind", "name", "from_on", "to_on", "last_release"]
 
 
+class ChangeStageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Stage
+        fields = ["name", "from_on", "to_on"]
+
+
 class StageRefusedSerializer(serializers.Serializer):
     """A field error of the body, `school_class` (`not_preschool`), or `constraint`: `stage_` and
-    `inside_school_year`, `to_on_after_from_on`, `no_overlap`, `kind_of_the_profile`."""
+    `inside_school_year`, `to_on_after_from_on`, `no_overlap`, `kind_of_the_profile`,
+    `not_used_yet` (a change or removal: it has an assessment, or was released)."""
 
     school_class = serializers.ListField(child=serializers.CharField(), required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
@@ -182,7 +189,12 @@ class AssessmentsRefusedSerializer(serializers.Serializer):
 
 
 class ReleaseStageSerializer(serializers.Serializer):
-    with_gaps = serializers.BooleanField()  # the teacher saw who lacks a text
+    """`with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null) and
+    `uses_marks`: as the sheet showed them."""
+
+    with_gaps = serializers.BooleanField()
+    last_release = serializers.IntegerField(max_value=MAX_ID, allow_null=True)
+    uses_marks = serializers.BooleanField()
 
 
 class StageGapSerializer(serializers.Serializer):
@@ -191,9 +203,12 @@ class StageGapSerializer(serializers.Serializer):
 
 
 class StageReleaseRefusedSerializer(serializers.Serializer):
-    """`gaps`: the children in the class on the last day without a text in these domains, when the
-    release did not say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`."""
+    """`last_release`, `uses_marks`: `changed_meanwhile`, not what the teacher saw; `gaps`: the
+    children in the class on the last day without a text in these domains, when the release did not
+    say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`."""
 
+    last_release = serializers.ListField(child=serializers.CharField(), required=False)
+    uses_marks = serializers.ListField(child=serializers.CharField(), required=False)
     gaps = StageGapSerializer(many=True, required=False)
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
 

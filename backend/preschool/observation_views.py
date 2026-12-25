@@ -9,16 +9,20 @@ from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.fields import DateField
 from rest_framework.generics import GenericAPIView
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
 from accounts.permissions import HasMembership
+from audit import log as audit
 from permissions.actor import Actor
 from permissions.drf import Can
 from permissions.engine import can, visible_students
+from permissions.matrix import Scope
 from schools.models import AssessmentProfileVersion, Enrollment, Level, Student
 from schools.views import database_rules
 
 from . import observation_serializers as serializers
+from .health_views import reaches
 from .observation_models import (
     Domain,
     Observation,
@@ -102,16 +106,18 @@ class NotesMixin:
 
 
 class StudentObservationsView(NotesMixin, GenericAPIView):
-    """The notes of a child, and a new one, of today or one of the 7 days before."""
+    """The notes of a child, and a new one, of today or one of the 7 days before. As the health
+    record, those of a child who moved up are not for the teachers of another Level."""
 
-    permission_classes = [
-        HasMembership,
-        Can("observation.write", lambda request, view: view.get_student(), read=True),
-    ]
+    permission_classes = [HasMembership]
     serializer_class = serializers.ObservationSerializer
 
     def get_student(self):
-        return get_object_or_404(Student, pk=self.kwargs["pk"])
+        child = get_object_or_404(Student, pk=self.kwargs["pk"])
+        reading = self.request.method in SAFE_METHODS
+        if not reaches(self.request, "observation.write", child, read=reading):
+            raise PermissionDenied
+        return child
 
     @extend_schema(
         parameters=period_parameters(),
@@ -121,7 +127,7 @@ class StudentObservationsView(NotesMixin, GenericAPIView):
         },
     )
     def get(self, request, pk):
-        found = Observation.objects.filter(student=pk, **period(request))
+        found = Observation.objects.filter(student=self.get_student(), **period(request))
         return Response(self.get_serializer(self.notes(request, found), many=True).data)
 
     @extend_schema(
@@ -148,10 +154,7 @@ class StudentObservationsView(NotesMixin, GenericAPIView):
 class ObservationView(NotesMixin, GenericAPIView):
     """Changes a note: its writer alone, until 7 days after its day."""
 
-    permission_classes = [
-        HasMembership,
-        Can("observation.write", lambda request, view: view.get_note().student),
-    ]
+    permission_classes = [HasMembership]
     serializer_class = serializers.ObservationWordsSerializer
 
     def get_note(self):
@@ -167,7 +170,8 @@ class ObservationView(NotesMixin, GenericAPIView):
     )
     def put(self, request, pk):
         note = self.get_note()
-        if note.by_id != request.membership.pk:
+        writer = note.by_id == request.membership.pk
+        if not (writer and reaches(request, "observation.write", note.student)):
             raise PermissionDenied
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
@@ -194,7 +198,7 @@ class ClassView(ClassDayView):
 
 class ClassObservationsView(NotesMixin, ClassView):
     """What was noted in the class in a period, of the children who are still the member's to
-    read: one who has left the class since is another's."""
+    read: one who has left the class since is another's, or nobody's but the board's."""
 
     permission_classes = [HasMembership, Can("observation.write", class_in_url, read=True)]
     serializer_class = serializers.ObservationSerializer
@@ -214,10 +218,15 @@ class ClassObservationsView(NotesMixin, ClassView):
             student=OuterRef("student"),
             valid_from__lte=OuterRef("on"),
         )
+        actor = Actor.of(request)
+        reached = visible_students(actor, "observation.write", read=True)
+        if not can(actor, "observation.write", klass, read=True, scope=Scope.SCHOOL):
+            in_preschool = Enrollment.objects.in_force().filter(
+                school_class__grade__level__kind=Level.Kind.PRESCHOOL
+            )
+            reached = reached.filter(pk__in=in_preschool.values("student"))
         found = Observation.objects.filter(
-            Exists(in_class),
-            student__in=visible_students(Actor.of(request), "observation.write", read=True),
-            **period(request, required=True),
+            Exists(in_class), student__in=reached, **period(request, required=True)
         )
         return Response(self.get_serializer(self.notes(request, found), many=True).data)
 
@@ -270,6 +279,7 @@ class ClassStagesView(ClassView):
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         with database_rules():
+            lock_day(klass, [])  # two at once would wait for each other's days
             stage = Stage.objects.create(
                 school=request.school, school_class=klass, **body.validated_data
             )
@@ -290,6 +300,12 @@ class StageView(GenericAPIView):
             "school_class__school_year", "school_class__grade__level"
         )
         return get_object_or_404(stages, pk=self.kwargs["pk"])
+
+    def locked_stage(self, students=()):
+        """The stage once it is the only one of its class being written: its days may have changed,
+        or it is gone."""
+        lock_day(self.get_stage().school_class, list(students))
+        return self.get_stage()
 
     def sheet(self, request):
         [stage] = with_last_release([self.get_stage()])
@@ -330,6 +346,35 @@ class StageView(GenericAPIView):
         return Response(serializers.StageSheetSerializer(stage).data)
 
 
+class ChangeStageView(StageView):
+    """Changes the name and the days of a stage, or removes it, while nobody has written in it and
+    it was never released."""
+
+    serializer_class = serializers.ChangeStageSerializer
+
+    @extend_schema(
+        responses={200: serializers.StageSheetSerializer, 400: serializers.StageRefusedSerializer}
+    )
+    def put(self, request, pk):
+        body = self.get_serializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        with database_rules():
+            stage = self.locked_stage()
+            ask_first("stage_change_refusal", stage.school_id, pk)
+            Stage.objects.filter(pk=pk).update(**body.validated_data)
+            if stage.name != body.validated_data["name"]:  # which the row's own log hides
+                audit.record("stage.rename", stage)
+        return self.sheet(request)
+
+    @extend_schema(responses={204: None, 400: serializers.StageRefusedSerializer})
+    def delete(self, request, pk):
+        with database_rules():
+            stage = self.locked_stage()
+            ask_first("stage_change_refusal", stage.school_id, pk)
+            stage.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class StageAssessmentsView(StageView):
     """GET the sheet of a stage; PUT some domains of one child, all or nothing, while the stage is
     not released. Nothing a colleague wrote meanwhile is written over."""
@@ -347,12 +392,14 @@ class StageAssessmentsView(StageView):
         }
     )
     def put(self, request, pk):
-        stage = self.get_stage()
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         student, given = body.validated_data["student"], body.validated_data["assessments"]
         with database_rules():
-            lock_day(stage.school_class, [student])
+            stage = self.locked_stage([student])
+            # Before anything is compared: the answer would tell a mark that is not shown.
+            if not uses_marks() and any("mark" in entry for entry in given):
+                raise ValidationError({"constraint": ["stageassessment_marks_are_used"]})
             of_child = StageAssessment.objects.filter(stage=stage, student=student)
             rows = {row.domain: row for row in of_child}
             changed, stale = [], []
@@ -406,8 +453,9 @@ def gaps(stage):
 
 
 class ReleaseStageView(StageView):
-    """Shows the stage to the Guardians, from its last day. When a child of that day lacks a text,
-    only `with_gaps`. A stage already released is returned as it is."""
+    """Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was
+    released, withdrawn or given marks since. When a child of that day lacks a text, only
+    `with_gaps`. A stage already released is returned as it is."""
 
     serializer_class = serializers.ReleaseStageSerializer
 
@@ -418,23 +466,30 @@ class ReleaseStageView(StageView):
         }
     )
     def post(self, request, pk):
-        stage = self.get_stage()
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
+        seen = body.validated_data
         with database_rules():
-            lock_day(stage.school_class, [])  # what is being written is in, or is refused
+            stage = self.locked_stage()  # what is being written is in, or is refused
             with_last_release([stage])
+            if seen["last_release"] != (stage.last_release and stage.last_release.pk):
+                raise ValidationError({"last_release": ["changed_meanwhile"]})
+            if seen["uses_marks"] != uses_marks():
+                raise ValidationError({"uses_marks": ["changed_meanwhile"]})
             if not is_released(stage):
                 if stage.to_on > timezone.localdate():
                     raise ValidationError({"constraint": ["stagerelease_from_its_last_day"]})
-                if not body.validated_data["with_gaps"] and (lacking := gaps(stage)):
+                if not seen["with_gaps"] and (lacking := gaps(stage)):
                     return Response({"gaps": lacking}, status=status.HTTP_400_BAD_REQUEST)
-                StageRelease.objects.create(
+                release = StageRelease.objects.create(
                     school=request.school,
                     stage=stage,
                     action=StageRelease.Action.RELEASE,
                     by=request.membership,
                 )
+                release.refresh_from_db(fields=["with_marks"])  # the trigger's, under its lock
+                if release.with_marks != seen["uses_marks"]:
+                    raise ValidationError({"uses_marks": ["changed_meanwhile"]})
         return self.sheet(request)
 
 
@@ -451,11 +506,10 @@ class WithdrawStageView(StageView):
         }
     )
     def post(self, request, pk):
-        stage = self.get_stage()
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         with database_rules():
-            lock_day(stage.school_class, [])
+            stage = self.locked_stage()
             with_last_release([stage])
             if is_released(stage):
                 StageRelease.objects.create(

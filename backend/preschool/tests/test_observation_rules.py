@@ -49,6 +49,13 @@ def update(row, **fields):
     return type(row).objects.filter(pk=row.pk).update(**fields)
 
 
+def delete(stage):
+    """As SQL: Django itself refuses to delete what a row protects."""
+    with connection.cursor() as cursor:
+        cursor.execute("DELETE FROM preschool_stage WHERE id = %s", [stage.pk])
+        return cursor.rowcount
+
+
 def test_a_note_is_of_a_child_in_a_preschool_class_on_a_day_still_open(
     observe, in_a, refused, observed
 ):
@@ -104,6 +111,26 @@ def test_a_stage_is_inside_the_year_of_a_preschool_class_and_overlaps_none_of_it
     in_a(lambda: observe.stage(TODAY + DAY, TODAY + DAY))  # adjacent
     in_a(lambda: observe.stage(kind="month"))  # another kind
     in_a(lambda: observe.stage(klass="Chồi"))  # another class
+
+
+def test_a_stage_is_changed_or_removed_only_while_nobody_used_it(observe, in_a, refused, observed):
+    stage, assessed = in_a(observe.stage), in_a(lambda: observe.stage(kind="month"))
+    refused("stage_inside_school_year", lambda: update(stage, to_on=observed["year"].ends_on + DAY))
+    assert in_a(lambda: update(stage, name="Khác", from_on=TODAY - DAY)) == 1
+    in_a(lambda: observe.release(stage))
+    in_a(lambda: observe.withdraw(stage))
+    in_a(lambda: observe.assessment(assessed))
+    for used in (stage, assessed):
+        refused("stage_not_used_yet", lambda s=used: update(s, name="Nữa"))
+        refused("stage_not_used_yet", lambda s=used: delete(s))
+    assert in_a(lambda: delete(observe.stage(TODAY + DAY, TODAY + DAY))) == 1
+
+
+def test_a_school_year_keeps_its_stages(observe, in_a, refused, observed):
+    in_a(observe.stage)
+    year = SchoolYear.objects.filter(pk=observed["year"].pk)
+    refused("school_year_keeps_its_stages", lambda: year.update(ends_on=TODAY - DAY))
+    assert in_a(lambda: year.update(ends_on=TODAY)) == 1
 
 
 def test_a_stage_assesses_only_who_was_in_the_class_in_it(observe, in_a, refused, observed):
@@ -172,7 +199,7 @@ def test_what_does_not_change_is_not_changed_by_the_app_role(observe, in_a, scho
     stage = in_a(observe.stage)
     rows = {
         "observation": (in_a(observe.note), ("on", "student_id", "by_id")),
-        "stage": (stage, ("name", "kind", "from_on", "to_on", "school_class_id")),
+        "stage": (stage, ("kind", "school_class_id")),
         "stageassessment": (
             in_a(lambda: observe.assessment(stage)),
             ("stage_id", "student_id", "domain"),
@@ -181,7 +208,9 @@ def test_what_does_not_change_is_not_changed_by_the_app_role(observe, in_a, scho
     }
     for table, (row, columns) in rows.items():
         statements = [f'UPDATE preschool_{table} SET "{c}" = "{c}"' for c in columns]
-        for statement in (*statements, f"DELETE FROM preschool_{table}"):
+        if table != "stage":  # test_a_stage_is_changed_or_removed_only_while_nobody_used_it
+            statements.append(f"DELETE FROM preschool_{table}")
+        for statement in statements:
             with (
                 pytest.raises(ProgrammingError, match="permission denied"),
                 school_scope(schools[0].pk),
@@ -206,6 +235,9 @@ def test_the_audit_log_says_who_changed_what_row_and_none_of_its_words(
     in_a(edit)
     in_a(lambda: observe.release(stage))
     in_a(lambda: observe.withdraw(stage, "Bí mật"))
+    unused = in_a(lambda: observe.stage(kind="month", name="Bí mật"))
+    in_a(lambda: update(unused, name="Bí mật 2", to_on=TODAY + DAY))
+    in_a(lambda: delete(unused))
     events = in_a(
         lambda: list(
             AuditEvent.objects.filter(target_table__startswith="preschool_").order_by("id")
@@ -218,6 +250,9 @@ def test_the_audit_log_says_who_changed_what_row_and_none_of_its_words(
         ("preschool_stageassessment", "update"),
         ("preschool_stagerelease", "insert"),
         ("preschool_stagerelease", "insert"),
+        ("preschool_stage", "insert"),
+        ("preschool_stage", "update"),
+        ("preschool_stage", "delete"),
     ]
     for event in events:
         assert not {"text", "domains", "mark", "name", "reason"} & set(event.details)

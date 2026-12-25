@@ -68,6 +68,7 @@ urlpatterns = [
         name="class-observations",
     ),
     path("classes/<int:pk>/stages/", observation.ClassStagesView.as_view(), name="class-stages"),
+    path("stages/<int:pk>/", observation.ChangeStageView.as_view(), name="stage"),
     path(
         "stages/<int:pk>/assessments/",
         observation.StageAssessmentsView.as_view(),

@@ -1879,7 +1879,7 @@ export interface paths {
         };
         /**
          * @description What was noted in the class in a period, of the children who are still the member's to
-         *     read: one who has left the class since is another's.
+         *     read: one who has left the class since is another's, or nobody's but the board's.
          */
         get: operations["preschool_classes_observations_list"];
         put?: never;
@@ -2073,6 +2073,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/preschool/stages/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Changes the name and the days of a stage, or removes it, while nobody has written in it and
+         *     it was never released.
+         */
+        put: operations["preschool_stages_update"];
+        post?: never;
+        /**
+         * @description Changes the name and the days of a stage, or removes it, while nobody has written in it and
+         *     it was never released.
+         */
+        delete: operations["preschool_stages_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preschool/stages/{id}/assessments/": {
         parameters: {
             query?: never;
@@ -2107,8 +2131,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Shows the stage to the Guardians, from its last day. When a child of that day lacks a text,
-         *     only `with_gaps`. A stage already released is returned as it is.
+         * @description Shows the stage to the Guardians, from its last day, as the teacher saw it: not when it was
+         *     released, withdrawn or given marks since. When a child of that day lacks a text, only
+         *     `with_gaps`. A stage already released is returned as it is.
          */
         post: operations["preschool_stages_release_create"];
         delete?: never;
@@ -2241,10 +2266,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The notes of a child, and a new one, of today or one of the 7 days before. */
+        /**
+         * @description The notes of a child, and a new one, of today or one of the 7 days before. As the health
+         *     record, those of a child who moved up are not for the teachers of another Level.
+         */
         get: operations["preschool_students_observations_list"];
         put?: never;
-        /** @description The notes of a child, and a new one, of today or one of the 7 days before. */
+        /**
+         * @description The notes of a child, and a new one, of today or one of the 7 days before. As the health
+         *     record, those of a child who moved up are not for the teachers of another Level.
+         */
         post: operations["preschool_students_observations_create"];
         delete?: never;
         options?: never;
@@ -5648,6 +5679,13 @@ export interface components {
             value?: number | null;
             result?: (components["schemas"]["ResultEnum"] | components["schemas"]["NullEnum"]) | null;
             expected: number | null;
+        };
+        ChangeStage: {
+            name: string;
+            /** Format: date */
+            from_on: string;
+            /** Format: date */
+            to_on: string;
         };
         /** @description Whether this member agreed to messages on a channel. */
         ChannelConsent: {
@@ -9076,8 +9114,15 @@ export interface components {
             gradebook?: string[];
             constraint?: string[];
         };
+        /**
+         * @description `with_gaps`: the teacher saw who lacks a text. `last_release` (its id, or null) and
+         *     `uses_marks`: as the sheet showed them.
+         */
         ReleaseStage: {
             with_gaps: boolean;
+            /** Format: int64 */
+            last_release: number | null;
+            uses_marks: boolean;
         };
         /**
          * @description `onlinetestrelease_window_open`, `onlinetestrelease_attempt_running`,
@@ -9839,7 +9884,8 @@ export interface components {
         StageMarkEnum: "reached" | "developing" | "needs_support";
         /**
          * @description A field error of the body, `school_class` (`not_preschool`), or `constraint`: `stage_` and
-         *     `inside_school_year`, `to_on_after_from_on`, `no_overlap`, `kind_of_the_profile`.
+         *     `inside_school_year`, `to_on_after_from_on`, `no_overlap`, `kind_of_the_profile`,
+         *     `not_used_yet` (a change or removal: it has an assessment, or was released).
          */
         StageRefused: {
             school_class?: string[];
@@ -9847,6 +9893,7 @@ export interface components {
         };
         /** @description The last thing done to the stage: released to the Guardians, or withdrawn, with a reason. */
         StageRelease: {
+            readonly id: number;
             action: components["schemas"]["StageReleaseActionEnum"];
             reason?: string;
             /** Format: date-time */
@@ -9860,10 +9907,13 @@ export interface components {
          */
         StageReleaseActionEnum: "release" | "withdraw";
         /**
-         * @description `gaps`: the children in the class on the last day without a text in these domains, when the
-         *     release did not say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.
+         * @description `last_release`, `uses_marks`: `changed_meanwhile`, not what the teacher saw; `gaps`: the
+         *     children in the class on the last day without a text in these domains, when the release did not
+         *     say `with_gaps`; or `constraint`: `stagerelease_from_its_last_day`.
          */
         StageReleaseRefused: {
+            last_release?: string[];
+            uses_marks?: string[];
             gaps?: components["schemas"]["StageGap"][];
             constraint?: string[];
         };
@@ -13828,6 +13878,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreschoolSetting"];
+                };
+            };
+        };
+    };
+    preschool_stages_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeStage"];
+                "application/x-www-form-urlencoded": components["schemas"]["ChangeStage"];
+                "multipart/form-data": components["schemas"]["ChangeStage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageSheet"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRefused"];
+                };
+            };
+        };
+    };
+    preschool_stages_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRefused"];
                 };
             };
         };
