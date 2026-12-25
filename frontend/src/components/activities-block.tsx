@@ -13,7 +13,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { isLive, isOver, registrationFailure, sessionText, TextChanged } from "@/lib/activities";
+import {
+  familyStateOf,
+  isOver,
+  registrationFailure,
+  sessionText,
+  TextChanged,
+} from "@/lib/activities";
 import { viDate } from "@/lib/attendance";
 import { reachesStudent } from "@/lib/capabilities";
 
@@ -173,13 +179,12 @@ function Item({
   const [open, setOpen] = useState(false);
 
   const { registration, sessions } = activity;
-  const live = isLive(registration) && !registration?.left && activity.status !== "cancelled";
-  const over = isOver(activity) || activity.status === "closed";
+  const { live, over, awaits } = familyStateOf(activity);
   const asks = !registration || (registration.status === "withdrawn" && !registration.left);
   const mayAsk = writes && asks && activity.status === "open" && !over;
   // Until when and how many places: of use only while something is still to be done.
   const undecided = asks || (live && registration?.status === "awaiting_consent");
-  const mayAgree = live && agrees && !over && registration?.status === "awaiting_consent";
+  const mayAgree = agrees && awaits;
 
   const ask = (step: Step, button: HTMLElement) =>
     onAsk({ step, activity }, button, ...(heading.current ? [heading.current] : []));

@@ -1,4 +1,5 @@
 import type { Activity, Session, SessionMark, SessionStudent } from "@/api/activities";
+import type { ChildActivity } from "@/api/portal";
 import { gradeName } from "@/lib/age-groups";
 import { viDate } from "@/lib/attendance";
 import { DRF_DENIED } from "@/lib/grades";
@@ -223,3 +224,12 @@ export function pointsFailure(status: number, body: unknown): Error {
 /** Whether a registration holds a place or waits for one. */
 export const isLive = (registration: { status: string } | null) =>
   !!registration && ["awaiting_consent", "waiting", "accepted"].includes(registration.status);
+
+/** What a family can still do about an activity: `live`, the child has a place in it or waits for
+ * one; `over`, nobody registers or agrees any more; `awaits`, a Guardian can still agree. */
+export function familyStateOf(activity: ChildActivity) {
+  const { status, registration } = activity;
+  const live = isLive(registration) && !registration?.left && status !== "cancelled";
+  const over = isOver(activity) || status === "closed";
+  return { live, over, awaits: live && !over && registration?.status === "awaiting_consent" };
+}

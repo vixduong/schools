@@ -3,7 +3,7 @@ import type { ChildCondition } from "@/api/portal";
 import type { Growth } from "@/api/preschool";
 import { viDate } from "@/lib/attendance";
 import { measured, TODAY } from "./health-record-fixtures";
-import { goOffline, ME, type Reply, renderApp } from "./render-app";
+import { chooseChild, goOffline, ME, type Reply, renderApp } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -12,8 +12,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const BONG = { id: 11, name: "Bông", class_name: "Mầm", left: false };
-const CUN = { id: 12, name: "Cún", class_name: "Chồi", left: false };
+const BONG = { id: 11, name: "Bông", form: "preschool", class_name: "Mầm", left: false };
+const CUN = { id: 12, name: "Cún", form: "preschool", class_name: "Chồi", left: false };
 const can = (students: number[]) => ({
   ...ME,
   capabilities: [
@@ -49,7 +49,11 @@ function healthApi(me: unknown = can([11, 12]), preschool = true) {
     const { pathname: path } = new URL(r.url);
     if (path === "/api/auth/me/") return { status: 200, body: me };
     if (path === "/api/auth/logout/") return { status: 204 };
-    if (path === "/api/portal/children/") return { status: 200, body: [BONG, CUN] };
+    if (path === "/api/portal/children/")
+      return {
+        status: 200,
+        body: [BONG, CUN].map((c) => (preschool ? c : { ...c, form: "primary" })),
+      };
     if (path === "/api/setup/leave-requests/children/") return { status: 200, body: [] };
     if (path === "/api/setup/notices/") return { status: 200, body: [] };
     if (path.endsWith("/today/"))
@@ -105,7 +109,7 @@ test("the family reads what the School has, what is not confirmed yet and what i
     condition({ id: 21, what: "sữa bò", proposed: true }),
     condition({ id: 22, what: "tôm", ended_on: "2026-11-02" }),
   ];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=health", handler);
   expect(await row("Dị ứng: trứng")).toHaveTextContent("Gọi 115");
   expect(await row("Dị ứng: trứng")).not.toHaveTextContent("chưa xác nhận");
   expect(await row("Dị ứng: sữa bò")).toHaveTextContent("Phụ huynh báo, chưa xác nhận");
@@ -116,9 +120,9 @@ test("the family reads what the School has, what is not confirmed yet and what i
 
 test("what a Guardian says goes for the child on the screen, and is shown as not confirmed", async () => {
   const { handler, writes } = healthApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=health", handler);
   await region();
-  fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
+  await chooseChild("Cún");
   await screen.findByRole("heading", { level: 1, name: "Cún" });
   const dialog = await tell();
   expect(dialog).toHaveAccessibleName("Báo cho trường về Cún");
@@ -136,7 +140,7 @@ test("what a Guardian says goes for the child on the screen, and is shown as not
 
 test("one whose answer was lost is looked for, and not told twice", async () => {
   const { handler, writes, health, save } = healthApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=health", handler);
   const dialog = await tell();
   fill(dialog);
   health.answer = () => {
@@ -151,7 +155,7 @@ test("one whose answer was lost is looked for, and not told twice", async () => 
 
 test("one the School did not get is not shown as told", async () => {
   const { handler, health } = healthApi();
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=health", handler);
   const dialog = await tell();
   fill(dialog);
   health.answer = () => ({
@@ -168,7 +172,7 @@ test("one the School did not get is not shown as told", async () => {
 test("a record that cannot be read is not said to be empty; an old one says so", async () => {
   const { health, handler } = healthApi();
   health.fail = 500;
-  const { queryClient } = await renderApp("/guardian", handler);
+  const { queryClient } = await renderApp("/guardian?part=health", handler);
   expect(await screen.findByText(/Không tải được hồ sơ sức khỏe/)).toHaveAttribute("role", "alert");
   expect(screen.queryByText(/Chưa ghi gì/)).not.toBeInTheDocument();
   health.fail = undefined;
@@ -191,7 +195,7 @@ test("growth is shown with its units, a measurement taken back too, and nothing 
     measured({ id: 49, on: "2026-10-10", height_cm: null, weight_kg: null, corrected: true }),
     measured(),
   ];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=health", handler);
   const growth = await screen.findByRole("region", { name: "Chiều cao và cân nặng" });
   expect(within(growth).getByRole("row", { name: /10\/09\/2026/ })).toHaveTextContent("88,013,0");
   expect(within(growth).getByRole("row", { name: /10\/10\/2026/ })).toHaveTextContent(
@@ -207,7 +211,7 @@ test("growth is shown with its units, a measurement taken back too, and nothing 
 test("the family is told when the class sees it, and to call when that is too late", async () => {
   const { health, handler } = healthApi();
   health.conditions[11] = [condition({ proposed: true })];
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=health", handler);
   const when =
     "Lớp thấy cạnh tên trẻ khi mở hoặc đọc lại trang. Nếu trẻ sắp ăn hoặc uống thuốc, gọi ngay cho giáo viên.";
   // Said once in the section: teachers read the same row on their page.
@@ -217,28 +221,25 @@ test("the family is told when the class sees it, and to call when that is too la
   expect(document.body).not.toHaveTextContent(/thấy ngay/);
 });
 
-test("when the day cannot be read, a family is told that the parts for Preschool are missing", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  const { handler } = healthApi();
-  await renderApp("/guardian", (r) =>
+test("when the day cannot be read, the child is a Preschool child all the same", async () => {
+  const { health, handler } = healthApi();
+  health.conditions[11] = [condition()];
+  await renderApp("/guardian?part=health", (r) =>
     r.url.endsWith("/children/11/today/") ? { status: 500 } : handler(r),
   );
-  await vi.advanceTimersByTimeAsync(10_000); // it is tried again first
-  expect(await screen.findByText(/Không tải được các tiết hôm nay/)).toHaveTextContent(
-    "Nếu trẻ học mầm non, phần đón trẻ, sức khỏe và thuốc cũng chưa hiện được.",
-  );
+  expect(await row("Dị ứng: trứng")).toBeInTheDocument();
 });
 
 test("one who may not tell for a child is given no button", async () => {
   const { handler } = healthApi(can([12]));
-  await renderApp("/guardian", handler);
+  await renderApp("/guardian?part=health", handler);
   await within(await region()).findByText(/Chưa ghi gì/);
   expect(screen.queryByRole("button", { name: TELL })).not.toBeInTheDocument();
 });
 
 test("a child of another Level has no health record here, and none is asked for", async () => {
   const { handler } = healthApi(undefined, false);
-  const { calls } = await renderApp("/guardian", handler);
+  const { calls } = await renderApp("/guardian?part=health", handler);
   await screen.findByRole("heading", { level: 1, name: "Bông" });
   await waitFor(() => expect(calls.some((r) => r.url.endsWith("/today/"))).toBe(true));
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -248,7 +249,7 @@ test("a child of another Level has no health record here, and none is asked for"
 test("words typed ask before they go, and none are left after signing out", async () => {
   const { health, handler } = healthApi();
   health.conditions[11] = [condition()];
-  const { history } = await renderApp("/guardian", handler);
+  const { history } = await renderApp("/guardian?part=health", handler);
   const dialog = await tell();
   fill(dialog);
   const ask = vi.spyOn(window, "confirm").mockReturnValue(false);

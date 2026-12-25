@@ -41,6 +41,14 @@ export const childDayQuery = (id: number) =>
       ok(api.GET("/api/portal/children/{id}/today/", { params: { path: { id } } }), "child day"),
   });
 
+/** The same while it is of `today`: that of an earlier day is null, and read again until it is. */
+export const childTodayQuery = (id: number, today: string) =>
+  queryOptions({
+    ...childDayQuery(id),
+    select: (day) => (day.on === today ? day : null),
+    refetchInterval: ({ state }) => state.data !== undefined && state.data.on !== today && 30_000,
+  });
+
 /** The child's released scores of the term in force, per gradebook. */
 export const childScoresQuery = (id: number) =>
   queryOptions({
@@ -150,18 +158,52 @@ export const childMedicineQuery = (id: number) =>
       ),
   });
 
-/** What the School shows of a Preschool child's observations: the notes marked for the family and
- * the released stages, the latest first. */
-export const childObservationsQuery = (id: number) =>
+/** Of a request for medicine being sent. */
+export const medicineSendKey = (id: number) => [...PORTAL_KEY, "medicine", id, "send"] as const;
+
+/** What the School shows of a child's observations in a School year in the Preschool, by default the
+ * latest: the notes marked for the family and the released stages, the latest first. It names those
+ * years, none for a child who never was there. */
+export const childObservationsQuery = (id: number, year?: number) =>
   queryOptions({
-    queryKey: [...PORTAL_KEY, "observations", id],
+    queryKey: [...PORTAL_KEY, "observations", id, year],
     queryFn: () =>
       ok(
-        api.GET("/api/portal/children/{id}/observations/", { params: { path: { id } } }),
+        api.GET("/api/portal/children/{id}/observations/", {
+          params: { path: { id }, query: { year } },
+        }),
         "child observations",
       ),
     retry: whenDisconnected,
     gcTime: 0, // a stage may be withdrawn before the page is opened again
+  });
+
+/** The child's attendance of a School year in the Preschool, by default the latest, latest first. */
+export const childAttendanceQuery = (id: number, year?: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "attendance", id, year],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/attendance/", {
+          params: { path: { id }, query: { year } },
+        }),
+        "child attendance",
+      ),
+    retry: whenDisconnected,
+  });
+
+/** The School's menu of the week of `week`, for a Preschool child. */
+export const childMenuQuery = (id: number, week: string) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "menu", id, week],
+    queryFn: () =>
+      ok(
+        api.GET("/api/portal/children/{id}/menu/", {
+          params: { path: { id }, query: { week } },
+        }),
+        "child menu",
+      ),
+    retry: whenDisconnected,
   });
 
 /** Null when the School does not let this Guardian collect the child, which is an answer: it says

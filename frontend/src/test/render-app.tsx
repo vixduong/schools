@@ -1,6 +1,6 @@
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { makeApp } from "@/router";
 
 export type Reply = { status: number; body?: unknown };
@@ -62,6 +62,12 @@ export function stallReads() {
     return answer(input, init);
   });
   return release;
+}
+
+/** Chooses a child on the Guardian's page: the address, and the page with it, follows a moment later. */
+export async function chooseChild(name: string) {
+  fireEvent.click(await screen.findByRole("radio", { name }));
+  await screen.findByRole("heading", { level: 1, name });
 }
 
 /** The app at `path` with the API answered by `handler` (school and csrf answered for it). */

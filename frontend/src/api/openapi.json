@@ -23556,7 +23556,7 @@
             },
             "MenuRefused": {
                 "type": "object",
-                "description": "Nothing was saved: `week` is no date, a field error of a meal, or of the `meals`\n`outside_week` or `meal_twice`.",
+                "description": "Nothing was saved: `week` is no date, a field error of a meal (`expected`\n`changed_meanwhile`: somebody else wrote it since), or of the `meals` `outside_week` or\n`meal_twice`.",
                 "properties": {
                     "week": {
                         "type": "array",
@@ -28642,6 +28642,31 @@
                     "sent"
                 ]
             },
+            "SaveMeal": {
+                "type": "object",
+                "properties": {
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "meal": {
+                        "$ref": "#/components/schemas/MenuMealEnum"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 500
+                    },
+                    "expected": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "expected",
+                    "meal",
+                    "on",
+                    "text"
+                ]
+            },
             "SaveMenu": {
                 "type": "object",
                 "description": "`PUT menu/?week=`: some meals of the week; the others stay. A blank `text` takes one away.",
@@ -28649,7 +28674,7 @@
                     "meals": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/Meal"
+                            "$ref": "#/components/schemas/SaveMeal"
                         }
                     }
                 },

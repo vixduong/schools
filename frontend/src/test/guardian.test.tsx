@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { schoolClock } from "@/lib/timetable";
 import { later } from "./grading-fixtures";
-import { ME, renderApp } from "./render-app";
+import { chooseChild, ME, renderApp } from "./render-app";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -182,7 +182,7 @@ test("a Guardian with two children switches between them with pills", async () =
   expect(screen.getByRole("radio", { name: "Nguyễn An" })).toBeChecked();
   expect(screen.getByRole("heading", { name: "Đơn xin nghỉ" })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   expect(await screen.findByText("Vắng không phép")).toBeInTheDocument();
   expect(await screen.findByText("Đạt")).toBeInTheDocument();
   expect(screen.queryByText("8,5")).not.toBeInTheDocument();
@@ -190,11 +190,11 @@ test("a Guardian with two children switches between them with pills", async () =
 
 test("a Preschool child has one mark of the day, and no scores, results, report cards or their transfer", async () => {
   const day = (status: string | null, arrived_at: string | null) => ({
-    on: "2026-11-26",
+    on: schoolClock(new Date()).day, // of an earlier day it would not count
     periods: [],
     day_attendance: { status, arrived_at },
   });
-  const BONG = { id: 13, name: "Bông", class_name: "Mầm", left: false };
+  const BONG = { id: 13, name: "Bông", form: "preschool", class_name: "Mầm", left: false };
   await renderApp(
     "/guardian",
     portalApi({
@@ -213,14 +213,15 @@ test("a Preschool child has one mark of the day, and no scores, results, report 
   );
   expect(await screen.findByRole("region", { name: "Điểm mới" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Chuyển học bạ" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "Bông" }));
+  await chooseChild("Bông");
   const today = await screen.findByRole("region", { name: "Hôm nay" });
   expect(await within(today).findByText("Có mặt, đến lúc 07:15")).toBeInTheDocument();
   expect(within(today).queryByText("Hôm nay không có tiết học nào.")).not.toBeInTheDocument();
   for (const name of ["Điểm mới", "Kết quả học kỳ", "Học bạ", "Chuyển học bạ"])
     expect(screen.queryByRole("heading", { name })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
-  expect(await within(today).findByText("Chưa điểm danh")).toBeInTheDocument();
+  await chooseChild("Cún");
+  const other = await screen.findByRole("region", { name: "Hôm nay" });
+  expect(await within(other).findByText("Chưa điểm danh")).toBeInTheDocument();
 });
 
 const results = () => screen.findByRole("region", { name: "Kết quả học kỳ" });
@@ -350,7 +351,7 @@ test("a last term without its year, or a locked term without results, says so", 
   const year = await within(await results()).findByRole("group", { name: "Cả năm" });
   expect(year).toHaveTextContent(COMPLETING);
   expect(within(year).queryByText("Học tập")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   await waitFor(() => expect(year).not.toBeInTheDocument());
   expect(await within(await results()).findByText(`${COMPLETING}.`)).toBeInTheDocument();
 });
@@ -596,11 +597,11 @@ test("two children of two forms: switching leaves nothing of the other", async (
   await screen.findByText("Đánh giá cả năm");
   for (const text of primary) expect(await screen.findByText(text)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   for (const text of secondary) expect(await screen.findByText(text)).toBeInTheDocument();
   for (const text of primary) expect(screen.queryByText(text)).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn An" }));
+  await chooseChild("Nguyễn An");
   expect(await screen.findByText("Đọc trôi chảy")).toBeInTheDocument();
   expect(await screen.findByText("Mức đạt được giữa kỳ")).toBeInTheDocument();
   for (const text of [...secondary, "Đánh giá cả năm"])
@@ -677,7 +678,7 @@ test("a PDF that answers after its child was left is not saved", async () => {
   });
   fireEvent.click(await screen.findByRole("button", { name: /^Tải PDF/ }));
   await waitFor(() => expect(queryClient.isMutating()).toBe(1));
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   answer();
   await waitFor(() => expect(queryClient.isMutating()).toBe(0));
   expect(saved).toEqual([]);
@@ -714,7 +715,7 @@ test("switching children leaves nothing of the other: the term, the card, the fa
   fireEvent.click(await screen.findByRole("button", { name: /^Tải PDF/ }));
   expect(await within(await cards()).findByRole("alert")).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   expect(await screen.findByText("Cần cố gắng")).toBeInTheDocument();
   expect(await screen.findByText("Chưa có học bạ nào được phát hành.")).toBeInTheDocument();
   for (const gone of ["Học sinh Giỏi", "Chăm ngoan, hay giúp bạn", /2025-2026/])
@@ -856,7 +857,7 @@ test("a released test is a line with its day and result, of the chosen child onl
   expect(line).toHaveTextContent("23/12/2026");
   expect(line).toHaveTextContent("8,0");
   expect(within(scores).queryByText(/^Chưa có điểm nào/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   await waitFor(() => expect(screen.queryByText("Kiểm tra axit")).not.toBeInTheDocument());
   slow.answer({ status: 200, body: [{ title: "Bài của Bình", date: "2026-12-24", result: 6.5 }] });
   expect(await screen.findByText("Bài của Bình")).toBeInTheDocument();

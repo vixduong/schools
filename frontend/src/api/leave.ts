@@ -9,6 +9,9 @@ export type LeaveStatus = LeaveRequest["status"];
 /** Every leave request key starts here, so one invalidation refreshes them all. */
 export const LEAVE_KEY = ["leave-requests"] as const;
 
+/** Of a request being sent, with the student's id after it. */
+export const LEAVE_SEND_KEY = [...LEAVE_KEY, "send"] as const;
+
 /** What narrows the list: a status, `sent` (the ones the member sent: a Guardian's block) or
  * `to_decide` (the ones waiting on the member's yes, never their own: the inbox). */
 export type LeaveFilters = { status?: LeaveStatus; sent?: 1; to_decide?: 1 };

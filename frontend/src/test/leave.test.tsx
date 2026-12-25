@@ -248,6 +248,7 @@ test("the Guardian picks a child among pills and sends the days with a reason", 
   const second = await screen.findByRole("radio", { name: "Bình" });
   expect(screen.getByRole("radio", { name: "An" })).toBeChecked();
   fireEvent.click(second);
+  await screen.findByRole("heading", { level: 1, name: "Bình" });
   fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2030-02-04" } });
   fireEvent.change(screen.getByLabelText("Đến hết ngày"), { target: { value: "2030-02-06" } });
   fireEvent.change(screen.getByLabelText("Lý do"), { target: { value: " Đi khám " } });

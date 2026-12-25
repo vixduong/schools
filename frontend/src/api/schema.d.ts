@@ -7836,8 +7836,9 @@ export interface components {
          */
         MenuMealEnum: "breakfast" | "lunch" | "snack";
         /**
-         * @description Nothing was saved: `week` is no date, a field error of a meal, or of the `meals`
-         *     `outside_week` or `meal_twice`.
+         * @description Nothing was saved: `week` is no date, a field error of a meal (`expected`
+         *     `changed_meanwhile`: somebody else wrote it since), or of the `meals` `outside_week` or
+         *     `meal_twice`.
          */
         MenuRefused: {
             week?: string[];
@@ -9627,9 +9628,16 @@ export interface components {
             sent: boolean;
             logs: components["schemas"]["LogInput"][];
         };
+        SaveMeal: {
+            /** Format: date */
+            on: string;
+            meal: components["schemas"]["MenuMealEnum"];
+            text: string;
+            expected: string;
+        };
         /** @description `PUT menu/?week=`: some meals of the week; the others stay. A blank `text` takes one away. */
         SaveMenu: {
-            meals: components["schemas"]["Meal"][];
+            meals: components["schemas"]["SaveMeal"][];
         };
         /**
          * @description The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`

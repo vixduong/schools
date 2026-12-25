@@ -43,11 +43,20 @@ const PAGES = [
     name: "Đánh giá mầm non",
     line: "Dùng hay không dùng đánh dấu trong đánh giá giai đoạn.",
   },
+  {
+    to: "/setup/menu",
+    right: "menu.write",
+    name: "Thực đơn",
+    line: "Món ăn từng ngày của trẻ mầm non, theo tuần.",
+  },
 ] as const;
 
 function Screen() {
   const { data: me } = useSuspenseQuery(meQuery);
-  const pages = PAGES.filter((page) => reach(me, page.right));
+  const pages = PAGES.filter(
+    // The menu alone has readers without a setup page: teachers open it from the first page.
+    ({ to, right }) => (to === "/setup/menu" ? reach(me, right) === "write" : reach(me, right)),
+  );
   const open = pages.length > 0;
   return (
     <section className="grid gap-6">

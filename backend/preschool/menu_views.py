@@ -87,15 +87,27 @@ class MenuView(GenericAPIView):
         if len({(meal["on"], meal["meal"]) for meal in meals}) < len(meals):
             raise ValidationError({"meals": ["meal_twice"]})
         by_whom = {"school": request.school, "by": request.membership, "at": timezone.now()}
-        # In one order, so that two saves at once take turns; of one meal the last counts.
-        meals.sort(key=lambda meal: (meal["on"], meal["meal"]))
+        sent = {(meal["on"], meal["meal"]): meal for meal in meals}
         with database_rules():
+            # Every meal gets its row, and each is held, in one order: two saves at once take turns.
             Menu.objects.bulk_create(
-                [Menu(**meal, **by_whom) for meal in meals],
-                update_conflicts=True,
-                unique_fields=["school", "on", "meal"],
-                update_fields=["text", "by", "at"],
+                [Menu(on=on, meal=meal, **by_whom) for on, meal in sorted(sent)],
+                ignore_conflicts=True,
             )
+            week = Menu.objects.filter(on__range=(first, last)).order_by("on", "meal")
+            rows = {(row.on, row.meal): row for row in week.select_for_update(no_key=True)}
+            stale = {
+                str(place): {"expected": ["changed_meanwhile"]}
+                for place, (key, meal) in enumerate(sent.items())
+                if rows[key].text not in (meal["expected"], meal["text"])
+            }
+            if stale:
+                raise ValidationError({"meals": stale})
+            changed = [rows[key] for key, meal in sent.items() if rows[key].text != meal["text"]]
+            for row in changed:
+                row.text = sent[row.on, row.meal]["text"]
+                row.by, row.at = by_whom["by"], by_whom["at"]
+            Menu.objects.bulk_update(changed, ["text", "by", "at"])
         return self.sheet(request, (first, last))
 
 

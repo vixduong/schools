@@ -15,7 +15,7 @@ import { TeacherBoard } from "@/components/teacher-board";
 import { TransferTicket } from "@/components/transfer-ticket";
 import { Button } from "@/components/ui/button";
 import { resultLabel } from "@/lib/attendance";
-import { preschoolOnly, reach } from "@/lib/capabilities";
+import { preschoolOnly, reach, readsMenu } from "@/lib/capabilities";
 import { signsCards } from "@/lib/report-cards";
 import { hhmm, isCurrent, schoolClock } from "@/lib/timetable";
 import { useNow } from "@/lib/use-now";
@@ -227,6 +227,13 @@ function Screen() {
                   <RatingLinks classId={role.school_class} />
                 </p>
               )),
+          )}
+          {homerooms.length > 0 && me.data && readsMenu(me.data) && (
+            <p className="mt-4">
+              <Link to="/setup/menu" className="underline underline-offset-4">
+                Thực đơn mầm non
+              </Link>
+            </p>
           )}
         </div>
         {hasInbox && (

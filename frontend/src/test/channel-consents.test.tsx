@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { later } from "./grading-fixtures";
-import { goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
+import { chooseChild, goOffline, ME, type Reply, renderApp, stallReads } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -244,7 +244,7 @@ test("whoever is linked to no student any more can still take a consent back", a
 test("the agreement is the person's, not a child's: another child changes nothing", async () => {
   const { calls } = await open({ children: [AN, BINH] });
   await channel("Zalo");
-  fireEvent.click(screen.getByRole("radio", { name: "Nguyễn Bình" }));
+  await chooseChild("Nguyễn Bình");
   await screen.findByRole("heading", { name: "Nguyễn Bình" });
   expect(await channel("Zalo")).toBeInTheDocument();
   expect(calls.filter((r) => r.url.endsWith("/portal/channels/"))).toHaveLength(1);
