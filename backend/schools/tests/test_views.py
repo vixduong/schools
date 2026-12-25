@@ -1172,6 +1172,51 @@ def test_a_scheduled_leave_can_be_cancelled_until_its_day(admin, schools, monkey
     assert (reopened["valid_to"], reopened["reason_ended"]) == (str(friday), "dropped_out")
 
 
+@pytest.mark.parametrize("write", ["leave", "cancel", "end", "class"])
+@pytest.mark.parametrize(
+    ("first", "mode"),
+    [("student", "UPDATE"), ("student", "NO KEY UPDATE"), ("schoolyear", "UPDATE")],
+    ids=["an import", "a class move or a leave", "closing the year"],
+)
+def test_no_change_of_an_enrollment_deadlocks_with(
+    admin,
+    schools,
+    app_conn,
+    lock_wait,  # noqa: F811
+    first,
+    mode,
+    write,
+):
+    """As `test_a_class_move_never_deadlocks_with`."""
+    a, _ = schools
+    with school_scope(a.pk):
+        klass, other = make_class(a), make_class(a, name="7B")
+        student = make_student(a)
+    today = timezone.localdate()
+    row = enroll_via_api(admin, student.pk, klass, start=today).json()
+    leaving = {"reason": "dropped_out", "on": str(today + timedelta(days=7))}
+    if write == "cancel":
+        assert post_to(admin, leave_url(student), **leaving).status_code == 200
+    ending = {"valid_to": str(klass.school_year.ends_on), "reason_ended": "year_end"}
+    send = {
+        "leave": lambda: post_to(admin, leave_url(student), **leaving),
+        "cancel": lambda: post_to(admin, leave_url(student, "leave/cancel/")),
+        "end": lambda: patch(admin, A, "enrollments", row["id"], ending),
+        "class": lambda: patch(admin, A, "enrollments", row["id"], {"school_class": other.pk}),
+    }[write]
+    held = {"student": student.pk, "schoolyear": klass.school_year_id}
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        f"SELECT 1 FROM schools_{first} WHERE id = %s FOR {mode}",
+        [held[first]],
+        send,
+        then=("SELECT 1 FROM schools_enrollment WHERE id = %s FOR UPDATE", [row["id"]]),
+    )
+    assert response.status_code == 200, response.json()
+
+
 def test_a_continuing_student_can_leave_and_cancel_during_the_break(admin, schools, monkeypatch):
     a, _ = schools
     with school_scope(a.pk):

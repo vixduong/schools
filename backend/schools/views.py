@@ -253,6 +253,17 @@ class StudentViewSet(SetupViewSet):
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @staticmethod
+    def _hold(pk):
+        """The student, locked, after the years of their enrollments, as closing a year takes one
+        before its enrollments."""
+        enrolled = Enrollment.objects.filter(student=pk).order_by("school_year_id")
+        for year in enrolled.values_list("school_year_id", flat=True).distinct():
+            hold_year(year)
+        # NO KEY UPDATE: a row that references the student (a mark) holds a key share on it;
+        # FOR UPDATE would deadlock with it against the enrollment lock that follows.
+        return Student.objects.select_for_update(no_key=True).get(pk=pk)
+
+    @staticmethod
     def _last_enrollment(student):
         """The student's latest period, locked; None when there is none."""
         return (
@@ -287,9 +298,7 @@ class StudentViewSet(SetupViewSet):
         reason, on = leaving.validated_data["reason"], leaving.validated_data["on"]
         destination = leaving.validated_data.get("destination", "")
         with self._database_rules():
-            # NO KEY UPDATE: a row that references the student (a mark) holds a key share on it;
-            # FOR UPDATE would deadlock with it against the enrollment lock below.
-            student = Student.objects.select_for_update(no_key=True).get(pk=pk)
+            student = self._hold(pk)
             events = StudentStatusEvent.objects.filter(student=student)
             if status_as_of(events, on) != Student.Status.STUDYING:
                 raise ValidationError({"status": ["not_studying"]})
@@ -331,9 +340,7 @@ class StudentViewSet(SetupViewSet):
         day has come is a fact and is refused. This is the only way a `valid_to` is cleared."""
         self.get_object()  # 404 for another School's row
         with self._database_rules():
-            # NO KEY UPDATE: a row that references the student (a mark) holds a key share on it;
-            # FOR UPDATE would deadlock with it against the enrollment lock below.
-            student = Student.objects.select_for_update(no_key=True).get(pk=pk)
+            student = self._hold(pk)
             last = self._last_enrollment(student)
             if last is not None and last.reason_ended == Enrollment.ReasonEnded.YEAR_END:
                 # A leave recorded between school years has no enrollment to reopen: cancelling
@@ -392,6 +399,18 @@ class EnrollmentViewSet(SetupViewSet):
             queryset = queryset.in_force(on)
         return queryset
 
+    @staticmethod
+    def _hold(enrollment):
+        """The year and the student, before the enrollment (CODING_STANDARDS.md, "Invariants")."""
+        hold_year(enrollment.school_year_id)
+        # NO KEY UPDATE as in `StudentViewSet._hold`.
+        Student.objects.select_for_update(no_key=True).get(pk=enrollment.student_id)
+
+    def perform_update(self, serializer):
+        with self._database_rules():
+            self._hold(serializer.instance)
+            serializer.save()
+
     @extend_schema(
         request=serializers.EnrollmentMoveSerializer,
         responses={201: serializers.EnrollmentSerializer},
@@ -405,10 +424,7 @@ class EnrollmentViewSet(SetupViewSet):
         move.is_valid(raise_exception=True)
         klass, on = move.validated_data["school_class"], move.validated_data["on"]
         with self._database_rules():
-            # The year and the student before the enrollment (CODING_STANDARDS.md, "Invariants");
-            # NO KEY UPDATE as in `leave`.
-            hold_year(found.school_year_id)
-            Student.objects.select_for_update(no_key=True).get(pk=found.student_id)
+            self._hold(found)
             row = Enrollment.objects.select_for_update().get(pk=pk)
             if row.valid_to is not None:
                 raise ValidationError({"enrollment": ["already_ended"]})

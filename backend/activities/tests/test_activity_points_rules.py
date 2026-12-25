@@ -668,26 +668,39 @@ def test_a_mark_that_waited_for_a_class_move_is_refused(
     assert found == NO_PLACE
 
 
-def test_a_removal_beside_closing_the_year_does_not_deadlock(a, p, played, app_conn, lock_wait):
-    """Closing takes the school year, then its enrollments."""
-    activity = played("an")
+@pytest.mark.parametrize(
+    ("first", "then"),
+    [
+        (
+            "SELECT 1 FROM schools_schoolyear WHERE id = %(year)s FOR UPDATE",
+            "SELECT 1 FROM schools_enrollment WHERE school_year_id = %(year)s FOR UPDATE",
+        ),
+        (
+            "SELECT 1 FROM schools_student WHERE id = %(waiting)s FOR UPDATE",
+            "SELECT 1 FROM schools_student s JOIN schools_enrollment e ON e.student_id = s.id"
+            " WHERE s.id IN (%(waiting)s, %(marked)s) FOR UPDATE",
+        ),
+    ],
+    ids=["closing the year", "a student import"],
+)
+def test_a_removal_that_moves_the_queue_never_deadlocks_with(
+    a, p, played, ask, states, app_conn, lock_wait, first, then
+):
+    """Closing takes the school year, then its enrollments; an import its students by id, and here
+    who waits has the lower one."""
+    waiting, marked = sorted(("an", "bao"), key=lambda student: p[student].pk)
+    activity = played(marked, capacity=1)
+    ask(activity, waiting)
+    ids = {"year": p["year"].pk, "waiting": p[waiting].pk, "marked": p[marked].pk}
 
     def remove():
-        Registration.objects.filter(activity=activity).update(status="removed", reason="Trùng lịch")
+        Registration.objects.filter(activity=activity, student=p[marked]).update(
+            status="removed", reason="Trùng lịch"
+        )
 
-    found = behind(
-        app_conn,
-        lock_wait,
-        a,
-        "SELECT 1 FROM schools_schoolyear WHERE id = %s FOR UPDATE",
-        [p["year"].pk],
-        written(a, remove),
-        then=(
-            "SELECT 1 FROM schools_enrollment WHERE school_year_id = %s FOR UPDATE",
-            [p["year"].pk],
-        ),
-    )
+    found = behind(app_conn, lock_wait, a, first, ids, written(a, remove), then=(then, ids))
     assert found == "written"
+    assert states(activity) == {marked.capitalize(): "removed", waiting.capitalize(): "accepted"}
 
 
 @pytest.mark.parametrize("kind", ["students", "guardians"])

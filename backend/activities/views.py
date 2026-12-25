@@ -161,6 +161,15 @@ class ActivityBase(GenericAPIView):
         activity = self.readable().get(pk=pk)
         return Response(self.get_serializer(activity).data, status=status_code)
 
+    def locked(self, activity, students, read="activity_points_locked"):
+        """Which of the students, by id, have the activity's semester locked;
+        `activity_points_hold` holds the rows this and the marks' trigger read, in one order."""
+        rows = Student.objects.raw(
+            f"SELECT student_id AS id FROM {read}(%s, %s, %s::bigint[])",
+            [self.request.school.pk, activity.pk, students],
+        )
+        return {row.pk for row in rows}
+
     def save_sessions(self, activity, sessions):
         """`sessions` is the whole list; one with an id is that session, changed."""
         stored = {session.pk: session for session in activity.activitysession_set.all()}
@@ -252,6 +261,12 @@ class ActivityView(ActivityBase):
                 raise ValidationError({"expected": ["changed_meanwhile"]})
             sessions = given.pop("activitysession_set", None)
             self.check_manages(given.get("school_class", activity.school_class))
+            if sessions is not None:
+                # More places hold who waits, then a session who is marked: both at once, by id.
+                waiting = activity.registration_set.filter(status=Registration.Status.WAITING)
+                marked = ActivityMark.objects.filter(session__activity=activity)
+                both = waiting.values_list("student").union(marked.values_list("student"))
+                self.locked(activity, [pk for (pk,) in both], "activity_points_hold")
             for name, value in given.items():
                 setattr(activity, name, value)
             activity.save(update_fields=list(given))
@@ -346,15 +361,6 @@ class SessionMarksView(ActivityBase):
         return activity, get_object_or_404(
             ActivitySession, pk=self.kwargs["session"], activity=activity
         )
-
-    def locked(self, activity, students, read="activity_points_locked"):
-        """Which of the students, by id, have the activity's semester locked;
-        `activity_points_hold` holds the rows this and the marks' trigger read, in one order."""
-        rows = Student.objects.raw(
-            f"SELECT student_id AS id FROM {read}(%s, %s, %s::bigint[])",
-            [self.request.school.pk, activity.pk, students],
-        )
-        return {row.pk for row in rows}
 
     def rows(self, activity, session):
         takes_part = Func(
