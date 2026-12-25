@@ -875,7 +875,7 @@ def test_enrollment_rules_through_the_api(admin, schools):
         A,
         "enrollments",
         pk,
-        {"student": 999, "school_year": other_year.pk, "valid_from": "2000-01-01"},
+        {"student": newcomer.pk, "school_year": other_year.pk, "valid_from": "2000-01-01"},
     )
     assert swap.json() == {
         "student": ["immutable"],
@@ -1527,7 +1527,8 @@ def test_guardian_links_end_with_valid_to_and_never_overlap(admin, alice, school
     assert overlap.json() == {"constraint": ["guardianlink_no_overlapping_periods"]}
     assert admin.delete(url("guardian-links", pk), HTTP_HOST=A).status_code == 405
     # Only valid_to changes (and the relation may be corrected): the pair and start stay.
-    frozen = patch(admin, A, "guardian-links", pk, {"valid_from": "2026-01-02", "student": 999})
+    another = {"valid_from": "2026-01-02", "student": student.pk + 1}
+    frozen = patch(admin, A, "guardian-links", pk, another)
     assert frozen.json() == {"valid_from": ["immutable"], "student": ["immutable"]}
     early = patch(admin, A, "guardian-links", pk, {"valid_to": "2025-12-31"})
     assert early.json() == {"valid_to": ["valid_to_before_valid_from"]}
