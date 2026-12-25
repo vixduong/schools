@@ -36,7 +36,7 @@ One repository, two apps: `backend/` (Django) and `frontend/` (React). The contr
 | Concern | Choice |
 |---|---|
 | App | React SPA, Vite, TypeScript |
-| Routing, data | TanStack Router (state in the URL), TanStack Query, TanStack Table |
+| Routing, data | TanStack Router (state in the URL), TanStack Query |
 | UI | Tailwind v4 + shadcn/ui |
 | Forms | React state and a TanStack Query mutation; the server validates (some forms refuse an empty field first), and each refusal shows under its field (`FormFailure`, `useFocusRefused`). TanStack Form and Zod were chosen first, no screen came to use them |
 | API client | types generated with `openapi-typescript` from the backend schema |
