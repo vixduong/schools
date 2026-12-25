@@ -7,6 +7,7 @@ import { meQuery } from "@/api/queries";
 import { fieldError } from "@/components/auth-page";
 import { ContentEditor } from "@/components/content/content-editor";
 import { ContentView } from "@/components/content/content-view";
+import { Downloads } from "@/components/downloads";
 import { DraftBanner } from "@/components/draft-controls";
 import { TestActions } from "@/components/online-test-actions";
 import { TestAttempts } from "@/components/online-test-attempts";
@@ -223,6 +224,15 @@ function Test({ test, isFetching }: { test: OnlineTestDetail; isFetching: boolea
           )}
         </div>
       </Part>
+
+      {/* The server gives the answers to those alone who may have a file, without them too. */}
+      {test.items.some((item) => item.answer !== null) && (
+        <Downloads
+          kinds={["test", "test_with_answers"]}
+          of={{ id: test.id, stamp: test.version, queryKey: testQuery(test.id).queryKey }}
+          unsaved={unsaved}
+        />
+      )}
 
       {test.status === "published" && (
         <Part id="attempts" title="Học sinh làm bài">
