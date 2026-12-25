@@ -5,9 +5,9 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { type Child, type ChildMedicine, childMedicineQuery } from "@/api/portal";
+import { type Child, type ChildMedicine, childMedicineQuery, medicineSendKey } from "@/api/portal";
 import { meQuery } from "@/api/queries";
 import {
   Field,
@@ -41,9 +41,12 @@ const SHOWN = 3; // requests before the older ones are asked for
  * by child where it is used: what is typed is for one child. */
 export function ChildMedicineBlock({
   child,
+  shown,
   onTyped,
 }: {
   child: Child;
+  /** Whether its part of the page is open. */
+  shown: boolean;
   /** Whether a request is typed and not sent: no draft keeps it. */
   onTyped: (typed: boolean) => void;
 }) {
@@ -92,6 +95,7 @@ export function ChildMedicineBlock({
       {withdrawing && (
         <WithdrawDialog
           child={child}
+          shown={shown}
           request={withdrawing}
           withdrawn={list.some((r) => r.id === withdrawing.id && r.status === "withdrawn")}
           onClose={() => setWithdrawing(undefined)}
@@ -179,6 +183,8 @@ function RequestForm({
   }, [typed, onTyped]);
 
   const send = useMutation({
+    mutationKey: medicineSendKey(child.id),
+    gcTime: 0, // a refusal is told while this form stands
     mutationFn: async () => {
       const { data, response, error } = await api.POST("/api/portal/children/{id}/medicine/", {
         params: { path: { id: child.id } },
@@ -288,11 +294,13 @@ function RequestForm({
 
 function WithdrawDialog({
   child,
+  shown,
   request,
   withdrawn,
   onClose,
 }: {
   child: Child;
+  shown: boolean;
   request: ChildMedicine;
   withdrawn: boolean;
   onClose: () => void;
@@ -318,6 +326,13 @@ function WithdrawDialog({
   useEffect(() => {
     if (withdrawn) onClose();
   }, [withdrawn, onClose]);
+  // With its part, by the browser's Back; one already sent stays to tell what became of it.
+  const leave = useEffectEvent(() => {
+    if (!withdraw.isPending) onClose();
+  });
+  useEffect(() => {
+    if (!shown) leave();
+  }, [shown]);
   const focusBack = useFocusBack(rowOf(request), "child-medicine");
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>

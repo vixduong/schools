@@ -314,10 +314,18 @@ class StaffMenuWeekSerializer(MenuWeekSerializer):
     can_write = serializers.BooleanField()
 
 
+class SaveMealSerializer(MealSerializer):
+    # The text it is written over, blank for none.
+    expected = serializers.CharField(allow_blank=True, trim_whitespace=False)
+
+    class Meta(MealSerializer.Meta):
+        fields = [*MealSerializer.Meta.fields, "expected"]
+
+
 class SaveMenuSerializer(serializers.Serializer):
     """`PUT menu/?week=`: some meals of the week; the others stay. A blank `text` takes one away."""
 
-    meals = MealSerializer(many=True)
+    meals = SaveMealSerializer(many=True)
 
 
 @extend_schema_field(
@@ -339,8 +347,9 @@ class MealErrorsField(serializers.JSONField):
 
 
 class MenuRefusedSerializer(serializers.Serializer):
-    """Nothing was saved: `week` is no date, a field error of a meal, or of the `meals`
-    `outside_week` or `meal_twice`."""
+    """Nothing was saved: `week` is no date, a field error of a meal (`expected`
+    `changed_meanwhile`: somebody else wrote it since), or of the `meals` `outside_week` or
+    `meal_twice`."""
 
     week = serializers.ListField(child=serializers.CharField(), required=False)
     meals = MealErrorsField(required=False)

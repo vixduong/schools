@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api } from "@/api/client";
-import { LEAVE_KEY, type LeaveRequest, leaveRequestsQuery } from "@/api/leave";
+import { LEAVE_KEY, LEAVE_SEND_KEY, type LeaveRequest, leaveRequestsQuery } from "@/api/leave";
 import {
   Field,
   FormError,
@@ -13,6 +13,7 @@ import {
 import { Ticket } from "@/components/ticket";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { type Next, useUnkeptText } from "@/lib/drafts";
 import { LEAVE_STATES, leaveActionFailure, leaveDays } from "@/lib/leave";
 import { FormFailure, refusal } from "@/lib/messages";
 
@@ -50,7 +51,10 @@ function sendFailure(status: number, body: unknown) {
 
 type Student = { id: number; name: string };
 
-export function LeaveBlock({ student }: { student: Student }) {
+/** `keeps`: whether what is typed stays at another address. */
+type Props = { student: Student; keeps: (next: Next) => boolean };
+
+export function LeaveBlock({ student, keeps }: Props) {
   const requests = useQuery(leaveRequestsQuery({ sent: 1 }));
   const sent = requests.data?.filter((leave) => leave.student === student.id);
   return (
@@ -58,7 +62,7 @@ export function LeaveBlock({ student }: { student: Student }) {
       <h2 id="leave" className="font-serif text-2xl font-bold">
         Đơn xin nghỉ
       </h2>
-      <LeaveForm key={student.id} student={student} />
+      <LeaveForm key={student.id} student={student} keeps={keeps} />
       {requests.isError && (
         <p role="alert" className="text-destructive">
           Không tải được các đơn đã gửi. Kiểm tra mạng rồi tải lại trang.
@@ -76,15 +80,18 @@ export function LeaveBlock({ student }: { student: Student }) {
   );
 }
 
-function LeaveForm({ student }: { student: Student }) {
+function LeaveForm({ student, keeps }: Props) {
   const queryClient = useQueryClient();
   const form = useRef<HTMLFormElement>(null);
   const today = new Date().toLocaleDateString("sv"); // yyyy-mm-dd, local
   const [fromOn, setFromOn] = useState(today);
   const [toOn, setToOn] = useState(today);
   const [reason, setReason] = useState("");
+  useUnkeptText(!!reason, "Đơn xin nghỉ chưa gửi. Bỏ những gì đã nhập?", keeps);
 
   const send = useMutation({
+    mutationKey: [...LEAVE_SEND_KEY, student.id],
+    gcTime: 0, // a refusal is told while this form stands
     mutationFn: async () => {
       const { data, response, error } = await api.POST("/api/setup/leave-requests/", {
         body: { student: student.id, from_on: fromOn, to_on: toOn, reason: reason.trim() },

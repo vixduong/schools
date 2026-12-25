@@ -208,7 +208,7 @@ def two(schools, observed, observe, wrote, ask):
             wrote(name, word)
             observe.assessment(stage, name, text=word)
         observe.release(stage)
-    meals = [{"on": str(TODAY), "meal": "lunch", "text": "Canh chua"}]
+    meals = [{"on": str(TODAY), "meal": "lunch", "text": "Canh chua", "expected": ""}]
     ok(ask(sign_in(A, BOARD), f"preschool/menu/?week={TODAY}", {"meals": meals}, "put"))
     return observed
 

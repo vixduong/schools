@@ -130,11 +130,9 @@ export const asForm = (fields: Record<string, string | File | undefined>) => () 
 };
 
 /** The School's menu of the week of `week`. */
-export const readMenu = (week: string) =>
-  ok(api.GET("/api/preschool/menu/", { params: { query: { week } } }), "menu");
 export const menuQuery = (week: string) =>
   queryOptions({
     queryKey: ["preschool", "menu", week],
-    queryFn: () => readMenu(week),
+    queryFn: () => ok(api.GET("/api/preschool/menu/", { params: { query: { week } } }), "menu"),
     retry: whenDisconnected,
   });

@@ -12,6 +12,7 @@ import {
   type ChildTrait,
   type PrimaryChildResults,
   childDayQuery,
+  childTodayQuery,
   childReportCardsQuery,
   childResultsQuery,
   childrenQuery,
@@ -26,7 +27,7 @@ import { ChildDaysBlock } from "@/components/child-days";
 import { ChildHealthBlock } from "@/components/child-health";
 import { ChildMedicineBlock } from "@/components/child-medicine";
 import { ChildMenuBlock } from "@/components/child-menu";
-import { ChildObservationsBlock, PreschoolYears } from "@/components/child-observations";
+import { ChildObservationsBlock } from "@/components/child-observations";
 import { ChannelConsents } from "@/components/channel-consents";
 import { ChildPickupBlock } from "@/components/child-pickup";
 import { ChildSigns } from "@/components/child-signs";
@@ -41,7 +42,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { STATUSES, viDate } from "@/lib/attendance";
 import { conductLabel, labelOf } from "@/lib/conduct";
 import { reach, reachesStudent } from "@/lib/capabilities";
-import { useUnkeptText } from "@/lib/drafts";
+import { type Next, useUnkeptText } from "@/lib/drafts";
 import { columnLabel, formatAverage, formatScore, LEVELS, resultLabel } from "@/lib/grades";
 import { sentDay } from "@/lib/notices";
 import { familyDay } from "@/lib/pickup";
@@ -85,14 +86,21 @@ function Block({ id, title, children }: { id: string; title: string; children: R
 const childOf = (children: Child[] | undefined, id?: number) =>
   children?.find((child) => child.id === id) ?? children?.[0];
 
+/** Whether an address shows the child, whose typed text then stays. */
+const showing =
+  (child: Child, children: Child[]) =>
+  ({ pathname, search }: Next) =>
+    pathname === "/guardian" &&
+    childOf(children, (search as { child?: number }).child)?.id === child.id;
+
 function Screen() {
   const { data: me } = useSuspenseQuery(meQuery);
   const children = useQuery(childrenQuery);
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const child = childOf(children.data, search.child);
-  if (children.isPending) return LOADING;
-  if (children.isError) return <Failed what="danh sách học sinh" />;
+  // Read before, the list stays when it cannot be read again: what is typed is under it.
+  if (!children.data) return children.isError ? <Failed what="danh sách học sinh" /> : LOADING;
   return (
     <section>
       {!child ? (
@@ -137,7 +145,12 @@ function Screen() {
           />
           {reach(me, "tests.take") && <MyTestTickets account={me.account.id} />}
           {child.form === "preschool" ? (
-            <PreschoolChild key={child.id} child={child} part={search.part} />
+            <PreschoolChild
+              key={child.id}
+              child={child}
+              family={children.data}
+              part={search.part}
+            />
           ) : (
             <div className={COLUMNS}>
               <div>
@@ -145,12 +158,14 @@ function Screen() {
                 <Scores child={child} />
                 {/* Keyed: a chosen term or a failed download is of one child. */}
                 <Results key={`results-${child.id}`} child={child} />
-                {!child.left && <PreschoolYears key={`preschool-${child.id}`} child={child} />}
+                {!child.left && (
+                  <ChildObservationsBlock key={`preschool-${child.id}`} child={child} movedUp />
+                )}
               </div>
               <div>
                 <ActivitiesBlock key={`activities-${child.id}`} child={child} />
                 <ReportCards key={`cards-${child.id}`} child={child} />
-                <Leave child={child} />
+                <Leave child={child} family={children.data} />
                 <Notices />
                 <ChannelConsents />
                 {/* Last: a family needs it once, if ever. */}
@@ -168,18 +183,11 @@ const COLUMNS = "grid gap-x-16 lg:grid-cols-2 [&_section]:mt-0 [&_section]:pt-8"
 
 /** The page of a Preschool child in parts, keyed by child: the first screen has today, the others are
  * read when they are opened. */
-function PreschoolChild({ child, part }: { child: Child; part?: string }) {
+function PreschoolChild({ child, family, part }: { child: Child; family: Child[]; part?: string }) {
   const { data: me } = useSuspenseQuery(meQuery);
-  const children = useQuery(childrenQuery);
   const navigate = Route.useNavigate();
   const [asking, setAsking] = useState(false); // a request for medicine is typed
-  useUnkeptText(
-    asking,
-    "Yêu cầu cho thuốc chưa gửi. Bỏ những gì đã nhập?",
-    ({ pathname, search }) =>
-      pathname === "/guardian" &&
-      childOf(children.data, (search as { child?: number }).child)?.id === child.id,
-  );
+  useUnkeptText(asking, "Yêu cầu cho thuốc chưa gửi. Bỏ những gì đã nhập?", showing(child, family));
   const parts = (Object.keys(CHILD_PARTS) as ChildPart[]).filter(
     (one) => one !== "pickup" || reachesStudent(me, "pickup.manage", child.id),
   );
@@ -229,12 +237,13 @@ function PreschoolChild({ child, part }: { child: Child; part?: string }) {
               <PreschoolToday child={child} />
               <ChildDaysBlock child={child} />
             </div>
-            <ChildMedicineBlock child={child} onTyped={setAsking} />
+            <ChildMedicineBlock child={child} shown={open === "today"} onTyped={setAsking} />
           </div>
         </TabsContent>
         <TabsContent value="leave" forceMount={leaveOpened || undefined} hidden={open !== "leave"}>
           <Leave
             child={child}
+            family={family}
             otherwise={
               <p className="pt-6 italic text-ink-3">
                 Hiện chưa gửi được đơn xin nghỉ cho {child.name}.
@@ -255,7 +264,7 @@ function PreschoolChild({ child, part }: { child: Child; part?: string }) {
           <ChildMenuBlock child={child} />
         </TabsContent>
         <TabsContent value="notices">
-          <Notices />
+          <Notices unreadFirst />
           <ChannelConsents />
         </TabsContent>
         <TabsContent value="activities">
@@ -269,10 +278,11 @@ function PreschoolChild({ child, part }: { child: Child; part?: string }) {
 /** The mark of the day and who collected the child. */
 function PreschoolToday({ child }: { child: Child }) {
   const { data: me } = useSuspenseQuery(meQuery);
-  const day = useQuery(childDayQuery(child.id));
+  const today = schoolClock(useNow()).day;
+  const day = useQuery(childTodayQuery(child.id, today));
+  const dayUnread = day.isError || day.isPaused; // offline a read waits, and says nothing
   const picksUp = reachesStudent(me, "pickup.manage", child.id);
   const handOvers = useQuery({ ...handOversQuery(child.id), enabled: picksUp });
-  const today = schoolClock(useNow()).day;
   const mark = day.data?.day_attendance;
   const handed =
     handOvers.data &&
@@ -282,8 +292,8 @@ function PreschoolToday({ child }: { child: Child }) {
     );
   return (
     <Block id="today" title="Hôm nay">
-      {day.isPending && LOADING}
-      {day.isError && <Failed what="điểm danh hôm nay" />}
+      {!day.data && !dayUnread && LOADING}
+      {dayUnread && <Failed what="điểm danh hôm nay" />}
       {mark && <p className={cn(!mark.status && "italic text-ink-3")}>{markText(mark)}</p>}
       {day.data && !mark && <p className="italic text-ink-3">Hôm nay trẻ không học ở lớp nào.</p>}
       {handOvers.data === null && <p>Việc đón trẻ: hãy hỏi nhà trường.</p>}
@@ -717,17 +727,30 @@ function ReportCard({ child, card }: { child: Child; card: ChildReportCard }) {
 }
 
 /** Đơn xin nghỉ only for a child the member may send for: never a student's own view, nor a left
- * child. `otherwise` stands in its place. */
-function Leave({ child, otherwise }: { child: Child; otherwise?: ReactNode }) {
-  const leaveChildren = useQuery(leaveChildrenQuery);
-  if (leaveChildren.isPending) return null;
-  if (leaveChildren.isError) return <Failed what="danh sách con" />;
-  if (!leaveChildren.data.some((c) => c.id === child.id)) return otherwise;
-  return <LeaveBlock student={child} />;
+ * child. `otherwise` stands in its place, in a part of its own, which is then never blank. */
+function Leave({
+  child,
+  family,
+  otherwise,
+}: {
+  child: Child;
+  family: Child[];
+  otherwise?: ReactNode;
+}) {
+  const { data, isError, isPaused } = useQuery(leaveChildrenQuery);
+  if (!data) {
+    if (isError || (isPaused && otherwise)) return <Failed what="danh sách con" />;
+    return otherwise && LOADING;
+  }
+  if (!data.some((c) => c.id === child.id)) return otherwise;
+  return <LeaveBlock student={child} keeps={showing(child, family)} />;
 }
 
-function Notices() {
+/** `unreadFirst`: where a sign says how many are not read, they are those shown. */
+function Notices({ unreadFirst }: { unreadFirst?: boolean }) {
   const notices = useQuery(receivedNoticesQuery);
+  const shown = [...(notices.data ?? [])];
+  if (unreadFirst) shown.sort((a, b) => Number(!!a.read_at) - Number(!!b.read_at));
   return (
     <Block id="notices" title="Thông báo">
       {notices.isPending && LOADING}
@@ -735,7 +758,7 @@ function Notices() {
       {notices.data?.length === 0 && <p className="italic text-ink-3">Chưa có thông báo nào.</p>}
       {!!notices.data?.length && (
         <ul className="divide-y divide-border">
-          {notices.data.slice(0, 3).map((notice) => (
+          {shown.slice(0, 3).map((notice) => (
             <li key={notice.id} className="py-3">
               <p className={cn(!notice.read_at && "font-semibold")}>
                 {notice.title}

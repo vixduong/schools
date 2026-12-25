@@ -33,12 +33,17 @@ def meal(text, on=MONDAY, kind="lunch"):
     return {"on": str(on), "meal": kind, "text": text}
 
 
+def over(seen, sent):
+    return {**sent, "expected": seen}
+
+
 @pytest.fixture
 def staff_menu(ask):
-    """`staff_menu(client)` reads a week, with `meals` it saves them."""
+    """`staff_menu(client)` reads a week, with `meals` it saves them, over nothing seen unless they
+    say otherwise."""
 
     def call(client, meals=None, week=TODAY, host=A):
-        body = None if meals is None else {"meals": meals}
+        body = None if meals is None else {"meals": [{"expected": "", **one} for one in meals]}
         return ask(client, f"preschool/menu/?week={week}", body, "put", host)
 
     return call
@@ -73,11 +78,31 @@ def test_the_board_writes_a_week_and_staff_and_families_read_it(n, staff_menu, f
 def test_a_save_changes_the_meals_it_names_and_a_blank_one_is_gone(n, staff_menu, family_menu):
     board, mother = sign_in(A, BOARD), sign_in(A, MOTHER)
     ok(staff_menu(board, [meal("Canh chua"), meal("Chè", kind="snack")]))
-    ok(staff_menu(board, [meal("Canh cua")]))
+    ok(staff_menu(board, [over("Canh chua", meal("Canh cua"))]))
     assert ok(staff_menu(board))["meals"] == [meal("Canh cua"), meal("Chè", kind="snack")]
-    ok(staff_menu(board, [meal("  ", kind="snack")]))
+    ok(staff_menu(board, [over("Chè", meal("  ", kind="snack"))]))
     assert ok(staff_menu(board))["meals"] == [meal("Canh cua")]
     assert ok(family_menu(mother))["meals"] == [meal("Canh cua")]
+
+
+CHANGED = {"expected": ["changed_meanwhile"]}
+
+
+def test_a_meal_changed_since_it_was_seen_is_named_and_nothing_is_saved(n, staff_menu):
+    board = sign_in(A, BOARD)
+    ok(staff_menu(board, [meal("Canh chua"), meal("Chè", kind="snack")]))
+    stands = [meal("Canh chua"), meal("Chè", kind="snack")]
+    fresh = meal("Phở", kind="breakfast")
+    for stale in ([meal("Canh cua")], [over("Canh bí", meal("Canh cua"))], [meal("")]):
+        refused = staff_menu(board, [over("Chè", meal("Sữa", kind="snack")), fresh, *stale])
+        assert (refused.status_code, refused.json()) == (400, {"meals": {"2": CHANGED}})
+        assert ok(staff_menu(board))["meals"] == stands
+    # Both want the same: nothing of anybody's is lost.
+    assert ok(staff_menu(board, [meal("Canh chua"), fresh]))["meals"] == [fresh, *stands]
+    # One taken away meanwhile is changed too.
+    ok(staff_menu(board, [over("Chè", meal("", kind="snack"))]))
+    refused = staff_menu(board, [over("Chè", meal("Sữa", kind="snack"))])
+    assert (refused.status_code, refused.json()) == (400, {"meals": {"0": CHANGED}})
 
 
 def test_a_week_that_does_not_fit_saves_nothing(n, staff_menu):
@@ -94,6 +119,7 @@ def test_a_week_that_does_not_fit_saves_nothing(n, staff_menu):
         (meal("x" * 501), {"text": ["Ensure this field has no more than 500 characters."]}),
         (meal("x", kind="dinner"), {"meal": ['"dinner" is not a valid choice.']}),
         ({"on": str(MONDAY), "meal": "lunch"}, {"text": ["This field is required."]}),
+        (over(None, meal("x", kind="snack")), {"expected": ["This field may not be null."]}),
     ):
         refused = staff_menu(board, [good, bad])
         assert (refused.status_code, refused.json()) == (400, {"meals": {"1": errors}})
@@ -111,12 +137,15 @@ def test_the_declared_refusal_holds_each_that_is_answered(n, staff_menu):
         staff_menu(board, week="nope"),
         staff_menu(board, [good, good]),
         staff_menu(board, [good, meal("x" * 501)]),
+        staff_menu(board, [over("Canh bí", good)]),
     ):
         assert refused.status_code == 400
         validate(refused.json(), schema)
 
 
-def test_two_saves_at_once_take_turns(schools, n, staff_menu, app_conn, lock_wait):
+def test_two_saves_at_once_take_turns_and_the_second_is_told(
+    schools, n, staff_menu, app_conn, lock_wait
+):
     """The other save has the first meal and goes on to the second; this one names them the other
     way round, and holds neither while it waits."""
     insert = """INSERT INTO preschool_menu (school_id, "on", meal, text, by_id, at)
@@ -132,7 +161,32 @@ def test_two_saves_at_once_take_turns(schools, n, staff_menu, app_conn, lock_wai
         lambda: staff_menu(board, [lunch, breakfast]),
         then=(insert, [a.pk, MONDAY, "lunch", by]),
     )
-    assert ok(response)["meals"] == [breakfast, lunch]
+    assert (response.status_code, response.json()) == (
+        400,
+        {"meals": {"0": CHANGED, "1": CHANGED}},
+    )
+    theirs = "Của người kia"
+    assert ok(staff_menu(board))["meals"] == [
+        meal(theirs, kind="breakfast"),
+        meal(theirs),
+    ]
+
+
+def test_a_save_that_waited_behind_a_change_of_a_meal_is_told(
+    schools, n, staff_menu, app_conn, lock_wait
+):
+    a, board = schools[0], sign_in(A, BOARD)
+    ok(staff_menu(board, [meal("Canh chua")]))
+    response = behind(
+        app_conn,
+        lock_wait,
+        a,
+        "UPDATE preschool_menu SET text = 'Của người kia' WHERE school_id = %s",
+        [a.pk],
+        lambda: staff_menu(board, [over("Canh chua", meal("Canh cua")), meal("Chè", kind="snack")]),
+    )
+    assert (response.status_code, response.json()) == (400, {"meals": {"0": CHANGED}})
+    assert ok(staff_menu(board))["meals"] == [meal("Của người kia")]
 
 
 def test_who_writes_and_reads_the_menu(schools, n, staff_menu, admin_a):

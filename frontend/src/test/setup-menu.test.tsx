@@ -37,6 +37,9 @@ const meal = (on: string, text: string, which: MenuMeal["meal"] = "lunch"): Menu
   text,
 });
 
+/** What is sent: the meal and the text it was written over. */
+const over = (expected: string, one: MenuMeal) => ({ ...one, expected });
+
 /** The menu held as the server would: a test changes `held` behind the page. */
 function menuApi(me: unknown = BOARD, meals: MenuMeal[] = []) {
   const held = {
@@ -45,7 +48,7 @@ function menuApi(me: unknown = BOARD, meals: MenuMeal[] = []) {
       | ((r: Request) => Reply | undefined | Promise<Reply | undefined>)
       | undefined,
   };
-  const writes: { week: string | null; body: { meals: MenuMeal[] } }[] = [];
+  const writes: { week: string | null; body: { meals: ReturnType<typeof over>[] } }[] = [];
   const save = (sent: MenuMeal[]) => {
     const kept = held.meals.filter((a) => !sent.some((b) => a.on === b.on && a.meal === b.meal));
     held.meals = [...kept, ...sent.filter((one) => one.text)];
@@ -58,7 +61,17 @@ function menuApi(me: unknown = BOARD, meals: MenuMeal[] = []) {
     if (r.method === "PUT") writes.push({ week, body: await r.clone().json() });
     const reply = await held.answer?.(r);
     if (reply) return reply;
-    if (r.method === "PUT") save(writes.at(-1)!.body.meals);
+    if (r.method === "PUT") {
+      const sent = writes.at(-1)!.body.meals;
+      const stale = sent.flatMap(({ on, meal: which, text, expected }, place) => {
+        const now = held.meals.find((one) => one.on === on && one.meal === which)?.text ?? "";
+        return now === expected || now === text
+          ? []
+          : [[place, { expected: ["changed_meanwhile"] }]];
+      });
+      if (stale.length) return { status: 400, body: { meals: Object.fromEntries(stale) } };
+      save(sent.map((one) => meal(one.on, one.text, one.meal)));
+    }
     const from_on = week!;
     const to_on = shiftDay(from_on, 6);
     return {
@@ -105,9 +118,9 @@ test("the board finds the page under Thiết lập and saves only the meals it c
       week: MONDAY,
       body: {
         meals: [
-          meal(MONDAY, "Sữa", "breakfast"),
-          meal(MONDAY, "Cháo tôm"),
-          meal(shiftDay(MONDAY, 1), ""),
+          over("", meal(MONDAY, "Sữa", "breakfast")),
+          over("Cháo gà", meal(MONDAY, "Cháo tôm")),
+          over("Bún bò", meal(shiftDay(MONDAY, 1), "")),
         ],
       },
     },
@@ -134,7 +147,7 @@ test("the week is in the address, and what is typed for one is not shown or save
   await type(NEXT, "Phở");
   press("Lưu thực đơn");
   await screen.findByText(/^Đã lưu lúc/);
-  expect(writes).toEqual([{ week: NEXT, body: { meals: [meal(NEXT, "Phở")] } }]);
+  expect(writes).toEqual([{ week: NEXT, body: { meals: [over("Bún bò", meal(NEXT, "Phở"))] } }]);
 });
 
 test("a day of the week in the address opens its week; no date opens this one", async () => {
@@ -146,7 +159,7 @@ test("a day of the week in the address opens its week; no date opens this one", 
   expect(await field(MONDAY)).toHaveValue("");
 });
 
-test("a meal a colleague wrote meanwhile is not saved over: it is read before the save, and asked", async () => {
+test("a meal a colleague wrote meanwhile is not saved over: the save is refused, and asked", async () => {
   const { handler, writes, held } = menuApi(BOARD, [meal(MONDAY, "Cháo gà")]);
   await renderApp("/setup/menu", handler);
   await type(MONDAY, "Cháo tôm");
@@ -155,16 +168,18 @@ test("a meal a colleague wrote meanwhile is not saved over: it is read before th
   press("Lưu thực đơn");
   const monday = await day(MONDAY);
   expect(await within(monday).findByText("Người khác đã ghi: Cháo cá")).toBeInTheDocument();
-  expect(writes).toEqual([]);
+  expect(screen.getByRole("alert")).toHaveTextContent("Chưa lưu: người khác vừa ghi thực đơn");
+  expect(held.meals).toContainEqual(meal(MONDAY, "Cháo cá"));
+  expect(writes).toHaveLength(1);
   expect(await field(MONDAY)).toHaveValue("Cháo tôm"); // what was typed is still there
   expect(await field(MONDAY, "Bữa phụ")).toHaveValue("Chè");
   press("Lưu thực đơn"); // not before it is chosen
-  expect(writes).toEqual([]);
+  expect(writes).toHaveLength(1);
   press(`Dùng bản đang có, Bữa trưa ${menuDay(MONDAY)}`);
   expect(await field(MONDAY)).toHaveValue("Cháo cá");
   press("Lưu thực đơn");
   await screen.findByText(/^Đã lưu lúc/);
-  expect(writes.map((w) => w.body.meals)).toEqual([[meal(MONDAY, "Sữa", "breakfast")]]);
+  expect(writes.at(-1)!.body.meals).toEqual([over("", meal(MONDAY, "Sữa", "breakfast"))]);
   expect(held.meals).toContainEqual(meal(MONDAY, "Chè", "snack"));
 });
 
@@ -178,7 +193,10 @@ test("one's own words can be kept over a colleague's, once seen", async () => {
   press(`Giữ của tôi, Bữa trưa ${menuDay(MONDAY)}`);
   press("Lưu thực đơn");
   await screen.findByText(/^Đã lưu lúc/);
-  expect(writes.map((w) => w.body.meals)).toEqual([[meal(MONDAY, "Cháo tôm")]]);
+  expect(writes.map((w) => w.body.meals)).toEqual([
+    [over("Cháo gà", meal(MONDAY, "Cháo tôm"))],
+    [over("", meal(MONDAY, "Cháo tôm"))],
+  ]);
 });
 
 test("a save whose answer was lost is looked for, and is not sent twice", async () => {

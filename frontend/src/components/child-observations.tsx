@@ -14,41 +14,32 @@ import { viDate } from "@/lib/attendance";
 import { domainNames, markName, stageDays } from "@/lib/observation";
 import { DAY_STATUSES, markText } from "@/lib/preschool";
 
-/** The Preschool years of a child who is in another Level now; nothing for one who never was there. */
-export function PreschoolYears({ child }: { child: Child }) {
-  const { data, error, isPaused } = useQuery(childObservationsQuery(child.id));
-  if (data?.years.length)
-    return <ChildObservationsBlock child={child} title="Những năm học mầm non" />;
-  // A 404 is an answer: a student does not read this of themself.
-  if (!isPaused && (!error || error.cause === 404)) return null;
-  return (
-    <p role="alert" className="mt-8 text-destructive">
-      Không tải được những năm học mầm non, nếu có. Kiểm tra mạng rồi tải lại trang.
-    </p>
-  );
-}
-
 /** "Quan sát và đánh giá" and the attendance of one child, a School year in the Preschool at a time.
  * Keyed by child where it is used. The API gives the notes marked for the family and the released
- * stages, and says nothing of any other: nor does this. */
-export function ChildObservationsBlock({
-  child,
-  title = "Quan sát và đánh giá",
-}: {
-  child: Child;
-  title?: string;
-}) {
+ * stages, and says nothing of any other: nor does this. `movedUp`: the child is in another Level
+ * now, and one who never was in the Preschool has nothing here. */
+export function ChildObservationsBlock({ child, movedUp }: { child: Child; movedUp?: boolean }) {
   const [chosen, setChosen] = useState<number>();
   const latest = useQuery(childObservationsQuery(child.id)); // it names the years to choose from
-  const { data, isPending, isError, isPaused } = useQuery(childObservationsQuery(child.id, chosen));
+  const read = useQuery(childObservationsQuery(child.id, chosen));
+  const { data, error, isPending, isError, isPaused } = read;
   const years = latest.data?.years ?? [];
   const unread = isError || isPaused; // offline a read waits, and says nothing
+  if (movedUp && !years.length) {
+    // A 404 is an answer: a student does not read this of themself.
+    if (!isPaused && (!error || error.cause === 404)) return null;
+    return (
+      <p role="alert" className="mt-8 text-destructive">
+        Không tải được những năm học mầm non, nếu có. Kiểm tra mạng rồi tải lại trang.
+      </p>
+    );
+  }
   // One that cannot be read again may be withdrawn: what was read before does not stay.
   const { notes, stages } = (!unread && data) || { notes: [], stages: [] };
   return (
     <section aria-labelledby="child-observations" className="mt-8 grid gap-3">
       <h2 id="child-observations" className="font-serif text-2xl font-bold">
-        {title}
+        {movedUp ? "Những năm học mầm non" : "Quan sát và đánh giá"}
       </h2>
       {years.length === 1 && <p className="text-ink-3">Năm học {years[0]?.name}</p>}
       {years.length > 1 && (

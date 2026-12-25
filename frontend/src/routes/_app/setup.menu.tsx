@@ -8,7 +8,7 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { menuQuery, type MenuMeal, readMenu, type StaffMenuWeek } from "@/api/preschool";
+import { menuQuery, type MenuMeal, type StaffMenuWeek } from "@/api/preschool";
 import { meQuery } from "@/api/queries";
 import { Field, FormError, formMessage } from "@/components/auth-page";
 import { ConflictChoice } from "@/components/draft-controls";
@@ -103,15 +103,12 @@ function MenuForm({ menu, monday, today }: { menu: StaffMenuWeek; monday: string
   const [edits, setEdits] = useState<Edits>({});
   const [savedAt, setSavedAt] = useState<string>();
   const slots = daysOf(monday).flatMap((on) => MEALS.map(({ value: meal }) => ({ on, meal })));
-  const changedIn = (now: StaffMenuWeek, typed: Edits) =>
-    slots.filter((slot) => {
-      const edit = typed[keyOf(slot)];
-      return edit && edit.text.trim() !== textIn(now, slot);
-    });
-  const conflictsIn = (now: StaffMenuWeek, typed: Edits) =>
-    changedIn(now, typed).filter((slot) => typed[keyOf(slot)]?.seen !== textIn(now, slot));
-  const changed = changedIn(menu, edits);
-  const conflicts = conflictsIn(menu, edits);
+  const changed = slots.flatMap((slot) => {
+    const edit = edits[keyOf(slot)];
+    const text = edit?.text.trim() ?? "";
+    return edit && text !== textIn(menu, slot) ? [{ ...slot, text, expected: edit.seen }] : [];
+  });
+  const conflicts = changed.filter((one) => one.expected !== textIn(menu, one));
   useUnkeptText(
     changed.length > 0,
     `Còn ${changed.length} bữa chưa lưu và sẽ mất. Vẫn rời tuần này?`,
@@ -122,26 +119,17 @@ function MenuForm({ menu, monday, today }: { menu: StaffMenuWeek; monday: string
   const drop = (slot: Slot) => setEdits(({ [keyOf(slot)]: _dropped, ...others }) => others);
 
   const save = useMutation({
-    mutationFn: async (typed: Edits) => {
-      // The server keeps the last word of two: whether somebody wrote meanwhile is looked at first.
-      // shortcut: a save in the moment between the two requests is not seen, send `expected` once
-      // the API takes it.
-      const now = await readMenu(monday);
-      queryClient.setQueryData(queryKey, now);
-      if (conflictsIn(now, typed).length)
+    mutationFn: async () => {
+      const { data, response, error } = await api.PUT("/api/preschool/menu/", {
+        params: { query: { week: monday } },
+        body: { meals: changed },
+      });
+      // Which ones, the week read again says beside each.
+      if (Object.values(error?.meals ?? {}).some((of) => typeof of === "object" && of.expected))
         throw new FormFailure(
           "Chưa lưu: người khác vừa ghi thực đơn tuần này. Xem lại rồi lưu.",
           {},
         );
-      const { data, response, error } = await api.PUT("/api/preschool/menu/", {
-        params: { query: { week: monday } },
-        body: {
-          meals: changedIn(now, typed).map((slot) => ({
-            ...slot,
-            text: typed[keyOf(slot)]!.text.trim(),
-          })),
-        },
-      });
       if (!data)
         throw byRule(
           response.status,
@@ -188,7 +176,7 @@ function MenuForm({ menu, monday, today }: { menu: StaffMenuWeek; monday: string
         event.preventDefault();
         if (busy || !changed.length) return;
         if (conflicts.length) showConflict();
-        else save.mutate(edits);
+        else save.mutate();
       }}
     >
       <p className="text-ink-3">Phụ huynh và giáo viên mầm non thấy ngay khi lưu.</p>

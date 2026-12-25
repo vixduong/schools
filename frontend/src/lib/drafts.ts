@@ -260,12 +260,15 @@ export function useDraftedEdits({
   return { edits, setEdits, pending, setPending };
 }
 
+/** Where a navigation goes. */
+export type Next = { pathname: string; search: unknown };
+
 /** Asks before text that no draft keeps is left behind: on leaving the page, and by the returned
  * function, true when it may go. `keeps`: whether the text stays at another address. */
 export function useUnkeptText(
   typed: boolean,
   message: string,
-  keeps: (next: { pathname: string; search: unknown }) => boolean = () => false,
+  keeps: (next: Next) => boolean = () => false,
 ) {
   const mayGo = () => !typed || window.confirm(message);
   useBlocker({

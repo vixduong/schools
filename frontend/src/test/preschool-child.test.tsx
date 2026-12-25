@@ -1,9 +1,9 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ChildMedicine, DayPermission } from "@/api/portal";
 import type { HandOver, HealthNote } from "@/api/preschool";
 import { mondayOf, shiftDay, viDate } from "@/lib/attendance";
 import { BLANK, healthNote, TODAY } from "./class-day-fixtures";
-import { chooseChild, ME, type Reply, renderApp } from "./render-app";
+import { chooseChild, goOffline, ME, type Reply, renderApp } from "./render-app";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -76,6 +76,32 @@ const permission = (over: Partial<DayPermission> = {}): DayPermission => ({
   ask_the_school: false,
   ...over,
 });
+const activity = (over: Record<string, unknown> = {}, left = false) => ({
+  id: 1,
+  title: "Hội trại",
+  description: "",
+  place: "",
+  class_name: null,
+  status: "open",
+  cancel_reason: "",
+  capacity: null,
+  places_left: null,
+  registers_until: "2099-01-05",
+  needs_consent: true,
+  consent_text: "Đồng ý",
+  consent_text_sha256: "sha",
+  sessions: [{ id: 1, on: "2099-01-09", starts_at: "08:00:00", ends_at: "11:00:00" }],
+  registration: {
+    status: "awaiting_consent",
+    reason: "",
+    queue_place: null,
+    consent: null,
+    left,
+    sessions_present: 0,
+    points: 0,
+  },
+  ...over,
+});
 const YEARS = [
   { id: 2, name: "2026-2027" },
   { id: 1, name: "2025-2026" },
@@ -92,15 +118,16 @@ function homeApi(children: Kid[] = [BONG, CUN]) {
     activities: {} as Record<number, unknown[]>,
     notices: [] as unknown[],
     years: { 11: YEARS, 12: YEARS } as Record<number, typeof YEARS>,
+    on: TODAY,
     mark: { status: "present", arrived_at: null } as unknown,
     menu: { [MONDAY]: "Cháo gà" } as Record<string, string>, // by its Monday
     answer: undefined as
-      | ((path: string) => Reply | undefined | Promise<Reply | undefined>)
+      | ((path: string, method: string) => Reply | undefined | Promise<Reply | undefined>)
       | undefined,
   };
   const handler = async (r: Request): Promise<Reply | undefined> => {
     const { pathname: path, searchParams } = new URL(r.url);
-    const reply = await home.answer?.(path + new URL(r.url).search);
+    const reply = await home.answer?.(path + new URL(r.url).search, r.method);
     if (reply) return reply;
     if (path === "/api/auth/me/") return { status: 200, body: GUARDIAN };
     if (path === "/api/portal/children/") return { status: 200, body: children };
@@ -113,7 +140,7 @@ function homeApi(children: Kid[] = [BONG, CUN]) {
     const by_name = "Cô Mai";
     const list = (body: unknown[]) => ({ status: 200, body });
     if (path.endsWith("/today/"))
-      return { status: 200, body: { on: TODAY, periods: [], day_attendance: home.mark } };
+      return { status: 200, body: { on: home.on, periods: [], day_attendance: home.mark } };
     if (path.endsWith("/activities/")) return list(home.activities[id] ?? []);
     if (path.endsWith("/medicine/")) return list(home.medicine[id] ?? []);
     if (path.endsWith("/handovers/")) return list(home.handovers[id] ?? []);
@@ -229,6 +256,33 @@ test("the attendance of today that cannot be read is said, not shown as not take
   expect(today).not.toHaveTextContent("Chưa điểm danh");
 }, 12000);
 
+test("the attendance of the day before is not today's: it is read again, and said when it cannot be", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(`${TODAY}T05:00:00Z`) });
+  const { home, handler } = homeApi();
+  home.on = shiftDay(TODAY, -1);
+  home.mark = null;
+  const { queryClient } = await renderApp("/guardian", handler);
+  await screen.findByText("Nhật ký của Bông");
+  const today = await screen.findByRole("region", { name: "Hôm nay" });
+  expect(await within(today).findByText("Đang tải…")).toBeInTheDocument();
+  expect(today).not.toHaveTextContent("không học ở lớp nào");
+  expect(await signs()).toHaveTextContent("Đang xem hôm nay có gì cần báo…");
+  home.on = TODAY;
+  home.mark = { status: "present", arrived_at: "07:15:00" };
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await within(today).findByText("Có mặt, đến lúc 07:15")).toBeInTheDocument();
+  home.on = shiftDay(TODAY, -1);
+  await queryClient.invalidateQueries({ queryKey: ["portal", "today"] });
+  goOffline();
+  void queryClient.invalidateQueries({ queryKey: ["portal", "today"] });
+  expect(await within(today).findByRole("alert")).toHaveTextContent(
+    "Không tải được điểm danh hôm nay.",
+  );
+  expect(today).not.toHaveTextContent("Có mặt");
+  expect(await signs()).toHaveTextContent("Không tải được điểm danh hôm nay.");
+  vi.useRealTimers();
+});
+
 test("a child between two school years has no periods to be told of", async () => {
   const { home, handler } = homeApi([kid(11, "Bông", { class_name: null })]);
   home.mark = null;
@@ -247,6 +301,20 @@ test("what matters today is read first, the other parts when they are opened", a
   const later = ["/observations/", "/attendance/", "/health/", "/collectors/", "/menu/"];
   for (const path of [...later, "/leave-requests/", "/channels/"])
     expect(asked(calls, path)).toHaveLength(0);
+  await waitFor(() => expect(screen.queryByText(/Đang/)).not.toBeInTheDocument());
+  const first = ["today", "days", "medicine", "handovers", "day-permissions", "activities"];
+  expect(
+    calls
+      .map((r) => new URL(r.url).pathname)
+      .filter((path) => !path.startsWith("/api/auth/"))
+      .sort(),
+  ).toEqual(
+    [
+      "/api/portal/children/",
+      "/api/setup/notices/",
+      ...first.map((part) => `/api/portal/children/11/${part}/`),
+    ].sort(),
+  );
   await open("Sức khỏe");
   expect(await screen.findByText(/trứng của Bông/)).toBeInTheDocument();
   expect(history.location.search).toBe("?child=11&part=health");
@@ -309,7 +377,10 @@ test("typed text stays on changing part without a question, and goes with no oth
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bông");
   ask.mockReturnValue(true);
   await chooseChild("Cún");
-  expect(ask).toHaveBeenCalledTimes(2);
+  expect(ask.mock.calls.slice(1).flat().sort()).toEqual([
+    "Yêu cầu cho thuốc chưa gửi. Bỏ những gì đã nhập?",
+    "Đơn xin nghỉ chưa gửi. Bỏ những gì đã nhập?",
+  ]);
   expect(await screen.findByLabelText("Tên thuốc")).toHaveValue("");
   await open("Xin nghỉ");
   expect(await screen.findByLabelText("Lý do")).toHaveValue("");
@@ -337,6 +408,108 @@ test.each([
   expect(await screen.findByText("Nhật ký của Bông")).toBeVisible();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+test("a typed leave request asks before it goes, on the page of another Level too", async () => {
+  const { handler } = homeApi([TI, CUN]);
+  const { history } = await renderApp("/guardian", handler);
+  fireEvent.change(await screen.findByLabelText("Lý do"), { target: { value: "Con sốt" } });
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+  fireEvent.click(screen.getByRole("radio", { name: "Cún" }));
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  history.push("/notices");
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+  history.push("/guardian?child=13"); // the same child, by name now
+  await waitFor(() => expect(history.location.search).toBe("?child=13"));
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Lý do")).toHaveValue("Con sốt");
+});
+
+test("typed text stays when the children cannot be read again", async () => {
+  const { home, handler } = homeApi();
+  const { queryClient } = await renderApp("/guardian", handler);
+  fireEvent.change(await screen.findByLabelText("Tên thuốc"), { target: { value: "Hạ sốt" } });
+  await open("Xin nghỉ");
+  fireEvent.change(await screen.findByLabelText("Lý do"), { target: { value: "Con sốt" } });
+  home.answer = (path) => (path.endsWith("/children/") ? { status: 500 } : undefined);
+  await Promise.all(
+    ["portal", "leave-requests"].map((key) =>
+      queryClient.invalidateQueries({ queryKey: [key, "children"] }),
+    ),
+  );
+  expect(queryClient.getQueryState(["portal", "children"])?.status).toBe("error");
+  expect(queryClient.getQueryState(["leave-requests", "children"])?.status).toBe("error");
+  expect(await screen.findByLabelText("Lý do")).toHaveValue("Con sốt");
+  await open("Hôm nay");
+  expect(screen.getByLabelText("Tên thuốc")).toHaveValue("Hạ sốt");
+}, 15000);
+
+test("the leave request says that it loads, or that it cannot be read, never nothing", async () => {
+  const { home, handler } = homeApi();
+  let release!: () => void;
+  const held = new Promise<undefined>((resolve) => (release = () => resolve(undefined)));
+  home.answer = (path) => (path.includes("/leave-requests/children/") ? held : undefined);
+  await renderApp("/guardian?part=leave", handler);
+  const panel = await screen.findByRole("tabpanel", { name: "Xin nghỉ" });
+  expect(panel).toHaveTextContent("Đang tải…");
+  release();
+  expect(await within(panel).findByLabelText("Lý do")).toBeInTheDocument();
+  cleanup();
+  home.answer = undefined;
+  await renderApp("/guardian", handler);
+  await screen.findByText("Nhật ký của Bông");
+  goOffline();
+  await open("Xin nghỉ");
+  expect(await screen.findByText(/Không tải được danh sách con/)).toHaveAttribute("role", "alert");
+});
+
+test("the question to withdraw a medicine goes with its part, but not before its answer", async () => {
+  const { home, handler } = homeApi();
+  home.medicine[11] = [request()];
+  const { history } = await renderApp("/guardian", handler);
+  const ask = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Rút yêu cầu: Siro ho" }));
+    return screen.findByRole("dialog");
+  };
+  await ask();
+  history.push("/guardian?child=11&part=menu");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  history.push("/guardian?child=11");
+  const dialog = await ask();
+  let refuse!: () => void;
+  const held = new Promise<Reply>((resolve) => (refuse = () => resolve({ status: 500 })));
+  home.answer = (path) => (path.endsWith("/withdraw/") ? held : undefined);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rút yêu cầu" }));
+  history.push("/guardian?child=11&part=menu");
+  await screen.findByText("Cháo gà");
+  refuse();
+  expect(await within(dialog).findByRole("alert")).toBeInTheDocument(); // told, not lost
+});
+
+test.each([
+  ["Hôm nay", "Tên thuốc", "Gửi yêu cầu cho Bông", "Yêu cầu cho thuốc gửi bị lỗi. Mở ra xem lại."],
+  ["Xin nghỉ", "Lý do", "Gửi đơn", "Đơn xin nghỉ gửi bị lỗi. Mở ra xem lại."],
+])(
+  "one sent from %s and refused after a change of part is told",
+  async (part, label, send, words) => {
+    const { home, handler } = homeApi();
+    await renderApp("/guardian", handler);
+    await open(part);
+    for (const field of part === "Hôm nay" ? [label, "Liều mỗi lần", "Khi nào cho"] : [label])
+      fireEvent.change(await screen.findByLabelText(field), { target: { value: "Hạ sốt" } });
+    let refuse!: () => void;
+    const held = new Promise<Reply>(
+      (resolve) => (refuse = () => resolve({ status: 400, body: {} })),
+    );
+    home.answer = (_, method) => (method === "POST" ? held : undefined);
+    fireEvent.click(screen.getByRole("button", { name: send }));
+    await open("Thực đơn");
+    refuse();
+    expect(await within(await signs()).findByText(words)).toBeInTheDocument();
+    await open(part);
+    expect(screen.queryByText(words)).not.toBeInTheDocument(); // the form says it
+    expect(screen.getByLabelText(label)).toHaveValue("Hạ sốt");
+  },
+);
 
 // --- what needs the family today -------------------------------------------------------------------
 
@@ -404,6 +577,50 @@ test("a medicine recorded as given by mistake is not given; one given, or not of
   expect(within(region).getAllByRole("listitem")).toHaveLength(1);
 });
 
+test("a medicine of today the School gives no more is told, one withdrawn is not", async () => {
+  const { home, handler } = homeApi();
+  home.medicine[11] = [
+    request({ in_force: false }),
+    request({ id: 41, medicine: "Hạ sốt", status: "withdrawn", in_force: false }),
+    request({ id: 42, medicine: "Kẽm", in_force: false, to_on: shiftDay(TODAY, -1) }),
+  ];
+  await renderApp("/guardian?part=menu", handler);
+  const region = await signs();
+  await within(region).findByText("Siro ho: trường không cho nữa. Nếu vẫn cần, gửi yêu cầu mới.");
+  expect(within(region).getAllByRole("listitem")).toHaveLength(1);
+});
+
+test("an activity nobody can agree to any more is no sign", async () => {
+  const { home, handler } = homeApi();
+  home.activities[11] = [
+    activity({ registers_until: shiftDay(TODAY, -1) }),
+    activity({ id: 2, status: "closed" }),
+    activity({ id: 3, status: "cancelled" }),
+    activity({ id: 4 }, true),
+    activity({ id: 5, title: "Hội chợ" }),
+  ];
+  await renderApp("/guardian", handler);
+  const region = await signs();
+  await within(region).findByText("Hoạt động “Hội chợ” đang chờ phụ huynh đồng ý.");
+  expect(within(region).getAllByRole("listitem")).toHaveLength(1);
+});
+
+test("the sign of an unread notice leads to it, behind newer ones that were read", async () => {
+  const { home, handler } = homeApi();
+  const notice = { sent_at: "2026-11-20T01:00:00Z", sender_name: "Cô" };
+  home.notices = [1, 2, 3, 4].map((id) => ({
+    ...notice,
+    id,
+    title: `Tin ${id}`,
+    read_at: id === 4 ? null : "2026-11-21T01:00:00Z",
+  }));
+  await renderApp("/guardian", handler);
+  await within(await signs()).findByText("1 thông báo chưa đọc.");
+  fireEvent.click(within(await signs()).getByRole("link", { name: "Mở Thông báo" }));
+  const block = await screen.findByRole("region", { name: "Thông báo" });
+  expect(within(block).getAllByRole("listitem")[0]).toHaveTextContent("Tin 4 (chưa đọc)");
+});
+
 test("what waits in the other parts is told too: notices not read, an activity to agree to", async () => {
   const { home, handler } = homeApi();
   const notice = { id: 1, title: "Họp", sent_at: "2026-11-20T01:00:00Z", sender_name: "Cô" };
@@ -411,33 +628,7 @@ test("what waits in the other parts is told too: notices not read, an activity t
     { ...notice, read_at: null },
     { ...notice, id: 2, read_at: "2026-11-21T01:00:00Z" },
   ];
-  home.activities[11] = [
-    {
-      id: 1,
-      title: "Hội trại",
-      description: "",
-      place: "",
-      class_name: null,
-      status: "open",
-      cancel_reason: "",
-      capacity: null,
-      places_left: null,
-      registers_until: "2099-01-05",
-      needs_consent: true,
-      consent_text: "Đồng ý",
-      consent_text_sha256: "sha",
-      sessions: [{ id: 1, on: "2099-01-09", starts_at: "08:00:00", ends_at: "11:00:00" }],
-      registration: {
-        status: "awaiting_consent",
-        reason: "",
-        queue_place: null,
-        consent: null,
-        left: false,
-        sessions_present: 0,
-        points: 0,
-      },
-    },
-  ];
+  home.activities[11] = [activity()];
   await renderApp("/guardian", handler);
   const region = await signs();
   expect(await within(region).findByText("1 thông báo chưa đọc.")).toBeInTheDocument();
@@ -447,10 +638,13 @@ test("what waits in the other parts is told too: notices not read, an activity t
 });
 
 test.each([
+  ["/today/", "Không tải được điểm danh hôm nay."],
   ["/medicine/", "Không tải được các yêu cầu cho thuốc."],
   ["/days/", "Không tải được ghi chú sức khỏe."],
   ["/handovers/", "Không tải được việc đón trẻ."],
   ["/day-permissions/", "Không tải được việc đón trẻ."],
+  ["/activities/", "Không tải được các hoạt động."],
+  ["/notices/", "Không tải được thông báo."],
 ])(
   "a sign that cannot be known is said, not left out: %s",
   async (path, words) => {
@@ -463,6 +657,17 @@ test.each([
   },
   12000,
 );
+
+test("a sign that waits for a connection is said to be unknown", async () => {
+  const { handler } = homeApi();
+  const { queryClient } = await renderApp("/guardian?part=menu", handler);
+  await screen.findByText("Cháo gà");
+  goOffline();
+  void queryClient.invalidateQueries({ queryKey: ["portal", "medicine"] });
+  expect(
+    await within(await signs()).findByText("Không tải được các yêu cầu cho thuốc."),
+  ).toBeInTheDocument();
+});
 
 test("while the signs are read the page says so, and then nothing when there is none", async () => {
   const { home, handler } = homeApi();
@@ -518,9 +723,11 @@ test("a child who moved up has their own form, and the Preschool years to read",
   const { home, handler } = homeApi([TI]);
   home.years[13] = YEARS;
   home.mark = null;
-  await renderApp("/guardian", handler);
+  const { calls } = await renderApp("/guardian", handler);
   const years = await screen.findByRole("region", { name: "Những năm học mầm non" });
   expect(await within(years).findByText("Giai đoạn năm 2 của Tí")).toBeInTheDocument();
+  expect(await within(years).findByText(/05\/10\/2022/)).toBeInTheDocument();
+  expect(asked(calls, "/observations/")).toHaveLength(1);
   expect(screen.getByRole("region", { name: "Điểm mới" })).toBeInTheDocument();
   expect(screen.queryByRole("tab")).not.toBeInTheDocument();
 });

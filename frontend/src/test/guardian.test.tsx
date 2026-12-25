@@ -190,7 +190,7 @@ test("a Guardian with two children switches between them with pills", async () =
 
 test("a Preschool child has one mark of the day, and no scores, results, report cards or their transfer", async () => {
   const day = (status: string | null, arrived_at: string | null) => ({
-    on: "2026-11-26",
+    on: schoolClock(new Date()).day, // of an earlier day it would not count
     periods: [],
     day_attendance: { status, arrived_at },
   });

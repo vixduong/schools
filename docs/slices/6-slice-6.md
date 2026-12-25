@@ -38,7 +38,7 @@ Messages between Guardian and teacher; photo albums; an app; meal booking and fe
 - **By year**: `observations/?year=` gives one School year, by default the latest the child was in the Preschool, and gains `year` and `years`, those years, the latest first. Before, it gave all years at once. A year that is not one of them is 400 `unknown`. New: `attendance/?year=`, the same with `days` ({on, status, arrived_at}); by `today/` a year would take a request per day.
 - **After leaving** the School from the Preschool, until that School year ends, `observations/` and `attendance/` answer, of all the child's Preschool years. A child who left from Primary or secondary opens none of them again: both are a 404 (`docs/roles.md`). `today/` answers as before, without a mark. Every other answer above is a 404.
 - **`day_attendance.view`** is an action of its own on the row "See attendance". Were `attendance.view` itself kept after leaving, a secondary child who left would show their marks again.
-- **`Menu`** has a row per day and meal, with `by` and `at` beside the plan's fields. `GET/PUT preschool/menu/?week=` takes any day of the week, Monday to Sunday. A PUT names the meals it changes and leaves the others; a blank text takes one away, and the row stays. Of two saves of one meal the last counts. Past and later weeks can be written too.
+- **`Menu`** has a row per day and meal, with `by` and `at` beside the plan's fields. `GET/PUT preschool/menu/?week=` takes any day of the week, Monday to Sunday. A PUT names the meals it changes and leaves the others; a blank text takes one away, and the row stays. Each meal is sent with `expected`, the text it was written over (blank for none): when another text stands by then, the answer is 400 with `expected` `changed_meanwhile` for that meal, by its place in `meals`, and nothing is saved. Two saves at once take turns. Past and later weeks can be written too.
 - **`menu.write`** (new row in the matrix): ✔ principal board, 👁 homeroom teachers (of a Preschool class: the view asks the Level), 👁 linked Guardians. The portal's `children/<id>/menu/?week=` is a 404 for a child of another form, and after leaving.
 - **Not in the audit log**: a menu is not about a person. Its row says who wrote it last.
 - **Going back** to before this slice stops while an age group exists, as slice 1's, or a meal that is not blank.
@@ -53,15 +53,16 @@ Messages between Guardian and teacher; photo albums; an app; meal booking and fe
 
 ### For the owner to confirm
 
-- **The page of a Primary or secondary child gains one block**, "Những năm học mầm non", for a child who has such years. To know, the page of every such child who has not left sends one more request (`observations/`), and says so when it fails. Nothing else on it changes.
-- **Two people who write one meal**: the page reads the week again before it saves and asks about a meal somebody else changed meanwhile. The API takes no `expected`, so a save in the moment between the two requests is still written over.
+- **The page of a Primary or secondary child gains one block**, "Những năm học mầm non", for a child who has such years. To know, the page of every such child who has not left sends one more request (`observations/`), and says so when it fails. Kept as built after the review (the plan keeps those years readable). A typed leave request there asks before it goes; nothing else on it changes.
 
 ### Choices
 
 - **Eight tabs** in the page of a Preschool child: Hôm nay, Đánh giá, Sức khỏe, Đón trẻ, Thực đơn, Thông báo, Xin nghỉ, Hoạt động; two rows of four on a phone. The child and the part are in the address (`/guardian?child=&part=`), for every Level the child.
-- **"Cần xem hôm nay"** stands above the tabs in every part: a medicine of today not recorded as given, a health note of today, a hand-over put right today, a pick-up permission not used, an activity that waits for consent, unread notices; and each of these that could not be read. It asks for permissions, activities and notices with the first screen, beside the four of Hôm nay.
+- **"Cần xem hôm nay"** stands above the tabs in every part: a medicine of today not recorded as given, or that the School gives no more (its sender is no Guardian now), a health note of today, a hand-over put right today, a pick-up permission not used, an activity a Guardian can still agree to, unread notices; a medicine or leave request refused after another part was opened; and each of these, and the attendance of today, that could not be read. It asks for permissions, activities and notices with the first screen, beside the four of Hôm nay.
 - **Hand-over**: Hôm nay has the one of today; the list of 30 days stays in Đón trẻ.
 - **Attendance by year** is in Đánh giá, under the year chosen there.
 - **After leaving**: no tabs; Đánh giá for a Preschool child, and notices.
-- **Typed text**: a medicine request and a leave request stay while the part changes. The forms of Sức khỏe and Đón trẻ do not stay: the page asks before they go. It asks too before a medicine request is lost with the child or the page; a leave request is lost without a question, as before this slice.
+- **Typed text**: a medicine request and a leave request stay while the part changes. The forms of Sức khỏe and Đón trẻ do not stay: the page asks before they go. It asks too before a medicine or leave request is lost with the child or the page.
+- **The attendance of today** counts while its `on` is today: a page left open past midnight reads it again every 30 seconds until it is.
+- **Two people who write one meal**: the second save is refused, the week read again, and each of the two texts can be kept.
 - **The menu page** is `/setup/menu?week=`: for the principal board under Thiết lập, for Preschool homeroom teachers a link on the first page, to read. What is typed is not kept as a draft: the page asks before it is left.

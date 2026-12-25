@@ -41,6 +41,14 @@ export const childDayQuery = (id: number) =>
       ok(api.GET("/api/portal/children/{id}/today/", { params: { path: { id } } }), "child day"),
   });
 
+/** The same while it is of `today`: that of an earlier day is null, and read again until it is. */
+export const childTodayQuery = (id: number, today: string) =>
+  queryOptions({
+    ...childDayQuery(id),
+    select: (day) => (day.on === today ? day : null),
+    refetchInterval: ({ state }) => state.data !== undefined && state.data.on !== today && 30_000,
+  });
+
 /** The child's released scores of the term in force, per gradebook. */
 export const childScoresQuery = (id: number) =>
   queryOptions({
@@ -149,6 +157,9 @@ export const childMedicineQuery = (id: number) =>
         "child medicine",
       ),
   });
+
+/** Of a request for medicine being sent. */
+export const medicineSendKey = (id: number) => [...PORTAL_KEY, "medicine", id, "send"] as const;
 
 /** What the School shows of a child's observations in a School year in the Preschool, by default the
  * latest: the notes marked for the family and the released stages, the latest first. It names those
