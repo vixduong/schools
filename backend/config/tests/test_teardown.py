@@ -4,7 +4,7 @@ of Django's flush) and no connection (testing.db_role)."""
 import time
 
 import pytest
-from django.db import connection, transaction
+from django.db import ProgrammingError, connection, transaction
 from django.test import TransactionTestCase
 
 from accounts.models import Account
@@ -95,6 +95,14 @@ def test_a_role_keeps_its_connection_within_a_test_and_not_beyond(as_app_role):
     assert ask("SHOW lock_timeout") == ("0",)
     with owner_role():
         assert ask("SHOW lock_timeout") == ("0",)
+
+
+def test_a_role_switch_at_the_start_of_a_transaction_is_refused(as_app_role):
+    """Else what the other role writes would stay when the block rolls back."""
+    refused = (ProgrammingError, transaction.TransactionManagementError)
+    with pytest.raises(refused), transaction.atomic(), owner_role():
+        ask("SELECT 1")
+    assert ask("SELECT 1") == (1,)
 
 
 def test_a_connection_left_in_a_transaction_is_not_kept(as_app_role):

@@ -31,7 +31,8 @@ def _parked():
 def _switch(user, password):
     d = connection.settings_dict
     raw = connection.connection
-    if raw is not None and raw.info.transaction_status == TransactionStatus.IDLE:
+    idle = raw is not None and raw.info.transaction_status == TransactionStatus.IDLE
+    if idle and not connection.in_atomic_block:  # there close() makes the next query fail
         _parked()[d["USER"]] = raw
         connection.connection = None
     connection.close()
