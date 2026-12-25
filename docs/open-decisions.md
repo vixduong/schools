@@ -1,6 +1,6 @@
 # Open decisions
 
-Phases 1b to 6 were built on defaults where the owner had not decided. Each line: what the system does today, and what the owner may want otherwise. The reason and the place are in the plan named. Delete a line once it is decided; a decision that changes the design goes to `docs/adr/`. The numbered defaults stand in the phase plans, under their own numbers: O1 to O11 (`phase-1b.md`), P1 to P13 (`phase-2.md`), Q1 to Q11 (`phase-3.md`), L1 to L6 (`phase-4.md`), M1 to M7 (`phase-6.md`); this page has what came up while building.
+Phases 1b to 6 were built on defaults where the owner had not decided. Each line: what the system does today, and what the owner may want otherwise. The reason and the place are in the plan named. Delete a line once it is decided; a decision that changes the design goes to `docs/adr/`. The numbered defaults stand in the phase plans, under their own numbers: O1 to O11 (`phase-1b.md`), P1 to P13 (`phase-2.md`), Q1 to Q11 (`phase-3.md`), L1 to L6 (`phase-4.md`), A1 to A6 (`phase-5.md`), M1 to M7 (`phase-6.md`); this page has the main points that came up while building. More are in the slice plans, under "For the owner to confirm" and "Known limits" (`git grep -nE "For the owner|Known limits" docs/slices`).
 
 ## Blocks something
 
@@ -33,5 +33,7 @@ Phases 1b to 6 were built on defaults where the owner had not decided. Each line
 - A few writes can still deadlock with a student import, and the loser gets an error to try again: scores, traits, awards, carried results, leave requests, making report cards (`slices/6-slice-1.md`).
 - Uploaded pictures have no quota per School.
 - A molecule set to spin goes on being drawn while it is scrolled out of sight, which costs a phone's battery (`frontend/src/components/content/molecule-drawing.ts`).
+- A test's file with answers can still be given when a key correction was being saved as its build began.
+- An observation stage released with gaps does not say which gaps the teacher saw: a child who joined the class meanwhile goes out without a text.
 - No Word file from an export has been opened in Word itself.
 - Migration `online_tests/0005_grading` cannot be undone once a key was corrected.
