@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import health_views as health
+from . import menu_views as menu
 from . import observation_views as observation
 from . import pickup_views as pickup
 from . import views
@@ -55,6 +56,7 @@ urlpatterns = [
         pickup.PickupBarDocumentView.as_view(),
         name="pickup-bar-document",
     ),
+    path("menu/", menu.MenuView.as_view(), name="preschool-menu"),
     path("settings/", observation.PreschoolSettingView.as_view(), name="preschool-settings"),
     path(
         "students/<int:pk>/observations/",

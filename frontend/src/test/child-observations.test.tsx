@@ -10,8 +10,14 @@ afterEach(() => {
   localStorage.clear();
 });
 
-type Shown = components["schemas"]["ChildObservations"];
+type Answer = components["schemas"]["ChildObservations"];
+type Shown = Pick<Answer, "notes" | "stages">;
 const NONE: Shown = { notes: [], stages: [] };
+const answerOf = (shown: Shown): Answer => ({
+  year: 1,
+  years: [{ id: 1, name: "2026" }],
+  ...shown,
+});
 const noteOf = (text: string, over: Partial<Shown["notes"][number]> = {}) => ({
   on: TODAY,
   domains: ["language" as const, "social" as const],
@@ -51,7 +57,7 @@ function portal(shown: Record<number, Shown>) {
       return { status: 200, body: { on: TODAY, periods: [], day_attendance } };
     }
     if (path.endsWith("/observations/"))
-      return held.fail ? { status: 500 } : { status: 200, body: held.shown[id] ?? NONE };
+      return held.fail ? { status: 500 } : { status: 200, body: answerOf(held.shown[id] ?? NONE) };
   };
   return { held, handler };
 }

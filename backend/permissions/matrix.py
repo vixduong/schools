@@ -203,6 +203,13 @@ MATRIX: dict[str, Row] = {
         "Say whether stage assessments have marks",
         principal_board=W(S.SCHOOL),
     ),
+    # A homeroom teacher of a Preschool class: the view asks the Level.
+    "menu_write": row(
+        "Write the Preschool's menu",
+        principal_board=W(S.SCHOOL),
+        homeroom_teacher=R(S.HOMEROOM_CLASS, "own class"),
+        guardian=R(S.LINKED, "linked"),
+    ),
     "attendance_view": row(
         "See attendance",
         principal_board=R(S.SCHOOL, "all"),
@@ -455,7 +462,10 @@ ACTIONS: dict[str, ActionDef] = {
     "pickup.bar": _write("pickup_bar"),
     "observation.write": _write("observation_write"),
     "observation.set_marks": _write("observation_set_marks"),
+    "menu.write": _write("menu_write"),
     "attendance.view": _read("attendance_view"),
+    # Of a Preschool child, by day; its own action, for a family reads it after the child has left.
+    "day_attendance.view": _read("attendance_view"),
     "leave_request.send": _write("leave_request_send"),
     "leave_request.approve": _write("leave_request_approve"),
     "scores.enter": _write("scores_enter"),

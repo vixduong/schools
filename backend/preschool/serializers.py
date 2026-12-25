@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from notices.serializers import MAX_ID
@@ -10,6 +11,7 @@ from .models import (
     HealthNote,
     MedicineGiven,
     MedicineRequest,
+    Menu,
 )
 
 
@@ -291,3 +293,54 @@ class MedicineRefusedSerializer(serializers.Serializer):
     `inside_school_year`, `guardian_is_linked`, `not_sent_twice`."""
 
     constraint = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class MealSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Menu
+        fields = ["on", "meal", "text"]
+        extra_kwargs = {"text": {"required": True}}
+
+
+class MenuWeekSerializer(serializers.Serializer):
+    """The School's menu from Monday to Sunday, by day and meal: only what is written."""
+
+    from_on = serializers.DateField()
+    to_on = serializers.DateField()
+    meals = MealSerializer(many=True)
+
+
+class StaffMenuWeekSerializer(MenuWeekSerializer):
+    can_write = serializers.BooleanField()
+
+
+class SaveMenuSerializer(serializers.Serializer):
+    """`PUT menu/?week=`: some meals of the week; the others stay. A blank `text` takes one away."""
+
+    meals = MealSerializer(many=True)
+
+
+@extend_schema_field(
+    {
+        "oneOf": [
+            {"type": "array", "items": {"type": "string"}},
+            {
+                "type": "object",
+                "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+        ]
+    }
+)
+class MealErrorsField(serializers.JSONField):
+    """Of the `meals` as a whole, or the field errors of each refused one by its place in them."""
+
+
+class MenuRefusedSerializer(serializers.Serializer):
+    """Nothing was saved: `week` is no date, a field error of a meal, or of the `meals`
+    `outside_week` or `meal_twice`."""
+
+    week = serializers.ListField(child=serializers.CharField(), required=False)
+    meals = MealErrorsField(required=False)

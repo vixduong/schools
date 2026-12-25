@@ -1295,8 +1295,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description The member's children by name, each with their class today (null when not enrolled) and
-         *     whether they left the School. Empty for anyone with none.
+         * @description The member's children by name, each with their class today (null when not enrolled), the form
+         *     of that class or else of the last one, and whether they left the School. Empty for anyone with
+         *     none.
          */
         get: operations["portal_children_list"];
         put?: never;
@@ -1369,6 +1370,23 @@ export interface paths {
         put?: never;
         /** @description A write to the child's registration, under the activity's lock; answers with the activity. */
         post: operations["portal_children_activities_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/attendance/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The days of the year a mark was taken, the latest first. */
+        get: operations["portal_children_attendance_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1591,6 +1609,23 @@ export interface paths {
          *     it may no longer be one. A request already withdrawn is returned as it is.
          */
         post: operations["portal_children_medicine_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/children/{id}/menu/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The menu for the Guardians of a child in the Preschool; for any other child a 404. */
+        get: operations["portal_children_menu_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2043,6 +2078,22 @@ export interface paths {
          *     with `corrects` puts right an earlier giving of the request, once, and may say it was not.
          */
         post: operations["preschool_medicine_given_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preschool/menu/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["preschool_menu_retrieve"];
+        put: operations["preschool_menu_update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5822,6 +5873,7 @@ export interface components {
         Child: {
             id: number;
             name: string;
+            form: components["schemas"]["ChildFormEnum"];
             class_name: string | null;
             left: boolean;
         };
@@ -5854,6 +5906,22 @@ export interface components {
             text?: string;
             mark?: (components["schemas"]["StageMarkEnum"] | components["schemas"]["NullEnum"]) | null;
             by_name: string;
+        };
+        /**
+         * @description The School year an answer is of, and those the child was in the Preschool, the latest first:
+         *     none, and null, for a child who never was.
+         */
+        ChildAttendance: {
+            year: number | null;
+            years: components["schemas"]["ChildYear"][];
+            days: components["schemas"]["ChildAttendanceDay"][];
+        };
+        ChildAttendanceDay: {
+            /** Format: date */
+            on: string;
+            status: components["schemas"]["DayAttendanceStatusEnum"];
+            /** Format: time */
+            arrived_at?: string | null;
         };
         /** @description A final average: `value` for a scored subject, `result` for a comment-only one. */
         ChildAverage: {
@@ -5905,6 +5973,13 @@ export interface components {
             /** Format: time */
             arrived_at: string | null;
         };
+        /**
+         * @description * `preschool` - preschool
+         *     * `primary` - primary
+         *     * `secondary` - secondary
+         * @enum {string}
+         */
+        ChildFormEnum: "preschool" | "primary" | "secondary";
         /** @description In a `primary` one a level column carries `result` and a test column `value`. */
         ChildGradebook: {
             form: components["schemas"]["FormEnum"];
@@ -5951,6 +6026,8 @@ export interface components {
          *     stages, the latest first. Nothing says that there is anything else.
          */
         ChildObservations: {
+            year: number | null;
+            years: components["schemas"]["ChildYear"][];
             notes: components["schemas"]["ChildNote"][];
             stages: components["schemas"]["ChildStage"][];
         };
@@ -6071,6 +6148,14 @@ export interface components {
             /** Format: date-time */
             readonly withdrawn_at: string | null;
             readonly in_force: boolean;
+        };
+        ChildYear: {
+            id: number;
+            name: string;
+        };
+        /** @description `year`: `unknown`, none of the child's years in the Preschool. */
+        ChildYearRefused: {
+            year?: string[];
         };
         /**
          * @description As the semester's. `promotion` is null until both ratings are known; `award` is null for
@@ -7657,6 +7742,12 @@ export interface components {
             role_assignments: components["schemas"]["RoleAssignment"][];
             capabilities: components["schemas"]["Capability"][];
         };
+        Meal: {
+            /** Format: date */
+            on: string;
+            meal: components["schemas"]["MenuMealEnum"];
+            text: string;
+        };
         /**
          * @description * `all` - All
          *     * `most` - Most
@@ -7735,6 +7826,33 @@ export interface components {
          * @enum {string}
          */
         MembershipStatusEnum: "active" | "inactive";
+        /**
+         * @description * `breakfast` - Breakfast
+         *     * `lunch` - Lunch
+         *     * `snack` - Snack
+         * @enum {string}
+         */
+        MenuMealEnum: "breakfast" | "lunch" | "snack";
+        /**
+         * @description Nothing was saved: `week` is no date, a field error of a meal, or of the `meals`
+         *     `outside_week` or `meal_twice`.
+         */
+        MenuRefused: {
+            week?: string[];
+            meals?: string[] | {
+                [key: string]: {
+                    [key: string]: string[];
+                };
+            };
+        };
+        /** @description The School's menu from Monday to Sunday, by day and meal: only what is written. */
+        MenuWeek: {
+            /** Format: date */
+            from_on: string;
+            /** Format: date */
+            to_on: string;
+            meals: components["schemas"]["Meal"][];
+        };
         /** @description A send's messages by what became of them. */
         MessageCounts: {
             queued: number;
@@ -9507,6 +9625,10 @@ export interface components {
             sent: boolean;
             logs: components["schemas"]["LogInput"][];
         };
+        /** @description `PUT menu/?week=`: some meals of the week; the others stay. A blank `text` takes one away. */
+        SaveMenu: {
+            meals: components["schemas"]["Meal"][];
+        };
         /**
          * @description The 400 of a save, by what refused it: `cells` (each failing cell, nothing saved), `request`
          *     (`unknown_column`, `duplicate_cell`), `gradebook` (`not_draft`, `semester_locked`) or
@@ -9955,6 +10077,15 @@ export interface components {
             by_name: string;
             corrected: boolean;
             sent: boolean;
+        };
+        /** @description The School's menu from Monday to Sunday, by day and meal: only what is written. */
+        StaffMenuWeek: {
+            /** Format: date */
+            from_on: string;
+            /** Format: date */
+            to_on: string;
+            meals: components["schemas"]["Meal"][];
+            can_write: boolean;
         };
         Stage: {
             readonly id: number;
@@ -12820,6 +12951,38 @@ export interface operations {
             };
         };
     };
+    portal_children_attendance_retrieve: {
+        parameters: {
+            query?: {
+                /** @description A School year of the child in the Preschool; default the latest */
+                year?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildAttendance"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildYearRefused"];
+                };
+            };
+        };
+    };
     portal_children_collectors_list: {
         parameters: {
             query?: never;
@@ -13181,9 +13344,44 @@ export interface operations {
             };
         };
     };
+    portal_children_menu_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Any day of it (YYYY-MM-DD); default this week */
+                week?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuWeek"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuRefused"];
+                };
+            };
+        };
+    };
     portal_children_observations_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A School year of the child in the Preschool; default the latest */
+                year?: number;
+            };
             header?: never;
             path: {
                 id: number;
@@ -13198,6 +13396,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChildObservations"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChildYearRefused"];
                 };
             };
         };
@@ -13970,6 +14176,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MedicineGivenRefused"];
+                };
+            };
+        };
+    };
+    preschool_menu_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Any day of it (YYYY-MM-DD); default this week */
+                week?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMenuWeek"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuRefused"];
+                };
+            };
+        };
+    };
+    preschool_menu_update: {
+        parameters: {
+            query?: {
+                /** @description Any day of it (YYYY-MM-DD); default this week */
+                week?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveMenu"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaveMenu"];
+                "multipart/form-data": components["schemas"]["SaveMenu"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMenuWeek"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuRefused"];
                 };
             };
         };

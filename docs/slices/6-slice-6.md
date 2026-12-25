@@ -23,3 +23,28 @@ Done when a Guardian with a child in Preschool and one in Primary sees each in i
 ## Not in this slice
 
 Messages between Guardian and teacher; photo albums; an app; meal booking and fees.
+
+## Deviations (Part A)
+
+### For the owner to confirm
+
+- **The notes for the family end with the leaving.** The plan keeps "stages and attendance" until the year's end and does not name the notes: `notes` is then empty, as if there were none.
+- **A subject teacher of a Preschool class** (music, English) does not read the menu: "Preschool staff" is taken as the homeroom teachers, which every teacher of the class is (M1), and the principal board. The School admin does not read it either.
+
+### Choices
+
+- **The first screen is a fixed number of requests, not one.** The screens of slices 2 and 5 read these answers already, and each has a gate of its own (a barred Guardian is refused the pick-up and nothing else). After `children/`, under `children/<id>/`, they are: `today/`, `days/`, `medicine/` and `handovers/` (Hôm nay); `observations/` (Đánh giá); `health/` (Sức khỏe); `collectors/` and `day-permissions/` (Đón trẻ); `menu/` (Thực đơn). Notices, leave requests and activities are the requests of every child. The queries of each do not grow with days, children or years, and the fields of each are held against a list (`preschool/tests/test_portal_api.py`).
+- **`form`** is in `children/` alone. The class of today, or else the last one that has begun, gives it: a class change or next year's class recorded ahead changes nothing before its first day.
+- **By year**: `observations/?year=` gives one School year, by default the latest the child was in the Preschool, and gains `year` and `years`, those years, the latest first. Before, it gave all years at once. A year that is not one of them is 400 `unknown`. New: `attendance/?year=`, the same with `days` ({on, status, arrived_at}); by `today/` a year would take a request per day.
+- **After leaving** the School from the Preschool, until that School year ends, `observations/` and `attendance/` answer, of all the child's Preschool years. A child who left from Primary or secondary opens none of them again: both are a 404 (`docs/roles.md`). `today/` answers as before, without a mark. Every other answer above is a 404.
+- **`day_attendance.view`** is an action of its own on the row "See attendance". Were `attendance.view` itself kept after leaving, a secondary child who left would show their marks again.
+- **`Menu`** has a row per day and meal, with `by` and `at` beside the plan's fields. `GET/PUT preschool/menu/?week=` takes any day of the week, Monday to Sunday. A PUT names the meals it changes and leaves the others; a blank text takes one away, and the row stays. Of two saves of one meal the last counts. Past and later weeks can be written too.
+- **`menu.write`** (new row in the matrix): ✔ principal board, 👁 homeroom teachers (of a Preschool class: the view asks the Level), 👁 linked Guardians. The portal's `children/<id>/menu/?week=` is a 404 for a child of another form, and after leaving.
+- **Not in the audit log**: a menu is not about a person. Its row says who wrote it last.
+- **Going back** to before this slice stops while an age group exists, as slice 1's, or a meal that is not blank.
+
+### For Part B
+
+- A child in another Level keeps the Preschool years: `years` of `observations/` is not empty for them, and says so without another request.
+- A child who left has `form` and `left`: with the form `preschool` ask only for `observations/` and `attendance/`, with another for neither.
+- `capabilities` gives `menu.write` to every homeroom teacher and Guardian, whatever the Level, as for the daily log.

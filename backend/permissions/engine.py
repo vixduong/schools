@@ -31,6 +31,8 @@ POST_LEAVE_STUDENT_ACTIONS = frozenset(
         "traits.rate",
         "report_card.download",
         "transfer_consent.give",
+        "day_attendance.view",
+        "observation.write",  # the stages alone: the view leaves the notes out
     }
 )
 

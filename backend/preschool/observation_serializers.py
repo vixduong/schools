@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from notices.serializers import MAX_ID
 
+from .models import DayAttendance
 from .observation_models import (
     Domain,
     Observation,
@@ -256,7 +257,36 @@ class ChildStageSerializer(serializers.ModelSerializer):
         fields = ["kind", "name", "from_on", "to_on", "assessments"]
 
 
-class ChildObservationsSerializer(serializers.Serializer):
+class ChildYearSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class ChildYearsSerializer(serializers.Serializer):
+    """The School year an answer is of, and those the child was in the Preschool, the latest first:
+    none, and null, for a child who never was."""
+
+    year = serializers.IntegerField(allow_null=True)
+    years = ChildYearSerializer(many=True)
+
+
+class ChildYearRefusedSerializer(serializers.Serializer):
+    """`year`: `unknown`, none of the child's years in the Preschool."""
+
+    year = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class ChildAttendanceDaySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DayAttendance
+        fields = ["on", "status", "arrived_at"]
+
+
+class ChildAttendanceSerializer(ChildYearsSerializer):
+    days = ChildAttendanceDaySerializer(many=True)
+
+
+class ChildObservationsSerializer(ChildYearsSerializer):
     """What the School shows a child's Guardians: the notes marked for them and the released
     stages, the latest first. Nothing says that there is anything else."""
 

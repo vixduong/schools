@@ -154,6 +154,12 @@ class TestAfterLeaving:
             assert not can(actor, "conduct.rate", s3, released=True)
             traits = can(actor, "traits.rate", s3, released=True, read=True)
             assert traits == (member == "guardian_s3")
+            # Of a Preschool child: the days and the stages, not their health or who collects them.
+            assert can(actor, "day_attendance.view", s3)
+            stages = can(actor, "observation.write", s3, released=True, read=True)
+            assert stages == (member == "guardian_s3")
+            for action in ("day_log.write", "child_health.view", "pickup.manage", "menu.write"):
+                assert not can(actor, action, s3, read=True, released=True), (member, action)
 
     def test_a_guardian_still_consents_to_a_transfer_until_the_year_ends(self, world):
         s3, action = world.targets["student_s3"], "transfer_consent.give"

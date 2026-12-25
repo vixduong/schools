@@ -81,9 +81,27 @@ def get_child(request, pk) -> Student:
     return child
 
 
+def latest_enrollments(students):
+    """The last Enrollment of each that has started: today's, or for a child who has left or is
+    between two school years the one before."""
+    return (
+        Enrollment.objects.filter(student__in=students, valid_from__lte=timezone.localdate())
+        .select_related("school_class__grade__level")
+        .order_by("student", "-valid_from")
+        .distinct("student")
+    )
+
+
+def form_of(enrollment) -> str:
+    """The form in which a family sees a child of that class."""
+    kind = enrollment.school_class.grade.level.kind
+    return "secondary" if kind in SECONDARY else kind
+
+
 class ChildrenView(GenericAPIView):
-    """The member's children by name, each with their class today (null when not enrolled) and
-    whether they left the School. Empty for anyone with none."""
+    """The member's children by name, each with their class today (null when not enrolled), the form
+    of that class or else of the last one, and whether they left the School. Empty for anyone with
+    none."""
 
     permission_classes = [HasMembership]
     serializer_class = serializers.ChildSerializer
@@ -96,20 +114,20 @@ class ChildrenView(GenericAPIView):
             for student in own_or_linked(actor).order_by("full_name", "id")
             if is_child(actor, student)
         ]
-        classes = dict(
-            Enrollment.objects.in_force()
-            .filter(student__in=children)
-            .values_list("student_id", "school_class__name")
-        )
-        body = [
-            {
-                "id": child.pk,
-                "name": child.full_name,
-                "class_name": classes.get(child.pk),
-                "left": not actor.student_access[child.pk].at_school,
-            }
-            for child in children
-        ]
+        latest = {row.student_id: row for row in latest_enrollments(children)}
+        body = []
+        for child in children:
+            enrollment, access = latest[child.pk], actor.student_access[child.pk]
+            enrolled = access.enrolled_class is not None
+            body.append(
+                {
+                    "id": child.pk,
+                    "name": child.full_name,
+                    "form": form_of(enrollment),
+                    "class_name": enrollment.school_class.name if enrolled else None,
+                    "left": not access.at_school,
+                }
+            )
         return Response(serializers.ChildSerializer(body, many=True).data)
 
 
@@ -181,19 +199,19 @@ class ChildDayView(GenericAPIView):
         return Response(serializers.ChildDaySerializer(body).data)
 
 
-def asked_term(request, terms):
-    """`?term=`: one of `terms` (400 `unknown` otherwise), None when it is not given."""
-    raw = request.query_params.get("term")
+def asked_of(request, name, rows):
+    """`?<name>=`: the id of one of `rows` (400 `unknown` otherwise), None when it is not given."""
+    raw = request.query_params.get(name)
     if raw is None:
         return None
     try:
         pk = IntegerField().run_validation(raw)
     except ValidationError:
         pk = None
-    term = next((term for term in terms if term.pk == pk), None)
-    if term is None:
-        raise ValidationError({"term": ["unknown"]})
-    return term
+    row = next((row for row in rows if row.pk == pk), None)
+    if row is None:
+        raise ValidationError({name: ["unknown"]})
+    return row
 
 
 def term_param(request):
@@ -202,7 +220,8 @@ def term_param(request):
     today = timezone.localdate()
     terms = Term.objects.filter(school_year__starts_on__lte=today, school_year__ends_on__gte=today)
     return (
-        asked_term(request, terms) or terms.filter(starts_on__lte=today, ends_on__gte=today).first()
+        asked_of(request, "term", terms)
+        or terms.filter(starts_on__lte=today, ends_on__gte=today).first()
     )
 
 
@@ -401,7 +420,7 @@ class ChildResultsView(GenericAPIView):
             enrollment = enrollments.select_related("school_class__grade__level").first()
             klass = classes[term.pk] = enrollment and enrollment.school_class
             locked[term.pk] = bool(klass and semester_is_locked(klass.school_id, klass.pk, term.pk))
-        term = asked_term(request, terms) or next(
+        term = asked_of(request, "term", terms) or next(
             (term for term in reversed(terms) if locked[term.pk]), None
         )
         if term is None and terms:
