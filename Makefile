@@ -1,5 +1,10 @@
-# Variables come from .env (created from .env.example on first use).
+# Variables come from .env (created from .env.example on first use), but a DB_PORT set in the
+# environment wins: .env's is the shared database.
+ENV_DB_PORT := $(DB_PORT)
 -include .env
+ifneq ($(ENV_DB_PORT),)
+DB_PORT := $(ENV_DB_PORT)
+endif
 export
 
 .PHONY: db-up db-down backend-migrate backend-dev backend-check backend-test
@@ -37,6 +42,7 @@ backend-test: db-up
 lock-test:
 	sh scripts/with-lock-test.sh
 	sh scripts/red-test.sh
+	sh scripts/env-port-test.sh
 
 # The SPA's API contract: the schema and its TypeScript types, both committed (review the diff).
 # openapi-typescript drives the TypeScript 5 compiler API (TypeScript 7 ships none), so it runs
