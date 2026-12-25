@@ -5,6 +5,7 @@ import {
   type DayMedicine,
   type DaySheet,
   dayMedicineQuery,
+  dayQuery,
   type MedicineGiven,
 } from "@/api/preschool";
 import {
@@ -15,6 +16,7 @@ import {
   invalidProps,
   useFocusRefused,
 } from "@/components/auth-page";
+import { HealthMarks, HealthMarksReadAgain } from "@/components/health-marks";
 import { LevelRadios } from "@/components/rating-sheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -106,6 +108,10 @@ export function DayMedicineList({
                   ? (recorded) => {
                       // A colleague may have given it since the list was read.
                       void queryClient.invalidateQueries({ queryKey });
+                      // Or an allergy may have been written.
+                      void queryClient.invalidateQueries({
+                        queryKey: dayQuery(classId, on).queryKey,
+                      });
                       setRecording({ asked, ...recorded });
                     }
                   : undefined
@@ -154,6 +160,7 @@ function Item({
     >
       <div className="grid gap-1 wrap-anywhere">
         <h3 className="font-semibold">{name}</h3>
+        <HealthMarks child={asked.student} name={name} />
         <p>
           <span className="font-semibold">{asked.medicine}</span> · Liều: {asked.dose}
         </p>
@@ -348,6 +355,7 @@ function GivingDialog({
               {className}.
             </DialogDescription>
           </DialogHeader>
+          <HealthMarksReadAgain child={asked.student} name={asked.student_name} />
           {shown && (
             <LevelRadios
               label="Có cho thuốc không"

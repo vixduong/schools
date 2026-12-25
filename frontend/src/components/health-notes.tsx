@@ -170,6 +170,8 @@ export function HealthNoteDialog({
                     },
               ),
             },
+          // The rest of the sheet, with the children's allergies, was not read again.
+          { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt },
         );
       onClose();
     },

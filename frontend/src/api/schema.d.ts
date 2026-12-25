@@ -6849,7 +6849,10 @@ export interface components {
         GrowthRefused: {
             constraint?: string[];
         };
-        /** @description A Preschool class on a day, each child with their measurement or null. */
+        /**
+         * @description A Preschool class on a day, each child with their measurement or null, and the last one
+         *     before that day or null.
+         */
         GrowthSheet: {
             school_class: number;
             class_name: string;
@@ -6874,6 +6877,7 @@ export interface components {
             id: number;
             name: string;
             measured: components["schemas"]["Growth"] | null;
+            last: components["schemas"]["LastGrowth"] | null;
         };
         /**
          * @description A Guardian's link to a student. End it with `valid_to`; to link again later, create a new
@@ -7203,6 +7207,15 @@ export interface components {
             solution: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** @description What a child's figures of a day are compared with. */
+        LastGrowth: {
+            /** Format: date */
+            on: string;
+            /** Format: decimal */
+            height_cm: string | null;
+            /** Format: decimal */
+            weight_kg: string | null;
         };
         Lead: {
             id: number;

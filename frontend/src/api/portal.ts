@@ -16,6 +16,7 @@ export type ChildTransferConsent = components["schemas"]["ChildTransferConsent"]
 export type ChildReportCard = components["schemas"]["ChildReportCard"];
 export type ChildActivity = components["schemas"]["ChildActivity"];
 export type ChildDayLog = components["schemas"]["ChildDayLog"];
+export type ChildCondition = components["schemas"]["ChildCondition"];
 export type ChildMedicine = components["schemas"]["ChildMedicine"];
 export type ChannelConsent = components["schemas"]["ChannelConsent"];
 export type Collector = components["schemas"]["Collector"];
@@ -124,6 +125,16 @@ export const childMonthQuery = (id: number, month: string) =>
         }),
         "child days",
       ),
+  });
+
+/** The allergies, conditions, diets and measurements of a Preschool child. */
+export const readChildHealth = (id: number) =>
+  ok(api.GET("/api/portal/children/{id}/health/", { params: { path: { id } } }), "child health");
+export const childHealthQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...PORTAL_KEY, "health", id],
+    queryFn: () => readChildHealth(id),
+    retry: whenDisconnected,
   });
 
 /** The medicine asked for a Preschool child, newest first, and each time it was given. */

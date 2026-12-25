@@ -13,6 +13,7 @@ import {
 import { meQuery } from "@/api/queries";
 import type { components } from "@/api/schema";
 import { Field, FormError, fieldError, formMessage } from "@/components/auth-page";
+import { HealthMarks } from "@/components/health-marks";
 import { CollectorDialog, PersonPhoto, PickupDialog, PickupInput } from "@/components/pickup-parts";
 import { Button } from "@/components/ui/button";
 import {
@@ -190,6 +191,9 @@ export function DayPickup({ classId, on, today }: { classId: number; on: string;
                 <p className="px-1 text-sm tabular-nums wrap-anywhere">
                   {stateText(child, isToday)}
                 </p>
+                <div className="px-1 pt-1 empty:hidden">
+                  <HealthMarks child={child.id} name={child.name} />
+                </div>
                 {!isOpen && !child.hand_over && warningsOf(child, today).length > 0 && (
                   <p className="px-1 text-sm font-semibold text-destructive">
                     Có người không được đón

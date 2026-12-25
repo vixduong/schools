@@ -54,8 +54,28 @@ WHO charts, BMI; vaccination; files from a doctor; a nurse role; health records 
 
 ### Known limits
 
-- **A wrong figure inside the range** (98.0 for 89.0, or pounds for kilograms) is taken: the app compares with no other measurement.
+- **A wrong figure inside the range** (98.0 for 89.0, or pounds for kilograms) is taken by the API, which compares with no other measurement; the screen asks (Part B).
 - **A Guardian's proposal is in the audit log with the Guardian as its actor**, so the School admin can tell whose child it is of, though the entry names neither the child nor a word: as a medicine request.
 - **A child in no Preschool class today** (before the first day, or between two school years) gets no new condition; what there is stays.
 - **Two readings of one person at the same moment** can both be the first of the day, and leave two entries.
 - **For Part B**: `can_write` on the record is the member's right alone: for a child who has left or moved up the board has it, and a new condition is refused all the same. `capabilities` gives `child_health.*` to every homeroom teacher and `child_health.propose` to every Guardian, whatever the Level, as for the daily log.
+
+## Deviations (Part B)
+
+### For the owner to confirm
+
+- **When a figure is asked about** ("Xem lại số vừa nhập"): a height more than 1 cm below the last one, or more than 3 cm and 1 cm a month above it; a weight away by more than 0.5 kg plus 10%, with 0.3 kg a month more when it rises. These bounds are ours, meant to catch slips (98 for 89, pounds, another child's row), not from a medical source. The screen asks, says nothing of the child's growth, and a second press saves. A child with no measurement before is not asked about.
+- **A Guardian cannot take back what they told the School**: the API has no way to. The dialog says so before sending. It also says that the class sees it when its page is opened or read again (every 5 minutes, not at once), and to call the teacher when the child is about to eat or take medicine.
+
+### Choices
+
+- **Two pages**: `/classes/<id>/growth/<day>` (measuring the class) and `/students/<id>/health` (the record). The class's day page leads to the first, and the first to each record. No menu does, so the board has no way in the app to the record of a child who has left but the address.
+- **The class's sheet has each child's last measurement** before its day (`last`: day, height, weight; as it stands, one taken back passed over), read in one query with the right of the sheet. The screen compares with it, and saving opens no child's record. A sheet that shows only such earlier figures is a read too: an entry (`child_health.view`) on the class, as with figures of the day.
+- **A first measurement is written on the class sheet alone**; the record corrects or takes back.
+- **The marks are on the pick-up tab and in the dialog that records a medicine too.** They are not on the sheet of measurements.
+- **How old the marks are**: the day's page says when they were read and reads them again every 5 minutes and when the dialog of a medicine opens. While the dialog has them read again it says so. A failed reading, no connection, or 15 minutes without one is said in words. A child whose `conditions` is null, or a member who may not read them, is told apart from "no allergy".
+- **An empty record is not "no allergy"**: it says that the School has written nothing and that the child may still have one.
+- **The record is not read again when the page is come back to**: every reading is an entry in the log. The page says when it was read.
+- **After an end or an acceptance the record is read again**: the 204 does not tell whether anything changed.
+- **Typed figures are kept in a draft, by the child's number**, and counted at sign-out; typed words of health are in no draft, and closing asks first.
+- **The lines** have one ink, the range of the figures in words, an axis of at least 5 cm or 2 kg (ours, so that 200 g is not drawn steep), and the table under them; a measurement taken back is in the table alone.

@@ -20688,7 +20688,7 @@
             },
             "GrowthSheet": {
                 "type": "object",
-                "description": "A Preschool class on a day, each child with their measurement or null.",
+                "description": "A Preschool class on a day, each child with their measurement or null, and the last one\nbefore that day or null.",
                 "properties": {
                     "school_class": {
                         "type": "integer"
@@ -20767,10 +20767,19 @@
                             }
                         ],
                         "nullable": true
+                    },
+                    "last": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LastGrowth"
+                            }
+                        ],
+                        "nullable": true
                     }
                 },
                 "required": [
                     "id",
+                    "last",
                     "measured",
                     "name"
                 ]
@@ -21682,6 +21691,33 @@
                     "options",
                     "points",
                     "solution"
+                ]
+            },
+            "LastGrowth": {
+                "type": "object",
+                "description": "What a child's figures of a day are compared with.",
+                "properties": {
+                    "on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "height_cm": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,1})?$",
+                        "nullable": true
+                    },
+                    "weight_kg": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,3}(?:\\.\\d{0,1})?$",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "height_cm",
+                    "on",
+                    "weight_kg"
                 ]
             },
             "Lead": {

@@ -2,12 +2,12 @@ import { useBlocker } from "@tanstack/react-router";
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 
 /** Unsaved gradebook cells, conduct and trait ratings, questions, online tests, the answers to them,
- * lessons, the attendance of a Preschool day or an activity and the daily log of a Preschool day kept in
- * this browser, so a crash or an expired
- * session loses nothing. One entry per member and gradebook, or class and term (an Account has one
- * Membership per School, and the host is the School). A part leaves the draft when the server
- * confirms it, also after its screen has gone; a draft untouched for a week is dropped; an explicit
- * sign-out removes the member's drafts (school computers are shared). */
+ * lessons, the attendance of a Preschool day or an activity, the daily log and the measurements of a
+ * Preschool class kept in this browser, so a crash or an expired session loses nothing. One entry per
+ * member and gradebook, or class and term (an Account has one Membership per School, and the host is
+ * the School). A part leaves the draft when the server confirms it, also after its screen has gone; a
+ * draft untouched for a week is dropped; an explicit sign-out removes the member's drafts (school
+ * computers are shared). */
 export type DraftEdit = { text: string; expected: number | null }; // typed text; the entry last seen
 
 const PREFIX = "gradebook-draft";
@@ -47,6 +47,10 @@ export const sessionDraftKey = (account: number, session: number) =>
 /** A Preschool class's unsaved daily log of a day, a part per child and field. */
 export const logDraftKey = (account: number, schoolClass: number, on: string) =>
   `${prefixOf(account)}log-${schoolClass}-${on}`;
+
+/** A Preschool class's unsaved heights and weights of a day, a part per child: figures, no name. */
+export const growthDraftKey = (account: number, schoolClass: number, on: string) =>
+  `${prefixOf(account)}growth-${schoolClass}-${on}`;
 
 /** An online test's unsaved fields, questions and classes, each a part of its own. */
 export const testDraftKey = (account: number, test: number) => `${prefixOf(account)}test-${test}`;
@@ -324,6 +328,10 @@ export const countLessonDrafts = (account: number) =>
 export const countDayDrafts = (account: number) =>
   countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}day-`)));
 
+/** The children among them whose height and weight of a day are not saved. */
+export const countGrowthDrafts = (account: number) =>
+  countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}growth-`)));
+
 /** The students among them whose attendance of an activity is not saved. */
 export const countSessionDrafts = (account: number) =>
   countParts(draftKeysOf(account).filter((k) => k.startsWith(`${prefixOf(account)}session-`)));
@@ -375,6 +383,7 @@ export const unsavedText = (
   marks = 0,
   participants = 0,
   logged = 0,
+  measured = 0,
 ) =>
   new Intl.ListFormat("vi").format(
     [
@@ -389,6 +398,7 @@ export const unsavedText = (
       marks && `${marks} điểm chấm bài`,
       participants && `điểm danh hoạt động của ${participants} học sinh`,
       logged && `nhật ký của ${logged} trẻ`,
+      measured && `số đo của ${measured} trẻ`,
     ].filter((named) => typeof named === "string"),
   );
 

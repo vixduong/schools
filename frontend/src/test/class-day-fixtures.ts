@@ -19,6 +19,7 @@ export const TEACHER = {
   ],
 };
 const school = (access: string) => [{ kind: "school", access }];
+export const EGG = { kind: "allergy", what: "trứng", proposed: false } as const;
 /** The principal board reads the day and the log, and writes health notes and medicine given. */
 export const BOARD = {
   ...ME,
@@ -118,9 +119,10 @@ export function classDayApi(students: LogStudent[], me: unknown = TEACHER, on = 
           body: {
             ...base,
             can_take: day.canWrite,
-            students: day.students.map(({ id, name, attendance }) => ({
+            students: day.students.map(({ id, name, attendance, conditions }) => ({
               id,
               name,
+              conditions,
               leave: null,
               mark: attendance && { status: attendance, arrived_at: null, at: AT },
             })),

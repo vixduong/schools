@@ -6,6 +6,11 @@ import { ok } from "./timetable";
 export type DaySheet = components["schemas"]["DaySheet"];
 export type DayStudent = components["schemas"]["DaySheetStudent"];
 export type DayMark = components["schemas"]["DayMark"];
+export type HealthMark = components["schemas"]["HealthMark"];
+export type HealthCondition = components["schemas"]["HealthCondition"];
+export type HealthRecord = components["schemas"]["HealthRecord"];
+export type Growth = components["schemas"]["Growth"];
+export type GrowthSheet = components["schemas"]["GrowthSheet"];
 export type LogSheet = components["schemas"]["LogSheet"];
 export type LogStudent = components["schemas"]["LogSheetStudent"];
 export type StaffLog = components["schemas"]["StaffLog"];
@@ -51,6 +56,35 @@ export const logQuery = (schoolClass: number, on: string) =>
   queryOptions({
     queryKey: ["preschool", "log", schoolClass, on],
     queryFn: () => readLog(schoolClass, on),
+    retry: whenDisconnected,
+  });
+
+/** A child's whole health record. Every read of it is an entry of the audit log that names the child:
+ * it is neither polled nor read ahead, nor read again as the page is come back to. */
+export const readHealthRecord = (student: number) =>
+  ok(
+    api.GET("/api/preschool/students/{id}/health/", { params: { path: { id: student } } }),
+    "health record",
+  );
+export const healthRecordQuery = (student: number) =>
+  queryOptions({
+    queryKey: ["preschool", "health", student],
+    queryFn: () => readHealthRecord(student),
+    retry: whenDisconnected,
+    refetchOnWindowFocus: false,
+  });
+
+/** The heights and weights of a class's children on a day. */
+export const classGrowthQuery = (schoolClass: number, on: string) =>
+  queryOptions({
+    queryKey: ["preschool", "growth", schoolClass, on],
+    queryFn: () =>
+      ok(
+        api.GET("/api/preschool/classes/{id}/growth/", {
+          params: { path: { id: schoolClass }, query: { on } },
+        }),
+        "class growth",
+      ),
     retry: whenDisconnected,
   });
 
